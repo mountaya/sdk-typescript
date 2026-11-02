@@ -6,17 +6,24 @@
 #
 #   sh .agents/siblings pin [<repository>...]   pin each sibling, or those named, at its current commit
 #   sh .agents/siblings check                   siblings.lock pins exactly the manifest's siblings
-#   sh .agents/siblings checkout                in CI: clone each sibling beside this one, at its pin
+#   sh .agents/siblings checkout                in CI: fetch each sibling beside this one, at its pin
+#   sh .agents/siblings publish                 in CI: publish this commit for the repositories that read this one
 #
 # pin refuses a sibling with uncommitted or untracked files, and a commit no remote branch
 # holds, because CI can only fetch what was pushed. A pin may name an unreleased commit on any
 # branch: that is how unpublished work is tried here without a release.
+#
+# CI never clones a repository on Entire: a Depot CI job's token reaches only the repository it
+# runs for. The CI of a repository others read publishes every pushed commit as a git bundle to
+# Depot's registry, at $SIBLINGS_REGISTRY, which every job of the organisation reaches with the token
+# Depot CI injects, and checkout fetches the bundle of the commit siblings.lock pins.
 set -eu
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { printf '%s\n' 'Not in a git work tree: .agents/siblings pins the siblings of a clone.' >&2; exit 1; }
 cd "$top"
 siblings='ai schemas'
 github=''
 lock=siblings.lock
+self='sdk-typescript'
 
 die() {
   printf '✗ %s\n' "$1" >&2
@@ -61,27 +68,90 @@ pin() {
   cat "$lock"
 }
 
-url() {
-  case " $github " in
-    *" $1 "*) printf '%s/%s.git\n' 'https://github.com/mountayaapp' "$1" ;;
-    *)
-      [ -n "${ENTIRE_GIT_BASE:-}" ] || die "ENTIRE_GIT_BASE is not set: the entire:// address of the mountaya project, from \`entire repo view\`."
-      printf '%s/%s\n' "$ENTIRE_GIT_BASE" "$1"
-      ;;
-  esac
+# The registry, logged in to once per job with the token Depot CI injects.
+registry() {
+  [ -n "${SIBLINGS_REGISTRY:-}" ] || die "SIBLINGS_REGISTRY is not set: the Depot CI variable naming where the sibling bundles are." "depot ci vars add SIBLINGS_REGISTRY --value '<org-id>.registry.depot.dev/siblings'"
+  [ -n "${DEPOT_TOKEN:-}" ] || die "DEPOT_TOKEN is not set: only a Depot CI job reaches the bundles, with the token it injects."
+  command -v oras >/dev/null 2>&1 || die "oras is not on PATH. mise.toml pins it." "mise install"
+  [ -z "${logged_in:-}" ] || return 0
+  printf '%s' "$DEPOT_TOKEN" | oras login --username x-token --password-stdin "${SIBLINGS_REGISTRY%%/*}" >/dev/null
+  logged_in=1
+}
+
+# This commit as a bundle at a tag of its own, and at main too when it is main.
+publish() {
+  registry
+  commit=$(git rev-parse HEAD)
+  committed=$(git show -s --format=%ct HEAD)
+  # Inside the clone, never a temporary directory: oras runs from here, and mise's shim takes
+  # the version from the mise.toml of the directory it runs in.
+  work="$(git rev-parse --absolute-git-dir)/mountaya/siblings"
+  rm -rf "$work"
+  mkdir -p "$work"
+  # HEAD and every branch the checkout fetched, so a reader can tell whether a commit is on main.
+  git bundle create --quiet "$work/$self.bundle" HEAD --remotes
+  (cd "$work" && oras push --artifact-type application/vnd.mountaya.sibling.v1 --annotation "org.opencontainers.image.revision=$commit" --annotation "com.mountaya.sibling.committed=$committed" "$SIBLINGS_REGISTRY/$self:$commit" "$self.bundle:application/x-git-bundle" >/dev/null)
+  printf '%s at %s published\n' "$self" "$commit"
+  [ "$commit" = "$(git rev-parse -q --verify refs/remotes/origin/main || true)" ] || { rm -rf "$work"; return 0; }
+  # main only moves forward: a run that lost the race to a newer push of main leaves main there.
+  # History says which is newer where one descends from the other. Where main was rewritten, or
+  # was pushed after this checkout, which therefore lacks it, the commit times do.
+  current=$(oras manifest fetch "$SIBLINGS_REGISTRY/$self:main" 2>/dev/null || true)
+  at=$(printf '%s' "$current" | sed -n 's/.*"org\.opencontainers\.image\.revision": *"\([0-9a-f]*\)".*/\1/p')
+  then_committed=$(printf '%s' "$current" | sed -n 's/.*"com\.mountaya\.sibling\.committed": *"\([0-9]*\)".*/\1/p')
+  known=no
+  [ -z "$at" ] || ! git cat-file -e "$at^{commit}" 2>/dev/null || known=yes
+  if [ -z "$at" ]; then
+    newer=yes
+  elif [ "$known" = yes ] && git merge-base --is-ancestor "$at" "$commit"; then
+    newer=yes
+  elif [ "$known" = yes ] && git merge-base --is-ancestor "$commit" "$at"; then
+    newer=no
+  elif [ "$committed" -gt "${then_committed:-0}" ]; then
+    newer=yes
+  else
+    newer=no
+  fi
+  if [ "$newer" = yes ]; then
+    oras tag "$SIBLINGS_REGISTRY/$self:$commit" main >/dev/null
+    printf '%s main is %s\n' "$self" "$commit"
+  else
+    printf '%s main stays at %s, newer than %s\n' "$self" "$at" "$commit"
+  fi
+  rm -rf "$work"
+}
+
+# ../<name> at <commit>, from the bundle its own CI published, with origin/main where its main is now.
+fetch_bundle() {
+  registry
+  # Inside the clone, as for publish: mise's shim resolves oras from here.
+  work="$(git rev-parse --absolute-git-dir)/mountaya/siblings/$1"
+  rm -rf "$work"
+  mkdir -p "$work"
+  if ! out=$(oras pull --output "$work/at" "$SIBLINGS_REGISTRY/$1:$2" 2>&1); then
+    printf '%s\n' "$out" >&2
+    die "The registry holds no bundle of $1 at $2." "$1's CI publishes one for every pushed commit: wait for its run on $2 to pass its publish step, or re-run it."
+  fi
+  if ! out=$(oras pull --output "$work/main" "$SIBLINGS_REGISTRY/$1:main" 2>&1); then
+    printf '%s\n' "$out" >&2
+    die "The registry holds no bundle of $1's main." "$1's CI publishes it on every push of main: re-run its last run on main."
+  fi
+  git -c init.defaultBranch=main init --quiet "../$1"
+  git -C "../$1" fetch --quiet "$work/at/$1.bundle" HEAD '+refs/remotes/origin/*:refs/remotes/origin/*'
+  git -C "../$1" fetch --quiet "$work/main/$1.bundle" '+refs/remotes/origin/main:refs/remotes/origin/main'
+  rm -rf "$work"
 }
 
 checkout() {
   check
-  # The job's own token reaches only this repository, and every Entire repository a public one can read when
-  # it is public too. A token of their own, when CI holds one, reads private siblings as well.
-  if [ -n "${ENTIRE_SIBLINGS_TOKEN:-}" ]; then ENTIRE_TOKEN=$ENTIRE_SIBLINGS_TOKEN; export ENTIRE_TOKEN; fi
   for name in $siblings; do
     [ ! -e "../$name" ] || die "../$name already exists, and checkout never overwrites one."
-    case " $github " in *" $name "*) ;; *) command -v git-remote-entire >/dev/null 2>&1 || die "git-remote-entire is not installed, and $name lives on Entire." 'curl -fsSL https://entire.com/install.sh | bash' ;; esac
     commit=$(pinned "$name")
     printf '%s at %s\n' "$name" "$commit"
-    git clone --quiet --no-checkout "$(url "$name")" "../$name"
+    case " $github " in
+      *" $name "*) git clone --quiet --no-checkout 'https://github.com/mountayaapp'/"$name.git" "../$name" ;;
+      *) fetch_bundle "$name" "$commit" ;;
+    esac
     git -C "../$name" checkout --quiet --detach "$commit"
   done
 }
@@ -90,6 +160,7 @@ case "${1:-}" in
   pin) shift; pin "$@" ;;
   check) check ;;
   checkout) checkout ;;
+  publish) publish ;;
   -h | --help) sed -n '2,/^set -eu$/p' "$0" | sed -n 's/^# \{0,1\}//p' ;;
-  *) die "Usage: sh .agents/siblings pin [<repository>...] | check | checkout" ;;
+  *) die "Usage: sh .agents/siblings pin [<repository>...] | check | checkout | publish" ;;
 esac

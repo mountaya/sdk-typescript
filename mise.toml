@@ -24,6 +24,9 @@ node = "26.10.0"
 npm = "11.21.0"
 # Reads CI's runs and runs its gate on local changes (`depot ci run --workflow .depot/workflows/ci.yml`).
 depot = "2.103.5"
+# Moves the git bundles of siblings in CI: publishes each pushed commit of this one for the repositories
+# that read it, and fetches those siblings.lock pins (`sh .agents/siblings publish`, `checkout`).
+oras = "1.3.6"
 
 # The whole gate, which CI runs on every push: `npm run ci` on the floor, then on the pin.
 # Each run's first step is its own `npm ci`, on the Node that run is on, so nothing is installed

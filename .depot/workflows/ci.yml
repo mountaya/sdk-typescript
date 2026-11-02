@@ -2,7 +2,8 @@
 #
 # The gate, `mise run ci` (tests and the build), on Depot CI. Each job's result shows as a
 # check on the commit in Entire. Pre-commit runs `mise run ci:quick` where the commit is made.
-# The repositories the gate reads beside this one are cloned at the commits siblings.lock pins.
+# Every pushed commit is published as a git bundle, which the repositories that read this one fetch.
+# The repositories the gate reads beside this one are fetched at the commits siblings.lock pins.
 name: ci
 on:
   push:
@@ -25,15 +26,16 @@ jobs:
       - uses: jdx/mise-action@v2
         with:
           github_token: ${{ secrets.MISE_GITHUB_TOKEN }}
-      - name: Entire's git helper, which clones entire:// repositories
-        run: |
-          curl -fsSL https://entire.com/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: This commit, as the bundle the repositories that read this one fetch
+        run: sh .agents/siblings publish
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+          SIBLINGS_REGISTRY: ${{ vars.SIBLINGS_REGISTRY }}
       - name: Siblings, at the commits siblings.lock pins
         run: sh .agents/siblings checkout
         env:
-          ENTIRE_SIBLINGS_TOKEN: ${{ secrets.ENTIRE_SIBLINGS_TOKEN }}
-          ENTIRE_GIT_BASE: ${{ vars.ENTIRE_GIT_BASE }}
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+          SIBLINGS_REGISTRY: ${{ vars.SIBLINGS_REGISTRY }}
       - name: Setup
         run: |
           npm ci
