@@ -1,0 +1,17 @@
+{
+  "name": "consumer-install-commonjs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A CommonJS program before the SDK is installed: React and its server renderer, loaded through require as Jest's default and a CommonJS server render load them.",
+  "type": "commonjs",
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

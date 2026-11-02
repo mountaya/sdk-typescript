@@ -1,0 +1,422 @@
+{
+  "author": "Mountaya",
+  "bugs": {
+    "email": "support@mountaya.com"
+  },
+  "dependencies": {
+    "@types/geojson": "7946.0.16"
+  },
+  "description": "Render Mountaya data on MapLibre GL JS. Never calls fetch.",
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@maplibre/maplibre-gl-directions": "^0.10.1",
+    "@mountaya/client": "0.1.0",
+    "@types/node": "26.6.5",
+    "@typescript/typescript6": "6.0.2",
+    "happy-dom": "21.0.3",
+    "lucide-static": "1.59.0",
+    "publint": "0.3.25",
+    "terra-draw": "^1.38.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0",
+    "tsup": "9.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.4",
+    "vitest": "5.0.5"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "exports": {
+    ".": {
+      "@mountaya/source": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./agent": {
+      "@mountaya/source": "./src/agent/index.ts",
+      "import": {
+        "types": "./dist/agent/index.d.ts",
+        "default": "./dist/agent/index.js"
+      },
+      "require": {
+        "types": "./dist/agent/index.d.cts",
+        "default": "./dist/agent/index.cjs"
+      }
+    },
+    "./camera": {
+      "@mountaya/source": "./src/camera/index.ts",
+      "import": {
+        "types": "./dist/camera/index.d.ts",
+        "default": "./dist/camera/index.js"
+      },
+      "require": {
+        "types": "./dist/camera/index.d.cts",
+        "default": "./dist/camera/index.cjs"
+      }
+    },
+    "./collab": {
+      "@mountaya/source": "./src/collab/index.ts",
+      "import": {
+        "types": "./dist/collab/index.d.ts",
+        "default": "./dist/collab/index.js"
+      },
+      "require": {
+        "types": "./dist/collab/index.d.cts",
+        "default": "./dist/collab/index.cjs"
+      }
+    },
+    "./data": {
+      "@mountaya/source": "./src/data/index.ts",
+      "import": {
+        "types": "./dist/data/index.d.ts",
+        "default": "./dist/data/index.js"
+      },
+      "require": {
+        "types": "./dist/data/index.d.cts",
+        "default": "./dist/data/index.cjs"
+      }
+    },
+    "./editor": {
+      "@mountaya/source": "./src/editor/index.ts",
+      "import": {
+        "types": "./dist/editor/index.d.ts",
+        "default": "./dist/editor/index.js"
+      },
+      "require": {
+        "types": "./dist/editor/index.d.cts",
+        "default": "./dist/editor/index.cjs"
+      }
+    },
+    "./errors": {
+      "@mountaya/source": "./src/errors/index.ts",
+      "import": {
+        "types": "./dist/errors/index.d.ts",
+        "default": "./dist/errors/index.js"
+      },
+      "require": {
+        "types": "./dist/errors/index.d.cts",
+        "default": "./dist/errors/index.cjs"
+      }
+    },
+    "./geo": {
+      "@mountaya/source": "./src/geo/index.ts",
+      "import": {
+        "types": "./dist/geo/index.d.ts",
+        "default": "./dist/geo/index.js"
+      },
+      "require": {
+        "types": "./dist/geo/index.d.cts",
+        "default": "./dist/geo/index.cjs"
+      }
+    },
+    "./i18n": {
+      "@mountaya/source": "./src/i18n/index.ts",
+      "import": {
+        "types": "./dist/i18n/index.d.ts",
+        "default": "./dist/i18n/index.js"
+      },
+      "require": {
+        "types": "./dist/i18n/index.d.cts",
+        "default": "./dist/i18n/index.cjs"
+      }
+    },
+    "./i18n/fr": {
+      "@mountaya/source": "./src/i18n/fr/index.ts",
+      "import": {
+        "types": "./dist/i18n/fr/index.d.ts",
+        "default": "./dist/i18n/fr/index.js"
+      },
+      "require": {
+        "types": "./dist/i18n/fr/index.d.cts",
+        "default": "./dist/i18n/fr/index.cjs"
+      }
+    },
+    "./icons": {
+      "@mountaya/source": "./src/icons/index.ts",
+      "import": {
+        "types": "./dist/icons/index.d.ts",
+        "default": "./dist/icons/index.js"
+      },
+      "require": {
+        "types": "./dist/icons/index.d.cts",
+        "default": "./dist/icons/index.cjs"
+      }
+    },
+    "./layers": {
+      "@mountaya/source": "./src/layers/index.ts",
+      "import": {
+        "types": "./dist/layers/index.d.ts",
+        "default": "./dist/layers/index.js"
+      },
+      "require": {
+        "types": "./dist/layers/index.d.cts",
+        "default": "./dist/layers/index.cjs"
+      }
+    },
+    "./map-client": {
+      "@mountaya/source": "./src/map-client/index.ts",
+      "import": {
+        "types": "./dist/map-client/index.d.ts",
+        "default": "./dist/map-client/index.js"
+      },
+      "require": {
+        "types": "./dist/map-client/index.d.cts",
+        "default": "./dist/map-client/index.cjs"
+      }
+    },
+    "./package.json": "./package.json",
+    "./profile": {
+      "@mountaya/source": "./src/profile/index.ts",
+      "import": {
+        "types": "./dist/profile/index.d.ts",
+        "default": "./dist/profile/index.js"
+      },
+      "require": {
+        "types": "./dist/profile/index.d.cts",
+        "default": "./dist/profile/index.cjs"
+      }
+    },
+    "./seams": {
+      "@mountaya/source": "./src/seams/index.ts",
+      "import": {
+        "types": "./dist/seams/index.d.ts",
+        "default": "./dist/seams/index.js"
+      },
+      "require": {
+        "types": "./dist/seams/index.d.cts",
+        "default": "./dist/seams/index.cjs"
+      }
+    },
+    "./search": {
+      "@mountaya/source": "./src/search/index.ts",
+      "import": {
+        "types": "./dist/search/index.d.ts",
+        "default": "./dist/search/index.js"
+      },
+      "require": {
+        "types": "./dist/search/index.d.cts",
+        "default": "./dist/search/index.cjs"
+      }
+    },
+    "./style": {
+      "@mountaya/source": "./src/style/index.ts",
+      "import": {
+        "types": "./dist/style/index.d.ts",
+        "default": "./dist/style/index.js"
+      },
+      "require": {
+        "types": "./dist/style/index.d.cts",
+        "default": "./dist/style/index.cjs"
+      }
+    },
+    "./styles.css": "./dist/styles.css",
+    "./maplibre-worker.mjs": "./dist/maplibre-worker.mjs",
+    "./testing": {
+      "@mountaya/source": "./src/testing/index.ts",
+      "import": {
+        "types": "./dist/testing/index.d.ts",
+        "default": "./dist/testing/index.js"
+      },
+      "require": {
+        "types": "./dist/testing/index.d.cts",
+        "default": "./dist/testing/index.cjs"
+      }
+    },
+    "./timezone": {
+      "@mountaya/source": "./src/timezone/index.ts",
+      "import": {
+        "types": "./dist/timezone/index.d.ts",
+        "default": "./dist/timezone/index.js"
+      },
+      "require": {
+        "types": "./dist/timezone/index.d.cts",
+        "default": "./dist/timezone/index.cjs"
+      }
+    },
+    "./units": {
+      "@mountaya/source": "./src/units/index.ts",
+      "import": {
+        "types": "./dist/units/index.d.ts",
+        "default": "./dist/units/index.js"
+      },
+      "require": {
+        "types": "./dist/units/index.d.cts",
+        "default": "./dist/units/index.cjs"
+      }
+    },
+    "./video": {
+      "@mountaya/source": "./src/video/index.ts",
+      "import": {
+        "types": "./dist/video/index.d.ts",
+        "default": "./dist/video/index.js"
+      },
+      "require": {
+        "types": "./dist/video/index.d.cts",
+        "default": "./dist/video/index.cjs"
+      }
+    },
+    "./view": {
+      "@mountaya/source": "./src/view/index.ts",
+      "import": {
+        "types": "./dist/view/index.d.ts",
+        "default": "./dist/view/index.js"
+      },
+      "require": {
+        "types": "./dist/view/index.d.cts",
+        "default": "./dist/view/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE.txt",
+    "LICENCE.fr.txt",
+    "THIRD-PARTY-NOTICES.txt"
+  ],
+  "homepage": "https://mountaya.com",
+  "keywords": [
+    "mountaya",
+    "elements",
+    "maplibre",
+    "map",
+    "gis",
+    "vector-tiles"
+  ],
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "name": "@mountaya/elements",
+  "peerDependencies": {
+    "@maplibre/maplibre-gl-directions": "^0.10.1",
+    "@mountaya/client": "0.1.0",
+    "maplibre-gl": "^6.10.0",
+    "mediabunny": "^1.61.6",
+    "terra-draw": "^1.38.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "packages/elements",
+    "type": "git",
+    "url": "https://entire.com/et/mountaya/sdk-typescript"
+  },
+  "scripts": {
+    "attw": "attw --pack . --exclude-entrypoints ./styles.css --exclude-entrypoints ./maplibre-worker.mjs",
+    "build": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup && node scripts/build-worker.mjs && node ../../scripts/compose-styles.mjs",
+    "dev": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup --watch",
+    "generate:glyphs": "node scripts/generate-glyphs.mjs",
+    "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
+    "generate:worker": "node scripts/build-worker.mjs",
+    "lint": "npm run typecheck && node scripts/generate-glyphs.mjs --check && node scripts/build-worker.mjs --check && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
+    "prepublishOnly": "npm run build && npm run publint && npm run attw",
+    "publint": "publint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "node ../../scripts/typecheck.mjs"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "agent": [
+        "./dist/agent/index.d.ts"
+      ],
+      "camera": [
+        "./dist/camera/index.d.ts"
+      ],
+      "collab": [
+        "./dist/collab/index.d.ts"
+      ],
+      "data": [
+        "./dist/data/index.d.ts"
+      ],
+      "editor": [
+        "./dist/editor/index.d.ts"
+      ],
+      "errors": [
+        "./dist/errors/index.d.ts"
+      ],
+      "geo": [
+        "./dist/geo/index.d.ts"
+      ],
+      "i18n": [
+        "./dist/i18n/index.d.ts"
+      ],
+      "i18n/fr": [
+        "./dist/i18n/fr/index.d.ts"
+      ],
+      "icons": [
+        "./dist/icons/index.d.ts"
+      ],
+      "layers": [
+        "./dist/layers/index.d.ts"
+      ],
+      "map-client": [
+        "./dist/map-client/index.d.ts"
+      ],
+      "profile": [
+        "./dist/profile/index.d.ts"
+      ],
+      "seams": [
+        "./dist/seams/index.d.ts"
+      ],
+      "search": [
+        "./dist/search/index.d.ts"
+      ],
+      "style": [
+        "./dist/style/index.d.ts"
+      ],
+      "testing": [
+        "./dist/testing/index.d.ts"
+      ],
+      "timezone": [
+        "./dist/timezone/index.d.ts"
+      ],
+      "units": [
+        "./dist/units/index.d.ts"
+      ],
+      "video": [
+        "./dist/video/index.d.ts"
+      ],
+      "view": [
+        "./dist/view/index.d.ts"
+      ]
+    }
+  },
+  "version": "0.1.0",
+  "peerDependenciesMeta": {
+    "@maplibre/maplibre-gl-directions": {
+      "optional": true
+    },
+    "@mountaya/client": {
+      "optional": true
+    },
+    "maplibre-gl": {
+      "optional": true
+    },
+    "mediabunny": {
+      "optional": true
+    },
+    "terra-draw": {
+      "optional": true
+    },
+    "terra-draw-maplibre-gl-adapter": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `nodenext` rather than the base's `Bundler`, because nothing bundles this. It is the
+    // resolver Node itself runs, so an import that type-checks here is one Node can load. That is
+    // the whole question this example is for, and the one a bundler answers instead everywhere
+    // else in `examples/`.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // No DOM. The base config carries it because the rendering packages need real elements;
+    // a Node program that reached for `document` would compile under that lib and crash on
+    // the first line, so this narrows it back to the standard library Node implements.
+    "lib": ["ES2023"],
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

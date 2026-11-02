@@ -1,0 +1,67 @@
+# The one place this repository's toolchain is written. `mise install` installs what it names,
+# the git hooks run their task through `mise run`, and `sh .agents/setup` does both.
+#
+# Kept to what mise loads without being asked to trust the file: `min_version`, plain version
+# strings and tasks with no template in them. Every contributor's shell then reads it the same
+# way, and none is stopped by a prompt, the git hooks included, whose stdin is closed.
+#
+# The gate runs on two Nodes: the floor every `engines.node` states, and the pin below. The
+# floor is written a second time, in the `ci` task, because a task that read it out of
+# package.json would need a template, and a template is what asks for trust.
+# scripts/packaging.test.mjs holds the two copies to each other, and the header of
+# scripts/ci.mjs gives the reason for each end. `min_version` is a floor, not a pin.
+
+min_version = "2026.9.15"
+
+[tools]
+# The version this repository is developed on, the ceiling the gate runs on, and the Node a
+# release is built on: scripts/release-preflight.mjs refuses any other.
+node = "26.10.0"
+
+# A different Node ships a different npm, and two npm versions do not always write the same
+# package-lock.json. Pinned beside Node so the lockfile has one author whichever Node installed
+# it. `packageManager` in package.json quotes this value.
+npm = "11.21.0"
+# Reads CI's runs and runs its gate on local changes (`depot ci run --workflow .depot/workflows/ci.yml`).
+depot = "2.103.5"
+
+# The whole gate, which CI runs on every push: `npm run ci` on the floor, then on the pin.
+# Each run's first step is its own `npm ci`, on the Node that run is on, so nothing is installed
+# here. `mise exec node@<floor>` overrides the Node pin for that run and nothing else, so npm
+# stays the version pinned above and the lockfile has one author on either Node. The floor runs
+# first and a failure there stops the gate: a change that breaks the floor is not ready on the
+# ceiling either. The ceiling runs last, so the `node_modules` left behind is the one installed
+# on the Node this repository is developed on.
+
+[tasks.ci]
+description = "npm run ci on the Node floor, then on the pinned Node. CI runs it on every push"
+run = [
+  "mise exec node@22.18.0 -- npm run ci",
+  "npm run ci",
+]
+
+# What every commit runs: formatting and linting. Tests and the build wait for the push.
+[tasks."ci:quick"]
+description = "Formatting and linting. The pre-commit hook runs it"
+run = "npm run lint"
+
+[tasks.lint]
+description = "Formatting and linting across every package"
+run = "npm run lint"
+
+[tasks.test]
+description = "Vitest across every package, and the script and consumer tests"
+run = "npm run test"
+
+[tasks.build]
+description = "Every package"
+run = "npm run build"
+
+[tasks.format]
+description = "Biome's fixes over the whole tree"
+run = "npm run lint:biome -- --write"
+
+# Whether the renderer draws: no gate runs it, and `npm run release` does before it publishes.
+[tasks."ci:browser"]
+description = "The Playwright suites under tests/browser"
+run = ["npx playwright install chromium", "npm run test:browser"]

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      // No `dist/`, because there is nothing to bundle. This example's "build" is the type-check
+      // against the packages' SOURCE, which is the same gate the browser examples run through
+      // Vite, stated for a toolchain with no bundler in it. Without this override turbo warns
+      // about missing outputs on every run.
+      "outputs": []
+    }
+  }
+}

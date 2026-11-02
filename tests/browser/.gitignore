@@ -1,0 +1,4 @@
+# Playwright's own output. Both are run artefacts: a trace zip and an HTML report, written on
+# every run and meaningful only to the run that wrote them.
+playwright-report/
+test-results/

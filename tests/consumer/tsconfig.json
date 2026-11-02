@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Two bases, later wins: the shipped compiler options, then the test overlay that gives them
+  // Node. Neither carries a path, for the reason `tsconfig.base.json` states.
+  "extends": ["../../tsconfig.base.json", "../../tsconfig.test.base.json"],
+  "compilerOptions": {
+    // The one option this directory adds, and the reason it is not inherited: every package
+    // here type-checks its siblings through their BUILT declarations, which is correct for a
+    // package, since it is what a consumer resolves. These suites are the opposite case. Their
+    // vitest config resolves `@mountaya/source` so the specifiers mean `src/`, and a `tsc` that
+    // kept the default would check last build's declarations while the suite ran this tree's
+    // source. The two would disagree silently, which is the shape of defect this directory
+    // exists to catch rather than to commit.
+    "customConditions": ["@mountaya/source"],
+    // The transform every React package here compiles with, so a `.tsx` under `composition/`
+    // is checked the same way the components it mounts are. `react-jsx` rather than `react`
+    // because that is what those packages declare, and a suite compiled through the other one
+    // would type-check against a `React` binding no file imports.
+    "jsx": "react-jsx",
+    // Nothing is emitted and the program is one directory, so the root is this directory.
+    "rootDir": "."
+  },
+  "include": ["."]
+}

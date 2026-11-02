@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Two bases, later wins: this package's own shipped config, then the test overlay that gives
+  // it Node. The paths below are the overlay's real content and stay here for the reason
+  // tsconfig.base.json gives — `${configDir}` is not read by every tool in the chain.
+  "extends": ["./tsconfig.json", "../../tsconfig.test.base.json"],
+  "compilerOptions": {
+    // The shipped config roots emit at `src`. Nothing is emitted here, and the program spans
+    // two directories, so the root is the package.
+    "rootDir": "."
+  },
+  "exclude": [],
+  // `test` holds the harnesses the suites share. They are typechecked here and nowhere else:
+  // the shipped config compiles `src` alone, because `src` is what the tarball carries.
+  //
+  // Naming `test` where no such directory exists is inert rather than an error, which is what
+  // lets one shape serve a package with shared harnesses and a package whose suites each stand
+  // alone.
+  //
+  // `vitest.config.ts` is typechecked here as well: it is the suites' own configuration, and an
+  // option the runner renames or retypes then fails this check rather than passing silently
+  // into a run that ignores it.
+  //
+  // `tsup.config.ts` is typechecked here for the same reason: it is the build's configuration,
+  // and no other program reads it.
+  "include": ["src", "test", "tsup.config.ts", "vitest.config.ts"]
+}

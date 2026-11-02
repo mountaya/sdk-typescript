@@ -1,0 +1,30 @@
+import { useEffect } from "react";
+
+import { useMountayaMap } from "@mountaya/elements-react";
+
+import { useCollectionScope } from "../../headless/hooks/useCollectionScope.js";
+
+/**
+ * useStudioLayersScope reads the layers manifest of the map in context for the studio's scope: the
+ * organization whose collections the sidenav shows, or the personal space.
+ *
+ * The API answers a manifest for the scope it is read for, the overlays that scope draws, and
+ * every tile URL of an overlay it lists names the scope. So the map the studio draws on reads the
+ * one of the scope the reader is in (`MountayaMap.setLayersOrganization`), and every surface that
+ * reads the manifest off that map, the layers panel, the overlay and enrichment bindings, follows
+ * it as the reader moves from one scope to another.
+ *
+ * The scope is the collection scope the studio's URL names, with the personal space in any
+ * spelling folded to none, which the API reads as the personal space. A studio with no URL seam
+ * is in the personal space, and a map in context the scope is stated to once per change.
+ *
+ * Inert while no map is in context.
+ */
+export const useStudioLayersScope = (): void => {
+  const map = useMountayaMap();
+  const scope = useCollectionScope();
+
+  useEffect(() => {
+    map?.setLayersOrganization(scope ?? null);
+  }, [map, scope]);
+};

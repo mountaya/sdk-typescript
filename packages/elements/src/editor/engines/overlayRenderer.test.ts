@@ -1,0 +1,820 @@
+// @vitest-environment happy-dom
+
+import type { Map as MapLibreMap } from "maplibre-gl";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+import type { TileSchema } from "@mountaya/client";
+
+import type { MapEventEngine } from "../../compose/engines/events.js";
+import {
+  ITINERARY_CASING_LAYER_SUFFIX,
+  ITINERARY_LINE_SOURCE_LAYER,
+  ITINERARY_POINT_SOURCE_LAYER,
+} from "../../layers/rules/itineraries.js";
+import { ZONE_FILL_SOURCE_LAYER } from "../../layers/rules/zones.js";
+import { createMountayaMapDouble } from "../../testing/mountayaMap.js";
+import type { ItineraryEmphasis } from "../rules/contract.js";
+import { DIRECTION_CHEVRON_ICON_SIZE, DIRECTION_CHEVRON_OPACITY } from "./directionArrows.js";
+import { OverlayRenderer } from "./overlayRenderer.js";
+
+/**
+ * FakeLayer is the slice of a MapLibre style layer the renderer reads back: its id,
+ * type, and the paint/filter/layout it was added with. setPaintProperty / setFilter
+ * mutate it in place so a test asserts the renderer's writes by reading the record.
+ */
+interface FakeLayer {
+  filter?: unknown;
+  id: string;
+  layout?: Record<string, unknown>;
+  maxzoom?: number;
+  minzoom?: number;
+  paint?: Record<string, unknown>;
+  source?: string;
+  "source-layer"?: string;
+  type: string;
+}
+
+/**
+ * FakeMap models the slice of the MapLibre map the OverlayRenderer touches: a layer
+ * registry the ordered-insert + the apply* folds read and mutate, a source registry,
+ * an image registry (so the construct-time prebake + the direction sprite warm-load
+ * are no-ops), a current zoom, and getLayersOrder so beforeIdForRank can resolve an
+ * anchor (getStyle keeps the full specs readable beside it). It records the full
+ * layer specs so a test reads each layer's paint/filter/layout and asserts the
+ * synthetic direction layers the renderer stands up.
+ *
+ * `isStyleLoaded` and `fire` are the two the SLOTS need: a mount is held until the map
+ * reports itself ready to take sources and layers, and a slot write that fails goes to
+ * the map's error stream, where a tile 404 and a style parse failure already arrive, and
+ * where `firedEvents` lets a test read it back rather than meet it as a bare rejection.
+ */
+class FakeMap {
+  readonly layers = new Map<string, FakeLayer>();
+  readonly sources = new Map<string, unknown>();
+  readonly images = new Set<string>();
+  readonly firedEvents: Array<{ error: Error; type: string }> = [];
+  zoom = 14;
+
+  isStyleLoaded(): boolean {
+    return true;
+  }
+
+  fire(type: string, payload: { error: Error }): this {
+    this.firedEvents.push({ error: payload.error, type });
+
+    return this;
+  }
+
+  getStyle(): { layers: FakeLayer[] } {
+    return { layers: [...this.layers.values()] };
+  }
+
+  getLayersOrder(): string[] {
+    return [...this.layers.keys()];
+  }
+
+  getSource(id: string): unknown {
+    return this.sources.get(id);
+  }
+
+  addSource(id: string, source: unknown): void {
+    this.sources.set(id, source);
+  }
+
+  removeSource(id: string): void {
+    this.sources.delete(id);
+  }
+
+  getLayer(id: string): FakeLayer | undefined {
+    return this.layers.get(id);
+  }
+
+  addLayer(layer: FakeLayer): void {
+    this.layers.set(layer.id, layer);
+  }
+
+  removeLayer(id: string): void {
+    this.layers.delete(id);
+  }
+
+  setPaintProperty(layerId: string, name: string, value: unknown): void {
+    const layer = this.layers.get(layerId);
+    if (layer) {
+      layer.paint = { ...layer.paint, [name]: value };
+    }
+  }
+
+  setLayoutProperty(layerId: string, name: string, value: unknown): void {
+    const layer = this.layers.get(layerId);
+    if (layer) {
+      layer.layout = { ...layer.layout, [name]: value };
+    }
+  }
+
+  setFilter(layerId: string, filter: unknown): void {
+    const layer = this.layers.get(layerId);
+    if (layer) {
+      layer.filter = filter;
+    }
+  }
+
+  getZoom(): number {
+    return this.zoom;
+  }
+
+  hasImage(id: string): boolean {
+    return this.images.has(id);
+  }
+
+  addImage(id: string): void {
+    this.images.add(id);
+  }
+
+  triggerRepaint(): void {}
+}
+
+const asMap = (fake: FakeMap): MapLibreMap => fake as unknown as MapLibreMap;
+
+/**
+ * FakeEvents stubs the slice of MapEventEngine the renderer drives: `on` records layer and
+ * map-level subscriptions, `setMissingImageResolver` records the construct-time sprite
+ * resolver, and `afterStyleLoad` runs its callback SYNCHRONOUSLY so a test reads the
+ * post-add layer state without awaiting a style-load event: the renderer batches every
+ * source/layer write behind it.
+ */
+class FakeEvents {
+  on = vi.fn();
+
+  setMissingImageResolver = vi.fn<(resolver: (id: string) => void | Promise<void>) => void>();
+
+  afterStyleLoad(fn: () => void): void {
+    fn();
+  }
+}
+
+const asEvents = (fake: FakeEvents): MapEventEngine => fake as unknown as MapEventEngine;
+
+/** lineLayer builds an itinerary line manifest layer. */
+const lineLayer = (id: string): TileSchema.TileLayer => ({
+  id,
+  key: "itinerary-line",
+  layout: null,
+  paint: { "line-color": "#ff0000", "line-width": 4 },
+  source: "itinerary",
+  source_layer: ITINERARY_LINE_SOURCE_LAYER,
+  type: "line",
+  zoom_max: 22,
+  zoom_min: 6,
+});
+
+/**
+ * casingLayer builds the white outline manifest layer the backend emits beneath
+ * the itinerary lines. It shares the line source-layer, so only the id suffix
+ * separates the two, which is exactly what the renderer folds key off.
+ */
+const casingLayer = (id: string): TileSchema.TileLayer => ({
+  ...lineLayer(id),
+  paint: { "line-color": "#ffffff", "line-opacity": 0.9, "line-width": 7 },
+});
+
+/** pointLayer builds an itinerary point manifest layer carrying the waypoint zoom. */
+const pointLayer = (id: string, zoomMin: number, zoomMax: number): TileSchema.TileLayer => ({
+  id,
+  key: "itinerary-point",
+  layout: null,
+  paint: null,
+  source: "itinerary",
+  source_layer: ITINERARY_POINT_SOURCE_LAYER,
+  type: "symbol",
+  zoom_max: zoomMax,
+  zoom_min: zoomMin,
+});
+
+/** itinerarySource builds a vector tile source carrying the given itinerary layers. */
+const itinerarySource = (layers: TileSchema.TileLayer[]): TileSchema.TileSource => ({
+  id: "itinerary",
+  layers,
+  tiles: ["https://tiles.example/itinerary/{z}/{x}/{y}"],
+  type: "vector",
+  zoom_max: 22,
+  zoom_min: 0,
+});
+
+const FLOW_SUFFIX = "__direction-flow";
+const CHEVRON_SUFFIX = "__direction-chevron";
+const EDIT_GHOST_SUFFIX = "__edit-ghost";
+const ZONE_STRIPE_SUFFIX = "__zone-stripe";
+const ZONE_CLOCK_SUFFIX = "__zone-clock";
+
+/**
+ * settle waits until every slot write `renderer` has queued has landed.
+ *
+ * Mounting a manifest source is asynchronous (it is held until the map is ready to take
+ * sources and layers) and every slot write is chained onto one tail so the last call wins,
+ * so a test that asserted straight after the call would read the map before the write landed.
+ * That tail is the signal the writes settle on, so this awaits it rather than a timer that
+ * happens to outlast it: it holds under fake timers, and it cannot pass early on a slow turn.
+ *
+ * The tail is private, because no caller of the renderer needs its bookkeeping, so it is read by
+ * name and checked: a tail that moves fails here, loudly, rather than leaving every assertion
+ * below racing the write it was meant to wait for.
+ */
+const settle = async (renderer: OverlayRenderer): Promise<void> => {
+  const tail: unknown = Reflect.get(renderer, "slotWrites");
+  if (!(tail instanceof Promise)) {
+    throw new Error(
+      "OverlayRenderer holds no slot-write tail named `slotWrites`: point settle at the promise its slot writes chain onto.",
+    );
+  }
+
+  await tail;
+};
+
+/**
+ * zoneFillSource builds a vector tile source carrying one zone fill layer, the shape the
+ * synthetic stripe fill and clock badge are attached beside.
+ */
+const zoneFillSource = (): TileSchema.TileSource => ({
+  id: "zones",
+  layers: [
+    {
+      id: "zone-fills",
+      key: "zone-fill",
+      layout: null,
+      paint: null,
+      source: "zones",
+      source_layer: ZONE_FILL_SOURCE_LAYER,
+      type: "fill",
+      zoom_max: 22,
+      zoom_min: 0,
+    },
+  ],
+  tiles: ["https://tiles.example/zones/{z}/{x}/{y}"],
+  type: "vector",
+  zoom_max: 22,
+  zoom_min: 0,
+});
+
+// Stub the image decoder + the 2D canvas context for every test. Mounting a zone
+// manifest warms the clock sprite and the per-level diagonal-stripe patterns, both of which
+// rasterize a marker SVG through HTMLImageElement.decode + canvas.getContext("2d"), neither
+// of which happy-dom implements. Left unstubbed, those fire-and-forget rasterizations reject
+// with "could not get canvas 2D context" and surface as unhandled rejections that Vitest
+// flags. The stubs resolve them deterministically, the same shims icons.test.ts installs.
+// The rasterized bytes are never asserted here (this file tests the tile folds, not sprite
+// pixels), so a zeroed pixel block is enough.
+//
+// A `beforeEach` rather than a `beforeAll`, because `restoreMocks` takes every spy off
+// before each test and a spy made once would be gone before the first.
+beforeEach(() => {
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () =>
+      ({
+        drawImage: () => {},
+        getImageData: () => ({
+          data: new Uint8ClampedArray(4),
+          height: 1,
+          width: 1,
+        }),
+      }) as unknown as CanvasRenderingContext2D,
+  );
+});
+
+describe("OverlayRenderer direction indicators", () => {
+  let fake: FakeMap;
+  let events: FakeEvents;
+  let renderer: OverlayRenderer;
+
+  beforeEach(() => {
+    fake = new FakeMap();
+    events = new FakeEvents();
+    renderer = new OverlayRenderer(createMountayaMapDouble(asMap(fake)), asEvents(events));
+  });
+
+  test("adds a chevron layer per itinerary line source, at the waypoint zoom, with no flow", async () => {
+    // The points layer carries zoom 11..22; the indicator must inherit that band so
+    // the chevrons appear exactly when the waypoint pins do, not at the line's
+    // far-out zoom 6.
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    const chevron = fake.layers.get(`line-a${CHEVRON_SUFFIX}`);
+    expect(chevron).toBeDefined();
+
+    // The overview indicator is the static chevron symbol layer alone: no animated
+    // flow line, so an idle overview parks at ~0% GPU rather than repainting every
+    // frame for the flow's dasharray.
+    expect(fake.layers.has(`line-a${FLOW_SUFFIX}`)).toBe(false);
+
+    // The chevron binds the same vector source + source-layer as the base line, so it
+    // carries the segment_id / itinerary_id the emphasis + exclusion folds key on.
+    expect(chevron?.["source-layer"]).toBe(ITINERARY_LINE_SOURCE_LAYER);
+
+    // The indicator inherits the waypoint (point) layer's zoom band, not the line's.
+    expect(chevron?.minzoom).toBe(11);
+    expect(chevron?.maxzoom).toBe(22);
+
+    // The chevron carries the shared sprite layout.
+    expect(chevron?.type).toBe("symbol");
+    expect(chevron?.layout?.["icon-image"]).toBe("itinerary-direction");
+    expect(chevron?.layout?.["icon-size"]).toBe(DIRECTION_CHEVRON_ICON_SIZE);
+
+    // addTileSources folds the emphasis (mode none → line opacity 1) onto the
+    // indicator immediately, multiplying it by the chevron's subtle base: an
+    // understated accent rather than a hard mask.
+    expect(chevron?.paint?.["icon-opacity"]).toEqual(["*", 1, DIRECTION_CHEVRON_OPACITY]);
+  });
+
+  test("falls back to the line layer's zoom when the source carries no point layer", async () => {
+    renderer.addTileSources([itinerarySource([lineLayer("line-a")])]);
+    await settle(renderer);
+
+    // No itinerary_points layer in the source, so the indicator takes the line
+    // layer's own bounds (6..22) rather than leaving zoom undefined.
+    const chevron = fake.layers.get(`line-a${CHEVRON_SUFFIX}`);
+    expect(chevron?.minzoom).toBe(6);
+    expect(chevron?.maxzoom).toBe(22);
+  });
+
+  test("draws no flow layer for an overview source, only the static chevron", async () => {
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    // The overview indicator is the chevron alone: a GPU symbol layer with no per-frame
+    // cost, where a flow line would have to be stepped every frame for a map nobody is
+    // editing. Nothing here is animated, which is why the renderer holds no animator.
+    expect(fake.layers.has(`line-a${CHEVRON_SUFFIX}`)).toBe(true);
+    expect(fake.layers.has(`line-a${FLOW_SUFFIX}`)).toBe(false);
+  });
+
+  test("re-stating the same source draws it once and keeps the chevron layer", async () => {
+    const source = itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]);
+    renderer.addTileSources([source]);
+    await settle(renderer);
+
+    const layerCountAfterFirst = fake.layers.size;
+    const addSourceSpy = vi.spyOn(fake, "addSource");
+
+    // Restating unchanged content is a no-op: the slot already holds a structurally
+    // identical source, so it is skipped rather than re-mounted, which is what lets the
+    // hook that declares the manifest restate it on every render at no cost.
+    renderer.addTileSources([source]);
+    await settle(renderer);
+
+    expect(addSourceSpy).not.toHaveBeenCalled();
+    expect(fake.layers.size).toBe(layerCountAfterFirst);
+    expect(fake.layers.has(`line-a${CHEVRON_SUFFIX}`)).toBe(true);
+  });
+
+  test("a changed source under a live id is redrawn from the incoming manifest", async () => {
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    // The same source id carrying a different point band. Restating it is how the manifest
+    // is updated, so the redraw has to follow the incoming content rather than skip on the
+    // id alone: the chevron inherits the waypoint zoom, and a skip would leave it at 11.
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 13, 20)]),
+    ]);
+    await settle(renderer);
+
+    const chevron = fake.layers.get(`line-a${CHEVRON_SUFFIX}`);
+    expect(chevron?.minzoom).toBe(13);
+    expect(chevron?.maxzoom).toBe(20);
+    expect(fake.firedEvents).toEqual([]);
+  });
+
+  test("an itinerary emphasis multiplies the chevron opacity down for the unfocused route", async () => {
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    // Focus a different itinerary so line-a is unfocused: its line dims, and its
+    // companion chevron must dim with it via the same line-keyed expression.
+    const emphasis: ItineraryEmphasis = { id: "other-itinerary", mode: "itinerary" };
+    renderer.setItineraryEmphasis(emphasis);
+
+    const chevron = fake.layers.get(`line-a${CHEVRON_SUFFIX}`);
+
+    // The line-keyed `case` (full for the focused itinerary, dimmed otherwise), the
+    // SAME expression the base line carries, is multiplied by the chevron's subtle
+    // base, so it dims WITH its route yet keeps its accent weight rather than snapping
+    // to full opacity when focused.
+    const lineCase = ["case", ["==", ["get", "itinerary_id"], "other-itinerary"], 1, 0.25];
+    expect(chevron?.paint?.["icon-opacity"]).toEqual(["*", lineCase, DIRECTION_CHEVRON_OPACITY]);
+  });
+
+  test("an exclusion filters the matching segment off the chevron layer", async () => {
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    renderer.setItineraryExclusions({ segmentIds: ["seg-1"], waypointIds: [] });
+
+    // The chevron carries segment_id (it rides the line source-layer), so the segment
+    // exclusion drops it for the same segments as its line: a negated `in` over the
+    // excluded ids, with no manifest base filter to wrap.
+    const expected = ["all", ["!", ["in", ["get", "segment_id"], ["literal", ["seg-1"]]]]];
+    expect(fake.layers.get(`line-a${CHEVRON_SUFFIX}`)?.filter).toEqual(expected);
+  });
+
+  test("editing a segment hides its tile-copy chevron and restores it on clear", async () => {
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    // Mark seg-1 under edit: its tile copy of the chevron must go to opacity 0 so the
+    // live edit overlay (DirectionArrowLayer) is the only direction render, while
+    // every other segment keeps the emphasis-derived base opacity. The edited-segment
+    // `case` (0 for seg-1, the base line opacity otherwise) is multiplied by the
+    // chevron's subtle base, so seg-1 → 0 and the rest keep the accent.
+    renderer.setEditedSegment("seg-1");
+
+    const editedCase = ["case", ["==", ["get", "segment_id"], "seg-1"], 0, 1];
+    expect(fake.layers.get(`line-a${CHEVRON_SUFFIX}`)?.paint?.["icon-opacity"]).toEqual([
+      "*",
+      editedCase,
+      DIRECTION_CHEVRON_OPACITY,
+    ]);
+
+    // Clearing the edit re-folds the plain emphasis (none → line opacity 1), so the
+    // segment's chevron reappears at its subtle base.
+    renderer.setEditedSegment(null);
+    expect(fake.layers.get(`line-a${CHEVRON_SUFFIX}`)?.paint?.["icon-opacity"]).toEqual([
+      "*",
+      1,
+      DIRECTION_CHEVRON_OPACITY,
+    ]);
+  });
+
+  test("removing the source tears the chevron down with it", async () => {
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+    expect(fake.layers.has(`line-a${CHEVRON_SUFFIX}`)).toBe(true);
+
+    renderer.removeTileSources(["itinerary"]);
+    await settle(renderer);
+
+    // The chevron is a companion the manifest never named, so nothing would remove it if
+    // the teardown did not: it would outlive the source it points along.
+    expect(fake.layers.has(`line-a${CHEVRON_SUFFIX}`)).toBe(false);
+    expect(fake.layers.has(`line-a${FLOW_SUFFIX}`)).toBe(false);
+  });
+
+  test("removing a source takes its companion layers off before the source they bind", async () => {
+    // A zone source grows two companions the manifest does not carry (the diagonal-stripe
+    // fill and the clock badge) and both bind the manifest's own vector source. MapLibre
+    // refuses to remove a source a layer still references, so the teardown has to reach them
+    // by id: the source list alone cannot name them.
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+
+    expect(fake.layers.has(`zone-fills${ZONE_STRIPE_SUFFIX}`)).toBe(true);
+    expect(fake.layers.has(`zone-fills${ZONE_CLOCK_SUFFIX}`)).toBe(true);
+
+    const order: string[] = [];
+    vi.spyOn(fake, "removeLayer").mockImplementation((id: string) => {
+      order.push(`layer:${id}`);
+      fake.layers.delete(id);
+    });
+    vi.spyOn(fake, "removeSource").mockImplementation((id: string) => {
+      order.push(`source:${id}`);
+      fake.sources.delete(id);
+    });
+
+    renderer.removeTileSources(["zones"]);
+    await settle(renderer);
+
+    // Both companions come off, and both come off ahead of the source.
+    expect(order.indexOf(`layer:zone-fills${ZONE_STRIPE_SUFFIX}`)).toBeLessThan(
+      order.indexOf("source:zones"),
+    );
+    expect(order.indexOf(`layer:zone-fills${ZONE_CLOCK_SUFFIX}`)).toBeLessThan(
+      order.indexOf("source:zones"),
+    );
+    expect(fake.layers.size).toBe(0);
+    expect(fake.sources.size).toBe(0);
+    expect(fake.firedEvents).toEqual([]);
+  });
+
+  test("an organization segment color leaves the direction indicator's neutral accent alone", async () => {
+    // The flow + chevron ride the same itinerary_lines source-layer as the base line,
+    // but they are SYNTHETIC layers the renderer adds rather than manifest layers, so
+    // the segment-color fold (which walks the mounted manifest) never reaches them.
+    // That is deliberate: the indicator is a fixed white accent read ON TOP of the
+    // route, and tinting it the route's own color would erase it.
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+    const chevronBefore = { ...fake.layers.get(`line-a${CHEVRON_SUFFIX}`) };
+
+    renderer.setItinerarySegmentColor("#ff6b00");
+
+    // The manifest line takes the tint; the synthetic chevron beside it is byte-identical.
+    expect(fake.layers.get("line-a")?.paint?.["line-color"]).toBe("#ff6b00");
+    expect(fake.layers.get(`line-a${CHEVRON_SUFFIX}`)).toEqual(chevronBefore);
+  });
+});
+
+describe("OverlayRenderer zone time styling", () => {
+  test("styles a zone against the clock at construction, in whole epoch seconds", async () => {
+    // A zone manifest can land before the host's first setZoneTimeReference, so the reference
+    // is seeded from the wall clock: epoch seconds, the unit a tile's start_at and end_at carry,
+    // rounded down.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_700_000_000_999);
+
+    try {
+      const fake = new FakeMap();
+      const renderer = new OverlayRenderer(
+        createMountayaMapDouble(asMap(fake)),
+        asEvents(new FakeEvents()),
+      );
+      renderer.addTileSources([zoneFillSource()]);
+      await settle(renderer);
+
+      const clock = fake.layers.get(`zone-fills${ZONE_CLOCK_SUFFIX}`);
+      const numbers = (JSON.stringify(clock?.filter ?? null).match(/\d+/g) ?? []).map(Number);
+
+      expect(clock).toBeDefined();
+      expect(numbers).toContain(1_700_000_000);
+      expect(numbers).not.toContain(1_700_000_000_999);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("OverlayRenderer edited-waypoint suppression", () => {
+  let fake: FakeMap;
+  let events: FakeEvents;
+  let renderer: OverlayRenderer;
+
+  beforeEach(async () => {
+    fake = new FakeMap();
+    events = new FakeEvents();
+    renderer = new OverlayRenderer(createMountayaMapDouble(asMap(fake)), asEvents(events));
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+  });
+
+  test("hides the edited waypoint's committed point copy and restores it on clear", () => {
+    // Arm a custom-point waypoint edit: its committed tile copy (keyed by waypoint_id)
+    // must vanish from the point layer's filter so the live DraftWaypointMarker is the
+    // only render, exactly as beginZoneEdit suppresses the persisted zone copy.
+    renderer.setEditedWaypoint("wp-x");
+
+    const excluded = ["all", ["!", ["in", ["get", "waypoint_id"], ["literal", ["wp-x"]]]]];
+    expect(fake.layers.get("point-a")?.filter).toEqual(excluded);
+
+    // Clearing the edit (endWaypointEdit's setEditedWaypoint(null)) drops the suppression
+    // so the committed point repaints: the point layer returns to its manifest base
+    // (null, since pointLayer declares no manifest filter).
+    renderer.setEditedWaypoint(null);
+    expect(fake.layers.get("point-a")?.filter).toBeNull();
+  });
+
+  test("leaves the itinerary line layers untouched while a waypoint is edited", () => {
+    renderer.setEditedWaypoint("wp-x");
+
+    // The waypoint suppression keys off waypoint_id on the point source-layer, so the
+    // line layer and its companion chevron, which key off segment_id, must be left at
+    // their base (null) filter: a point edit never touches the lines.
+    expect(fake.layers.get("line-a")?.filter).toBeNull();
+    expect(fake.layers.get(`line-a${CHEVRON_SUFFIX}`)?.filter).toBeNull();
+  });
+
+  test("composes the edited waypoint with the tool-bus waypoint exclusions", () => {
+    // The tool bus independently excludes wp-1 via setItineraryExclusions; arming an
+    // edit on wp-x must drop BOTH from the point layer without the edit mutating the
+    // tool-bus set: the two id sources compose under a single negated `in`.
+    renderer.setItineraryExclusions({ segmentIds: [], waypointIds: ["wp-1"] });
+    renderer.setEditedWaypoint("wp-x");
+
+    const both = ["all", ["!", ["in", ["get", "waypoint_id"], ["literal", ["wp-1", "wp-x"]]]]];
+    expect(fake.layers.get("point-a")?.filter).toEqual(both);
+
+    // Clearing only the edit leaves the tool-bus exclusion intact: wp-1 stays dropped,
+    // wp-x reappears, proof the edit never overwrote itineraryExclusions.waypointIds.
+    renderer.setEditedWaypoint(null);
+    const busOnly = ["all", ["!", ["in", ["get", "waypoint_id"], ["literal", ["wp-1"]]]]];
+    expect(fake.layers.get("point-a")?.filter).toEqual(busOnly);
+  });
+});
+
+describe("OverlayRenderer itinerary casing", () => {
+  let fake: FakeMap;
+  let events: FakeEvents;
+  let renderer: OverlayRenderer;
+
+  const CASING_ID = `line-a${ITINERARY_CASING_LAYER_SUFFIX}`;
+
+  beforeEach(async () => {
+    fake = new FakeMap();
+    events = new FakeEvents();
+    renderer = new OverlayRenderer(createMountayaMapDouble(asMap(fake)), asEvents(events));
+    renderer.addTileSources([
+      itinerarySource([casingLayer(CASING_ID), lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+  });
+
+  test("grows no direction companion of its own", () => {
+    // The casing draws the same geometry as the line above it, so a companion built
+    // from it would lay a second flow and a second set of chevrons over every route.
+    expect(fake.layers.get(`line-a${CHEVRON_SUFFIX}`)).toBeDefined();
+    expect(fake.layers.get(`${CASING_ID}${CHEVRON_SUFFIX}`)).toBeUndefined();
+    expect(fake.layers.get(`${CASING_ID}${FLOW_SUFFIX}`)).toBeUndefined();
+  });
+
+  test("keeps its white when the lines are tinted to a single segment color", () => {
+    renderer.setItinerarySegmentColor("#ff8800");
+
+    // Tinting the casing is the one write that would make it disappear: it exists
+    // precisely to be the colour the route is not.
+    expect(fake.layers.get("line-a")?.paint?.["line-color"]).toBe("#ff8800");
+    expect(fake.layers.get(CASING_ID)?.paint?.["line-color"]).toBe("#ffffff");
+  });
+
+  test("dims and thickens with the line it haloes", () => {
+    renderer.setItineraryEmphasis({ id: "seg-1", mode: "segment" });
+
+    // Same stroke, same emphasis: a halo that stayed at full opacity while its line
+    // dimmed would detach from what it is haloing.
+    const casing = fake.layers.get(CASING_ID);
+    expect(casing?.paint?.["line-opacity"]).toEqual(
+      fake.layers.get("line-a")?.paint?.["line-opacity"],
+    );
+    // The width is thickened from the casing's OWN manifest base (7 in this fixture), not the
+    // line's (4), so the border stays constant under a hover too.
+    expect(casing?.paint?.["line-width"]).toEqual([
+      "*",
+      7,
+      ["case", ["==", ["get", "segment_id"], "seg-1"], 1.75, 1],
+    ]);
+    expect(fake.layers.get("line-a")?.paint?.["line-width"]).toEqual([
+      "*",
+      4,
+      ["case", ["==", ["get", "segment_id"], "seg-1"], 1.75, 1],
+    ]);
+  });
+
+  test("takes the segment exclusion filter with the line", () => {
+    renderer.setItineraryExclusions({ segmentIds: ["seg-9"], waypointIds: [] });
+
+    const excluded = ["all", ["!", ["in", ["get", "segment_id"], ["literal", ["seg-9"]]]]];
+    expect(fake.layers.get(CASING_ID)?.filter).toEqual(excluded);
+  });
+
+  test("hides under the segment being edited, and draws no ghost of its own", () => {
+    renderer.setEditedSegment("seg-1");
+
+    // The edited segment is drawn as a dashed ghost standing in for geometry the
+    // draft overlay draws live; a solid white halo under a ghost reads as a second
+    // route. And a dash drawn for the wider casing could never stay in phase with
+    // the line's, because line-dasharray is measured in line widths.
+    const casing = fake.layers.get(CASING_ID);
+    expect(casing?.paint?.["line-opacity"]).toEqual([
+      "case",
+      ["==", ["get", "segment_id"], "seg-1"],
+      0,
+      expect.anything(),
+    ]);
+    expect(casing?.paint?.["line-dasharray"]).toBeUndefined();
+    expect(fake.layers.has(`${CASING_ID}${EDIT_GHOST_SUFFIX}`)).toBe(false);
+    expect(fake.layers.has(`line-a${EDIT_GHOST_SUFFIX}`)).toBe(true);
+  });
+});
+
+describe("OverlayRenderer segment edit ghost", () => {
+  let fake: FakeMap;
+  let renderer: OverlayRenderer;
+
+  const GHOST_ID = `line-a${EDIT_GHOST_SUFFIX}`;
+  const EDITED = ["==", ["get", "segment_id"], "seg-1"];
+
+  beforeEach(async () => {
+    fake = new FakeMap();
+    renderer = new OverlayRenderer(
+      createMountayaMapDouble(asMap(fake)),
+      asEvents(new FakeEvents()),
+    );
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+  });
+
+  test("an edit never writes the dash of a drawn layer as a data expression", () => {
+    // MapLibre parses a tile's dash buffers from the dash the layer holds at the time. A
+    // drawn line whose dash turns from none into a per-feature `case` is drawn from buffers
+    // that hold no dash until its tiles are parsed again, and every frame of that wait throws
+    // from the renderer's dash uniforms. So no write may turn the dash of a layer that is
+    // already drawn into one: the dash is drawn on a layer added with it.
+    const writes = vi.spyOn(fake, "setPaintProperty");
+
+    renderer.setEditedSegment("seg-1");
+    renderer.setItineraryEmphasis({ id: "seg-2", mode: "segment" });
+    renderer.setItinerarySegmentColor("#ff8800");
+    renderer.setItineraryExclusions({ segmentIds: ["seg-9"], waypointIds: [] });
+    renderer.setEditedSegment(null);
+
+    expect(writes.mock.calls.filter(([, name]) => name === "line-dasharray")).toEqual([]);
+    expect(fake.layers.get("line-a")?.paint?.["line-dasharray"]).toBeUndefined();
+  });
+
+  test("draws the segment under edit dashed on a layer of its own, and takes it off with the edit", () => {
+    renderer.setEditedSegment("seg-1");
+
+    expect(fake.layers.get(GHOST_ID)).toEqual({
+      filter: EDITED,
+      id: GHOST_ID,
+      layout: {},
+      maxzoom: 22,
+      minzoom: 6,
+      paint: {
+        "line-color": "#ff0000",
+        "line-dasharray": [2, 2],
+        "line-opacity": 0.75,
+        "line-width": 4,
+      },
+      source: "itinerary",
+      "source-layer": ITINERARY_LINE_SOURCE_LAYER,
+      type: "line",
+    });
+    // The ghost stands in for the segment, so the line draws every segment but that one.
+    expect(fake.layers.get("line-a")?.paint?.["line-opacity"]).toEqual(["case", EDITED, 0, 1]);
+
+    renderer.setEditedSegment(null);
+
+    expect(fake.layers.has(GHOST_ID)).toBe(false);
+    expect(fake.layers.get("line-a")?.paint?.["line-opacity"]).toBe(1);
+  });
+
+  test("an emphasis, a tint and an exclusion written during the edit reach the ghost in place", () => {
+    renderer.setEditedSegment("seg-1");
+    const adds = vi.spyOn(fake, "addLayer");
+
+    renderer.setItineraryEmphasis({ id: "seg-1", mode: "segment" });
+    renderer.setItinerarySegmentColor("#ff8800");
+    renderer.setItineraryExclusions({ segmentIds: ["seg-9"], waypointIds: [] });
+
+    // Written in place: a ghost added again would be parsed again, and drawn nothing meanwhile.
+    expect(adds).not.toHaveBeenCalled();
+    const ghost = fake.layers.get(GHOST_ID);
+    expect(ghost?.paint?.["line-width"]).toEqual(fake.layers.get("line-a")?.paint?.["line-width"]);
+    expect(ghost?.paint?.["line-color"]).toBe("#ff8800");
+    expect(ghost?.filter).toEqual([
+      "all",
+      ["all", ["!", ["in", ["get", "segment_id"], ["literal", ["seg-9"]]]]],
+      EDITED,
+    ]);
+  });
+
+  test("removing the source during the edit takes the ghost off with it", async () => {
+    renderer.setEditedSegment("seg-1");
+    expect(fake.layers.has(GHOST_ID)).toBe(true);
+
+    renderer.removeTileSources(["itinerary"]);
+    await settle(renderer);
+
+    // MapLibre refuses to remove a source a layer still draws from, and the manifest never
+    // named the ghost, so the teardown reaches it by the line's id.
+    expect(fake.layers.has(GHOST_ID)).toBe(false);
+    expect(fake.sources.has("itinerary")).toBe(false);
+  });
+});
+
+describe("OverlayRenderer missing-image resolver", () => {
+  test("hands the map a promise that settles once the sprite it asked for is registered", async () => {
+    const fake = new FakeMap();
+    const events = new FakeEvents();
+    new OverlayRenderer(createMountayaMapDouble(asMap(fake)), asEvents(events));
+    const resolver = events.setMissingImageResolver.mock.calls[0]?.[0];
+    if (!resolver) {
+      throw new Error("expected the renderer to install a missing-image resolver");
+    }
+
+    // A waypoint color outside the prebaked palette, so the sprite has to be rasterized on
+    // demand. MapLibre awaits what the resolver returns before it lays the marker out, so a
+    // resolver that returns before the sprite exists has the marker laid out without it.
+    await resolver("section-icon-hut-e8590c");
+
+    expect(fake.images.has("section-icon-hut-e8590c")).toBe(true);
+  });
+});

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // provider.tsx is the only JSX in the package, and `react-jsx` is what compiles it into
+    // react/jsx-runtime calls rather than React.createElement — so a consumer renders it
+    // without importing React themselves. The transform emits that subpath into every built
+    // file whether or not a line of source writes it, which is why `react` is a declared peer
+    // of a package this small, and why src/boundary.test.ts shortens the subpath to `react`
+    // when it checks that every package the source names has a runtime home.
+    "jsx": "react-jsx",
+    // The four path options live here rather than in the base: a relative path in an
+    // extended config resolves against the file that declares it, and `${configDir}` —
+    // TypeScript's answer to that — is not understood by tsup's declaration build.
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+  "include": ["src"]
+}

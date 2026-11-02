@@ -1,0 +1,73 @@
+{
+  "name": "@mountaya/sdk-typescript",
+  "private": true,
+  "type": "module",
+  "description": "The Mountaya TypeScript SDKs",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "author": "Mountaya",
+  "homepage": "https://mountaya.com",
+  "repository": {
+    "type": "git",
+    "url": "https://entire.com/et/mountaya/sdk-typescript"
+  },
+  "bugs": {
+    "email": "support@mountaya.com"
+  },
+  "workspaces": [
+    "packages/*",
+    "examples/*",
+    "tests/browser"
+  ],
+  "engines": {
+    "node": ">=22.18.0",
+    "npm": ">=10"
+  },
+  "packageManager": "npm@11.21.0",
+  "scripts": {
+    "attw": "turbo run attw --filter=\"./packages/*\"",
+    "build": "turbo run build --filter=\"./packages/*\"",
+    "build:examples": "turbo run build --filter=\"./examples/*\"",
+    "changeset": "changeset",
+    "ci": "node scripts/ci.mjs",
+    "clean": "rm -rf .turbo node_modules/.cache/turbo packages/*/dist packages/*/.turbo examples/*/dist examples/*/.next examples/*/.turbo coverage tests/browser/test-results tests/browser/playwright-report",
+    "conformance": "CONFORMANCE_REPORT=write vitest run scripts/conformance.test.mjs",
+    "format": "biome check --fix .",
+    "lint": "turbo run lint --filter=\"./packages/*\" && npm run lint:structure && npm run lint:naming && npm run lint:biome && npm run typecheck:consumer && npm run typecheck:browser",
+    "lint:biome": "biome check .",
+    "lint:examples": "turbo run lint --filter=\"./examples/*\"",
+    "lint:naming": "node scripts/lint-naming.mjs",
+    "lint:structure": "node scripts/lint-file-structure.mjs",
+    "publint": "turbo run publint --filter=\"./packages/*\"",
+    "release": "node scripts/release-preflight.mjs && npx playwright install chromium && npm run test:browser && changeset publish",
+    "test": "turbo run test --filter=\"./packages/*\" && npm run test:scripts && npm run test:consumer",
+    "test:browser": "playwright test --config tests/browser/playwright.config.ts",
+    "test:consumer": "vitest run --root tests/consumer",
+    "test:coverage": "node scripts/test-coverage.mjs",
+    "test:install": "npm run build && node scripts/consumer-install.mjs",
+    "test:scripts": "vitest run",
+    "typecheck": "turbo run typecheck --filter=\"./packages/*\"",
+    "typecheck:browser": "tsc --noEmit --project tests/browser/tsconfig.json",
+    "typecheck:consumer": "tsc --noEmit --project tests/consumer/tsconfig.json",
+    "verify": "npm run lint && npm run test && npm run build && npm run publint && npm run attw",
+    "version": "changeset version"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@changesets/cli": "3.0.3",
+    "@fast-check/vitest": "~0.5.0",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@typescript/typescript6": "6.0.2",
+    "@vitest/coverage-v8": "5.0.5",
+    "fast-check": "~4.10.2",
+    "happy-dom": "21.0.3",
+    "mediabunny": "~1.61.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "turbo": "2.11.9",
+    "vite": "8.3.4",
+    "vitest": "5.0.5",
+    "yaml": "2.9.1"
+  }
+}

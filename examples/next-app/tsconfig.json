@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    // The editor plugin Next asks for. Next writes it into a `tsconfig.json` that stands alone
+    // and leaves one that `extends` another as it finds it, so it is stated here by hand.
+    "plugins": [{ "name": "next" }]
+  },
+  // `next-env.d.ts` and `.next/types` are Next's: `next build`, `next dev` and `next typegen`
+  // write them, and they hold the framework's ambient types and a check of every route's
+  // exports. Neither is committed, so `npm run lint` runs `next typegen` before `tsc`.
+  "include": ["next-env.d.ts", ".next/types/**/*.ts", "src", "next.config.ts"]
+}

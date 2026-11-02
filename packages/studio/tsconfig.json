@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The four path options live here rather than in the base: a relative path in an
+    // extended config resolves against the file that declares it, and `${configDir}` —
+    // TypeScript's answer to that — is not understood by tsup's declaration build.
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "exclude": ["src/**/*.test.ts"],
+  "include": ["src"]
+}

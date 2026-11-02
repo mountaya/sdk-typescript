@@ -1,0 +1,211 @@
+{
+  "packages/client-react/tsconfig.json": {
+    "em-dash": 3
+  },
+  "packages/client-react/tsconfig.test.json": {
+    "em-dash": 1
+  },
+  "packages/client/tsconfig.json": {
+    "em-dash": 2
+  },
+  "packages/client/tsconfig.test.json": {
+    "em-dash": 1
+  },
+  "packages/elements-react/src/boundary.test.ts": {
+    "count": 1
+  },
+  "packages/elements-react/src/elementTokens.test.ts": {
+    "em-dash": 3
+  },
+  "packages/elements-react/src/elements/components/itineraryWaypointTable.test.tsx": {
+    "count": 1
+  },
+  "packages/elements-react/src/memoPolicy.test.ts": {
+    "em-dash": 1
+  },
+  "packages/elements-react/src/search/components/SearchControl.tsx": {
+    "count": 1,
+    "em-dash": 1
+  },
+  "packages/elements-react/tsconfig.json": {
+    "em-dash": 3
+  },
+  "packages/elements-react/tsconfig.test.json": {
+    "em-dash": 1
+  },
+  "packages/elements/src/agent/rules/conversationHost.test.ts": {
+    "count": 1
+  },
+  "packages/elements/src/draw/engines/boundaryEngine.test.ts": {
+    "em-dash": 19,
+    "narration": 1
+  },
+  "packages/elements/src/draw/engines/boundaryEngine.ts": {
+    "em-dash": 23
+  },
+  "packages/elements/src/draw/engines/pointerCursor.ts": {
+    "em-dash": 5
+  },
+  "packages/elements/src/draw/engines/segmentEngine.test.ts": {
+    "em-dash": 26,
+    "narration": 1
+  },
+  "packages/elements/src/draw/engines/segmentEngine.ts": {
+    "em-dash": 50
+  },
+  "packages/elements/src/draw/engines/waypointEngine.test.ts": {
+    "em-dash": 23,
+    "narration": 1
+  },
+  "packages/elements/src/draw/engines/waypointEngine.ts": {
+    "em-dash": 26
+  },
+  "packages/elements/src/draw/engines/zoneEngine.test.ts": {
+    "em-dash": 25,
+    "narration": 1
+  },
+  "packages/elements/src/draw/engines/zoneEngine.ts": {
+    "em-dash": 27
+  },
+  "packages/elements/src/draw/rules/insertVertex.test.ts": {
+    "em-dash": 1
+  },
+  "packages/elements/src/draw/rules/insertVertex.ts": {
+    "em-dash": 12
+  },
+  "packages/elements/src/draw/rules/screenSpace.ts": {
+    "em-dash": 4
+  },
+  "packages/elements/src/draw/rules/snap.test.ts": {
+    "em-dash": 6
+  },
+  "packages/elements/src/draw/rules/snap.ts": {
+    "em-dash": 5
+  },
+  "packages/elements/src/style/rules/language.test.ts": {
+    "count": 1
+  },
+  "packages/elements/src/style/rules/paint.ts": {
+    "count": 1
+  },
+  "packages/elements/src/video/profileOverlay/rules/graphDesign.ts": {
+    "count": 1
+  },
+  "packages/elements/tsconfig.json": {
+    "em-dash": 2
+  },
+  "packages/elements/tsconfig.test.json": {
+    "em-dash": 1
+  },
+  "packages/studio-react/tsconfig.json": {
+    "em-dash": 3
+  },
+  "packages/studio-react/tsconfig.test.json": {
+    "em-dash": 1
+  },
+  "packages/studio/src/boundary.test.ts": {
+    "count": 1
+  },
+  "packages/studio/src/data/rules/uuid.ts": {
+    "count": 1
+  },
+  "packages/studio/src/edit/handlers/destructiveConfirm.test.ts": {
+    "count": 1
+  },
+  "packages/studio/src/edit/rules/editTooltip.ts": {
+    "count": 1
+  },
+  "packages/studio/src/index.ts": {
+    "count": 2
+  },
+  "packages/studio/src/plugins/contracts/ids.ts": {
+    "count": 1
+  },
+  "packages/studio/src/plugins/rules/ids.ts": {
+    "count": 1
+  },
+  "packages/studio/src/seams/rules/storage.ts": {
+    "count": 1
+  },
+  "packages/studio/src/share/handlers/share.test.ts": {
+    "count": 1
+  },
+  "packages/studio/src/share/handlers/shareLink.test.ts": {
+    "count": 1
+  },
+  "packages/studio/tsconfig.json": {
+    "em-dash": 2
+  },
+  "packages/studio/tsconfig.test.json": {
+    "em-dash": 1
+  },
+  "scripts/changelog.test.mjs": {
+    "em-dash": 9
+  },
+  "scripts/cross-package-lists.test.mjs": {
+    "em-dash": 8
+  },
+  "scripts/cross-package-suites.test.mjs": {
+    "em-dash": 2
+  },
+  "scripts/dedupe-specifiers.test.mjs": {
+    "em-dash": 7
+  },
+  "scripts/entry-point-names.test.mjs": {
+    "em-dash": 2,
+    "narration": 1
+  },
+  "scripts/example-boundaries.test.mjs": {
+    "em-dash": 3
+  },
+  "scripts/lib/esmGraph.mjs": {
+    "em-dash": 2
+  },
+  "scripts/lib/moduleSubpaths.mjs": {
+    "em-dash": 5
+  },
+  "scripts/lib/publicSurface.mjs": {
+    "em-dash": 25
+  },
+  "scripts/lint-file-structure.mjs": {
+    "count": 1,
+    "em-dash": 33
+  },
+  "scripts/lint-file-structure.test.mjs": {
+    "em-dash": 6
+  },
+  "scripts/lint-naming.mjs": {
+    "em-dash": 30
+  },
+  "scripts/lint-naming.test.mjs": {
+    "count": 1,
+    "em-dash": 10
+  },
+  "scripts/mock-paths-resolve.test.mjs": {
+    "em-dash": 2
+  },
+  "scripts/no-suppressions.test.mjs": {
+    "em-dash": 3
+  },
+  "scripts/no-surplus-exports.test.mjs": {
+    "em-dash": 11
+  },
+  "scripts/one-declaration.test.mjs": {
+    "count": 1
+  },
+  "scripts/optional-members.test.mjs": {
+    "count": 1
+  },
+  "scripts/published-vocabulary.test.mjs": {
+    "em-dash": 4
+  },
+  "scripts/vendoring.test.mjs": {
+    "em-dash": 7
+  },
+  "tsconfig.base.json": {
+    "em-dash": 2
+  },
+  "tsconfig.test.base.json": {
+    "em-dash": 1
+  }
+}

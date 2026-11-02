@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio edit harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL segment-edit harness host. The module entry mounts the production
+      MapLibreClient over an offline scene and publishes window.studioEditHarness;
+      the studio-edit Playwright specs await its init() and drive one edit behavior
+      per assertion through the MapClient surface. Vite serves this page and resolves
+      the @mountaya packages to their own TypeScript through the @mountaya/source
+      condition, so the harness exercises the real terra-draw runtime against this tree,
+      with no tile network.
+    -->
+    <div id="map"></div>
+    <script src="./harness.ts" type="module" ></script>
+  </body>
+</html>

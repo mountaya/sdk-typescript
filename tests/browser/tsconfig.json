@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Two bases, later wins: the shipped compiler options, then the test overlay that gives them
+  // Node. Neither carries a path, for the reason `tsconfig.base.json` states.
+  "extends": ["../../tsconfig.base.json", "../../tsconfig.test.base.json"],
+  "compilerOptions": {
+    // The harnesses drive the packages' SOURCE, exactly as the Vite configs beside them
+    // resolve it, so `tsc` has to ask for the same condition. Without this line the type gate
+    // would read last build's declarations while the browser ran this tree, and the two would
+    // disagree in the direction hardest to notice: green here, broken there.
+    "customConditions": ["@mountaya/source"],
+    // The transform every React package here compiles with, so the one harness that renders
+    // JSX is checked the same way the components it mounts are. `react-jsx` rather than
+    // `react`, because that is what those packages declare and a harness compiled through the
+    // other one would type-check against a `React` binding no file imports.
+    "jsx": "react-jsx",
+    // Nothing is emitted, and a harness reads the parts of an engine no entry publishes from the
+    // package's source modules, so the program spans the repository and the root is it.
+    "rootDir": "../.."
+  },
+  "include": ["."]
+}

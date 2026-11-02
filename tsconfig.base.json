@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Every option here is path-free, and that is a constraint rather than a coincidence.
+  //
+  // A relative path in an extended config resolves against the file that DECLARES it, so
+  // `outDir: "dist"` written here would mean the repository root. TypeScript answers that with
+  // `${configDir}`, which expands to the extending config's directory — and `tsc` honours it,
+  // but tsup's declaration build does not: it resolved `${configDir}/src` to the literal `/src`
+  // and failed every source file as "not under rootDir". So the four path options stay in the
+  // four package configs, where they are ordinary relative paths that every tool reads the
+  // same way, and everything that carries an actual decision lives here once.
+  "compilerOptions": {
+    "declaration": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    // tsup injects its own `baseUrl` for the declaration build, which TypeScript 6
+    // reports as a deprecation error. This entry exists for that and nothing else.
+    "ignoreDeprecations": "6.0",
+    "isolatedModules": true,
+    // One lib surface for every package, deliberately, though each arrives at it for a
+    // different reason: the client needs the WHATWG fetch types (Response, Headers,
+    // RequestInit, AbortSignal) and DOM.Iterable to make them iterable; the React bindings
+    // need the timer globals their session refresh schedules on; the two rendering packages
+    // need real DOM — element refs, pointer capture, bounding boxes, the event types MapLibre
+    // hands back. Every one of those is a web standard Node implements natively rather than a
+    // DOM-only symbol, and narrowing to ES2023 alone would leave the client's most important
+    // seam untyped and the renderers' source unresolvable.
+    //
+    // It is NOT a licence to touch document, window or localStorage. Each package's
+    // src/boundary.test.ts holds that line by scanning source, rather than by trusting a
+    // setting that has to be wide enough for the widest package here.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleDetection": "force",
+    "moduleResolution": "Bundler",
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2023",
+    // Ambient types are empty on purpose. @types/node in particular must NOT reach the
+    // shipped source: these packages run in browsers and React Native as well as Node, and a
+    // stray Buffer or process would compile here and fail there. The tests need Node and get
+    // it from tsconfig.test.json instead.
+    "types": [],
+    "useDefineForClassFields": true,
+    "verbatimModuleSyntax": true
+  }
+}

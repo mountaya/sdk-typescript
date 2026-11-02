@@ -1,0 +1,213 @@
+/**
+ * The Data API results a map draws, as a table per kind: the client call that answers each, the
+ * converter and the layers that draw it, the rank it bands at, and the members that tell a result
+ * from an input.
+ *
+ * A table rather than a switch per verb, so the map's `add`, `edit`, `remove` and `clear` verbs
+ * of every kind are one code path, and a kind is added as one row of each table.
+ */
+
+import type { FeatureCollection } from "geojson";
+import type { AddLayerObject } from "maplibre-gl";
+
+import {
+  directionsToGeoJson,
+  isochronesToGeoJson,
+  matrixToGeoJson,
+  placesToGeoJson,
+  poisToGeoJson,
+  suggestionsToGeoJson,
+} from "../../layers/rules/geoJson.js";
+import { LayerRank } from "../../layers/rules/order.js";
+import type { MapPaint } from "../../style/rules/paint.js";
+import {
+  directionsLayers,
+  isochroneLayers,
+  matrixLayers,
+  pointLayers,
+  suggestionLayers,
+} from "./analysisLayers.js";
+import type { MountayaMapOptions } from "./mapOptions.js";
+import type {
+  DirectionsInput,
+  DirectionsResult,
+  GeocodeInput,
+  GeocodeResult,
+  IsochronesInput,
+  IsochronesResult,
+  MatrixInput,
+  MatrixResult,
+  PoisInput,
+  PoisResult,
+  SuggestionDrawOptions,
+  SuggestionsInput,
+  SuggestionsResult,
+} from "./types.js";
+
+/** Slots holding a Data API result, so `clear*` and the replay can find their own. */
+const ANALYSIS_SLOT_PREFIX = "analysis:";
+
+/** The one fixed analysis slot: points of interest is a `set`, so it needs no counter. */
+export const POI_QUERY_SLOT = `${ANALYSIS_SLOT_PREFIX}pois`;
+
+/** The operations a map draws the answers of. */
+export type AnalysisKind =
+  | "directions"
+  | "suggestions"
+  | "isochrones"
+  | "places"
+  | "matrix"
+  | "pois";
+
+/**
+ * analysisSlotPrefix is how every slot an `add` of one kind draws into begins, a counter after it,
+ * so `clear*` finds an add of its kind before its query has answered.
+ */
+export const analysisSlotPrefix = (kind: AnalysisKind): string => `${ANALYSIS_SLOT_PREFIX}${kind}:`;
+
+/** The method that draws each kind and the one that redraws it, as a refusal names them. */
+export const analysisMethods: Readonly<
+  Record<AnalysisKind, { readonly add: string; readonly edit: string }>
+> = {
+  directions: { add: "addDirections", edit: "editDirections" },
+  isochrones: { add: "addIsochrones", edit: "editIsochrones" },
+  matrix: { add: "addMatrix", edit: "editMatrix" },
+  places: { add: "addPlaces", edit: "editPlaces" },
+  pois: { add: "setPointsOfInterest", edit: "editPointsOfInterest" },
+  suggestions: { add: "addSuggestions", edit: "editSuggestions" },
+};
+
+interface AnalysisInputs {
+  directions: DirectionsInput;
+  isochrones: IsochronesInput;
+  matrix: MatrixInput;
+  places: GeocodeInput;
+  pois: PoisInput;
+  suggestions: SuggestionsInput;
+}
+
+interface AnalysisResults {
+  directions: DirectionsResult;
+  isochrones: IsochronesResult;
+  matrix: MatrixResult;
+  places: GeocodeResult;
+  pois: PoisResult;
+  suggestions: SuggestionsResult;
+}
+
+export type AnalysisInput<K extends AnalysisKind> = AnalysisInputs[K];
+export type AnalysisResult<K extends AnalysisKind> = AnalysisResults[K];
+
+/** What is remembered per drawn analysis: enough for `edit` to merge and redraw. */
+export interface HeldAnalysis<K extends AnalysisKind = AnalysisKind> {
+  readonly kind: K;
+  /** Undefined when the caller passed a result they had already fetched. */
+  readonly input: AnalysisInput<K> | undefined;
+  readonly result: AnalysisResult<K>;
+  readonly options: SuggestionDrawOptions;
+}
+
+/**
+ * analysisOperations maps a kind onto the client call that answers it.
+ *
+ * A table rather than a switch so adding an operation is one row, and so the `add`
+ * methods stay two lines each: the shape of the thing being obvious is what stops the
+ * next one from being written differently.
+ */
+export const analysisOperations: {
+  [K in AnalysisKind]: (
+    client: MountayaMapOptions["client"],
+    input: AnalysisInput<K>,
+    signal: AbortSignal,
+  ) => Promise<AnalysisResults[K]>;
+} = {
+  directions: (client, input, signal) => client.data.directions(input, { signal }),
+  isochrones: (client, input, signal) => client.data.isochrones(input, { signal }),
+  matrix: (client, input, signal) => client.data.matrix(input, { signal }),
+  places: (client, input, signal) => client.data.geocode(input, { signal }),
+  pois: (client, input, signal) => client.data.pois(input, { signal }),
+  suggestions: (client, input, signal) => client.data.suggestions(input, { signal }),
+};
+
+/** How each kind converts to GeoJSON, which layers draw it, and where it bands. */
+export const analysisSpecs: {
+  [K in AnalysisKind]: {
+    readonly rank: LayerRank;
+    readonly layers: (sourceId: string, paint: MapPaint) => AddLayerObject[];
+    readonly toGeoJson: (
+      result: AnalysisResults[K],
+      input: AnalysisInput<K> | undefined,
+      chosen: number,
+    ) => FeatureCollection;
+  };
+} = {
+  directions: {
+    layers: directionsLayers,
+    rank: LayerRank.ITINERARY_LINE,
+    toGeoJson: (result) => directionsToGeoJson(result),
+  },
+  // Isochrones band at ZONE because an isochrone IS a zone, an area drawn beneath
+  // anything routed. The rank is shared with the zones overlay; the paint is not, because
+  // zoneLevelColors is a semantic palette and these are a sequential scale.
+  isochrones: {
+    layers: isochroneLayers,
+    rank: LayerRank.ZONE,
+    toGeoJson: (result) => isochronesToGeoJson(result),
+  },
+  matrix: {
+    layers: matrixLayers,
+    rank: LayerRank.ZONE,
+    // A matrix is always held with its input, which addMatrix takes and never a bare result.
+    // The fallback is for the type the kinds share, and draws no connector.
+    toGeoJson: (result, input) => matrixToGeoJson(input ?? { locations: [], metrics: [] }, result),
+  },
+  places: {
+    layers: pointLayers,
+    rank: LayerRank.POI,
+    toGeoJson: (result) => placesToGeoJson(result),
+  },
+  pois: {
+    layers: pointLayers,
+    rank: LayerRank.POI,
+    toGeoJson: (result) => poisToGeoJson(result),
+  },
+  suggestions: {
+    layers: suggestionLayers,
+    rank: LayerRank.ITINERARY_LINE,
+    toGeoJson: (result, _input, chosen) => suggestionsToGeoJson(result, chosen),
+  },
+};
+
+/**
+ * analysisResultMembers names, per kind, the members that tell a result from an input: each is a
+ * member of the operation's result and of no input to it. Typed by the client's own result
+ * types, so a member the contract renames fails to compile here.
+ *
+ * A matrix names two, since its result carries one grid per metric asked for and may hold either
+ * alone.
+ */
+const analysisResultMembers: {
+  readonly [K in AnalysisKind]: readonly (keyof AnalysisResults[K])[];
+} = {
+  directions: ["routes"],
+  isochrones: ["isochrones"],
+  matrix: ["durations", "distances"],
+  places: ["places"],
+  pois: ["pois"],
+  suggestions: ["routes"],
+};
+
+/**
+ * isAnalysisResult tells a result the caller already fetched from an input to run.
+ *
+ * Read off the value's own members ({@link analysisResultMembers}) and never off a wrapper the
+ * caller has to remember, so the answer of `client.data.directions(input)` is drawn as it is
+ * handed over, with no second request.
+ */
+export const isAnalysisResult = <K extends AnalysisKind>(
+  kind: K,
+  value: AnalysisInput<K> | AnalysisResult<K>,
+): value is AnalysisResult<K> => analysisResultMembers[kind].some((member) => member in value);
+
+/** article answers the indefinite article an analysis kind takes in a sentence. */
+export const article = (kind: AnalysisKind): "a" | "an" => (kind === "isochrones" ? "an" : "a");

@@ -1,0 +1,11 @@
+{
+  "name": "consumer-install-esbuild",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An application bundled by esbuild alone before the SDK is installed: a bundler with no asset handling, and a compiler.",
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

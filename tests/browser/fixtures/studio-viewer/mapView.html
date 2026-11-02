@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>map view harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #root {
+        width: 640px;
+        height: 480px;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL host for the published MapView. The module entry mounts the component under
+      React's strict mode, over a client whose fetch answers from this page, and publishes
+      window.mapViewHarness. The studio-viewer Playwright specs read what its callbacks were
+      handed by the map it built.
+    -->
+    <div id="root"></div>
+    <script src="./mapView.tsx" type="module"></script>
+  </body>
+</html>

@@ -1,0 +1,2506 @@
+/*
+ * @mountaya/elements-react: the element surface.
+ *
+ * Every dimension, colour and shadow below reads a `--mtya-*` custom property. That is the
+ * theming seam: an application restyles the whole control stack by setting a handful of
+ * variables, rather than by out-specifying our selectors. Mountaya's own studio maps its
+ * design tokens onto them, which is how one implementation serves both the SDK and the
+ * product.
+ *
+ * WHERE those variables have to be set is the part worth stating, because the obvious
+ * answer is wrong. Each element root below ASSIGNS its token block (`.mtya-controls`,
+ * `.mtya-search`, `.mtya-profile`) rather than reading an inherited one, and it does so
+ * deliberately: see `.mtya-profile`, which records why a published package must not write
+ * to `:root`. An assignment on the element beats anything inherited from an ancestor, so a
+ * `--mtya-accent` set on a wrapper is shadowed and does nothing at all.
+ *
+ * The seam a consumer uses is the `style` prop, which lands ON the element root as an
+ * inline declaration and therefore outranks the class rule:
+ *
+ *     <MapControls style={{ "--mtya-accent": "#e9501e" }} />
+ *
+ * `className` works for the same reason at equal specificity (a single class on the same
+ * element ties, and source order decides), so `style` is the one to reach for. Setting the
+ * tokens on `.mtya-controls` itself in the consumer's own stylesheet works too.
+ *
+ * The values are identical across the blocks where they overlap, which is what makes the
+ * repetition safe; `elementTokens.test.ts` is what keeps that true.
+ *
+ * ---------------------------------------------------------------------------------------
+ * Dark scheme is expressed as [data-mtya-color-scheme="dark"], never light-dark().
+ *
+ * This is not a style preference. LightningCSS (the minifier in the production build of any
+ * Vite application) lowers `light-dark()` into a --lightningcss-light/--lightningcss-dark
+ * toggle polyfill, and drops the companion toggle-definition block from a code-split chunk. In
+ * that chunk both fallbacks then emit at once and `background-color` collapses to
+ * `transparent`.
+ *
+ * The symptom is a control stack that is correct in development and invisible in
+ * production, on the dark scheme only. The attribute-selector form leaves nothing for
+ * LightningCSS to lower.
+ * ---------------------------------------------------------------------------------------
+ */
+
+/*
+ * The block a control, a panel or a part declares when no element root stands above it.
+ *
+ * Every rule below reads its tokens with no fallback, and a `var()` whose property nothing
+ * declares drops the whole declaration. So a control mounted beside the map and outside the
+ * stack, a panel in a drawer and a profile part in a layout of the host's own would each lose
+ * their size, their background and their tooltip colours. The outermost element of the family
+ * is therefore its own root: it takes the roots' values, and its `style` and `className` theme
+ * it as they theme a root.
+ *
+ * Only the OUTERMOST one, which is what the `:not()` says. An element inside a root reads that
+ * root's block, and an element inside another of these reads the outer one's, so a token set
+ * inline on the outer element is not shadowed one level down.
+ *
+ * `:where()` keeps the whole selector at zero specificity: any class rule of a host's own
+ * outranks it, as it outranks nothing. `apiShape.test.tsx` holds the list to the components
+ * that paint from this sheet, and `elementTokens.test.ts` holds the values to the roots'.
+ */
+:where(
+  .mtya-control-button,
+  .mtya-control-group,
+  .mtya-tooltip-anchor,
+  .mtya-panel-anchor,
+  .mtya-panel,
+  .mtya-option,
+  .mtya-profile-chart,
+  .mtya-profile-stats,
+  .mtya-profile-sections,
+  .mtya-profile-bands,
+  .mtya-profile-xaxis,
+  .mtya-profile-navigator,
+  .mtya-profile-tooltip,
+  .mtya-profile-droplines,
+  .mtya-profile-waypoint-layer,
+  .mtya-profile-amenity-layer,
+  .mtya-profile-cutoff-layer,
+  .mtya-table-row,
+  .mtya-table-toolbar,
+  .mtya-table-spark
+):not(
+  :where(
+      .mtya-controls,
+      .mtya-search,
+      .mtya-profile,
+      .mtya-table,
+      .mtya-waypoint-card,
+      .mtya-control-button,
+      .mtya-control-group,
+      .mtya-tooltip-anchor,
+      .mtya-panel-anchor,
+      .mtya-panel,
+      .mtya-option,
+      .mtya-profile-chart,
+      .mtya-profile-stats,
+      .mtya-profile-sections,
+      .mtya-profile-bands,
+      .mtya-profile-xaxis,
+      .mtya-profile-navigator,
+      .mtya-profile-tooltip,
+      .mtya-profile-droplines,
+      .mtya-profile-waypoint-layer,
+      .mtya-profile-amenity-layer,
+      .mtya-profile-cutoff-layer,
+      .mtya-table-row,
+      .mtya-table-toolbar,
+      .mtya-table-spark
+    )
+    *
+) {
+  --mtya-control-size: 36px;
+  --mtya-control-radius: 8px;
+  --mtya-control-gap: 4px;
+  --mtya-edge-inset: 16px;
+  --mtya-control-bg: #ffffff;
+  --mtya-control-bg-hover: #f1f3f5;
+  --mtya-control-fg: #212529;
+  --mtya-control-fg-disabled: #adb5bd;
+  --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
+  --mtya-panel-bg: #ffffff;
+  --mtya-panel-fg: #212529;
+  --mtya-panel-border: #dee2e6;
+  --mtya-panel-radius: 12px;
+  --mtya-panel-width: 280px;
+  --mtya-accent: #1c7ed6;
+  --mtya-dimmed: #868e96;
+  --mtya-tooltip-bg: #212529;
+  --mtya-tooltip-fg: #ffffff;
+  --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  --mtya-profile-chart-size: 120px;
+  --mtya-profile-band-size: 8px;
+  --mtya-profile-cursor: #212529;
+  --mtya-profile-cursor-dash: 3 3;
+  --mtya-profile-axis-size: 68px;
+  --mtya-profile-axis-font-size: 11px;
+  --mtya-profile-grid-color: #dee2e6;
+  --mtya-profile-xaxis-size: 34px;
+  --mtya-profile-waypoint-color: #868e96;
+  --mtya-profile-waypoint-line: 1px dashed #adb5bd;
+  --mtya-profile-waypoint-size: 8px;
+  --mtya-profile-waypoint-open-size: 24px;
+  --mtya-profile-lit-fill: rgb(233 80 30 / 12%);
+  --mtya-profile-tooltip-bg: #ffffff;
+  --mtya-profile-tooltip-fg: #212529;
+  --mtya-profile-tooltip-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  --mtya-profile-navigator-size: 36px;
+  --mtya-profile-navigator-veil: rgb(255 255 255 / 62%);
+  --mtya-profile-navigator-handle: #212529;
+  --mtya-profile-section-gap: 4px;
+  --mtya-profile-padding: 12px 16px;
+  --mtya-table-padding: 12px 16px;
+  --mtya-table-cell-padding: 8px 12px;
+  --mtya-table-font-size: 13px;
+  --mtya-table-header-font-size: 11px;
+  --mtya-table-spark-size: 28px;
+  --mtya-table-spark-inline-size: 140px;
+  --mtya-table-row-hover: #f1f3f5;
+  --mtya-table-border: #dee2e6;
+  --mtya-table-spark-base: #dee2e6;
+  --mtya-table-card-gap: 8px;
+}
+
+[data-mtya-color-scheme="dark"]
+  :where(
+    .mtya-control-button,
+    .mtya-control-group,
+    .mtya-tooltip-anchor,
+    .mtya-panel-anchor,
+    .mtya-panel,
+    .mtya-option,
+    .mtya-profile-chart,
+    .mtya-profile-stats,
+    .mtya-profile-sections,
+    .mtya-profile-bands,
+    .mtya-profile-xaxis,
+    .mtya-profile-navigator,
+    .mtya-profile-tooltip,
+    .mtya-profile-droplines,
+    .mtya-profile-waypoint-layer,
+    .mtya-profile-amenity-layer,
+    .mtya-profile-cutoff-layer,
+    .mtya-table-row,
+    .mtya-table-toolbar,
+    .mtya-table-spark
+  ):not(
+    :where(
+        .mtya-controls,
+        .mtya-search,
+        .mtya-profile,
+        .mtya-table,
+        .mtya-waypoint-card,
+        .mtya-control-button,
+        .mtya-control-group,
+        .mtya-tooltip-anchor,
+        .mtya-panel-anchor,
+        .mtya-panel,
+        .mtya-option,
+        .mtya-profile-chart,
+        .mtya-profile-stats,
+        .mtya-profile-sections,
+        .mtya-profile-bands,
+        .mtya-profile-xaxis,
+        .mtya-profile-navigator,
+        .mtya-profile-tooltip,
+        .mtya-profile-droplines,
+        .mtya-profile-waypoint-layer,
+        .mtya-profile-amenity-layer,
+        .mtya-profile-cutoff-layer,
+        .mtya-table-row,
+        .mtya-table-toolbar,
+        .mtya-table-spark
+      )
+      *
+  ) {
+  --mtya-control-bg: #25262b;
+  --mtya-control-bg-hover: #373a40;
+  --mtya-control-fg: #c1c2c5;
+  --mtya-control-fg-disabled: #5c5f66;
+  --mtya-panel-bg: #25262b;
+  --mtya-panel-fg: #c1c2c5;
+  --mtya-panel-border: #373a40;
+  --mtya-tooltip-bg: #f1f3f5;
+  --mtya-tooltip-fg: #141517;
+  --mtya-profile-cursor: #c1c2c5;
+  --mtya-profile-grid-color: #373a40;
+  --mtya-profile-waypoint-line: 1px dashed #5c5f66;
+  --mtya-profile-tooltip-bg: #2c2e33;
+  --mtya-profile-tooltip-fg: #c1c2c5;
+  --mtya-profile-navigator-veil: rgb(0 0 0 / 55%);
+  --mtya-profile-navigator-handle: #c1c2c5;
+  --mtya-table-row-hover: #2c2e33;
+  --mtya-table-border: #373a40;
+  --mtya-table-spark-base: #373a40;
+}
+
+.mtya-controls {
+  --mtya-control-size: 36px;
+  --mtya-control-radius: 8px;
+  --mtya-control-gap: 4px;
+  --mtya-edge-inset: 16px;
+  --mtya-control-bg: #ffffff;
+  --mtya-control-bg-hover: #f1f3f5;
+  --mtya-control-fg: #212529;
+  --mtya-control-fg-disabled: #adb5bd;
+  --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
+  --mtya-panel-bg: #ffffff;
+  --mtya-panel-fg: #212529;
+  --mtya-panel-border: #dee2e6;
+  --mtya-panel-radius: 12px;
+  --mtya-panel-width: 280px;
+  --mtya-accent: #1c7ed6;
+  --mtya-dimmed: #868e96;
+  --mtya-tooltip-bg: #212529;
+  --mtya-tooltip-fg: #ffffff;
+  --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  position: absolute;
+  z-index: 5;
+
+  font-family: var(--mtya-font);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-controls {
+  --mtya-control-bg: #25262b;
+  --mtya-control-bg-hover: #373a40;
+  --mtya-control-fg: #c1c2c5;
+  --mtya-control-fg-disabled: #5c5f66;
+  --mtya-panel-bg: #25262b;
+  --mtya-panel-fg: #c1c2c5;
+  --mtya-panel-border: #373a40;
+  --mtya-tooltip-bg: #f1f3f5;
+  --mtya-tooltip-fg: #141517;
+}
+
+.mtya-controls[data-position="top-right"] {
+  inset-block-start: var(--mtya-edge-inset);
+  inset-inline-end: var(--mtya-edge-inset);
+}
+
+.mtya-controls[data-position="top-left"] {
+  inset-block-start: var(--mtya-edge-inset);
+  inset-inline-start: var(--mtya-edge-inset);
+}
+
+.mtya-controls[data-position="bottom-left"] {
+  inset-block-end: var(--mtya-edge-inset);
+  inset-inline-start: var(--mtya-edge-inset);
+}
+
+.mtya-controls[data-position="bottom-right"] {
+  inset-block-end: var(--mtya-edge-inset);
+  inset-inline-end: var(--mtya-edge-inset);
+}
+
+.mtya-control-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mtya-control-gap);
+}
+
+.mtya-control-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--mtya-control-size);
+  block-size: var(--mtya-control-size);
+  padding: 0;
+  color: var(--mtya-control-fg);
+  appearance: none;
+  cursor: pointer;
+  background: var(--mtya-control-bg);
+  border: 0;
+  border-radius: var(--mtya-control-radius);
+  box-shadow: var(--mtya-control-shadow);
+  transition: background-color 100ms ease;
+}
+
+/*
+ * Motion preferences are honoured here, next to the declaration they override, rather than
+ * in a block at the end of the file. Same specificity, later in source order, which is
+ * what makes it win, and what keeps every rule below it ascending.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .mtya-control-button {
+    transition: none;
+  }
+}
+
+.mtya-control-button:hover:not(:disabled),
+.mtya-control-button[aria-pressed="true"]:not(:disabled),
+.mtya-control-button[aria-expanded="true"]:not(:disabled),
+.mtya-control-button[aria-busy="true"]:not(:disabled) {
+  background: var(--mtya-control-bg-hover);
+}
+
+.mtya-control-button:focus-visible {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: 2px;
+}
+
+.mtya-control-button:disabled {
+  color: var(--mtya-control-fg-disabled);
+  cursor: default;
+}
+
+/*
+ * A group is one raised surface, not a column of raised buttons. The shadow lives here and
+ * the radius is clipped, so two adjacent buttons read as a single chip with a hairline
+ * between them rather than as two chips whose shadows pile up at the seam.
+ *
+ * The hairline is a 1px `gap` over the group's own background rather than a border on the
+ * second button. Both draw the same line; the gap needs no `+ .mtya-control-button` sibling
+ * selector, which would outrank the base button rule above and have to be declared before
+ * it to apply: a source order that reads backwards to anyone editing this file.
+ */
+.mtya-control-group {
+  display: flex;
+  gap: 1px;
+  background: var(--mtya-panel-border);
+  border-radius: var(--mtya-control-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+.mtya-control-group[data-orientation="vertical"] {
+  flex-direction: column;
+}
+
+/*
+ * A button inside a group gives up its own shadow and radius to the group.
+ *
+ * A DESCENDANT selector, not a child one. `PanelControl` wraps its button in a
+ * `.mtya-panel-anchor` so the floating panel has something to position against, and a
+ * tooltip wraps it again, so a child selector reaches a plain `ControlButton` and misses
+ * every panel toggle. The result is a group whose buttons keep their own radius and shadow
+ * and read as separate chips sitting inside it, which is the thing a group exists to
+ * prevent. Nothing else in the tree draws a `.mtya-control-button`, so widening the reach
+ * costs nothing.
+ */
+.mtya-control-group .mtya-control-button {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/*
+ * The group's rounded ends, drawn by the end BUTTONS rather than by clipping the group.
+ *
+ * `overflow: hidden` on the group is the obvious way to round a stack of square buttons into
+ * one chip, and it silently takes every tooltip in the group with it: `ControlTooltip` opens
+ * its bubble as an absolutely positioned child of the button's own wrapper, laid out entirely
+ * OUTSIDE the group box, so a clipped group renders it to nothing. Only the grouped controls
+ * lose theirs (zoom in/out and the layers/preferences pair) while the ungrouped Street View,
+ * geolocate and compass keep theirs, which is what makes the stack read as half-labelled
+ * rather than as a broken tooltip. The same clip would swallow a `PanelControl`'s floating
+ * panel whenever one is rendered through `children` inside a group.
+ *
+ * Rounding the ends instead leaves the escape route open. The selectors reach a DESCENDANT
+ * button for the reason the rule above does (a panel toggle sits two wrappers deep), and
+ * they outrank it on specificity, so the flattening above still owns every button between
+ * the ends whatever order the two are declared in.
+ */
+.mtya-control-group[data-orientation="vertical"] > :first-child .mtya-control-button {
+  border-start-start-radius: var(--mtya-control-radius);
+  border-start-end-radius: var(--mtya-control-radius);
+}
+
+.mtya-control-group[data-orientation="vertical"] > :last-child .mtya-control-button {
+  border-end-start-radius: var(--mtya-control-radius);
+  border-end-end-radius: var(--mtya-control-radius);
+}
+
+.mtya-control-group[data-orientation="horizontal"] > :first-child .mtya-control-button {
+  border-start-start-radius: var(--mtya-control-radius);
+  border-end-start-radius: var(--mtya-control-radius);
+}
+
+.mtya-control-group[data-orientation="horizontal"] > :last-child .mtya-control-button {
+  border-start-end-radius: var(--mtya-control-radius);
+  border-end-end-radius: var(--mtya-control-radius);
+}
+
+/*
+ * A group whose every control is disabled reads disabled as one surface.
+ *
+ * The buttons already dim themselves; without this the raised chip around them stays fully
+ * lit, so a stack under an agent run shows a live-looking surface holding dead controls.
+ */
+.mtya-control-group[data-disabled="true"] {
+  box-shadow: none;
+}
+
+.mtya-tooltip-anchor {
+  position: relative;
+  display: flex;
+}
+
+.mtya-tooltip {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mtya-tooltip-fg);
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--mtya-tooltip-bg);
+  border-radius: 6px;
+}
+
+/*
+ * A bubble whose caller chose no side opens toward the inline start: the stack rests on the map's
+ * inline end unless told otherwise, and a bubble has to open inward, over the map.
+ */
+.mtya-tooltip:not([data-side]),
+.mtya-tooltip[data-side="left"] {
+  inset-inline-end: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* A stack on the map's inline-start edge turns that bubble round, for the same reason. */
+.mtya-controls[data-position="top-left"] .mtya-tooltip:not([data-side]),
+.mtya-controls[data-position="bottom-left"] .mtya-tooltip:not([data-side]) {
+  inset-inline-start: calc(100% + 8px);
+  inset-inline-end: auto;
+}
+
+.mtya-tooltip[data-side="right"] {
+  inset-inline-start: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.mtya-tooltip[data-side="top"] {
+  inset-block-end: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.mtya-tooltip[data-side="bottom"] {
+  inset-block-start: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.mtya-tooltip-title {
+  font-weight: 600;
+}
+
+.mtya-tooltip-description {
+  opacity: 0.7;
+}
+
+/*
+ * The compass rose is drawn rather than glyphed: it rotates with the map bearing, so the
+ * north needle has to be a known element rather than whatever shape an icon set supplies.
+ */
+.mtya-compass-rose {
+  transition: transform 100ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-compass-rose {
+    transition: none;
+  }
+}
+
+/*
+ * The rose's three neutral fills.
+ *
+ * They are CSS rather than `fill` attributes because they are scheme-dependent, and an
+ * attribute carries one value where this needs two. They resolve through the control tokens,
+ * so a rose inside the stack matches the button it sits in exactly and a consumer who
+ * restyles the stack restyles the rose with it; the literals are the fallback for a rose
+ * mounted on its own, away from the block that declares them.
+ *
+ * The south needle is the foreground at reduced opacity rather than a colour of its own: it
+ * has to read as the SAME needle as north's, turned away, and a fourth colour drifts from
+ * the foreground the moment either is restyled. The north needle keeps its brand orange as
+ * an attribute, because it reads on either surface and never wants overriding.
+ */
+.mtya-compass-disc {
+  fill: var(--mtya-control-bg, #ffffff);
+}
+
+.mtya-compass-letter {
+  fill: var(--mtya-control-fg, #212529);
+}
+
+.mtya-compass-south {
+  opacity: 0.45;
+  fill: var(--mtya-control-fg, #212529);
+}
+
+.mtya-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  inline-size: var(--mtya-panel-width);
+  max-block-size: 70vh;
+  padding: 16px;
+  overflow-y: auto;
+  font-family: var(--mtya-font);
+  font-size: 14px;
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: var(--mtya-panel-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+/*
+ * A fieldset carries a default border, padding and margin in every browser. The panel draws
+ * its own, so those are cleared, but the ELEMENT stays, because it is what groups the
+ * radios for arrow-key navigation and lets the legend name the group.
+ */
+.mtya-panel-section {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+/* Anchors a floating panel beside the button that owns it. */
+.mtya-panel-anchor {
+  position: relative;
+  display: flex;
+}
+
+.mtya-panel-floating {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% + 8px);
+  z-index: 10;
+}
+
+/*
+ * The panel opens over the map from whichever corner its stack rests in: toward the inline end
+ * from an inline-start corner, and upward from a bottom one, where a panel that grew downward
+ * would leave the map by its bottom edge.
+ */
+.mtya-controls[data-position="top-left"] .mtya-panel-floating,
+.mtya-controls[data-position="bottom-left"] .mtya-panel-floating {
+  inset-inline-start: calc(100% + 8px);
+  inset-inline-end: auto;
+}
+
+.mtya-controls[data-position="bottom-left"] .mtya-panel-floating,
+.mtya-controls[data-position="bottom-right"] .mtya-panel-floating {
+  inset-block-start: auto;
+  inset-block-end: 0;
+}
+
+.mtya-panel-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mtya-dimmed);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mtya-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A sentence a panel says about itself: why a toggle is on and the map still shows nothing. */
+.mtya-panel-note {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  font-size: 12px;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * Visually hidden, still read. `display: none` and `visibility: hidden` both take a node out
+ * of the accessibility tree, which is the opposite of what an instruction for a reader who
+ * cannot see the control is for.
+ */
+.mtya-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.mtya-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  inline-size: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  appearance: none;
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+/*
+ * The row is a label, which is never disabled itself: its state is the state of the input it
+ * wraps. A disabled row keeps neither the pointer nor the hover fill, so it does not read as
+ * live.
+ */
+.mtya-option:hover:not(:has(:disabled)) {
+  background: var(--mtya-control-bg-hover);
+}
+
+.mtya-option:has(:disabled) {
+  color: var(--mtya-control-fg-disabled);
+  cursor: default;
+}
+
+.mtya-option-label {
+  flex: 1;
+}
+
+/*
+ * The input is visually hidden, not removed. `display: none` and `visibility: hidden` both
+ * take it out of the focus order, which would strip the whole picker off the keyboard: the
+ * exact regression a native input is meant to avoid. This keeps it focusable and lets the
+ * label's own :focus-within paint the ring.
+ */
+.mtya-option-input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.mtya-option:focus-within {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: -2px;
+}
+
+.mtya-option[data-checked="true"] {
+  border-color: var(--mtya-accent);
+}
+
+.mtya-badge {
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--mtya-accent);
+  border-radius: 999px;
+}
+
+/*
+ * The search bar declares its own copy of the token block, for the reason the profile does:
+ * it is not part of the control stack and an application places it wherever its own chrome
+ * wants it, so there is no `.mtya-controls` ancestor to inherit the tokens from. A `var()`
+ * with no declaration and no fallback drops the whole declaration at computed-value time, so
+ * the field would lose its background entirely rather than degrade.
+ */
+.mtya-search {
+  --mtya-control-size: 36px;
+  --mtya-control-radius: 8px;
+  --mtya-control-bg: #ffffff;
+  --mtya-control-bg-hover: #f1f3f5;
+  --mtya-control-fg: #212529;
+  --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
+  --mtya-panel-bg: #ffffff;
+  --mtya-panel-fg: #212529;
+  --mtya-panel-border: #dee2e6;
+  --mtya-panel-radius: 12px;
+  --mtya-panel-width: 320px;
+  --mtya-accent: #1c7ed6;
+  --mtya-dimmed: #868e96;
+  --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  inline-size: var(--mtya-panel-width);
+  font-family: var(--mtya-font);
+  font-size: 14px;
+  color: var(--mtya-panel-fg);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-search {
+  --mtya-control-bg: #25262b;
+  --mtya-control-bg-hover: #373a40;
+  --mtya-control-fg: #c1c2c5;
+  --mtya-panel-bg: #25262b;
+  --mtya-panel-fg: #c1c2c5;
+  --mtya-panel-border: #373a40;
+}
+
+.mtya-search-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  block-size: var(--mtya-control-size);
+  padding-inline: 10px;
+  color: var(--mtya-control-fg);
+  background: var(--mtya-control-bg);
+  border-radius: var(--mtya-control-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+/*
+ * The input draws no outline of its own: the field around it is the box a reader sees, so the
+ * field draws the ring while the input holds focus.
+ */
+.mtya-search-input {
+  flex: 1;
+  min-inline-size: 0;
+  font-family: var(--mtya-font);
+  font-size: 14px;
+  color: inherit;
+  outline: none;
+  background: none;
+  border: 0;
+}
+
+.mtya-search-field:has(.mtya-search-input:focus-visible) {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: -2px;
+}
+
+.mtya-search-results {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mtya-search-result {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.mtya-search-result[aria-selected="true"],
+.mtya-search-result:hover {
+  background: var(--mtya-control-bg-hover);
+}
+
+.mtya-search-clear {
+  display: flex;
+  padding: 0;
+  color: var(--mtya-dimmed);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* The results, the filters and the notes, as one raised card under the field. */
+.mtya-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-block-size: 60vh;
+  padding: 10px;
+  overflow-y: auto;
+  background: var(--mtya-panel-bg);
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: var(--mtya-panel-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+.mtya-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mtya-search-filter {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: 999px;
+}
+
+.mtya-search-filter[aria-pressed="true"] {
+  color: #ffffff;
+  background: var(--mtya-accent);
+  border-color: var(--mtya-accent);
+}
+
+/* The scope toggle borrows the panel option row, so one checkbox treatment serves both. */
+.mtya-search-scope {
+  font-size: 12px;
+}
+
+.mtya-search-result {
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  border-radius: 6px;
+}
+
+.mtya-search-title mark {
+  font-weight: 600;
+  color: inherit;
+  background: none;
+}
+
+.mtya-search-secondary {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--mtya-dimmed);
+}
+
+.mtya-search-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.mtya-search-retry {
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--mtya-accent);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/*
+ * A round in flight, as a bar rather than a skeleton row.
+ *
+ * The branches land one by one and the rows above are already real, so a skeleton in the list
+ * would claim there is more coming in a place where something is already shown.
+ */
+@keyframes mtya-search-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.mtya-search-progress {
+  position: relative;
+  block-size: 2px;
+  overflow: hidden;
+  background: var(--mtya-panel-border);
+  border-radius: 999px;
+}
+
+.mtya-search-progress::after {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 33%;
+  content: "";
+  background: var(--mtya-accent);
+  animation: mtya-search-progress 1.2s ease-in-out infinite;
+}
+
+.mtya-search-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 16px 10px;
+  margin: 0;
+  color: var(--mtya-dimmed);
+  text-align: center;
+}
+
+/*
+ * The profile declares its own copy of the token block rather than inheriting the control
+ * stack's.
+ *
+ * It mounts OUTSIDE the map (a dashboard card, a sidebar, a print view), where there is no
+ * .mtya-controls ancestor to read the tokens from. A var() with no declaration and no fallback
+ * does not degrade: the whole declaration is dropped at computed-value time, so the panel loses
+ * its background entirely and its text inherits whatever the host was using. Same class of
+ * failure the file header describes, arrived at from the other direction.
+ *
+ * Duplicated rather than hoisted to a shared :root, because a package that writes to :root
+ * restyles an application that never asked it to. Declared on .mtya-profile itself rather
+ * than a wrapper, so a profile nested INSIDE .mtya-controls still resolves: the closer
+ * declaration wins, with identical values.
+ */
+.mtya-profile {
+  --mtya-panel-bg: #ffffff;
+  --mtya-panel-fg: #212529;
+  --mtya-panel-radius: 12px;
+  --mtya-panel-border: #dee2e6;
+  --mtya-accent: #1c7ed6;
+  --mtya-dimmed: #868e96;
+  --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
+  --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  --mtya-profile-chart-size: 120px;
+  --mtya-profile-band-size: 8px;
+  --mtya-profile-cursor: #212529;
+  --mtya-profile-cursor-dash: 3 3;
+  --mtya-profile-axis-size: 68px;
+  --mtya-profile-axis-font-size: 11px;
+  --mtya-profile-grid-color: #dee2e6;
+  --mtya-profile-xaxis-size: 34px;
+  --mtya-profile-waypoint-color: #868e96;
+  --mtya-profile-waypoint-line: 1px dashed #adb5bd;
+
+  /*
+   * The two states of a mark on the curve. Tokens rather than literals for the reason the
+   * padding beside them is one: a chart dropped into a dense dashboard wants smaller discs
+   * than one that owns half a page, and that is a decision belonging to whoever placed it.
+   */
+  --mtya-profile-waypoint-size: 8px;
+  --mtya-profile-waypoint-open-size: 24px;
+
+  /* The wash over the leg the map's cursor is on. */
+  --mtya-profile-lit-fill: rgb(233 80 30 / 12%);
+  --mtya-profile-tooltip-bg: #ffffff;
+  --mtya-profile-tooltip-fg: #212529;
+  --mtya-profile-tooltip-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  --mtya-profile-navigator-size: 36px;
+  --mtya-profile-navigator-veil: rgb(255 255 255 / 62%);
+  --mtya-profile-navigator-handle: #212529;
+  --mtya-profile-section-gap: 4px;
+
+  /*
+   * A variable, like the background and the shadow beside it, because an application that
+   * drops the profile into a card it already draws needs to switch off this element's own
+   * chrome, and padding is chrome. Left as a literal it would be the one piece of the card
+   * that could only be removed by out-specifying a rule in a stylesheet the application does
+   * not own.
+   */
+  --mtya-profile-padding: 12px 16px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--mtya-profile-padding);
+  font-family: var(--mtya-font);
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
+  border-radius: var(--mtya-panel-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-profile {
+  --mtya-panel-bg: #25262b;
+  --mtya-panel-fg: #c1c2c5;
+  --mtya-panel-border: #373a40;
+  --mtya-profile-cursor: #c1c2c5;
+  --mtya-profile-grid-color: #373a40;
+  --mtya-profile-waypoint-line: 1px dashed #5c5f66;
+  --mtya-profile-tooltip-bg: #2c2e33;
+  --mtya-profile-tooltip-fg: #c1c2c5;
+  --mtya-profile-navigator-veil: rgb(0 0 0 / 55%);
+  --mtya-profile-navigator-handle: #c1c2c5;
+}
+
+.mtya-profile-stats {
+  display: flex;
+  gap: 16px;
+}
+
+.mtya-profile-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.mtya-profile-stat-label {
+  font-size: 11px;
+  color: var(--mtya-dimmed);
+}
+
+.mtya-profile-stat-value {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mtya-profile-plot {
+  display: flex;
+  block-size: var(--mtya-profile-chart-size);
+}
+
+/*
+ * The elevation scale. A fixed gutter rather than a width measured from the widest label:
+ * measuring would reflow the curve every time the cursor changed the domain's rounding, and
+ * the value is a variable precisely so a caller laying something else out beside the chart
+ * can reserve the same width and have the two line up.
+ */
+.mtya-profile-axis {
+  position: relative;
+  flex: none;
+  inline-size: var(--mtya-profile-axis-size);
+  font-size: var(--mtya-profile-axis-font-size);
+  color: var(--mtya-dimmed);
+}
+
+.mtya-profile-axis-tick {
+  position: absolute;
+  inset-inline-end: 8px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+/* The drawing box: everything in here is placed against the curve's own scale. */
+.mtya-profile-canvas-box {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.mtya-profile-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mtya-profile-grid > span {
+  position: absolute;
+  inset-inline: 0;
+  border-block-start: 1px dashed var(--mtya-profile-grid-color);
+}
+
+/*
+ * The scrub surface. It carries the slider role, so it is what takes focus and what the
+ * pointer is read against; the drawing beneath it is decorative.
+ *
+ * touch-action: none because a scrub is a drag. Without it the first vertical component of
+ * a finger movement hands the gesture to the page and the chart stops tracking mid-read.
+ */
+/*
+ * `position: relative` so the chart paints OVER the gridlines behind it. Both are in the same
+ * box and the grid is absolutely positioned, so without this the grid would win the paint
+ * order however the markup is ordered, and every gridline would sit on top of the curve.
+ */
+.mtya-profile-chart {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.mtya-profile-chart:focus-visible {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: 2px;
+}
+
+.mtya-profile-chart[aria-disabled="true"] {
+  cursor: default;
+}
+
+.mtya-profile-canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/*
+ * The hit layer.
+ *
+ * The curve is declared in a stretched unit space, so a pointer position cannot be turned
+ * into a distance without measuring the element: a dependency on layout that one rectangle
+ * per bucket removes outright. `pointer-events: all` is stated rather than inferred from the
+ * transparent fill, so the layer keeps hit-testing whatever a consumer's reset stylesheet
+ * does to SVG defaults.
+ */
+.mtya-profile-hit {
+  pointer-events: all;
+  fill: transparent;
+}
+
+/*
+ * No `opacity` here: the fill's alpha is the fade mask's, applied in the markup, and an
+ * opacity on top of it would multiply the two into near-invisibility. The colour stays a
+ * declaration so a consumer can restyle an uncoloured curve; `curveColors` overrides it
+ * with an inline style, which is the only thing that outranks this rule.
+ */
+.mtya-profile-area {
+  fill: var(--mtya-accent);
+}
+
+.mtya-profile-line {
+  fill: none;
+  stroke: var(--mtya-accent);
+  stroke-width: 2;
+}
+
+.mtya-profile-cursor {
+  opacity: 0.6;
+  stroke: var(--mtya-profile-cursor);
+  stroke-dasharray: var(--mtya-profile-cursor-dash);
+}
+
+/*
+ * Pins and the cursor dot live in a DOM layer rather than inside the <svg>, because the
+ * chart is stretched with preserveAspectRatio="none" and a circle drawn in that space comes
+ * out as an ellipse of whatever aspect ratio the caller happened to choose.
+ */
+.mtya-profile-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * The waypoint marks, a <ul> so the pins are a list to a reader who cannot see the chart.
+ *
+ * The reset is not cosmetic. This package ships no global reset (every list resets on its own
+ * class), so without one the user agent's list-style paints a column of bullets down the page,
+ * and its padding and margin displace the layer itself: `inset: 0` with a margin resolves to a
+ * box inset by that margin, which moves every pin off the plot it is placed against.
+ */
+.mtya-profile-waypoint-layer {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/*
+ * The stretch the map says its cursor is on.
+ *
+ * A tint over the plot's full height rather than a band under the curve, because the answer is
+ * "this leg", not "this altitude". `pointer-events: none` so it cannot stand between the pointer
+ * and the chart's own hit slices: a highlight that stopped the reader scrubbing through it
+ * would make the two halves of the sync fight each other.
+ */
+.mtya-profile-lit {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+  background: var(--mtya-profile-lit-fill);
+}
+
+.mtya-profile-cursor-dot {
+  position: absolute;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--mtya-accent);
+  border: 2px solid var(--mtya-panel-bg);
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  transition:
+    inset-inline-start 60ms linear,
+    inset-block-start 60ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-profile-cursor-dot {
+    transition: none;
+  }
+}
+
+/*
+ * A place on the curve.
+ *
+ * The button is a zero-size anchor centred on the sample it marks, and everything visible hangs
+ * off it. That is what keeps the mark ON the curve at every aspect ratio: the disc grows from
+ * its own centre, so opening one moves nothing, where a mark sized by its content would shift
+ * the moment a glyph or a name appeared inside it.
+ */
+.mtya-profile-waypoint {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--mtya-accent);
+  pointer-events: auto;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  transform: translate(-50%, -50%);
+}
+
+.mtya-profile-waypoint:disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+/*
+ * A mark with nowhere to go still opens.
+ *
+ * The cursor says so (nothing here is pressable), but the pointer still reaches it, because
+ * naming the place under it is the mark's other job and the one every chart has.
+ */
+.mtya-profile-waypoint:not(:disabled):not([data-pressable]) {
+  cursor: default;
+}
+
+/*
+ * The disc takes the waypoint's own colour, so it INHERITS `color` from the button and must not
+ * declare one: `background: currentcolor` beside `color: #fff` resolves against the white it
+ * just set, and every mark on the curve comes out white on white. The glyph's colour goes on
+ * the glyph, one level down, where it cannot reach the background.
+ */
+.mtya-profile-waypoint-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--mtya-profile-waypoint-size);
+  block-size: var(--mtya-profile-waypoint-size);
+  overflow: hidden;
+  background: currentcolor;
+  border: 1.5px solid var(--mtya-panel-bg);
+  border-radius: 999px;
+  transition:
+    inline-size 120ms ease,
+    block-size 120ms ease;
+}
+
+/*
+ * The glyph is drawn at rest and clipped by the disc, rather than mounted when the mark opens.
+ * Swapping it in on hover re-parses the icon markup on the first pointer move over every mark,
+ * which is a stutter on an itinerary carrying twenty of them.
+ */
+.mtya-profile-waypoint-dot > svg {
+  flex: none;
+  /* A literal rather than a token: this is the glyph ON a coloured disc, and it has to read
+     against every colour a waypoint can carry rather than against the surface behind it. */
+  color: #fff;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.mtya-profile-waypoint[data-open] .mtya-profile-waypoint-dot {
+  inline-size: var(--mtya-profile-waypoint-open-size);
+  block-size: var(--mtya-profile-waypoint-open-size);
+}
+
+.mtya-profile-waypoint[data-open] .mtya-profile-waypoint-dot > svg {
+  opacity: 1;
+}
+
+/*
+ * The name, above its own disc.
+ *
+ * `translateX(-50%)` on a zero-width anchor centres it whatever it says, and the whole thing is
+ * `pointer-events: none` so a long name cannot stand between the pointer and the mark beside it,
+ * which would make the two nearest places on a chart fight over the cursor.
+ */
+.mtya-profile-waypoint-name {
+  position: absolute;
+  inset-block-end: calc(var(--mtya-profile-waypoint-open-size) / 2 + 6px);
+  inset-inline-start: 50%;
+  visibility: hidden;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--mtya-profile-tooltip-fg);
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--mtya-profile-tooltip-bg);
+  border-radius: var(--mtya-panel-radius);
+  box-shadow: var(--mtya-profile-tooltip-shadow);
+  transform: translateX(-50%);
+}
+
+.mtya-profile-waypoint[data-open] .mtya-profile-waypoint-name {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-profile-waypoint-dot,
+  .mtya-profile-waypoint-dot > svg {
+    transition: none;
+  }
+}
+
+.mtya-profile-waypoint:focus-visible {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: 2px;
+}
+
+.mtya-profile-bands {
+  position: relative;
+  block-size: var(--mtya-profile-band-size);
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  list-style: none;
+  background: var(--mtya-panel-border);
+  border-radius: 999px;
+}
+
+.mtya-profile-band {
+  position: absolute;
+  inset-block: 0;
+}
+
+/*
+ * The proportional clamp, used by every label and card this element places along the axis.
+ *
+ * `inset-inline-start` is the mark's own percentage; the transform is the MATCHING negative
+ * `translateX`. A translate percentage resolves against the transformed element's OWN border
+ * box, so the thing is left-aligned at 0, centred at 50 and right-aligned at 100, sliding
+ * continuously between: it cannot overflow either edge, and it never jumps the way a flip
+ * threshold would. All of it without reading a single width.
+ */
+/*
+ * The three rows below the plot, and the one thing they share.
+ *
+ * Each spans the CURVE, not the element, so each is inset by the elevation scale's gutter.
+ * That inset is conditional, because the gutter is: `.mtya-profile-axis` renders only when
+ * there are ticks to put in it, so a chart with `axis.y` off, or a flat itinerary with no domain
+ * to tick, has no gutter at all and the curve starts at the element's own edge.
+ *
+ * The offset therefore hangs off `[data-gutter]` on the root rather than being declared
+ * unconditionally. Written the other way, the navigator, the distance scale and the section
+ * chips would sit indented by 68px over a curve that starts at zero: a misalignment of exactly
+ * the gutter, visible only once someone turns the elevation scale off.
+ *
+ * `padding` on the distance scale and `margin` on the other two, and the difference is
+ * load-bearing: an absolutely-positioned child resolves its percentages against its containing
+ * block's PADDING box. The chips and the navigator's handles are absolute against the row
+ * itself, so padding there would place them across the padded width and undo the inset it just
+ * applied. The scale's ticks are absolute against an inner relative box, which sits after the
+ * padding already.
+ */
+.mtya-profile-xaxis {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mtya-profile[data-gutter] .mtya-profile-xaxis {
+  padding-inline-start: var(--mtya-profile-axis-size);
+}
+
+.mtya-profile-xaxis-ticks {
+  position: relative;
+  block-size: var(--mtya-profile-axis-font-size);
+}
+
+.mtya-profile-xaxis-tick {
+  position: absolute;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  font-size: var(--mtya-profile-axis-font-size);
+  color: var(--mtya-dimmed);
+  white-space: nowrap;
+  transform: translateX(calc(var(--mtya-x) * -1%));
+}
+
+.mtya-profile-xaxis-names {
+  position: relative;
+  block-size: var(--mtya-profile-xaxis-size);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mtya-profile-xaxis-name {
+  position: absolute;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  white-space: nowrap;
+  transform: translateX(calc(var(--mtya-x) * -1%));
+}
+
+.mtya-profile-xaxis-name-distance {
+  font-size: var(--mtya-profile-axis-font-size);
+  font-weight: 600;
+  color: var(--mtya-accent);
+}
+
+.mtya-profile-xaxis-name-label {
+  font-size: var(--mtya-profile-axis-font-size);
+  color: var(--mtya-profile-waypoint-color);
+}
+
+/*
+ * A name the row had no room for.
+ *
+ * `visibility` rather than `display`, and that is the whole mechanism: the label keeps its box,
+ * so the measurement that decided to hide it is taken over the same layout on every pass and
+ * cannot oscillate between two answers. It leaves the accessibility tree with its pixels, which
+ * is correct here: the pin on the curve carries the same name as a button, so this row is the
+ * second statement of the set rather than the only one.
+ */
+.mtya-profile-xaxis-name[data-crowded] {
+  visibility: hidden;
+}
+
+/*
+ * The drop lines, in the DOM rather than in the <svg>, for the reason the gridlines are: the
+ * drawing space is stretched, so a dash declared in there comes out as long as the element is
+ * wide. A border on a positioned span dashes in CSS pixels, whatever the box.
+ */
+.mtya-profile-droplines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mtya-profile-dropline {
+  position: absolute;
+  inset-block-start: calc(var(--mtya-y) * 1%);
+  inset-block-end: 0;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  border-inline-start: var(--mtya-profile-waypoint-line);
+}
+
+.mtya-profile-sections {
+  position: relative;
+  block-size: 30px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mtya-profile[data-gutter] .mtya-profile-sections {
+  margin-inline-start: var(--mtya-profile-axis-size);
+}
+
+/*
+ * A chip is as wide as its leg, and no two legs are the same length, so the row it sits in has
+ * to work at eighty pixels and at four hundred.
+ *
+ * It STACKS: the name on one line, the figures under it. Side by side, the two compete for one
+ * width and the name always loses: it is the longest child, so it gives up the most when they
+ * shrink together, and a leg called "Chamonix to Les Contamines" ellipsised to `C…` beside two
+ * short numbers names nothing while occupying the space of a name. Stacked, each gets the
+ * chip's full width and the name is the only thing that ever has to truncate.
+ *
+ * Each chip is also its own CSS container, so the queries below answer per chip rather than per
+ * chart: a long leg states its name and its figures while the short one beside it states only
+ * what fits, which is the honest reading of the space each was given.
+ */
+.mtya-profile-section {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: center;
+  justify-content: center;
+  inline-size: calc(var(--mtya-size) * 1%);
+  container-name: mtya-section;
+  container-type: inline-size;
+  overflow: hidden;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/** The figures on one line under the name, in the order the caller asked for them. */
+.mtya-profile-section-stats {
+  display: flex;
+  gap: var(--mtya-profile-section-gap);
+  align-items: baseline;
+  max-inline-size: 100%;
+  overflow: hidden;
+}
+
+.mtya-profile-section-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.mtya-profile-section-stat {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * What a chip gives up first, and what it gives up last.
+ *
+ * The figures go before the name: a leg is identified by where it runs, and a distance with no
+ * leg attached to it is the less useful half. Below the second threshold the name goes too,
+ * rather than ellipsising to an initial and a full stop, which reads as a broken chip where a
+ * blank stretch reads as a short leg.
+ */
+@container mtya-section (max-width: 92px) {
+  .mtya-profile-section-stats {
+    display: none;
+  }
+}
+
+@container mtya-section (max-width: 40px) {
+  .mtya-profile-section-name {
+    visibility: hidden;
+  }
+}
+
+.mtya-profile-tooltip {
+  position: absolute;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--mtya-profile-tooltip-fg);
+  pointer-events: none;
+  background: var(--mtya-profile-tooltip-bg);
+  border-radius: 8px;
+  box-shadow: var(--mtya-profile-tooltip-shadow);
+  transform: translateX(calc(var(--mtya-x) * -1%));
+  transition: inset-inline-start 60ms linear;
+}
+
+.mtya-profile-tooltip[data-placement="top"] {
+  inset-block-start: 0;
+}
+
+/* Riding the curve needs the block axis clamped the same way the inline one is. */
+.mtya-profile-tooltip[data-placement="cursor"] {
+  inset-block-start: calc(var(--mtya-y) * 1%);
+  transform: translate(calc(var(--mtya-x) * -1%), calc(var(--mtya-y) * -1% - 12px));
+}
+
+.mtya-profile-tooltip-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mtya-profile-tooltip-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 999px;
+}
+
+.mtya-profile-tooltip-label {
+  font-weight: 600;
+}
+
+.mtya-profile-tooltip-grade {
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+
+.mtya-profile-tooltip-grade[data-sign="down"] {
+  color: #2f9e44;
+}
+
+.mtya-profile-tooltip-stats {
+  display: flex;
+  gap: 10px;
+}
+
+.mtya-profile-tooltip-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.mtya-profile-tooltip-stat-label {
+  color: var(--mtya-dimmed);
+}
+
+.mtya-profile-tooltip-stat-value {
+  font-weight: 600;
+}
+
+.mtya-profile-navigator {
+  position: relative;
+  block-size: var(--mtya-profile-navigator-size);
+  touch-action: none;
+}
+
+.mtya-profile[data-gutter] .mtya-profile-navigator {
+  margin-inline-start: var(--mtya-profile-axis-size);
+}
+
+.mtya-profile-navigator-canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.mtya-profile-navigator-hit {
+  pointer-events: all;
+  fill: transparent;
+}
+
+.mtya-profile-navigator-area {
+  opacity: 0.18;
+  fill: var(--mtya-accent);
+}
+
+.mtya-profile-navigator-line {
+  fill: none;
+  stroke: var(--mtya-accent);
+  stroke-width: 1.5;
+}
+
+.mtya-profile-navigator-veil {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  inline-size: calc(var(--mtya-size) * 1%);
+  pointer-events: none;
+  background: var(--mtya-profile-navigator-veil);
+}
+
+.mtya-profile-navigator-window {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  inline-size: calc(var(--mtya-size) * 1%);
+  pointer-events: none;
+  border: 1px solid var(--mtya-profile-navigator-handle);
+  border-radius: 4px;
+}
+
+.mtya-profile-navigator-handle {
+  position: absolute;
+  inset-block: -2px;
+  inset-inline-start: calc(var(--mtya-x) * 1%);
+  inline-size: 10px;
+  padding: 0;
+  cursor: ew-resize;
+  background: var(--mtya-profile-navigator-handle);
+  border: 0;
+  border-radius: 3px;
+  transform: translateX(-50%);
+}
+
+.mtya-profile-navigator-handle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.mtya-profile-navigator-handle:focus-visible {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-profile-tooltip {
+    transition: none;
+  }
+}
+
+.mtya-profile-empty {
+  padding-block: 24px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--mtya-dimmed);
+  text-align: center;
+}
+
+/*
+ * The itinerary table.
+ *
+ * It assigns its own token block for the reason every element root does: it mounts outside
+ * `.mtya-controls` (a results page, a race roadbook, a print view), and a `var()` with no
+ * declaration and no fallback drops the whole declaration at computed-value time. The shared
+ * names below are byte-identical to `.mtya-profile`'s, which `elementTokens.test.ts` asserts;
+ * `--mtya-panel-width` is deliberately absent, because a third value would need a third reason.
+ */
+.mtya-table {
+  --mtya-panel-bg: #ffffff;
+  --mtya-panel-fg: #212529;
+  --mtya-panel-radius: 12px;
+  --mtya-panel-border: #dee2e6;
+  --mtya-accent: #1c7ed6;
+  --mtya-dimmed: #868e96;
+  --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
+  --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  --mtya-table-padding: 12px 16px;
+  --mtya-table-cell-padding: 8px 12px;
+  --mtya-table-font-size: 13px;
+  --mtya-table-header-font-size: 11px;
+  --mtya-table-spark-size: 28px;
+  --mtya-table-spark-inline-size: 140px;
+  --mtya-table-row-hover: #f1f3f5;
+  --mtya-table-border: #dee2e6;
+  --mtya-table-spark-base: #dee2e6;
+  --mtya-table-card-gap: 8px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--mtya-table-padding);
+  container-name: mtya-table;
+
+  /*
+   * The element measures ITSELF, and the browser does the measuring.
+   *
+   * A container query rather than a media query, because an embeddable element does not know
+   * the viewport it lands in: a table in a 360px sidebar on a 27-inch monitor is precisely the
+   * case a viewport query gets wrong, and it gets it wrong while passing. A viewport breakpoint
+   * suits only a surface whose frame IS the viewport, such as a popover overlaying the map, and
+   * this sheet holds no viewport breakpoint for layout.
+   *
+   * It is also the only option that costs no measurement of ours. A `ResizeObserver` feeding a
+   * boolean would cost a layout pass, a frame of disagreement after every resize, and, under a
+   * DOM that reports every element as zero-sized, a suite in which every test exercises the
+   * card layout and the table layout ships untested.
+   *
+   * Safe under LightningCSS for the reason `light-dark()` is not: there is nothing to lower
+   * `@container` to, so a minifier either understands it or passes it through. A browser that
+   * ignores it renders the wide table: cramped, never blank.
+   */
+  container-type: inline-size;
+  font-family: var(--mtya-font);
+  font-size: var(--mtya-table-font-size);
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
+  border-radius: var(--mtya-panel-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-table {
+  --mtya-panel-bg: #25262b;
+  --mtya-panel-fg: #c1c2c5;
+  --mtya-panel-border: #373a40;
+  --mtya-table-row-hover: #2c2e33;
+  --mtya-table-border: #373a40;
+  --mtya-table-spark-base: #373a40;
+}
+
+.mtya-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mtya-table-grid {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.mtya-table-heading {
+  padding: var(--mtya-table-cell-padding);
+  font-size: var(--mtya-table-header-font-size);
+  font-weight: 600;
+  color: var(--mtya-dimmed);
+  text-align: start;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-block-end: 1px solid var(--mtya-table-border);
+}
+
+.mtya-table-heading[data-align="center"],
+.mtya-table-cell[data-align="center"] {
+  text-align: center;
+}
+
+.mtya-table-heading[data-align="end"],
+.mtya-table-cell[data-align="end"] {
+  text-align: end;
+}
+
+.mtya-table-row {
+  border-block-end: 1px solid var(--mtya-table-border);
+}
+
+.mtya-table-row[data-hovered] {
+  background: var(--mtya-table-row-hover);
+}
+
+.mtya-table-cell {
+  padding: var(--mtya-table-cell-padding);
+  vertical-align: middle;
+  text-align: start;
+}
+
+.mtya-table-cell[data-column="waypoint"] {
+  font-weight: 600;
+}
+
+/* Wide, the label is the column heading's job; narrow, the card layout switches it on. */
+.mtya-table-label {
+  display: none;
+  color: var(--mtya-dimmed);
+}
+
+.mtya-table-value {
+  display: flex;
+  flex-direction: column;
+}
+
+.mtya-table-primary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: inherit;
+  font-weight: 600;
+}
+
+.mtya-table-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: baseline;
+  justify-content: inherit;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * The word that tells the two figures apart.
+ *
+ * Smaller than the number it labels and never bolder, because it is the caption and the figure
+ * is the fact. It reads at a glance in the wide layout and is what makes the stacked card
+ * legible, where a label column and a value column already sit side by side and a second
+ * unlabelled number in the value would have nothing naming it at all.
+ */
+.mtya-table-total-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/*
+ * A climb figure and its arrow.
+ *
+ * `baseline` alignment on the row above puts the numbers on one line; the glyph is centred
+ * against its own number here rather than sitting on that baseline, where an arrow would ride
+ * a third of a line too low.
+ */
+.mtya-table-climb {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  /* A figure and its arrow are one token. In the stacked layout the value column is a shrinking
+     flex row, and without this `2,821 m` breaks after the number and leaves its unit alone on
+     the next line, which reads as two figures rather than one. */
+  white-space: nowrap;
+}
+
+.mtya-table-segment {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.mtya-table-segment:focus-visible {
+  outline: 2px solid var(--mtya-accent);
+  outline-offset: 2px;
+}
+
+.mtya-table-spark {
+  display: block;
+  inline-size: var(--mtya-table-spark-inline-size);
+  block-size: var(--mtya-table-spark-size);
+}
+
+.mtya-table-spark-base {
+  fill: none;
+  stroke: var(--mtya-table-spark-base);
+  stroke-width: 1.5;
+}
+
+.mtya-table-spark-area {
+  opacity: 0.22;
+  fill: var(--mtya-accent);
+}
+
+.mtya-table-spark-line {
+  fill: none;
+  stroke: var(--mtya-accent);
+  stroke-width: 1.5;
+}
+
+.mtya-table-empty {
+  padding-block: 24px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--mtya-dimmed);
+  text-align: center;
+}
+
+/*
+ * One card per row, below the element's own 44rem.
+ *
+ * `rem` and not `px`, so the switch follows the reader's font size: a table of numbers at a
+ * 24px root needs the cards sooner than one at 16px.
+ *
+ * Every selector below targets a DESCENDANT. A container cannot query itself: `container-type`
+ * is on `.mtya-table`, so a rule in here that named `.mtya-table` would never match.
+ *
+ * The roles survive this, and that is why they are written out in the markup: `display: block`
+ * on a table's elements DROPS their implicit roles in every engine, so restyling alone would
+ * ship an accessibility tree of anonymous boxes. One DOM, one accessible representation, and
+ * only the visual changes here.
+ */
+@container mtya-table (max-width: 44rem) {
+  .mtya-table-grid,
+  .mtya-table-body,
+  .mtya-table-row,
+  .mtya-table-cell {
+    display: block;
+  }
+
+  .mtya-table-head {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  /*
+   * Each card skips its layout and paint while scrolled out of view and reserves its height
+   * instead, so a long itinerary's table paints only the cards on screen: no virtualization
+   * machinery, and no change to the DOM or the accessible tree.
+   *
+   * Here and NOT on the wide `.mtya-table-row` above, which is the same element: containment
+   * does not apply to an internal table box, and `content-visibility` has no effect where
+   * containment does not apply. Written on the wide rule it would be a line that looks like a
+   * performance decision and does nothing, which is worse than not having it. The card layout
+   * is `display: block`, so it is the one that can carry it, and it is also the layout where
+   * it pays most, because stacking every column turns a row into a card several times taller.
+   *
+   * `auto` on the intrinsic size is the load-bearing keyword: once a card has been rendered
+   * the browser remembers its real height, so the fallback below only ever describes a card
+   * nobody has scrolled to yet. It is sized for the common case: a name line over three or
+   * four labelled figures, inside the cell padding.
+   */
+  .mtya-table-row {
+    contain-intrinsic-size: auto 120px;
+    padding: var(--mtya-table-cell-padding);
+    margin-block-end: var(--mtya-table-card-gap);
+    content-visibility: auto;
+    border: 1px solid var(--mtya-table-border);
+    border-radius: 8px;
+  }
+
+  .mtya-table-cell {
+    display: flex;
+    gap: var(--mtya-table-card-gap);
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 2px 0;
+    text-align: start;
+  }
+
+  .mtya-table-label {
+    display: block;
+  }
+
+  .mtya-table-value {
+    flex-direction: row;
+    gap: 6px;
+    align-items: baseline;
+    text-align: end;
+  }
+
+  .mtya-table-spark {
+    inline-size: 100%;
+  }
+}
+
+/*
+ * The pegman is dragged onto the map, so it needs a grab cursor and must not be selectable:
+ * a drag that starts by selecting the button instead is the classic broken-drag symptom.
+ */
+.mtya-pegman {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.mtya-pegman[data-dragging="true"] {
+  cursor: grabbing;
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+/*
+ * A refused drop lifts the handle and drops it back.
+ *
+ * The bounce is the answer to "did that do anything?". The notice beside it says why, but it
+ * is read after the fact, and a control that neither moved nor changed reads as a dead button.
+ */
+@keyframes mtya-pegman-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.mtya-pegman[data-bouncing="true"] {
+  animation: mtya-pegman-bounce 300ms ease 2;
+}
+
+/*
+ * The handle in hand, following the pointer.
+ *
+ * `pointer-events: none` is load-bearing rather than tidy: the ghost sits under the cursor for
+ * the whole drag, so a ghost that took events would be the drop target of every release.
+ */
+.mtya-pegman-ghost {
+  z-index: 1000;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 30%));
+}
+
+/* Why a drop was refused, beside the handle that refused it. */
+.mtya-streetview-notice {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% + 8px);
+  max-inline-size: 220px;
+  padding: 6px 10px;
+  margin: 0;
+  font-family: var(--mtya-font);
+  font-size: 12px;
+  color: var(--mtya-tooltip-fg);
+  background: var(--mtya-tooltip-bg);
+  border-radius: 6px;
+}
+
+/* A handle composed into a stack opens its notice as the stack's panels open, from its corner. */
+.mtya-controls[data-position="top-left"] .mtya-streetview-notice,
+.mtya-controls[data-position="bottom-left"] .mtya-streetview-notice {
+  inset-inline-start: calc(100% + 8px);
+  inset-inline-end: auto;
+}
+
+.mtya-controls[data-position="bottom-left"] .mtya-streetview-notice,
+.mtya-controls[data-position="bottom-right"] .mtya-streetview-notice {
+  inset-block-start: auto;
+  inset-block-end: 0;
+}
+
+/*
+ * The amenity badge stacks, and the cut-off marks.
+ *
+ * Both are absolutely-positioned DOM over the plot rather than shapes inside the `<svg>`, for the
+ * reason the pin layer already documents: the chart is stretched with
+ * `preserveAspectRatio="none"`, so a circle drawn in there is squashed into an ellipse by
+ * whatever aspect ratio the caller gave the element. A badge is a circle and a cut-off's dashes
+ * would be unevenly spaced.
+ *
+ * Neither layer takes pointer events. They sit over the chart's own hit slices, and a badge that
+ * swallowed a pointer would put a hole in the scrub track for every place that offers a service.
+ */
+.mtya-profile-amenity-layer {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+  list-style: none;
+}
+
+.mtya-profile-cutoff-layer {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+  list-style: none;
+}
+
+/*
+ * One place's services, as a single row above its pin.
+ *
+ * A ROW and not a column, and the difference is whether the element can be trusted at a height
+ * the caller chose. A column of four badges is 76px tall, taller than the whole plot on a compact
+ * chart, so it would leave the frame at the top, where there is nothing to clip it against, and
+ * land over whatever the host had put above the element. A row is 16px tall no matter how many
+ * services a place offers, so its height is a constant the layout can actually reserve.
+ *
+ * The stack is still clamped: the caller positions it with `max(<row + gap>, <pin>)`, which pins
+ * it to the top of the plot rather than letting it rise past it when the curve peaks. See
+ * `PROFILE_AMENITY_CLAMP`.
+ */
+.mtya-profile-amenity-stack {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  transform: translate(-50%, -100%);
+}
+
+.mtya-profile-amenity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--mtya-dimmed);
+  background: var(--mtya-panel-bg);
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: 50%;
+}
+
+/* The count for a stack deeper than its cap. Reads as "and this many more", not as a badge. */
+.mtya-profile-amenity-more {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * One cut-off: a dashed vertical through the plot, with its time at the FOOT of it.
+ *
+ * Dashed rather than solid, and drawn under the curve's own colour, because a cut-off is an
+ * annotation over the terrain rather than a feature of it: a solid rule at full contrast reads
+ * as a second data series.
+ *
+ * `column-reverse` puts the time at the bottom, and that is a collision decision rather than a
+ * taste one. The services row is clamped to the TOP of the plot; a time anchored to the top would
+ * land on it every time a timed checkpoint sat near the route's high point. Pinning the two to
+ * opposite ends means they cannot meet at any chart height. The foot of the plot is also where a
+ * reader looks for a time: it is the axis end of the frame.
+ */
+.mtya-profile-cutoff {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.mtya-profile-cutoff-line {
+  flex: 1;
+  width: 0;
+  border-inline-start: 1px dashed var(--mtya-panel-border);
+}
+
+.mtya-profile-cutoff-label {
+  padding-inline: 4px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  color: var(--mtya-dimmed);
+  white-space: nowrap;
+  background: var(--mtya-panel-bg);
+  border-radius: 2px;
+}
+
+/*
+ * The waypoint table's own cells.
+ *
+ * Layered over the shared `.mtya-table-*` chrome rather than replacing it: both tables draw the
+ * same rows, cells, headings and sparklines, and that vocabulary names the SHAPE rather than
+ * either element. What differs is what a cell can hold (a place's glyph, a row of service
+ * badges, a list of the author's own fields), so those are the classes that are new.
+ */
+.mtya-table-waypoint {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mtya-table-waypoint-glyph {
+  flex: none;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * The services a place offers, as a row of glyphs.
+ *
+ * Wraps rather than scrolls or truncates: a checkpoint offering nine services is a real row of a
+ * real race, and a cell that hid four of them would answer the reader's question wrongly while
+ * looking complete. The row carries ONE accessible name listing all of them, for the same reason
+ * the profile's badge stack does.
+ */
+.mtya-table-amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * A service the host has registered no glyph for, named instead of drawn.
+ *
+ * A pill rather than bare text, so a row of words reads as the same KIND of thing a row of
+ * badges does (a set of services), and a cell that draws some of each does not look broken.
+ */
+.mtya-table-amenity-word {
+  padding-inline: 6px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--mtya-table-row-hover);
+  border-radius: 9px;
+}
+
+/* The author's own fields, as label/value pairs stacked inside one cell. */
+.mtya-table-properties {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.mtya-table-property {
+  display: flex;
+  gap: 6px;
+}
+
+.mtya-table-property dt {
+  color: var(--mtya-dimmed);
+}
+
+.mtya-table-property dd {
+  margin: 0;
+}
+
+/*
+ * The amenity filter chips.
+ *
+ * A toggle button rather than a checkbox, so `aria-pressed` carries the state a reader needs to
+ * know the table is filtered. Only the services this itinerary actually offers get a chip: a
+ * greyed row of every service is a legend, which is a different control.
+ */
+.mtya-table-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mtya-table-chip {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: var(--mtya-table-font-size);
+  color: var(--mtya-dimmed);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: 999px;
+}
+
+.mtya-table-chip[aria-pressed="true"] {
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-table-row-hover);
+  border-color: var(--mtya-dimmed);
+}
+
+.mtya-table-chip:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * WaypointCard: one place, as a reader meets it
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The card declares its own token block, the way every element root here does, so a host
+ * restyles it by setting a handful of variables on any ancestor rather than out-specifying
+ * these selectors. The values are the LIGHT scheme; the dark one is a small override below
+ * rather than a second full copy, because the tokens that differ are a handful.
+ *
+ * It carries no surface of its own: no background, no border, no radius. A card is placed BY a
+ * consumer, inside their panel or their dialog or their sidebar, and an element that painted its
+ * own box would have to be un-painted at three call sites out of four. What it owns is the
+ * rhythm inside that box.
+ */
+.mtya-waypoint-card {
+  --mtya-waypoint-card-gap: 16px;
+  --mtya-waypoint-card-mark-size: 36px;
+  --mtya-waypoint-card-mark-color: #3b82f6;
+  --mtya-waypoint-card-mark-fg: #fff;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--mtya-waypoint-card-gap);
+  color: var(--mtya-panel-fg, #212529);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-waypoint-card {
+  color: var(--mtya-panel-fg, #c1c2c5);
+}
+
+.mtya-waypoint-card-header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/*
+ * The mark is the picture the tile server paints on the map: the place's glyph centred in a disc
+ * filled with the place's colour. A reader who clicked a pin meets the same shape here, which is
+ * the whole reason the card leads with it rather than with a generic place glyph.
+ */
+.mtya-waypoint-card-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--mtya-waypoint-card-mark-size);
+  height: var(--mtya-waypoint-card-mark-size);
+  color: var(--mtya-waypoint-card-mark-fg);
+  background-color: var(--mtya-waypoint-card-mark-color);
+  border-radius: 50%;
+}
+
+/* The identity column is the header's one flexible part, so a long name ellipsises rather than
+ * pushing the mark out of the row. */
+.mtya-waypoint-card-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mtya-waypoint-card-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/*
+ * The line under the name: the author's description, or the sentence assembled from what the
+ * place records. Dimmed and one step down, because it qualifies the name rather than competing
+ * with it.
+ */
+.mtya-waypoint-card-headline {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mtya-dimmed, #868e96);
+}
+
+.mtya-waypoint-card-body,
+.mtya-waypoint-card-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mtya-waypoint-card-gap);
+}
+
+.mtya-waypoint-card-empty-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mtya-waypoint-card-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/*
+ * A section heading. Small, upper-cased and tracked out, which is the treatment a block heading
+ * takes everywhere in this product, and small enough that a column of them down a card reads as
+ * structure rather than as more things to read.
+ */
+.mtya-waypoint-card-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mtya-dimmed, #868e96);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/*
+ * One labelled fact. The label gives up width first and the value stays whole: a reader scanning
+ * for a phone number is scanning the right-hand column, and a truncated number answers nothing.
+ */
+.mtya-waypoint-card-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.mtya-waypoint-card-row-label {
+  min-width: 0;
+  color: var(--mtya-dimmed, #868e96);
+}
+
+.mtya-waypoint-card-row-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* The services, as a wrapping row of glyph-and-word badges: the same pairing the table's
+ * amenity cell draws, given room for the word. */
+.mtya-waypoint-card-amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mtya-waypoint-card-amenity {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  border: 1px solid var(--mtya-panel-border, #dee2e6);
+  border-radius: 999px;
+}
+
+/*
+ * The photos, two-up with a fixed height. A mixed-ratio grid that sized to its content reads as
+ * a broken layout rather than as a gallery, which is why the height is the card's decision and
+ * the crop is the browser's.
+ */
+.mtya-waypoint-card-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mtya-waypoint-card-photo {
+  width: 100%;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.mtya-waypoint-card-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+  list-style: none;
+}

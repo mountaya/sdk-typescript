@@ -1,0 +1,23 @@
+{
+  "name": "@mountaya/example-elements-video",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A fly-through video from plain GeoJSON, with no studio and no React.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mountaya/client": "0.1.0",
+    "@mountaya/elements": "0.1.0",
+    "maplibre-gl": "6.16.0",
+    "mediabunny": "~1.61.6"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.3.4"
+  }
+}

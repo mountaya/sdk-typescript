@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
+    <title>Mountaya: an itinerary on a map</title>
+    <style>
+      body {
+        margin: 0;
+      }
+
+      /* What the page reports sits over the map's lower edge, where the map leaves it room. */
+      [role="alert"] {
+        position: absolute;
+        inset: auto 0 0;
+        padding: 8px 16px;
+        margin: 0;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The map fills its parent and the controls sit on its edges, so the root is given the
+         viewport's height and is the box the controls are placed in. -->
+    <div id="root" style="block-size: 100dvh; position: relative"></div>
+    <script src="/src/main.tsx" type="module"></script>
+  </body>
+</html>

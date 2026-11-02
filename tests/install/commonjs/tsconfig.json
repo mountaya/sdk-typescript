@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // The program is JavaScript, checked against the declarations a `require` resolves: the
+    // `.d.cts` half of each package, which no other leg reads.
+    "allowJs": true,
+    "checkJs": true,
+    // The two options the matrix compiles every leg under: each declaration the packages ship is
+    // checked, and an optional member takes `undefined` only where its type says so.
+    "exactOptionalPropertyTypes": true,
+    // React's declarations name the DOM's types, server render or not.
+    "lib": ["ES2023", "DOM"],
+    // The resolver Node itself runs, since nothing bundles this leg.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": true,
+    "skipLibCheck": false,
+    "strict": true,
+    "target": "ES2023",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@mountaya/example-studio-node",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The studio's tool bus dispatched from a Node process, with no bundler, no DOM and no React.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit --project tsconfig.source.json",
+    "dev": "node src/main.ts",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mountaya/client": "0.1.0",
+    "@mountaya/elements": "0.1.0",
+    "@mountaya/studio": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "typescript": "7.0.2"
+  }
+}

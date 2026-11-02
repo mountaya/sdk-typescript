@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // Next.js writes each option it wants into a project it finds without one. Every one of
+    // them is stated in this file, `allowJs`, `esModuleInterop` and `incremental` among them, so a
+    // build leaves the file as it is. The runner holds that after each build: a leg whose
+    // configuration differs from this file fails by the member that differs.
+    "allowJs": true,
+    "esModuleInterop": true,
+    // The two options the matrix compiles every leg under: each declaration the packages ship is
+    // checked, and an optional member takes `undefined` only where its type says so.
+    "exactOptionalPropertyTypes": true,
+    "incremental": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    // The library the framework's scaffold names. Next.js's own declarations name
+    // `PromiseWithResolvers`, which an ES2023 library does not declare.
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "plugins": [{ "name": "next" }],
+    "resolveJsonModule": true,
+    "skipLibCheck": false,
+    "strict": true,
+    "target": "ES2023"
+  },
+  "exclude": ["node_modules"],
+  "include": ["next-env.d.ts", "src", "probes", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"]
+}

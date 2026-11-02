@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // The two options the matrix compiles every leg under: each declaration the packages ship is
+    // checked, and an optional member takes `undefined` only where its type says so.
+    "exactOptionalPropertyTypes": true,
+    // `DOM` is here for the studio alone. Its declarations name `HTMLElement` through
+    // `@mountaya/elements`, so a Node program that checks them needs the DOM library, and
+    // `DECLARATION_NEEDS` in `scripts/consumer-install.mjs` names each entry that does. The
+    // runner checks every entry without this library, and fails this line as stale once no entry
+    // of the client or the studio is on that list.
+    "lib": ["ES2023", "DOM"],
+    // The resolver Node itself runs, since nothing bundles this leg.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": true,
+    "skipLibCheck": false,
+    "strict": true,
+    "target": "ES2023",
+    "types": ["node"],
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src", "probes"]
+}

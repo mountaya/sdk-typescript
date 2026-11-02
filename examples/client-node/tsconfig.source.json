@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The gate half, and the same job `vite.config.ts` does in the browser examples:
+    // `@mountaya/source` is the condition every package here publishes its own TypeScript
+    // under, so this compile reads the client's SOURCE and a change to it is checked by the
+    // next run with no `npm run build` in between.
+    //
+    // `lint` deliberately does NOT name it. That run resolves the published `dist`
+    // declarations, which is what a consumer's editor and a consumer's `tsc` see. So the two
+    // commands answer two questions, and an entry point whose built types disagree with its
+    // source fails one of them.
+    "customConditions": ["@mountaya/source"],
+    // And the lib the base config carries, back again for this run only. `lint` narrows to
+    // ES2023 because this example's own code is a Node program and must not reach `document`;
+    // the CLIENT'S source declares its transport in terms of `BodyInit` and
+    // `RequestCredentials`, which are WHATWG fetch types Node implements and the DOM lib
+    // declares. So compiling the source needs them and compiling against `dist` does not:
+    // `skipLibCheck` never opens a `.d.ts`, and that asymmetry is the finding, not a
+    // workaround.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  }
+}

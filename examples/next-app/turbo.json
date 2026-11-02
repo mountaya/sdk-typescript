@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      // Next writes its build under `.next`, where the root task expects `dist/`, and writes
+      // `next-env.d.ts` beside it. `.next/cache` is the bundler's own cache and `.next/dev` is
+      // what `next dev` writes: neither is the build, so a cache hit restores neither.
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "next-env.d.ts"]
+    }
+  }
+}

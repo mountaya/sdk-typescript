@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio viewer harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #frame {
+        position: relative;
+        overflow: hidden;
+      }
+      #root {
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL viewer harness host. The module entry mounts MountayaStudioViewer inside a
+      MountayaStudioHost, over a real MapLibre map and a client whose fetch answers from this
+      page, and publishes window.studioViewerHarness; the studio-viewer Playwright specs mount it
+      at a canvas size they choose and read back the camera it framed and the ready events it
+      posted. #frame stands in for the iframe: the specs size it, and the viewer fills it.
+    -->
+    <div id="frame"><div id="root"></div></div>
+    <script src="./harness.tsx" type="module" ></script>
+  </body>
+</html>

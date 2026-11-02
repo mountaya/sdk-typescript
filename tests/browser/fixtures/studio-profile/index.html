@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio profile harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-layout profile harness host. The module entry mounts the published elevation-profile
+      parts with this family's own stylesheet and publishes window.studioProfileHarness; the
+      studio-profile Playwright specs drive them at controlled widths and read what the browser
+      laid out. It is a harness of its own because what it measures IS the layout: happy-dom
+      answers every getBoundingClientRect with zeroes, so a crowding decision taken there is a
+      decision over an empty measurement.
+    -->
+    <div id="root"></div>
+    <script src="./harness.tsx" type="module" ></script>
+  </body>
+</html>

@@ -1,0 +1,41 @@
+{
+  "plugins": ["mountaya-typescript"],
+  "mcp": [],
+  "permissions": {
+    "deny": [
+      "Bash(npm publish:*)",
+      "Bash(npx changeset publish:*)",
+      "Read(./packages/*/dist/**)",
+      "Edit(./packages/*/dist/**)",
+      "Edit(./packages/client/src/**/*.gen.ts)",
+      "Edit(./packages/elements/src/icons/**/*.gen.ts)"
+    ],
+    "allow": [
+      "Bash(npm run attw *)",
+      "Bash(npm run build *)",
+      "Bash(npm run build:examples *)",
+      "Bash(npm run format *)",
+      "Bash(npm run generate:readme *)",
+      "Bash(npm run lint *)",
+      "Bash(npm run lint:biome *)",
+      "Bash(npm run lint:examples *)",
+      "Bash(npm run lint:naming *)",
+      "Bash(npm run lint:structure *)",
+      "Bash(npm run publint *)",
+      "Bash(npm run test *)",
+      "Bash(npm run test:browser *)",
+      "Bash(npm run test:consumer *)",
+      "Bash(npm run test:coverage *)",
+      "Bash(npm run test:scripts *)",
+      "Bash(npm run typecheck *)",
+      "Bash(npm run typecheck:browser *)",
+      "Bash(npm run typecheck:consumer *)",
+      "Bash(npm run verify *)",
+      "Bash(npm test *)",
+      "Bash(npx turbo run *)",
+      "Bash(npx vitest run *)"
+    ]
+  },
+  "siblings": ["ai", "schemas"],
+  "setup": ["npm ci"]
+}

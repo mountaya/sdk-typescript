@@ -1,0 +1,267 @@
+# Contributing
+
+This file is the setup, the commands, the build and the release. The rules a change is held to
+(the layout, the naming law, where a change belongs, the gates, the documentation rules) are in
+[AGENTS.md](AGENTS.md), which is the working agreement for every contributor, human or agent.
+
+## Getting set up
+
+```bash
+entire repo clone /et/mountaya/sdk-typescript
+cd sdk-typescript && sh .agents/setup
+```
+
+`sh .agents/setup` clones `schemas` and `ai` beside this repository (as `../schemas` and `../ai`),
+installs mise and the toolchain `mise.toml` pins, and runs `npm ci`. It asks before each step and
+does only what is missing, so it is also what to run to update; the end of this file says what
+else it sets up.
+
+One clone, one install, one lockfile. Every package is an npm workspace under `packages/`,
+so `@mountaya/elements` resolves `@mountaya/client` to the copy in this repository without
+anything being linked by hand. The two sibling checkouts are read by the gates that reach outside
+this repository: `../schemas` by the contract gates, `../ai` by the gate that compiles the product
+skills. A local run tolerates either one missing; `npm run ci` refuses to start without both.
+
+```
+sdk-typescript/
+  packages/client/           @mountaya/client
+  packages/client-react/     @mountaya/client-react
+  packages/elements/         @mountaya/elements
+  packages/elements-react/   @mountaya/elements-react
+  packages/studio/           @mountaya/studio
+  packages/studio-react/     @mountaya/studio-react
+  examples/                  not published: applications built against the packages
+```
+
+`examples/*` are workspaces for one reason: npm then links the packages into them from this
+repository instead of fetching them from the registry, so an example is built against the code
+on the branch. They are `private` and every turbo task is filtered to `packages/*`, so nothing
+there joins `verify`: `npm run build:examples` and `npm run lint:examples` run them, and
+`npm run ci` does so after `verify`. The question they answer is the one `verify` cannot: whether
+a real bundler can build an application out of these packages.
+
+`examples/client-node` and `examples/studio-node` are not a bundler question. Neither has a
+bundler: `"module": "nodenext"`, no DOM in its `lib`, and `node src/main.ts` to run it (Node
+22.18 or later, the packages' floor). What each answers is whether a server integration can
+import these packages the way Node itself resolves them, the client in the first and the studio
+in the second. `publint` and `attw` read the published layout and the published types; neither
+runs a line of it.
+
+`examples/next-app` is the one that builds against the packages' `dist`. Next.js's bundlers are
+handed no export condition, so turbo's `^build` builds the packages before it, and a change to a
+package reaches it after `npm run build`.
+
+## Build order is real, and Turborepo owns it
+
+A workspace link is not a source link: `@mountaya/elements` resolves `@mountaya/client` through
+its published `exports`, whose `types` condition points at `dist/`. So `tsc` in one package
+reads another's **built** declarations, and a change to the client does not reach the elements'
+type-check until the client has been built. A package's suite is the exception: its
+`vitest.config.ts` puts the `@mountaya/source` condition first on `resolve.conditions` and
+`ssr.resolve.conditions`, so a suite runs against its siblings' source (the root
+`vitest.config.mts` says why). A compiler-API probe inside a suite still reads the built
+declarations.
+
+You do not have to think about that. `lint`, `test`, `publint` and `attw` in `turbo.json` reach a
+built dependency before they check anything, so `npm run lint`, `npm test` and `npm run build`
+run from the root and the order is derived from the dependency graph rather than remembered.
+
+**`test` declares `["^test", "build"]`, and every part of that is load-bearing.** `turbo.json`
+is JSON and cannot say so beside the line, so it is said here. The boundary suites of the
+packages that publish a renderer-free or a design-system-free entry read `dist/` to prove the
+artifact keeps the promise the source graph makes, and build the package first where `dist/` is
+missing; `tsup` cleans before it writes. So there are two races, and they need different edges:
+
+- **`^test` orders a suite against its dependency's suite.** Without it, a dependency's in-suite
+  build can empty its `dist/` while a dependent's probe type-checks against it. That surfaces as
+  `TS7016: Could not find a declaration file for module '@mountaya/elements'`, a different
+  failure each run, which is the tell.
+- **`build` orders a suite against its OWN build.** `^build` and `^test` are both *topological*:
+  they constrain a package's dependencies, never the package itself. Naming `build` keeps turbo
+  from starting a package's build and its suite at the same moment, into the same `dist/`, and it
+  makes the in-suite build a cache hit rather than a second compile. It also implies `^build`,
+  which is why `test` does not list it separately.
+
+**`globalDependencies` names the root files a package task reads**, file by file and never by a
+glob: the root scripts the tasks run and the modules they import, the hygiene module, both
+tsconfig bases and `biome.json`. Turbo's global hash covers the root manifest, the lockfile and
+`turbo.json` and nothing else at the root, so a file a task reads and the list leaves out replays
+a cache hit when it changes: the check does not run, and reports that it passed. A file no task
+reads (a root suite, a budget, the Node pin) is left out, so editing it re-runs no package task.
+`scripts/turbo-inputs.test.mjs` derives the set from the packages and fails the list where the
+two differ.
+
+`build` narrows its `inputs` to `$TURBO_DEFAULT$` minus `CHANGELOG.md`, `README.md` and the test
+files, which it provably does not read, so a README edit invalidates no artifact. `lint` keeps the
+full default, because `check-readme-snippets.mjs`, `generate-readme-exports.mjs --check` and
+`generate-readme-props.mjs --check` read `README.md` and must run again when it changes.
+
+**A `@mountaya/*` peer is also a devDependency, in every package that has one.** A peer is the
+CONSUMER's resolution and is not an edge in this workspace's graph, so turbo is free to build a
+package before a sibling it type-checks against, which reports as `TS7016` naming a `.js` path
+and suggesting an `@types` package that does not exist, and passes as often as it fails. The
+pairing is asserted by `scripts/packaging.test.mjs`, so a package that declares one without the
+other fails there rather than in a stranger's `tsc` run.
+
+## Node
+
+`npm run ci` runs the suite on two Node versions. The floor is the root `package.json`'s
+`engines.node`, the range every package publishes, and the ceiling is the version `mise.toml`
+pins, the one this repository is developed on, with the npm beside it. The `ci` task in `mise.toml`
+starts the floor's run with `mise exec node@<floor>`, so the floor is written there as well: a task
+that read it from the manifest would need a template, and mise asks before it trusts a file with
+one. `scripts/packaging.test.mjs` holds every package's `engines.node` and the task's floor to the
+root's, and the pin at or above it, so no copy can drift from what the suite runs on and the floor
+advertised to consumers stays a claim something checked. To move the floor, edit the root's
+`engines.node`, then the strings the packaging gate names. A shell where mise is activated is on
+the pinned Node in this directory, and `mise exec -- <command>` runs one command on it in any
+shell.
+
+The floor is a `>=` range rather than an exact pin because a later Node is supported. It is not
+the `mise.toml` pin because the two answer different questions: the runtime a contributor builds
+on is not the runtime a consumer runs on, and these packages ship to browsers, workers and React
+Native as well as to Node. The header of `scripts/ci.mjs` gives the reason for the floor's
+release.
+
+## The commands
+
+The full list, with one line on each, is [AGENTS.md's Commands](AGENTS.md#commands). The ones
+this file explains:
+
+```bash
+npm run verify     # lint, test, build, publint and attw, in the order a failure is cheapest to read
+npm run ci         # npm ci, verify, the examples; then test:install on the ceiling Node
+mise run ci        # npm run ci on the Node floor, then on the pinned Node: what CI runs on every push
+```
+
+What `lint` and `test` run, and why their root half runs once rather than per package, is in
+AGENTS.md's Commands, beside how to scope a command to one package.
+
+`test:install` is the one command that reaches the npm registry, which is why it is outside
+`verify`. It builds and packs the packages, then installs each leg of
+`scripts/consumer-install.mjs` into a clean directory under the system's temporary directory,
+outside every workspace, with the install line a package's README gives and each `@mountaya/*`
+name replaced by its tarball. The leg then builds its application and type-checks it with
+`skipLibCheck: false` and `exactOptionalPropertyTypes: true`, which is where a peer the workspace
+hoists and no manifest declares, or a declaration a strict project cannot compile, fails. The
+third-party packages a README names install at the version the line names or the registry
+serves, so a leg can fail on a release nobody here made, which is what a consumer meets.
+
+`npm run test:install -- --leg vite-map --keep` runs one leg and leaves its directory in place.
+A scaffold under `tests/install/` is the application before the SDK is installed. It states every
+compiler option its bundler writes for itself, because a leg whose build wrote another option
+into `tsconfig.json` fails: the options in the scaffold are the ones the type-check ran under.
+The legs, the lists that excuse a known refusal and the reason for each are in the runner's
+header.
+
+### Before you push
+
+```bash
+mise run ci
+```
+
+`mise run ci` is the whole check a change gets, and Depot CI runs it on every push to Entire
+(`.depot/workflows/ci.yml`), against the commits of `../ai` and `../schemas` that `siblings.lock` pins.
+It runs `npm run ci` on the floor, then on the ceiling, and a failure on the floor stops it there: a
+change that breaks the floor is not ready on the ceiling either. What `npm run ci` refuses before it
+starts and what it runs under are in AGENTS.md's Commands; this is why. A Node that is neither end
+proves neither end of the range the packages publish. The floor run leaves the registry and the
+browser to the ceiling run, because a second Node version answers neither differently. `../schemas` is checked
+out at the commit you mean to check against, since the contract gates read it. Under `CI=true`
+Playwright also fails a stray `.only`, retries a failed test once with a trace and writes its
+report to `tests/browser/playwright-report/`. The script's header gives the reason for each step
+and for each end of the version list.
+
+### The loops
+
+The gates above answer "is the branch shippable". These answer "is what I just typed wrong",
+which is a different question, asked far more often.
+
+```bash
+npm run typecheck                              # the two type-checks alone, per package, in dependency order
+npm run test:watch -w @mountaya/studio-react   # one package's suite, on save
+npm run dev -w @mountaya/elements              # tsup --watch, for editing a package a sibling type-checks against
+```
+
+`typecheck` exists because `lint` is the wrong tool for the tight loop: it also runs the README
+generators and the snippet gate, which compiles every fenced `ts` block in the README against the
+package's real declarations. That is worth doing before a push and not after every save. `lint`
+runs `typecheck` rather than restating it, so there is one definition of the type-only loop.
+
+`dev` matters because a package type-checks against its siblings' `dist/`: editing
+`@mountaya/elements` and type-checking `@mountaya/studio` against it means rebuilding the first,
+and `dev` does that on save.
+
+**`lint` reports and `format` repairs.** A single `biome check --fix` would apply every safe fix
+and exit 0, which is a violation repaired inside the runner, thrown away with it, and left on the
+branch. If `npm run lint` complains about formatting, run `npm run format`.
+
+## Releasing
+
+The packages are one release train at one version. See
+[`.changeset/README.md`](.changeset/README.md) for why that is a property of the manifests
+rather than a preference, for what a release note says, and for the rule that holds until the
+first publish: a consumer-visible change edits the package's `## [0.1.0]` CHANGELOG section and
+adds no changeset.
+
+This repository alone checks and publishes the packages. `npm run release` is
+`scripts/release-preflight.mjs`, then `changeset publish`: the commit has to be the one `origin`'s
+`main` is at, with `../ai` and `../schemas` clean at the commits `siblings.lock` pins, which is what CI
+tested. With nothing else to refuse, the preflight then runs the gate itself, once, on both Nodes,
+and refuses if it fails.
+Its header names every refusal, and a pass ends with the `git push` for the tags the publish
+creates, which it never pushes.
+
+A fix to the *shape* the operations speak (a field, an enum, a namespace, a scope) belongs in the
+descriptions at [`mountayaapp/schemas`](https://entire.com/et/mountaya/schemas), not in a
+generated file here: the next generation overwrites it.
+
+## Licensing a contribution
+
+The packages are published under the Mountaya SDK License ([LICENSE.txt](LICENSE.txt)), and its
+section 11 is the licence a contribution is given under: code, a patch, documentation or a
+translation you submit is licensed to Mountaya SAS on the terms that section states, and you keep
+your moral rights. Sign off every commit with `git commit -s`. The `Signed-off-by` line is the
+[Developer Certificate of Origin](https://developercertificate.org/): it certifies that you wrote
+the change or have the right to submit it, and it is how you accept section 11 for that commit.
+
+## Reporting a security issue
+
+Never in public: see [SECURITY.md](SECURITY.md).
+
+<!-- mountaya-ai:contributing:begin -->
+<!-- Generated by mountayaapp/ai (scripts/apply.mjs). Edit .agents/manifest.json instead. -->
+
+## Working with an AI agent
+
+Any coding agent is welcome here. `AGENTS.md` is the entry point for all of them: read it, or have your agent read it, before the first change.
+
+| Agent | What it picks up from this repository |
+| --- | --- |
+| Claude Code | `CLAUDE.md`, which imports `AGENTS.md`; `.claude/settings.json` (model, permissions, plugins, MCP servers); rules and skills under `.claude/` |
+| Codex | `AGENTS.md`, `.agents/skills/` |
+| Cursor | `AGENTS.md` |
+| Any other | `AGENTS.md` and `.agents/` |
+
+**Getting the code.** Every Mountaya repository lives on Entire. Install the Entire CLI and log in once per machine, clone this repository, and let `.agents/setup` do the rest. It clones what this repository builds against beside it, `mountayaapp/ai` included, installs the git hooks, turns Entire's recording on for every agent, gives your agents the shared conventions, sets Brain up and installs the toolchain. It asks before each step and does only what is missing, so it is also what to run to update; `--check` reports without changing anything.
+
+```bash
+brew install --cask entireio/tap/entire && entire login   # once per machine (Linux: curl -fsSL https://entire.com/install.sh | bash)
+entire repo clone /et/mountaya/sdk-typescript
+cd sdk-typescript && sh .agents/setup
+```
+
+**CI runs on Depot.** Every push to Entire runs the gate, `mise run ci` (tests and the build), on Depot CI, and each job shows as a check on the commit in Entire. Run `depot login` once, and `depot ci run list` and `depot ci logs <run>` read its runs from your terminal; `depot ci run --workflow .depot/workflows/ci.yml` runs it on your uncommitted changes, without a push. CI builds against the commits of the repositories beside this one that `siblings.lock` pins: after pushing a sibling, `sh .agents/siblings pin` moves its pin, and a pin may name an unreleased commit on any branch. `pre-commit` runs `mise run ci:quick`: formatting and linting, and `git commit --no-verify` skips it.
+
+**Review happens on trails.** Push a branch and open a trail with `entire trail create --branch <branch>`; `entire review` runs a multi-agent review of the branch first, if you want one. Merge on entire.com or by merging into `main` and pushing it: CI runs the gate either way.
+
+**Rules every agent follows here.**
+
+- Git is read-only for an agent: it reads diffs, logs and status, and a person commits and pushes.
+- Entire's repository, trail, login and setup commands are yours. An agent reads trails, checkpoints and Brain, answers trail findings and records facts with `entire brain remember`; it suggests everything else.
+- `.claude/settings.json`, `.githooks/`, `.depot/workflows/ci.yml`, `.agents/siblings` and `.agents/setup` are rendered from `.agents/manifest.json`. Change the manifest and run `node ../ai/scripts/apply.mjs`, never the files themselves.
+- Personal settings go in `.claude/settings.local.json`, which is never committed.
+
+**Recorded sessions.** Entire records your agent sessions as checkpoints on your machine. Until the first release they are not pushed (`push_sessions: false`), so nothing recorded before it reaches a remote; after it, they will be pushed with your commits, where everyone who can read this repository can read them.
+
+<!-- mountaya-ai:contributing:end -->

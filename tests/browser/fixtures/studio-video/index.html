@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio video harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL frame-capture harness host. The module entry mounts a map built the way the
+      video recorder needs one (with preserveDrawingBuffer) and publishes
+      window.studioVideoHarness; the studio-video Playwright specs drive the published capture
+      seam against a real GL back buffer. It is a harness of its own rather than a behaviour on
+      the map one because the flag is the subject: a scene where every map preserves its buffer
+      cannot produce the reading that proves the guard is load-bearing.
+    -->
+    <div id="map"></div>
+    <script src="./harness.ts" type="module" ></script>
+  </body>
+</html>

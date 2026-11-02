@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio editor click harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #root {
+        position: relative;
+        width: 640px;
+        height: 480px;
+      }
+      /* The host draws its root with no height of its own: the surface it wraps states one. */
+      #root > .mtya-studio {
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL host for a click on the editor's map. The module entry mounts a studio host over
+      the editor's own map, whose itinerary and zone are drawn from vector tiles written on the
+      page, and publishes window.studioEditorHarness. The studio-viewer Playwright specs press
+      the line with a real pointer and read the verbs the bus settled.
+    -->
+    <div id="root"></div>
+    <script src="./editor.tsx" type="module"></script>
+  </body>
+</html>

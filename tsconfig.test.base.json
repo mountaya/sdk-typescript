@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Path-free, for the reason tsconfig.base.json gives. `rootDir` and `include` differ between
+  // the shipped config and this overlay, so they are stated in each package's own test config.
+  "compilerOptions": {
+    // The tests read the source tree from disk to enforce the never-rules, so they need Node.
+    // The shipped source deliberately does not — see the `types: []` note in tsconfig.base.json.
+    "noEmit": true,
+    "types": ["node"]
+  }
+}

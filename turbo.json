@@ -1,0 +1,56 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [
+    "biome.json",
+    "scripts/add-client-directive.mjs",
+    "scripts/check-readme-snippets.mjs",
+    "scripts/compose-styles.mjs",
+    "scripts/generate-readme-exports.mjs",
+    "scripts/generate-readme-props.mjs",
+    "scripts/lib/consumerSnippets.mjs",
+    "scripts/lib/directRun.mjs",
+    "scripts/lib/licenceFiles.mjs",
+    "scripts/lib/moduleSubpaths.mjs",
+    "scripts/lib/proseSources.mjs",
+    "scripts/lib/publicSurface.mjs",
+    "scripts/lib/typescriptApi.mjs",
+    "scripts/typecheck.mjs",
+    "scripts/vitest-hygiene.mjs",
+    "tsconfig.base.json",
+    "tsconfig.test.base.json"
+  ],
+  "tasks": {
+    "attw": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!CHANGELOG.md",
+        "!README.md",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!test/**"
+      ],
+      "outputs": ["dist/**"]
+    },
+    "lint": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "publint": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["^test", "build"],
+      "outputs": []
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    }
+  }
+}

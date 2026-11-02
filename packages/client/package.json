@@ -1,0 +1,115 @@
+{
+  "author": "Mountaya",
+  "bugs": {
+    "email": "support@mountaya.com"
+  },
+  "dependencies": {
+    "@types/geojson": "7946.0.16"
+  },
+  "description": "The Mountaya API client: Map Studio API, Tile API and the GraphQL Data API, with no runtime dependencies.",
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@types/node": "26.6.5",
+    "@typescript/typescript6": "6.0.2",
+    "publint": "0.3.25",
+    "tsup": "9.0.0",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "exports": {
+    ".": {
+      "@mountaya/source": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./browser": {
+      "@mountaya/source": "./src/browser.ts",
+      "import": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "require": {
+        "types": "./dist/browser.d.cts",
+        "default": "./dist/browser.cjs"
+      }
+    },
+    "./events": {
+      "@mountaya/source": "./src/events/index.ts",
+      "import": {
+        "types": "./dist/events/index.d.ts",
+        "default": "./dist/events/index.js"
+      },
+      "require": {
+        "types": "./dist/events/index.d.cts",
+        "default": "./dist/events/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE.txt",
+    "LICENCE.fr.txt"
+  ],
+  "homepage": "https://mountaya.com",
+  "keywords": [
+    "mountaya",
+    "outdoor",
+    "routing",
+    "geospatial",
+    "maps",
+    "isochrones",
+    "terrain"
+  ],
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "name": "@mountaya/client",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "packages/client",
+    "type": "git",
+    "url": "https://entire.com/et/mountaya/sdk-typescript"
+  },
+  "scripts": {
+    "attw": "attw --pack .",
+    "build": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup",
+    "dev": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup --watch",
+    "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
+    "lint": "npm run typecheck && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
+    "prepublishOnly": "npm run build && npm run publint && npm run attw",
+    "publint": "publint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "node ../../scripts/typecheck.mjs"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "browser": [
+        "./dist/browser.d.ts"
+      ],
+      "events": [
+        "./dist/events/index.d.ts"
+      ]
+    }
+  },
+  "version": "0.1.0"
+}

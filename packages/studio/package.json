@@ -1,0 +1,227 @@
+{
+  "name": "@mountaya/studio",
+  "version": "0.1.0",
+  "description": "The Mountaya map studio's rules, contracts and stores: renderer-free, framework-free, never calls fetch.",
+  "keywords": [
+    "mountaya",
+    "studio",
+    "itinerary",
+    "routing",
+    "geospatial",
+    "state"
+  ],
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "author": "Mountaya",
+  "homepage": "https://mountaya.com",
+  "repository": {
+    "directory": "packages/studio",
+    "type": "git",
+    "url": "https://entire.com/et/mountaya/sdk-typescript"
+  },
+  "bugs": {
+    "email": "support@mountaya.com"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "exports": {
+    ".": {
+      "@mountaya/source": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./agent": {
+      "@mountaya/source": "./src/agent/index.ts",
+      "import": {
+        "types": "./dist/agent/index.d.ts",
+        "default": "./dist/agent/index.js"
+      },
+      "require": {
+        "types": "./dist/agent/index.d.cts",
+        "default": "./dist/agent/index.cjs"
+      }
+    },
+    "./engines": {
+      "@mountaya/source": "./src/engines/index.ts",
+      "import": {
+        "types": "./dist/engines/index.d.ts",
+        "default": "./dist/engines/index.js"
+      },
+      "require": {
+        "types": "./dist/engines/index.d.cts",
+        "default": "./dist/engines/index.cjs"
+      }
+    },
+    "./handlers": {
+      "@mountaya/source": "./src/handlers/index.ts",
+      "import": {
+        "types": "./dist/handlers/index.d.ts",
+        "default": "./dist/handlers/index.js"
+      },
+      "require": {
+        "types": "./dist/handlers/index.d.cts",
+        "default": "./dist/handlers/index.cjs"
+      }
+    },
+    "./plugins": {
+      "@mountaya/source": "./src/plugins/index.ts",
+      "import": {
+        "types": "./dist/plugins/index.d.ts",
+        "default": "./dist/plugins/index.js"
+      },
+      "require": {
+        "types": "./dist/plugins/index.d.cts",
+        "default": "./dist/plugins/index.cjs"
+      }
+    },
+    "./seams": {
+      "@mountaya/source": "./src/seams/index.ts",
+      "import": {
+        "types": "./dist/seams/index.d.ts",
+        "default": "./dist/seams/index.js"
+      },
+      "require": {
+        "types": "./dist/seams/index.d.cts",
+        "default": "./dist/seams/index.cjs"
+      }
+    },
+    "./strings": {
+      "@mountaya/source": "./src/strings/index.ts",
+      "import": {
+        "types": "./dist/strings/index.d.ts",
+        "default": "./dist/strings/index.js"
+      },
+      "require": {
+        "types": "./dist/strings/index.d.cts",
+        "default": "./dist/strings/index.cjs"
+      }
+    },
+    "./strings/fr": {
+      "@mountaya/source": "./src/strings/fr/index.ts",
+      "import": {
+        "types": "./dist/strings/fr/index.d.ts",
+        "default": "./dist/strings/fr/index.js"
+      },
+      "require": {
+        "types": "./dist/strings/fr/index.d.cts",
+        "default": "./dist/strings/fr/index.cjs"
+      }
+    },
+    "./testing": {
+      "@mountaya/source": "./src/testing/index.ts",
+      "import": {
+        "types": "./dist/testing/index.d.ts",
+        "default": "./dist/testing/index.js"
+      },
+      "require": {
+        "types": "./dist/testing/index.d.cts",
+        "default": "./dist/testing/index.cjs"
+      }
+    },
+    "./time": {
+      "@mountaya/source": "./src/time/index.ts",
+      "import": {
+        "types": "./dist/time/index.d.ts",
+        "default": "./dist/time/index.js"
+      },
+      "require": {
+        "types": "./dist/time/index.d.cts",
+        "default": "./dist/time/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "agent": [
+        "./dist/agent/index.d.ts"
+      ],
+      "engines": [
+        "./dist/engines/index.d.ts"
+      ],
+      "handlers": [
+        "./dist/handlers/index.d.ts"
+      ],
+      "plugins": [
+        "./dist/plugins/index.d.ts"
+      ],
+      "seams": [
+        "./dist/seams/index.d.ts"
+      ],
+      "strings": [
+        "./dist/strings/index.d.ts"
+      ],
+      "strings/fr": [
+        "./dist/strings/fr/index.d.ts"
+      ],
+      "testing": [
+        "./dist/testing/index.d.ts"
+      ],
+      "time": [
+        "./dist/time/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE.txt",
+    "LICENCE.fr.txt"
+  ],
+  "scripts": {
+    "attw": "attw --pack .",
+    "build": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup",
+    "dev": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup --watch",
+    "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
+    "lint": "npm run typecheck && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
+    "prepublishOnly": "npm run build && npm run publint && npm run attw",
+    "publint": "publint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "node ../../scripts/typecheck.mjs"
+  },
+  "dependencies": {
+    "@types/geojson": "7946.0.16",
+    "suncalc": "2.1.1",
+    "zod": "^4.6.7",
+    "zustand": "5.0.15"
+  },
+  "peerDependencies": {
+    "@mountaya/client": "0.1.0",
+    "@mountaya/elements": "0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@mountaya/client": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@mountaya/client": "0.1.0",
+    "@mountaya/elements": "0.1.0",
+    "@types/node": "26.6.5",
+    "@typescript/typescript6": "6.0.2",
+    "publint": "0.3.25",
+    "tsup": "9.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.4",
+    "vitest": "5.0.5"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

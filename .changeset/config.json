@@ -1,0 +1,20 @@
+{
+  "access": "public",
+  "baseBranch": "main",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [
+    [
+      "@mountaya/client",
+      "@mountaya/client-react",
+      "@mountaya/elements",
+      "@mountaya/elements-react",
+      "@mountaya/studio",
+      "@mountaya/studio-react"
+    ]
+  ],
+  "ignore": [],
+  "linked": [],
+  "onlyUpdatePeerDependentsWhenOutOfRange": true,
+  "updateInternalDependencies": "patch"
+}

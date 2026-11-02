@@ -1,0 +1,5 @@
+{
+  "packages/elements/src/draw/engines/waypointEngine.ts": {
+    "maxFeatures": 1
+  }
+}

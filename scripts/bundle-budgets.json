@@ -1,0 +1,192 @@
+{
+  "packages": {
+    "@mountaya/client": {
+      ".": {
+        "gz": 37
+      },
+      "./browser": {
+        "gz": 37
+      },
+      "./events": {
+        "gz": 21
+      }
+    },
+    "@mountaya/client-react": {
+      ".": {
+        "gz": 5
+      },
+      "./query": {
+        "gz": 3
+      }
+    },
+    "@mountaya/elements": {
+      ".": {
+        "gz": 94
+      },
+      "./agent": {
+        "gz": 11
+      },
+      "./camera": {
+        "gz": 29
+      },
+      "./collab": {
+        "gz": 8
+      },
+      "./data": {
+        "gz": 15
+      },
+      "./editor": {
+        "gz": 67
+      },
+      "./errors": {
+        "gz": 2
+      },
+      "./geo": {
+        "gz": 8
+      },
+      "./i18n": {
+        "gz": 6
+      },
+      "./i18n/fr": {
+        "gz": 4
+      },
+      "./icons": {
+        "gz": 18
+      },
+      "./layers": {
+        "gz": 7
+      },
+      "./map-client": {
+        "gz": 1
+      },
+      "./profile": {
+        "gz": 22
+      },
+      "./seams": {
+        "gz": 2
+      },
+      "./search": {
+        "gz": 13
+      },
+      "./style": {
+        "gz": 7
+      },
+      "./styles.css": {
+        "gz": 11
+      },
+      "./testing": {
+        "gz": 59
+      },
+      "./timezone": {
+        "gz": 9
+      },
+      "./units": {
+        "gz": 4
+      },
+      "./video": {
+        "gz": 70
+      },
+      "./view": {
+        "gz": 47
+      }
+    },
+    "@mountaya/elements-react": {
+      ".": {
+        "gz": 22
+      },
+      "./editor": {
+        "gz": 4
+      },
+      "./elements": {
+        "gz": 22
+      },
+      "./headless": {
+        "gz": 3
+      },
+      "./styles.css": {
+        "gz": 17
+      }
+    },
+    "@mountaya/studio": {
+      ".": {
+        "gz": 114
+      },
+      "./agent": {
+        "gz": 84
+      },
+      "./engines": {
+        "gz": 33
+      },
+      "./handlers": {
+        "gz": 147
+      },
+      "./plugins": {
+        "gz": 6
+      },
+      "./seams": {
+        "gz": 5
+      },
+      "./strings": {
+        "gz": 27
+      },
+      "./strings/fr": {
+        "gz": 25
+      },
+      "./testing": {
+        "gz": 148
+      },
+      "./time": {
+        "gz": 1
+      }
+    },
+    "@mountaya/studio-react": {
+      ".": {
+        "gz": 137,
+        "lazy": 36
+      },
+      "./copilot": {
+        "gz": 17,
+        "lazy": 3
+      },
+      "./embed": {
+        "gz": 23,
+        "lazy": 2
+      },
+      "./headless": {
+        "gz": 17
+      },
+      "./import": {
+        "gz": 14,
+        "lazy": 1
+      },
+      "./map": {
+        "gz": 21
+      },
+      "./styles.css": {
+        "gz": 69
+      },
+      "./testing": {
+        "gz": 7
+      },
+      "./video": {
+        "gz": 34,
+        "lazy": 3
+      }
+    }
+  },
+  "apps": {
+    "elements-react-map": {
+      "initial": 595,
+      "lazy": 2,
+      "css": 16
+    },
+    "studio-headless": {
+      "initial": 294
+    },
+    "studio-vite": {
+      "initial": 1145,
+      "lazy": 116,
+      "css": 63
+    }
+  }
+}

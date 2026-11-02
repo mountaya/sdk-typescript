@@ -1,0 +1,30 @@
+{
+  "name": "@mountaya/example-elements-react-map",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A Vite application rendering a map and an itinerary, under a session token that rotates while the map is mounted.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mountaya/client": "0.1.0",
+    "@mountaya/client-react": "0.1.0",
+    "@mountaya/elements": "0.1.0",
+    "@mountaya/elements-react": "0.1.0",
+    "@tanstack/react-query": "^5",
+    "maplibre-gl": "6.16.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "typescript": "7.0.2",
+    "vite": "8.3.4"
+  }
+}

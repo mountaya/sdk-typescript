@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The gate half, and the job `vite.config.ts` does in the browser examples: `@mountaya/source`
+    // is the condition every package here publishes its own TypeScript under, so this compile
+    // reads the studio's SOURCE and a change to it is checked by the next run with no build of
+    // the packages in between.
+    //
+    // `lint` deliberately does not name it. That run resolves the published `dist` declarations,
+    // which is what a consumer's editor and a consumer's `tsc` read, so the two commands answer
+    // two questions.
+    "customConditions": ["@mountaya/source"],
+    // The lib the base config carries, for this run only. `lint` narrows to ES2023 because this
+    // example's own code is a Node program and names no DOM global. The packages' source does:
+    // the client declares its transport in WHATWG fetch types, and the browser seams
+    // (`browserSaveFile`, `browserGeolocation`) name `document` and `navigator` inside the
+    // functions a page calls. Compiling the source therefore needs the DOM lib, and compiling
+    // against `dist` does not, since `skipLibCheck` opens no `.d.ts`.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  }
+}

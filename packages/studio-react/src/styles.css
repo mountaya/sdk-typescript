@@ -1,0 +1,3212 @@
+/*
+ * @mountaya/studio-react: the studio surface.
+ *
+ * Kept apart from `@mountaya/elements-react`'s sheet because the two serve different consumers.
+ * That one paints the map controls and the elevation profile, and every application mounting a
+ * zoom button loads it. This one paints the studio, which is opted into by installing this
+ * package: the same split the built-graph gate holds for the JavaScript, applied to the CSS so
+ * an application that never renders a studio never downloads its rules. The sheet this package
+ * publishes composes Mantine's, then that one, then this one (`scripts/compose-styles.mjs`), so
+ * a studio's application imports `@mountaya/studio-react/styles.css` and nothing else.
+ *
+ * The theming seam is the same one: every dimension and colour reads a `--mtya-*` custom
+ * property with a default, so an application restyles by setting a handful of variables on any
+ * ancestor rather than by out-specifying these selectors.
+ *
+ * **Two token systems meet here, and they are not fought.** These components are Mantine's, so
+ * they also read `--mantine-*`, but the SCHEME is read off this package's own attribute on the
+ * studio root rather than Mantine's on the html root (see `.mtya-studio`). The rule is that
+ * `--mtya-*` names what MOUNTAYA decided (a row's rhythm, a seam's affordance) and Mantine's
+ * own props and tokens carry everything a Mantine consumer already knows how to change. A
+ * variable that merely restates a Mantine token would be a second name for one decision.
+ *
+ * No `light-dark()`. LightningCSS lowers it into a polyfill that collapses to `transparent` in
+ * production, the same reason `@mountaya/elements-react`'s sheet avoids it.
+ */
+
+/* ------------------------------------------------------------------------------------------
+ * The one spacing step Mantine's scale does not carry
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * `xxs` is the step below `xs`, and these components space by it: the gap between a row's
+ * label and its caption, the inset inside a rename field, the rhythm of a panel's second line.
+ *
+ * Mantine resolves `gap="xxs"` to `var(--mantine-spacing-xxs)` whether or not a theme declares
+ * one: `getSize` builds the variable reference from the key without consulting the scale. So a
+ * key nobody declared produces a reference to nothing, the declaration is invalid at computed
+ * value time, and the browser drops it: every one of those gaps collapses to zero, in silence,
+ * in a consumer's application while reading correctly under a theme that declares it. Nothing
+ * throws and nothing looks wrong in review; the rows are simply tighter than they are designed
+ * to be.
+ *
+ * It is a DEFAULT rather than a decision taken away from the consumer, and the precedence is
+ * the same one every `--mtya-*` default below relies on: Mantine writes its variables from a
+ * `<style>` element the provider renders inside the React tree, which resolves after a sheet
+ * loaded in the head, so a theme declaring its own `xxs` overrides this and a theme that does
+ * not gets a working step.
+ *
+ * `boundary.test.ts` fails any spacing key this package names that is neither on Mantine's own
+ * scale nor declared here.
+ *
+ * The font size of the same name is declared beside it, for the rules of this sheet that read
+ * `var(--mantine-font-size-xxs)`: with nothing declared the reference is to nothing, `font-size`
+ * inherits and the text is drawn at its parent's size. `styles.test.ts` fails a font size this
+ * sheet reads that is neither on Mantine's own scale nor declared here.
+ *
+ * It answers nothing for a component's `fz="xxs"`. Mantine resolves a spacing key without
+ * consulting the scale and a font-size key by it: the reference is built only for a key the
+ * theme's `fontSizes` declares, and any other key is written as it stands, which is no font
+ * size. So a component that passes the key is drawn at this size only under a theme that
+ * declares `fontSizes.xxs`, which `mountayaStudioTheme` does.
+ */
+:root {
+  --mantine-font-size-xxs: 0.625rem;
+  --mantine-spacing-xxs: 0.25rem;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The studio root
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * `.mtya-studio` is the element `MountayaStudioHost` renders around everything, and several
+ * separate things hang off it.
+ *
+ * **The tokens.** Every `--mtya-*` this sheet and `@mountaya/elements-react`'s read is declared
+ * here once, at its default. That sheet ALSO assigns its own block on each element root (see
+ * its `.mtya-profile` for why a published package must not write to `:root`), so an element
+ * mounted inside a studio shadows what is declared here and takes its values from the host's
+ * `tokens` prop instead, which lands inline on the element and outranks both. The two are not
+ * in conflict: this block is what every studio surface reads, and the inline style is what
+ * reaches an element.
+ *
+ * **The colour scheme.** `data-mtya-color-scheme` is written here and read by both sheets, so a
+ * studio and the map chrome inside it can never disagree. Mantine's own
+ * `[data-mantine-color-scheme]` is a different attribute on a different element (the html
+ * root), so an embed reading it would draw light map controls under dark panels when it renders
+ * a dark studio inside a light page.
+ *
+ * **The container.** `container-type: inline-size` is what makes the queries below measure the
+ * STUDIO rather than the viewport. A studio is a region of somebody's page (beside a sidenav,
+ * inside a split view, in a modal), and a `@media (max-width: 36em)` asks about a window that
+ * may be three times the width of the panel it is deciding for.
+ *
+ * **The base.** Mantine's sheet states the text colour, the font and `color-scheme` on `body` and
+ * `:root`, from variables a provided design system writes on this root instead, so nothing above
+ * the root reads them. The root restates that base, so an unstyled node inside a dark studio
+ * inherits the studio's text colour rather than the page's. Under a design system the host
+ * provides above the studio the same variables resolve to that provider's base, which is the
+ * page's already, and a variable no sheet declares leaves the property inherited.
+ */
+.mtya-studio {
+  --mtya-accent: #1c7ed6;
+  --mtya-activity-badge-bg: rgba(0, 0, 0, 0.04);
+  --mtya-activity-badge-size: 1.75rem;
+  --mtya-activity-glyph-color: rgb(100, 116, 139);
+  --mtya-activity-glyph-size: 1rem;
+  --mtya-brand-font: inherit;
+  --mtya-control-bg: #ffffff;
+  --mtya-control-bg-hover: #f1f3f5;
+  --mtya-control-fg: #212529;
+  --mtya-control-fg-disabled: #adb5bd;
+  --mtya-control-gap: 4px;
+  --mtya-control-radius: 8px;
+  --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
+  --mtya-control-size: 36px;
+  --mtya-dimmed: #868e96;
+  --mtya-edge-inset: 16px;
+  --mtya-focus-ring-color: #339af0;
+  --mtya-focus-ring-offset: 2px;
+  --mtya-focus-ring-width: 2px;
+  --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  --mtya-layer-thumb-height: 52px;
+  --mtya-layer-thumb-height-sm: 40px;
+  --mtya-panel-bg: #ffffff;
+  --mtya-panel-border: #dee2e6;
+  --mtya-panel-fg: #212529;
+  --mtya-panel-radius: 12px;
+  --mtya-panel-width: 280px;
+  --mtya-profile-axis-font-size: 11px;
+  --mtya-profile-axis-size: 68px;
+  --mtya-profile-band-size: 8px;
+  --mtya-profile-chart-size: 120px;
+  --mtya-profile-cursor: #212529;
+  --mtya-profile-cursor-dash: 3 3;
+  --mtya-profile-grid-color: #dee2e6;
+  --mtya-profile-lit-fill: rgb(233 80 30 / 12%);
+  --mtya-profile-navigator-handle: #212529;
+  --mtya-profile-navigator-size: 36px;
+  --mtya-profile-navigator-veil: rgb(255 255 255 / 62%);
+  --mtya-profile-padding: 12px 16px;
+  --mtya-profile-section-gap: 4px;
+  --mtya-profile-tooltip-bg: #ffffff;
+  --mtya-profile-tooltip-fg: #212529;
+  --mtya-profile-tooltip-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  --mtya-profile-waypoint-color: #868e96;
+  --mtya-profile-waypoint-line: 1px dashed #adb5bd;
+  --mtya-profile-waypoint-open-size: 24px;
+  --mtya-profile-waypoint-size: 8px;
+  --mtya-profile-xaxis-size: 34px;
+  --mtya-place-mark-color: #3b82f6;
+  --mtya-place-mark-size: 28px;
+  --mtya-search-input-color: #404040;
+  --mtya-search-input-color-dark: var(--mantine-color-dark-0);
+  --mtya-search-input-held-bg: var(--mantine-color-gray-1);
+  --mtya-search-input-held-bg-dark: var(--mantine-color-dark-5);
+  --mtya-search-row-hover-bg: var(--mantine-color-gray-1);
+  --mtya-search-row-selected-bg: var(--mantine-color-blue-light);
+  --mtya-segment-swatch-radius: 50%;
+  --mtya-table-border: #dee2e6;
+  --mtya-table-card-gap: 8px;
+  --mtya-table-cell-padding: 8px 12px;
+  --mtya-table-font-size: 13px;
+  --mtya-table-header-font-size: 11px;
+  --mtya-table-padding: 12px 16px;
+  --mtya-table-row-hover: #f1f3f5;
+  --mtya-table-spark-base: #dee2e6;
+  --mtya-table-spark-inline-size: 140px;
+  --mtya-table-spark-size: 28px;
+  --mtya-tooltip-bg: #212529;
+  --mtya-tooltip-fg: #ffffff;
+  --mtya-waypoint-card-gap: 16px;
+  --mtya-waypoint-card-mark-color: #3b82f6;
+  --mtya-waypoint-card-mark-fg: #fff;
+  --mtya-waypoint-card-mark-size: 36px;
+  container-name: mtya-studio;
+  container-type: inline-size;
+  font-family: var(--mantine-font-family);
+  font-size: var(--mantine-font-size-md);
+  -webkit-font-smoothing: var(--mantine-webkit-font-smoothing);
+  -moz-osx-font-smoothing: var(--mantine-moz-font-smoothing);
+  line-height: var(--mantine-line-height);
+  color: var(--mantine-color-text);
+  color-scheme: var(--mantine-color-scheme);
+}
+
+/*
+ * The dark scheme, as the handful of tokens that actually differ.
+ *
+ * A second full copy of the block above would be two lists to keep in step, and the drift is
+ * invisible: a token that stayed light in the dark block simply paints the light value.
+ *
+ * Two selectors, since the scheme is stated in two places. `MountayaStudioHost` writes the
+ * attribute on the studio root itself, the element that carries `.mtya-studio`, which a
+ * descendant selector never matches; a page that states the scheme around a studio matches the
+ * second.
+ */
+.mtya-studio[data-mtya-color-scheme="dark"],
+[data-mtya-color-scheme="dark"] .mtya-studio {
+  --mtya-control-bg: #25262b;
+  --mtya-control-bg-hover: #373a40;
+  --mtya-control-fg: #c1c2c5;
+  --mtya-control-fg-disabled: #5c5f66;
+  --mtya-panel-bg: #25262b;
+  --mtya-panel-fg: #c1c2c5;
+  --mtya-panel-border: #373a40;
+  --mtya-tooltip-bg: #f1f3f5;
+  --mtya-tooltip-fg: #141517;
+  --mtya-activity-badge-bg: rgb(255 255 255 / 6%);
+  --mtya-activity-glyph-color: #909296;
+  --mtya-search-row-hover-bg: var(--mantine-color-dark-6);
+}
+
+/*
+ * The node every portalled surface lands in.
+ *
+ * It renders nothing of its own (Mantine appends into it), and it is INSIDE the studio root on
+ * purpose: a `Menu.Dropdown` portalled to `document.body` sits outside the token block and the
+ * scheme attribute above, so it paints with whatever the page says. `StudioPortalScope` points
+ * every portalled surface beneath it here, which is what keeps a dropdown, a tooltip and a modal
+ * inside the studio's own cascade.
+ *
+ * Zero-sized rather than absent: it has to be a real element for a portal to find it, and a
+ * zero-sized one occupies no space in whatever layout the studio root is running.
+ */
+.mtya-studio-portal {
+  display: contents;
+}
+
+/*
+ * A dialog fills the studio, not the window.
+ *
+ * Mantine bounds a dialog by the window: its inner box and its overlay are `position: fixed` and
+ * a full-screen dialog is `100dvh` tall. A studio is often one region of a page, and a dialog it
+ * opens belongs to that region, so the rules below bound the parts the studio's theme names
+ * (`mtya-modal`, `mtya-modal-overlay`, `mtya-modal-inner`, `mtya-modal-content`) by the studio's
+ * root instead. Each is scoped under `.mtya-studio`, so a dialog drawn with the theme outside a
+ * studio keeps Mantine's own bounds.
+ *
+ * The root is the containing block, under `:where()` so the rule weighs nothing: a host that
+ * positions the root with a class of its own (`absolute`, `fixed`) keeps its position.
+ *
+ * The inner box is sticky and at most a window tall, because a root can be taller than the
+ * window: an application that mounts its whole page inside one host scrolls inside the root. A
+ * dialog opened there keeps to the part of the root on screen rather than centring itself on the
+ * whole page. A root that fits in the window is exactly the box the dialog fills.
+ *
+ * The side gutter of a centred dialog is a share of the studio's width (`cqw` against the
+ * `mtya-studio` container) rather than of the window's, so a narrow studio on a wide screen does
+ * not squeeze its dialogs. A dialog that states an `xOffset` of its own writes it inline and
+ * keeps it.
+ *
+ * Mantine's full-screen height sits on a three-class selector, which the last rule outweighs, so
+ * the bound holds whichever copy of Mantine's sheet is in charge and in whatever order. It also
+ * lifts the height cap the rule before it gives a centred dialog: Mantine lifts it for a
+ * full-screen dialog in a layered rule, which an unlayered one outranks whatever its weight.
+ */
+:where(.mtya-studio) {
+  position: relative;
+}
+
+.mtya-studio .mtya-modal {
+  --modal-x-offset: 5cqw;
+  position: absolute;
+  inset: 0;
+}
+
+.mtya-studio .mtya-modal-overlay {
+  position: absolute;
+}
+
+.mtya-studio .mtya-modal-inner {
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  height: min(100%, 100dvh);
+}
+
+.mtya-studio .mtya-modal-content {
+  --modal-content-max-height: calc(100% - var(--modal-y-offset) * 2);
+}
+
+.mtya-studio .mtya-modal[data-full-screen] .mtya-modal-content {
+  --modal-content-height: 100%;
+  --modal-content-max-height: none;
+}
+
+/*
+ * A part shown or hidden by the STUDIO's width, the container-query mirror of Mantine's
+ * `visibleFrom` and `hiddenFrom`.
+ *
+ * Mantine's props ask the window, and a dialog fills the studio, which a page that embeds one
+ * makes narrower than the window: a surface laid out by the window's width would show the
+ * columns of a wide screen in a narrow frame. These ask the `mtya-studio` container at
+ * Mantine's own breakpoints, written out because a container condition reads no variable. In a
+ * studio that fills the window the two answer the same.
+ *
+ * `visible-from-<size>` hides the part in a studio narrower than the breakpoint, and
+ * `hidden-from-<size>` hides it in one of the breakpoint's width and up. The rules weigh two
+ * classes, so a component's own `display` does not bring the part back.
+ */
+@container mtya-studio (width < 36em) {
+  .mtya-studio .mtya-studio-visible-from-xs {
+    display: none;
+  }
+}
+
+@container mtya-studio (width < 48em) {
+  .mtya-studio .mtya-studio-visible-from-sm {
+    display: none;
+  }
+}
+
+@container mtya-studio (width < 62em) {
+  .mtya-studio .mtya-studio-visible-from-md {
+    display: none;
+  }
+}
+
+@container mtya-studio (width < 75em) {
+  .mtya-studio .mtya-studio-visible-from-lg {
+    display: none;
+  }
+}
+
+@container mtya-studio (width >= 48em) {
+  .mtya-studio .mtya-studio-hidden-from-sm {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Segment rows
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The colour swatch that opens a segment's recolour popover.
+ *
+ * A pointer cursor and a focus ring are the whole affordance: the swatch IS the control, so it
+ * carries no border of its own, since a ring around a colour reads as part of the colour.
+ */
+.mtya-segment-swatch {
+  cursor: pointer;
+  border-radius: var(--mtya-segment-swatch-radius, 50%);
+}
+
+.mtya-segment-swatch:focus-visible {
+  outline: var(--mtya-focus-ring-width, 2px) solid var(--mtya-focus-ring-color, #339af0);
+  outline-offset: var(--mtya-focus-ring-offset, 2px);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The inline rename field
+ *
+ * A global sheet rather than a CSS module, so the isolation is the `mtya-` prefix plus the
+ * class gate, which fails any class this entry renders and does not paint. The doubled
+ * selector below (`.mtya-rename-input.mtya-rename-input`) is not a typo: see its own comment.
+ * ---------------------------------------------------------------------------------------- */
+/*
+ * `.mtya-rename-column` is the editable name column: the field stacked over its error/details
+ * line. It is the flex child of the row's nowrap group (flex:1 + min-width:0), the
+ * same footprint the static name text occupies. It also publishes the resting name's
+ * typography as custom properties (the component sets them from the caller's tokens),
+ * which both this column and the field below read, so the two boxes are identical
+ * by construction rather than by two declarations agreeing.
+ */
+.mtya-rename-column {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--mtya-rename-fz);
+  font-weight: var(--mtya-rename-fw);
+  line-height: var(--mtya-rename-lh);
+}
+
+/*
+ * `.mtya-rename-root` lets the input shrink within the column so a long name truncates rather
+ * than pushing the row's menu out.
+ */
+.mtya-rename-root {
+  min-width: 0;
+}
+
+/*
+ * `.mtya-rename-input` is the inline rename field shared by the itinerary and collection rows.
+ * Paired with variant="unstyled" it strips Mantine's bordered control, so the
+ * field reads as the resting name turned editable: the same font and line height
+ * with no vertical padding and no min-height, so it is exactly as tall as the name
+ * line and the row never grows. The edit boundary is a box-shadow ring, painted
+ * outside the box model, so unlike a 1px border it adds no height and never shifts
+ * the row. A negative inline margin offsets the field's own horizontal padding so
+ * the text keeps the name's exact position while the ring sits a few pixels around
+ * it: the feel of slowly double-clicking a file name in macOS Finder. A consumer may
+ * load Mantine's unlayered sheet (`@mantine/core/styles.css`) beside this one, where a
+ * single-class rule only ties Mantine's and loses the source-order tie; the sizing
+ * resets below double their class to outrank Mantine's single-class input rules
+ * without inline-style overrides.
+ */
+.mtya-rename-input {
+  padding-inline: var(--mantine-spacing-xxs);
+  /* A negative inline margin offsets the field's own horizontal padding so the text
+     keeps the name's exact position while the ring sits a few pixels around it. */
+  margin-inline: calc(var(--mantine-spacing-xxs) * -1);
+  background-color: var(--mantine-color-body);
+  border-radius: var(--mantine-radius-sm);
+  box-shadow: 0 0 0 1px var(--mantine-color-gray-4);
+}
+
+/*
+ * The sizing resets collapse the field onto the resting name's text line exactly.
+ *
+ * The type is the load-bearing part. A form control does not inherit type from its
+ * container by default, and Mantine then gives the input a size of its own
+ * (`--input-fz` and a line height driven off `--input-height`, 36px at the theme's
+ * `sm`), neither of which knows anything about the text the field is standing in for.
+ * Spelling the field's own font size and line height here would make it agree with the
+ * `xs` list rows and disagree with every other caller, nudging the row a pixel or two
+ * taller the moment a rename opens. Reading the caller's own tokens instead is what
+ * makes the two boxes the same box.
+ *
+ * They are custom properties and not `inherit`: the field is nested inside Mantine's
+ * input wrapper, which carries a line height of its own, so an inherited one reaches
+ * the field as the WRAPPER's value, and the row would grow by exactly that difference.
+ * A custom property passes through any number of wrappers untouched.
+ *
+ * The remaining resets zero the vertical margin, padding, and border, so the field's
+ * box IS its line box. Doubling the class (`.mtya-rename-input.mtya-rename-input`) raises the
+ * specificity above Mantine's single-class input rules so these win without `!important`.
+ */
+.mtya-rename-input.mtya-rename-input {
+  height: auto;
+  min-height: 0;
+  padding-block: 0;
+  margin-block: 0;
+  font-family: inherit;
+  font-size: var(--mtya-rename-fz);
+  font-weight: var(--mtya-rename-fw);
+  line-height: var(--mtya-rename-lh);
+  border: 0;
+}
+
+/*
+ * The field is auto-focused the instant a rename starts, so the focus ring is the
+ * live edit affordance: a 2px ring in the primary color reads clearly as "this is
+ * being edited" and is unmistakably distinct from a static input border.
+ */
+.mtya-rename-input:focus,
+.mtya-rename-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--mantine-primary-color-filled);
+}
+
+/*
+ * An invalid draft (a name `displayNameSchema` of `@mountaya/studio` refuses) outlines the
+ * field in red, at rest and while focused, to match the red error text shown below it.
+ */
+.mtya-rename-input[aria-invalid="true"],
+.mtya-rename-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 2px var(--mantine-color-red-6);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * A plugin's own view, held while an agent run drives
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The studio holds a contribution's `view` inert for the length of a run and dims it the way a
+ * disabled control is dimmed, so it reads as coming back. The outer element keeps the pointer:
+ * what is inert takes no hover, and the tooltip that names the lock needs one.
+ */
+.mtya-plugin-held {
+  cursor: not-allowed;
+}
+
+.mtya-plugin-held-view {
+  opacity: 0.6;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The three-dots menu trigger
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * Keeps a `…` trigger showing its hover background for as long as its dropdown stays open, so
+ * the trigger reads as active while the user scans the menu. Mantine sets `data-expanded` on
+ * the trigger child when the dropdown opens, so this reproduces ActionIcon's own `:hover`
+ * treatment keyed on that attribute: same variables, same loading/disabled guard.
+ *
+ * Unlayered, so it wins over the layered Mantine hover rule on the frames where both apply.
+ */
+.mtya-menu-trigger[data-expanded]:where(:not([data-loading], :disabled, [data-disabled])) {
+  color: var(--ai-hover-color, var(--ai-color));
+  background-color: var(--ai-hover, var(--mantine-primary-color-filled-hover));
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The editor list, its gutter, and the group chip
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * mtya-editor-list is the bordered container the editor rows sit in. Its 1px border and small
+ * radius match the form inputs above the list so the section reads as one family
+ * with them. Each direct child is one row, padded on all sides; a 1px divider sits
+ * between adjacent rows (never above the first or below the last), so the rows read
+ * as a continuous list inside one frame. An empty mtya-editor-list keeps its border so the
+ * section's footprint is stable before the first row lands.
+ */
+.mtya-editor-list {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/*
+ * An editor's list of segments or waypoints can grow long (an itinerary's chain has no
+ * bound of its own), so each row skips its layout and paint while scrolled out of view
+ * and reserves its height instead, letting the mtya-editor-list paint only the rows on screen with
+ * no virtualization machinery. The reserved size is the height the row last rendered
+ * at, falling back to a two-line row (the icon disk beside a name over its dimmed
+ * subtitle, inside the xs padding) before it has ever been measured, so a row that
+ * expands into an inline edit keeps its real height once it has been seen.
+ */
+.mtya-editor-list > * {
+  contain-intrinsic-size: auto 60px;
+  padding: var(--mantine-spacing-xs);
+  content-visibility: auto;
+  cursor: pointer;
+}
+
+/*
+ * Each row highlights on hover (and stays held while its action menu is open, via
+ * the data-menu-open the row sets) with the same neutral gray the itinerary list
+ * rows and the map controls use. The background lives on the padded row element so
+ * the highlight (and the pointer cursor) covers the ENTIRE row including its
+ * padding, matching the itinerary list's whole-row hover affordance.
+ *
+ * data-map-hovered takes the SAME highlight from the other direction: the pointer is
+ * over this row's geometry on the map rather than over the row. One treatment for one
+ * meaning ("this is the one you are pointing at"), so the two surfaces answer each
+ * other in the same visual language rather than inventing a second highlight.
+ */
+.mtya-editor-list > *:hover,
+.mtya-editor-list > *[data-menu-open],
+.mtya-editor-list > *[data-map-hovered] {
+  background-color: var(--mantine-color-gray-1);
+}
+
+/*
+ * Mantine's palette shades hold one value in both schemes, so the grey above is near-white
+ * under the dark scheme's light text. The dark scheme paints the same three states in the dark
+ * shade the place editor's rows use.
+ *
+ * The scheme sits in `:where()`, which adds nothing to the specificity: the dark rule weighs
+ * what the light one weighs and wins by coming after it, so every rule that paints over a
+ * hovered row in the light scheme paints over it in the dark one too.
+ */
+:where([data-mtya-color-scheme="dark"]) .mtya-editor-list > *:hover,
+:where([data-mtya-color-scheme="dark"]) .mtya-editor-list > *[data-menu-open],
+:where([data-mtya-color-scheme="dark"]) .mtya-editor-list > *[data-map-hovered] {
+  background-color: var(--mantine-color-dark-6);
+}
+
+/*
+ * While a row is renaming the inline input owns the pointer, so the row is no
+ * longer a single click target: drop the pointer cursor to the default arrow, the
+ * same posture the itinerary list row takes while editing.
+ */
+.mtya-editor-list > *[data-editing] {
+  cursor: default;
+}
+
+/*
+ * A read-only row (a surface that grants no editor capability, such as the public share view)
+ * is not a click target at all: it neither selects nor edits, so it drops the pointer
+ * cursor for good. It KEEPS the hover background: hovering still emphasizes the row's
+ * entity on the map, so the highlight reads as "this is the one you are looking at".
+ */
+.mtya-editor-list > *[data-readonly] {
+  cursor: default;
+}
+
+/*
+ * mtya-editor-list-empty wraps the empty-state explainer that fills the mtya-editor-list
+ * before the first row lands. It is not a click target, so it opts out of the row hover
+ * background and the pointer cursor the rules above give every direct child (its higher
+ * specificity, `.mtya-editor-list > .mtya-editor-list-empty`, overrides them), leaving the
+ * explainer reading as static copy rather than a selectable row.
+ *
+ * It also gives back the BLOCK half of that padding, keeping only the inline half.
+ * The explainer inside is the shared empty state at its inline size, which already
+ * insets itself vertically by xs; the row's own xs padding stacked on top of it would
+ * make an empty list stand half a row taller than the single-height rows that replace it.
+ * Zeroing it HERE rather than in the shared empty state is deliberate (that block
+ * has other consumers whose spacing is its own), and the inline padding stays, so the
+ * explainer starts on the same inline edge every row does.
+ */
+.mtya-editor-list > .mtya-editor-list-empty {
+  padding-block: 0;
+  cursor: default;
+}
+
+.mtya-editor-list > .mtya-editor-list-empty:hover {
+  background-color: transparent;
+}
+
+.mtya-editor-list > * + * {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * mtya-segment-seam is the gutter above a row: a zero-height sibling of the rows rather than
+ * anything rendered inside one. It has to be a sibling, because every direct child
+ * of the mtya-editor-list carries `content-visibility: auto`, which implies paint containment:
+ * an affordance drawn inside a row and offset above it would simply be clipped away.
+ * It takes back the row treatment the rules above give every direct child: no
+ * padding and no height (so the list is exactly as tall as it would be without seams), no
+ * pointer cursor, no hover background, and content-visibility reset to visible with
+ * no reserved intrinsic size, or every mtya-segment-seam would hold back a row's worth of space
+ * for content that is one absolutely-positioned pill.
+ *
+ * It KEEPS the border-top `.mtya-editor-list > * + *` gives it, which is the point: the
+ * mtya-segment-seam IS the divider between two rows rather than an extra line beside one.
+ * Its z-index lifts the overflowing pill above the neighbouring rows' backgrounds.
+ */
+.mtya-editor-list > .mtya-segment-seam {
+  position: relative;
+  z-index: 2;
+  block-size: 0;
+  contain-intrinsic-size: none;
+  padding: 0;
+  content-visibility: visible;
+  cursor: default;
+}
+
+.mtya-editor-list > .mtya-segment-seam:hover,
+.mtya-editor-list > .mtya-segment-seam[data-menu-open] {
+  background-color: transparent;
+}
+
+/*
+ * The mtya-segment-seam already drew the divider, so the row directly beneath it must not
+ * draw a second one. This is also what keeps the FIRST row free of a divider above it: it
+ * follows the leading mtya-segment-seam, so without this the leading mtya-segment-seam would
+ * introduce a line the list never had.
+ */
+.mtya-editor-list > .mtya-segment-seam + * {
+  border-top: 0;
+}
+
+/*
+ * The pill straddles the divider, overflowing symmetrically out of the zero-height
+ * mtya-segment-seam, and sits at the row's inline end so it never covers a segment name. It is
+ * transparent AND pointer-transparent at rest, so an invisible control can never
+ * swallow a click meant for the row padding underneath it.
+ */
+.mtya-segment-seam-controls {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--mantine-spacing-xs);
+  display: flex;
+  gap: var(--mantine-spacing-xxs);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mtya-segment-seam-controls {
+    transition: opacity 100ms ease;
+  }
+}
+
+/*
+ * The reveal is pure CSS: hovering either of the two rows the mtya-segment-seam sits between,
+ * or the pill itself, so it survives the pointer travelling onto it, fades it in.
+ * No React state and no re-render on pointer move, which matters on a long chain
+ * where every row is memoized.
+ *
+ * The one exception is an OPEN engine picker: its dropdown is portalled out of the
+ * mtya-segment-seam, so the pointer moving into it leaves every hover selector above and the pill
+ * would fade out from under the menu it just opened. The mtya-segment-seam sets data-menu-open
+ * for exactly that span, which is the same trick a row uses to hold its highlight
+ * under its own kebab.
+ */
+.mtya-editor-list > *:hover + .mtya-segment-seam .mtya-segment-seam-controls,
+.mtya-editor-list > .mtya-segment-seam:has(+ *:hover) .mtya-segment-seam-controls,
+.mtya-editor-list > .mtya-segment-seam:hover .mtya-segment-seam-controls,
+.mtya-editor-list > .mtya-segment-seam[data-menu-open] .mtya-segment-seam-controls {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+/*
+ * Reaching for a gutter's merge names its two operands: the row ABOVE the mtya-segment-seam and the
+ * row BELOW it take the same hover background they would take on their own, so the
+ * verb reads as "these two, into one" before it is clicked rather than after. The pair
+ * is expressed the only way CSS can reach backwards (the row is selected by what
+ * FOLLOWS it), which is also why this is one rule and not a React hover state: the
+ * reveal above drives the gutter without re-rendering a chain of memoized rows, and a
+ * merge preview must not be the thing that reintroduces it.
+ *
+ * The map half of the same preview is dispatched from the pill, since no stylesheet
+ * can light a line in a tile.
+ */
+.mtya-editor-list > *:has(+ .mtya-segment-seam [data-merge]:hover),
+.mtya-editor-list > .mtya-segment-seam:has([data-merge]:hover) + * {
+  background-color: var(--mantine-color-gray-1);
+}
+
+/* The merge pair in the dark scheme, in the shade a hovered row takes there. */
+:where([data-mtya-color-scheme="dark"])
+  .mtya-editor-list
+  > *:has(+ .mtya-segment-seam [data-merge]:hover),
+:where([data-mtya-color-scheme="dark"])
+  .mtya-editor-list
+  > .mtya-segment-seam:has([data-merge]:hover)
+  + * {
+  background-color: var(--mantine-color-dark-6);
+}
+
+/*
+ * A mtya-segment-seam that introduces a group grows from zero to its content: it carries the run's
+ * chip, which is the group's header. Every other mtya-segment-seam stays exactly zero-height, so
+ * the list gains height only where a group actually starts.
+ *
+ * The pill stays anchored to the seam's TOP edge (the divider it replaces), which is
+ * where its absolute positioning already puts it, so growing the mtya-editor-list moves the chip
+ * down without moving the accelerator.
+ */
+.mtya-editor-list > .mtya-segment-seam[data-group-start] {
+  block-size: auto;
+  padding-block: var(--mantine-spacing-xxs);
+  padding-inline: var(--mantine-spacing-xs);
+}
+
+/*
+ * mtya-group-chip is the run's header: the one control the whole group shares, and the way
+ * into its editor. The mtya-segment-seam it sits in drops the pointer cursor every other row gets,
+ * so the chip takes it back: it IS a click target, and nothing else in the gutter is
+ * at rest. Its Pencil is the affordance that says so, revealed on hover and on
+ * keyboard focus with the same opacity fade the accelerator pill uses, so the chip
+ * reads as a label until it is reached for. A chip held inert while the co-pilot
+ * drives keeps the default cursor rather than promising a click it will not take,
+ * keyed on aria-disabled, because the chip stays a real, focusable button while it is
+ * inert so its tooltip can still say why.
+ */
+.mtya-group-chip {
+  display: inline-flex;
+  gap: var(--mantine-spacing-xxs);
+  align-items: center;
+  cursor: pointer;
+}
+
+.mtya-group-chip[aria-disabled="true"] {
+  cursor: default;
+}
+
+.mtya-group-chip-glyph {
+  opacity: 0;
+}
+
+.mtya-group-chip:hover .mtya-group-chip-glyph,
+.mtya-group-chip:focus-visible .mtya-group-chip-glyph {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mtya-group-chip-glyph {
+    transition: opacity 100ms ease;
+  }
+}
+
+/*
+ * A grouped row carries a rail in its group's colour along its inline start, painted
+ * INSIDE the row, which is why paint containment is a non-issue here, unlike the
+ * seam's overflowing pill. The rail rounds off at the run's two ends so a group reads
+ * as one continuous bracket down the list rather than as N separate stripes.
+ *
+ * Grouped rows are otherwise untouched: no nesting, no collapsing, no accordion. A
+ * member is a full row you can rename, recolour, reshape, and delete exactly as an
+ * ungrouped one, because grouping never affects editing.
+ */
+.mtya-editor-list > *[data-grouped] {
+  position: relative;
+}
+
+.mtya-editor-list > *[data-grouped]::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  content: "";
+  background-color: var(--group-color);
+}
+
+.mtya-editor-list > *[data-group-first]::before {
+  border-start-start-radius: 3px;
+  border-start-end-radius: 3px;
+}
+
+.mtya-editor-list > *[data-group-last]::before {
+  border-end-start-radius: 3px;
+  border-end-end-radius: 3px;
+}
+
+/*
+ * mtya-editor-list-limit-tooltip renders the limit notice's sentences on their own lines: the
+ * copy carries an explicit newline between them, and pre-line honors that break (and still
+ * wraps a long line) so the notice reads as short lines rather than one dense run.
+ */
+.mtya-editor-list-limit-tooltip {
+  white-space: pre-line;
+}
+
+/*
+ * The cap explainer's glyph. It paints from `currentColor` like every published glyph, so the
+ * dimmed treatment is a colour on the element rather than a prop on the component, which is
+ * also what keeps it a Mantine decision a consumer can retheme.
+ */
+.mtya-editor-list-limit-glyph {
+  color: var(--mantine-color-dimmed);
+}
+
+/*
+ * mtya-dashed-add gives an "add" control a ghost, dashed outline so it reads as a placeholder
+ * to fill rather than as a primary action. It pairs with Mantine's `variant="default"` (the
+ * neutral outline) and swaps only the solid border for a dashed one, so the control still
+ * inherits the theme's button height, radius and hover from that variant.
+ */
+.mtya-dashed-add {
+  border-style: dashed;
+}
+
+/*
+ * The floating panel shell.
+ *
+ * It caps against its positioned wrapper (a caller anchors and, on a narrow viewport, bounds
+ * that box) and lays the title and body out as a column, so the title stays put and the body
+ * below it is what scrolls.
+ *
+ * The width is one load-bearing value: narrow enough to overlay a map without reading as a
+ * drawer. Below the panel's breakpoint it fills the anchor box instead, so a picker never runs
+ * off a phone screen.
+ */
+.mtya-studio-panel {
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: 100%;
+}
+
+@container mtya-studio (max-width: 36em) {
+  .mtya-studio-panel {
+    width: 100%;
+  }
+}
+
+/*
+ * The body takes the height left under the title and scrolls inside it. `min-height: 0` is
+ * what lets a flex child shrink below its content, so the scroll engages instead of the whole
+ * shell growing.
+ */
+.mtya-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/*
+ * The reveal marquee: one clipped line that scrolls its hidden tail into view.
+ *
+ * The clip is the fixed-width frame the text scrolls inside, and it is the stable measuring
+ * frame: the hook observes THIS element rather than the inner text, because the text's own
+ * width changes the moment the marquee expands it, which would feed the measurement back into
+ * itself.
+ */
+.mtya-marquee-clip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/*
+ * The text is the single row of content. As the flex child it shrinks to the clip: `min-width: 0`
+ * lets it shrink past its content so the ellipsis can paint, and `max-width: 100%` pins it to
+ * the clip, so a long line truncates at rest.
+ */
+.mtya-marquee-text {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * On hover or focus of the marquee HOST, an overflowing line reveals its tail: the width cap
+ * lifts, the flex sizing freezes so the text grows to full length, and the animation translates
+ * it left by the measured overflow and back.
+ *
+ * The trigger is an ancestor marked `data-marquee-host` rather than the text itself, so one
+ * hover drives every line a row or card owns: a title and its subtitle move together instead
+ * of whichever one the pointer happens to be over. The reveal is decorative, so it is gated
+ * behind `prefers-reduced-motion` and never runs for a line that fits.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-marquee-host]:where(:hover, :focus-within) .mtya-marquee-text[data-overflowing="true"] {
+    flex: 0 0 auto;
+    max-width: none;
+    overflow: visible;
+    animation: mtya-marquee var(--marquee-duration, 4s) ease-in-out infinite alternate;
+  }
+}
+
+@keyframes mtya-marquee {
+  0%,
+  12% {
+    transform: translateX(0);
+  }
+
+  88%,
+  100% {
+    transform: translateX(calc(-1 * var(--marquee-shift, 0px)));
+  }
+}
+
+/*
+ * `.mtya-picker-card` is the shared picker-card surface for the terrain, overlay, and unit
+ * grids: a bordered, padded tile with a media slot on top and a left-aligned name
+ * below on the card's own surface. The padding comes from the Radio.Card
+ * `p` prop so the text content breathes; image media opts out of it via
+ * `.mtya-picker-card-media-image`. Selection turns the 1px border primary (Mantine's
+ * built-in data-checked mod) and reveals the ring overlay below, plus a primary-tinted
+ * media, rather than a floating chip, and hover hints with the neutral gray-4 border
+ * so the focus target is obvious without extra chrome.
+ */
+.mtya-picker-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  transition: border-color 120ms ease;
+}
+
+/*
+ * The selection ring is an overlay rather than an inset box-shadow on the card itself.
+ * The layers thumbnail bleeds to the card edges (`.mtya-picker-card-media-image`), and a
+ * box-shadow on the card paints BENEATH its children, so the image would cover the ring on
+ * the bled top/side edges while it stayed visible over the footer, making the ring read
+ * thicker at the footer than around the image. This ::after paints ABOVE the image, so the
+ * 1px primary ring sits uniformly around the whole card. It is always present (a
+ * pseudo-element cannot transition in and out of existence, so the ring fades via opacity)
+ * and inert to pointer events; it stays invisible until the card is checked.
+ * overflow:hidden on the card clips it to the rounded inner edge.
+ */
+.mtya-picker-card::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+/*
+ * `.mtya-picker-card-media` is the top slot. It left-aligns its child so the preferences unit
+ * symbol ("km · m") reads as a label flush with the name below rather than a centered
+ * caption. It carries no fixed height: the preferences symbol sizes itself, and
+ * image media (below) sets its own height through the Image `h` prop.
+ */
+.mtya-picker-card-media {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+/*
+ * The image media bleeds the layers thumbnail out of the card padding so it touches
+ * the top and side edges: negative top/inline margins cancel the card's padding
+ * on those sides, and an xxs bottom margin sets the gap above the title. Image
+ * cards trim the card's bottom padding to a matching xxs (Radio.Card pb), so the
+ * title sits with even space above and below. The card's overflow:hidden + radius
+ * clip the image corners to the card shape.
+ */
+.mtya-picker-card-media-image {
+  margin: calc(-1 * var(--mantine-spacing-xs)) calc(-1 * var(--mantine-spacing-xs))
+    var(--mantine-spacing-xxs);
+}
+
+/*
+ * `.mtya-picker-card-name` is the caption row under the media. It carries the label's own xs
+ * font size with a tight line-height so the row stays compact, and frames the single line.
+ * The even gap above and below the title comes from the card, not this row: the
+ * media's xxs bottom margin sets the space above, and image cards trim the card's
+ * bottom padding to a matching xxs so the space below equals it. The shared
+ * MarqueeText inside owns the clip + ellipsis + hover reveal, so this row only
+ * provides the font context for it.
+ */
+.mtya-picker-card-name {
+  display: flex;
+  align-items: center;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.25;
+}
+
+/*
+ * `.mtya-picker-card-name-text` carries the medium weight of the caption's label text;
+ * MarqueeText's own text rule handles the truncation, ellipsis, and hover-reveal sizing, so
+ * this only sets the weight on top of it.
+ */
+.mtya-picker-card-name-text {
+  font-weight: 500;
+}
+
+.mtya-picker-card:where(:hover) {
+  border-color: var(--mantine-color-gray-4);
+}
+
+/*
+ * The checked card turns its base 1px border primary and reveals the selection-ring
+ * overlay (`.mtya-picker-card::after` above), so selecting a card adds no border width and
+ * never shifts the row height (a 2px border would). The ring fades in via the overlay's
+ * opacity transition and paints above the bled thumbnail, so it reads uniformly around the
+ * whole card rather than thicker at the footer than around the image.
+ */
+.mtya-picker-card:where([data-checked]) {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.mtya-picker-card:where([data-checked])::after {
+  opacity: 1;
+}
+
+/*
+ * The active card tints its media primary, not its name: in preferences the media
+ * holds the unit symbol ("km · m"), which must turn primary to mark the selection
+ * while the name stays the default color. In layers the media is an <img> so the
+ * color is inert there and selection rides on the primary border and the ring overlay alone.
+ */
+.mtya-picker-card:where([data-checked]) .mtya-picker-card-media {
+  color: var(--mantine-primary-color-filled);
+}
+
+/*
+ * A locked card desaturates its media and surfaces a not-allowed cursor so the
+ * swap-blocked state reads at a glance; the section header already carries the
+ * explanatory tooltip.
+ *
+ * The lock is keyed on data-locked, which the card sets itself, not on Mantine's
+ * data-disabled: Radio.Card renders an UnstyledButton, which forwards `disabled`
+ * to the native <button> and emits no matching mod, so a [data-disabled] selector
+ * would never match here.
+ *
+ * It stays HIT-TESTABLE, deliberately. The lock blocks the swap, not the reading of
+ * what is being withheld: `pointer-events: none` takes the card out of hit testing
+ * and with it every :hover, including the one the name's marquee scrolls on, which
+ * is the only way to read a title too long for the card. A card locked to organization
+ * members is exactly the card whose full name matters most, so a reader outside an
+ * organization must not be the one person who cannot see it. Nothing is lost by letting
+ * the pointer land: the card is a native disabled <button>, so it dispatches no click,
+ * and both grids guard their own select path as well. Hit-testable is also what makes
+ * the not-allowed cursor visible at all.
+ */
+.mtya-picker-card[data-locked="true"] {
+  cursor: not-allowed;
+  filter: grayscale(1);
+}
+
+/*
+ * The shared hover lift must not read as an invitation on a card that cannot be
+ * picked, so a locked card holds the neutral border the pointer found it with.
+ */
+.mtya-picker-card[data-locked="true"]:where(:hover) {
+  border-color: var(--mantine-color-default-border);
+}
+
+/*
+ * The transient alert over the map: one banner, pinned bottom-centre.
+ *
+ * Anchored here rather than inline so the two positions are one declaration each and a host
+ * restyling their map's chrome can reach them, and because the raised variant is a `calc()` over
+ * theme spacing, a value that belongs in a stylesheet rather than assembled in a render.
+ *
+ * `z-index: 3` is above the map canvas and below MapLibre's popups and every portalled dialog.
+ * An alert that covered a confirm would be unanswerable, and one under the canvas is invisible.
+ */
+.mtya-map-alert {
+  position: absolute;
+  bottom: var(--mantine-spacing-md);
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+}
+
+/*
+ * Lifted clear of the elevation panel while an itinerary is open, so neither surface covers the
+ * other. The panel publishes no measured height; 64px is the allotment for its characteristics
+ * row, chart and surface bars, and a host whose panel differs overrides this rule or passes
+ * `style`.
+ */
+.mtya-map-alert[data-raised="true"] {
+  bottom: calc(var(--mantine-spacing-md) + 64px + var(--mantine-spacing-xs));
+}
+
+/*
+ * The dialog shell's header band.
+ *
+ * Flush with the body padding and carrying a hairline divider, so the title reads as a distinct
+ * band above the content rather than floating over it. The bottom margin opens a calm gap to the
+ * first body row.
+ *
+ * Set here rather than on a Mantine theme, which is the difference between a shell that works in
+ * one application and one that ships. Theme-level `classNames` resolve only under the theme that
+ * registers them; a consumer mounts this under their own provider, and a dialog whose divider and
+ * title weight lived in a theme entry would render bare for everyone who did not know to add one.
+ */
+.mtya-modal-header {
+  align-items: flex-start;
+  padding-bottom: var(--mantine-spacing-sm);
+  margin-bottom: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * The one weight and size every dialog heading shares, so a Manage, a Share and a Delete heading
+ * read identically.
+ *
+ * The class is doubled to raise its specificity to (0,2,0). It lands on Mantine's own <h2>, whose
+ * root class already declares font-size and font-weight at (0,1,0): a tie that would otherwise be
+ * settled by stylesheet injection order, which is not something a heading's weight should depend
+ * on.
+ *
+ * `min-width` lets the title box give up width inside the header's flex row. Without it a long
+ * subject line holds its content width and widens the dialog past its `size` instead of
+ * ellipsising inside it.
+ */
+.mtya-modal-title.mtya-modal-title {
+  min-width: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/*
+ * The header's left column: the icon accent beside the title and description stack, held as ONE
+ * flex child so the header band's space-between still pushes the close button to the far edge.
+ * `flex` and `min-width` are the first two links in the chain that lets a long name shrink rather
+ * than shove the close button off the card.
+ */
+.mtya-modal-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Stacks the title over its description: the third link in that chain, since a single element
+ * holding its content width holds the whole line's. */
+.mtya-modal-heading-text {
+  min-width: 0;
+}
+
+/*
+ * The dimmed line under the title, and the element the dialog's aria-describedby points at.
+ *
+ * The weight is restated because a caller may pass a composed node here (a glyph, a name and its
+ * measurements) rather than text, and it must read at body weight even sitting in a header band
+ * beside a 600 heading. It is always a SIBLING of the <h2>, never a child: the heading is the
+ * dialog's accessible name and carries the title alone.
+ */
+.mtya-modal-description {
+  min-width: 0;
+  font-weight: var(--mantine-font-weight-regular);
+  line-height: 1.4;
+}
+
+/*
+ * The route metric line lets itself shrink inside whatever encloses it. min-width: 0 is
+ * the load-bearing half: a flex child refuses to shrink below its content width by
+ * default, so the content would stay at its natural width and an enclosing button's
+ * overflow: hidden would cut it, which is how a duration loses its last glyph ("4h 6mi").
+ *
+ * white-space: normal undoes a button label's nowrap so the content wraps instead. A
+ * metric line is several separate elements, so text-overflow has nothing to ellipsize
+ * across; wrapping to a second line is the only way to guarantee nothing is ever cut
+ * mid-glyph, and it reads fine in a narrow panel.
+ */
+.mtya-route-metric-line {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+}
+
+/*
+ * The settings toggle row: the Switch root, laid out as a full-width line so the label
+ * sits flush left and the track flush right. The hover tint is rounded and stays inside
+ * the container's own inset: the row is mounted in an `xs` dropdown and an `sm` panel,
+ * so a full-bleed band would need to know which, and would be wrong in one of them.
+ */
+.mtya-toggle-row {
+  width: 100%;
+  cursor: pointer;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.mtya-toggle-row:where(:hover) {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/*
+ * The row's body is the Switch body, which Mantine renders as the <label> bound to the
+ * input, so it is the click target. Stretching it full width with its own padding makes
+ * the entire row (glyph, label, the gap, and the track) toggle the value, with the
+ * padding on the xxs step so a list of these stays dense enough to read as one block.
+ * space-between pins the label left and the track right.
+ */
+.mtya-toggle-row-body {
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--mantine-spacing-xxs);
+  cursor: pointer;
+}
+
+/*
+ * Force the pointer cursor across the whole row. Mantine drives the label's cursor
+ * through a CSS variable that the inner Text and label wrapper resolve to the default
+ * arrow, so the label would read as non-interactive even though the body is the click
+ * target; painting every descendant pointer makes the entire row read as clickable.
+ */
+/* The `> *` idiom below is flagged as descending-specificity against
+   `.mtya-editor-list > .mtya-segment-seam:has([data-merge]:hover) + *` higher in this file. The
+   override that rule warns about cannot occur: that selector sets `background-color` alone, and
+   every rule suppressed here sets layout (cursor, padding, intrinsic size, a divider border).
+   Reordering to satisfy the check would move a hover treatment past unrelated layout for a
+   conflict that does not exist. */
+/* biome-ignore lint/style/noDescendingSpecificity: different properties; see above. */
+.mtya-toggle-row-body * {
+  cursor: pointer;
+}
+
+/*
+ * The radio option card is the shared selectable-option surface: a bordered, padded row
+ * whose whole area is the radio target. It carries the same selection vocabulary
+ * `.mtya-picker-card` uses, so a mode card in a wizard, a format in an export rail and a
+ * terrain tile in a layers panel all announce hover and selection identically: a
+ * hairline border at rest, the neutral gray-4 on hover, and a primary border plus the
+ * ring overlay when checked.
+ */
+.mtya-radio-option-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  transition: border-color 120ms ease;
+}
+
+/*
+ * The selection ring is an overlay rather than an inset box-shadow on the card itself: a
+ * box-shadow paints BENEATH the card's children, so any leading media that bleeds toward
+ * an edge would cover it unevenly. This ::after paints ABOVE, so the 1px primary ring
+ * reads uniformly around the whole card. It is always present (a pseudo-element cannot
+ * transition in and out of existence, so it fades via opacity) and inert to pointer
+ * events; overflow: hidden clips it to the rounded inner edge.
+ */
+.mtya-radio-option-card::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.mtya-radio-option-card:where(:hover) {
+  border-color: var(--mantine-color-gray-4);
+}
+
+/*
+ * The checked card turns its base 1px border primary and reveals the ring overlay, so
+ * selecting adds no border width and never shifts the row height (a 2px border would).
+ */
+.mtya-radio-option-card:where([data-checked]) {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.mtya-radio-option-card:where([data-checked])::after {
+  opacity: 1;
+}
+
+.mtya-radio-option-card:where([data-disabled]) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.mtya-radio-option-card:where([data-disabled]):where(:hover) {
+  border-color: var(--mantine-color-default-border);
+}
+
+/*
+ * A theme's respectReducedMotion only covers Mantine's own JS transitions, so the raw CSS
+ * ones above need their own guard.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .mtya-radio-option-card,
+  .mtya-radio-option-card::after {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Studio header
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The brand lockup a host mounts at the top of its own nav: a mark beside a two-line column.
+ *
+ * Both boxes carry `min-width: 0` for the reason the sidenav header's pair do: a flex item
+ * refuses to shrink past its content unless it does, and that refusal travels, so a long title
+ * widens the whole row past a narrow panel unless the chain is unbroken from the row down to
+ * the text that gives way.
+ */
+.mtya-studio-header,
+.mtya-studio-header-column {
+  min-width: 0;
+}
+
+/*
+ * The wordmark. The FACE is a token rather than a stack, because a published package cannot
+ * assume the host loaded any particular one: Mountaya's own is Mont, and a default naming it
+ * would resolve to the fallback in every application that does not have it. Unset, the wordmark
+ * is set in whatever the studio around it is set in, which is always a working answer.
+ *
+ * It breaks an unbreakable word rather than overrunning: a host's product name is free to wrap,
+ * and one with no space in it has nowhere to.
+ */
+.mtya-studio-header-title {
+  font-family: var(--mtya-brand-font);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Sidenav panel chrome
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The header pins a panel's leading affordance and title to the top of its scrolling viewport,
+ * so both stay in reach while the fields scroll beneath. The body background fills the cell to
+ * occlude that content, and the bottom border reads the theme's default border colour so this
+ * edge and the footer's read as one system.
+ *
+ * The negative top and inline margins cancel `SidenavContentBody`'s `md` padding, so the
+ * divider spans the panel's full width and the header seats flush at the very top; the padding
+ * restores the inset around the title. That is the whole reason the header has to be the body's
+ * first child: the breakout is calibrated to exactly that inset.
+ *
+ * A global sheet rather than a CSS module, so the isolation is the `mtya-` prefix.
+ */
+.mtya-sidenav-header {
+  position: sticky;
+  top: 0;
+  /* 3 beats the z-index:2 labels inside Mantine SegmentedControl content. */
+  z-index: 3;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-md) var(--mantine-spacing-sm);
+  margin-inline: calc(-1 * var(--mantine-spacing-md));
+  margin-top: calc(-1 * var(--mantine-spacing-md));
+  background-color: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * The header's leading half: the affordance beside the title column.
+ *
+ * Both carry `min-width: 0` because a flex item refuses to shrink past its content unless it
+ * does, and that refusal travels: a subtitle that could truncate perfectly well still widens
+ * the whole header past a narrow panel when an ancestor between them is holding its content
+ * width. The chain has to be unbroken from the panel down to the text that gives way.
+ */
+.mtya-sidenav-title-group,
+.mtya-sidenav-title-column {
+  min-width: 0;
+}
+
+/*
+ * The column also breaks an unbreakable word rather than overrunning. A title is free to wrap
+ * onto a second line (that is what the column is a stack for), but a name with no space in it
+ * has nowhere to wrap, and the panel would carry the overflow.
+ */
+.mtya-sidenav-title-column {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The footer is the header's mirror at the bottom edge, holding the panel's primary action.
+ *
+ * `margin-top: auto` seats it at the bottom of its flex-column parent when the content is
+ * shorter than the viewport; when the content overflows, that margin collapses and the sticky
+ * position pins the footer to the viewport bottom while the fields scroll under it. The
+ * vertical padding is symmetric so the gap below the action matches the gap above it, and the
+ * negative bottom margin keeps the background flush against the panel's own bottom edge.
+ */
+.mtya-sidenav-footer {
+  position: sticky;
+  bottom: 0;
+  /* 3 beats the z-index:2 labels inside Mantine SegmentedControl content. */
+  z-index: 3;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  margin-inline: calc(-1 * var(--mantine-spacing-md));
+  margin-top: auto;
+  margin-bottom: calc(-1 * var(--mantine-spacing-md));
+  background-color: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * A banner inside the footer spans its full width rather than sitting inside its inset. The
+ * banner is a full-bleed row that carries its own inline padding, so nesting it in the footer's
+ * padding would inset it twice and leave it narrower than the button it explains.
+ */
+.mtya-sidenav-footer-bleed {
+  margin-inline: calc(-1 * var(--mantine-spacing-md));
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Activity badge
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The soft tinted chip that frames an activity's silhouette.
+ *
+ * A square, so every row's icon column stays aligned whatever the activity draws, and
+ * `flex: none` so it does not shrink inside a row's nowrap group. The size and background read
+ * from custom properties the component writes, which is what lets a taller surface scale the
+ * chip up without a second class.
+ */
+.mtya-activity-badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mtya-activity-badge-size, 1.75rem);
+  height: var(--mtya-activity-badge-size, 1.75rem);
+  background-color: var(--mtya-activity-badge-bg, rgba(0, 0, 0, 0.04));
+  border-radius: var(--mantine-radius-sm, 0.25rem);
+}
+
+/*
+ * The silhouette inside it, drawn in one neutral tint.
+ *
+ * The glyph paints from `currentColor`, so tinting is a colour on this element rather than a
+ * mask over an image, which is the whole reason the badge reads the marker seam instead of
+ * carrying artwork of its own. `contain` fits a tall figure inside the square without
+ * distorting it.
+ */
+.mtya-activity-glyph {
+  width: var(--mtya-activity-glyph-size, 1rem);
+  height: var(--mtya-activity-glyph-size, 1rem);
+  color: var(--mtya-activity-glyph-color, rgb(100, 116, 139));
+  object-fit: contain;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Dialog subject line
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The subject line is one shrink chain, which is why its rules sit together rather than on the
+ * elements: a chain reads as a chain only when its links do.
+ *
+ * The row and the name are the two links that give up width. `min-width: 0` is what lets a flex
+ * item shrink past its own content at all: without it the line holds its content width and
+ * widens the dialog past its size instead of ellipsising inside it.
+ */
+.mtya-dialog-subject,
+.mtya-dialog-subject-name {
+  min-width: 0;
+}
+
+/*
+ * Everything that is NOT the name holds its shape: a glyph, a segment name, and two short
+ * fixed-form numbers. A distance that ellipsises has stopped being a distance, so the name is
+ * the only part that yields.
+ */
+.mtya-dialog-subject-pinned {
+  flex: 0 0 auto;
+}
+
+/*
+ * The LanguageSelect's selected-option check, made visually identical to a default Mantine
+ * Select's.
+ *
+ * The picker replaces Mantine's option content with its own row (the mark and the label), which
+ * replaces Mantine's check markup with it, so the only way to match the default is to re-apply
+ * the exact rules its internal `optionsDropdownCheckIcon` class carries. Without them the bare
+ * check renders at full opacity and reads heavier than every other Select's on the page.
+ *
+ * The `:where(...)` ancestor keeps specificity at (0,1,0) so it never fights the option's own
+ * colour, exactly as Mantine's own rule does.
+ */
+.mtya-language-select-check {
+  width: 0.8em;
+  min-width: 0.8em;
+  height: 0.8em;
+  opacity: 0.4;
+}
+
+:where([data-combobox-selected]) .mtya-language-select-check {
+  opacity: 1;
+}
+
+/*
+ * The publication state's coloured mark, for the header's status line.
+ *
+ * It runs at the cap height of the xs text it sits beside, so the pair reads as one word with
+ * a bullet rather than as a label hung off a swatch, and it never shrinks: it is 8px of
+ * meaning and there is nothing to gain by giving any of it back to the line.
+ */
+.mtya-publication-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--mantine-radius-xl);
+}
+
+/*
+ * `.mtya-fullscreen-content` is the full-screen surface's dialog box, as tall as the box the
+ * dialog fills: the studio, or the window outside one. It is a size container, so a surface
+ * inside it sizes a part by the dialog's own height (`cqh`) rather than by the window's.
+ */
+.mtya-fullscreen-content {
+  container: mtya-fullscreen / size;
+}
+
+/*
+ * `.mtya-fullscreen-body` is the dialog's body, held to the dialog's full height so the shell
+ * inside it has a height to fill.
+ */
+.mtya-fullscreen-body {
+  height: 100%;
+}
+
+/*
+ * `.mtya-fullscreen-shell` is the full-screen surface's Modal body: a full-height flex column
+ * (header / main / optional footer) so the header and footer pin to the top and bottom
+ * without sticky positioning: the column shell makes sticky unnecessary.
+ */
+.mtya-fullscreen-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/*
+ * `.mtya-fullscreen-rail` is the wizard's settings/configuration column. It never shrinks (so
+ * the stage takes the slack, not the rail) and scrolls its own content when a panel is
+ * taller than the column. The right border separates it from the stage in the row
+ * layout; in the stacked layout (a studio narrower than the medium breakpoint) the rail sits
+ * beneath the stage and the border reads as a divider above it.
+ */
+.mtya-fullscreen-rail {
+  flex-shrink: 0;
+  /* The rail scrolls vertically only: a child grazing the column's edge (a focus
+   * ring, a slider thumb) must never mint a horizontal scrollbar. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * `.mtya-wizard-row` pairs a wizard's rail with its stage, and `.mtya-wizard-rail` is the rail
+ * inside it. In a studio of the medium breakpoint's width and up the two sit side by side, the
+ * rail at `--mtya-wizard-rail-width` (the studio sidenav's width, which `WizardLayout` writes on
+ * the rail); in a narrower studio the row stacks reversed, the stage above a full-width rail.
+ *
+ * The breakpoint is a container query on the studio rather than a media query, because a
+ * wizard fills the studio and a studio embedded in a page is narrower than the window. The
+ * value is Mantine's `md` written out, since a container condition reads no variable.
+ */
+.mtya-wizard-row {
+  flex-direction: column-reverse;
+}
+
+.mtya-wizard-rail {
+  width: 100%;
+}
+
+@container mtya-studio (width >= 62em) {
+  .mtya-wizard-row {
+    flex-direction: row;
+  }
+
+  .mtya-wizard-rail {
+    width: var(--mtya-wizard-rail-width);
+  }
+}
+
+/*
+ * `.mtya-fullscreen-header` draws the divider beneath a full-screen surface's top bar. The flex
+ * shell makes the header static, so only the bottom border is set here.
+ */
+.mtya-fullscreen-header {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * `.mtya-fullscreen-header-subject` caps the identity line beside the surface title so a long
+ * name cannot push the centred slot (the export wizard's step rail) off centre, and lets the line
+ * give up its width to ellipsise inside that cap rather than growing. The cap is a proportion
+ * of the bar rather than a fixed width, so it holds on a narrow laptop and a wide
+ * desktop alike, and the cap belongs to the CONTAINER, because the centred-slot
+ * constraint is this bar's, not the subject's.
+ */
+.mtya-fullscreen-header-subject {
+  min-width: 0;
+  max-width: 30%;
+}
+
+/*
+ * `.mtya-fullscreen-footer` draws the divider above a full-screen surface's bottom bar. The flex
+ * shell makes the footer static, so only the top border is set here.
+ */
+.mtya-fullscreen-footer {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * `.mtya-fullscreen-stage` makes a full-screen surface's main area a full-height flex column
+ * that takes the row's slack. min-height:0 lets a scrolling child shrink within the column
+ * rather than overflowing it, and min-width:0 lets the column shrink below its
+ * content's intrinsic width so a wide child (a long snippet line) scrolls inside its
+ * own box on the x axis instead of widening the column past the modal.
+ */
+.mtya-fullscreen-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * `.mtya-preview-stage` is the video wizard's preview stage. Beside the rail it takes the row's
+ * slack at the row's full height. Stacked above the rail, in a studio narrower than the medium
+ * breakpoint, it is a fixed share of the dialog's height, which keeps the aspect frame
+ * comfortably visible without crowding the rail below it. The share is `cqh` against the
+ * full-screen dialog's size container, so it follows the dialog in a studio shorter than the
+ * window.
+ */
+.mtya-preview-stage {
+  flex: 0 0 auto;
+  height: 42cqh;
+}
+
+@container mtya-studio (width >= 62em) {
+  .mtya-preview-stage {
+    flex: 1;
+    height: 100%;
+  }
+}
+
+/*
+ * `.mtya-fullscreen-compass-rose` supplies the control tokens the published rose paints from.
+ * It reads them off the nearest ancestor that declares them, and the studio declares them
+ * on the control stack alone: a full-screen surface is outside that stack, where the rose would
+ * otherwise fall back to its light-only defaults and disappear against a dark shell.
+ *
+ * The scheme split is a light default plus a [data-mtya-color-scheme="dark"] override
+ * rather than the CSS light-dark() function, for the reason stated at the top of this file:
+ * lowered, the value is invalid and the fills fall back to the parent `<svg fill="none">`,
+ * leaving only the hardcoded orange north needle. The disc paints the control surface so it
+ * blends into the button it sits in; the "N" and the south needle share --mtya-control-fg,
+ * the needle at the rose's own lower opacity so it stays subordinate to the north one.
+ */
+.mtya-fullscreen-compass-rose {
+  --mtya-control-bg: var(--mantine-color-default);
+  --mtya-control-fg: #525252;
+}
+
+[data-mtya-color-scheme="dark"] .mtya-fullscreen-compass-rose {
+  --mtya-control-fg: var(--mantine-color-dark-0);
+}
+
+/*
+ * `.mtya-point-armed-pulse` breathes a soft blue glow around the endpoint button while a
+ * map-pick is armed, signalling that the map waits for a click. The glow is
+ * a box-shadow keyed off the theme primary blue (mixed toward transparent so the
+ * ring fades), so it tracks the light/dark palette. It is decorative (applied
+ * to the button alongside, not in place of, its text), so the accessible name is
+ * untouched.
+ */
+.mtya-point-armed-pulse {
+  animation: mtya-point-armed-pulse 1600ms ease-in-out infinite;
+}
+
+/*
+ * The armed button is disabled (the map, not the button, takes the next click),
+ * but Mantine dims disabled buttons and paints them gray, which would hide the
+ * pulse and the blue waiting-for-a-click cue. Restore full opacity and restate the
+ * light-blue surface/text so the disabled armed button still reads as the blue
+ * pulsing "waiting" state, just non-clickable. The cursor stays the default
+ * disabled arrow so it cannot be pressed.
+ */
+.mtya-point-armed-pulse:disabled,
+.mtya-point-armed-pulse[data-disabled] {
+  color: var(--mantine-color-blue-light-color);
+  background-color: var(--mantine-color-blue-light);
+  opacity: 1;
+}
+
+@keyframes mtya-point-armed-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mantine-color-blue-5) 50%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--mantine-color-blue-5) 0%, transparent);
+  }
+}
+
+/* The pulse is decorative; hold a single static glow when the user asks for
+   reduced motion so the armed state still reads without the breathing loop. */
+@media (prefers-reduced-motion: reduce) {
+  .mtya-point-armed-pulse {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mantine-color-blue-5) 40%, transparent);
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The floating panel anchor
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The positioned wrapper the open floating panel renders into. Its position/right/top insets
+ * stay inline, because they are computed against the control column's own geometry in
+ * TypeScript; this class carries only what a media query can express.
+ *
+ * The flex column lets the panel inside cap its own height against this box, so a long picker
+ * scrolls its body rather than growing past the viewport.
+ */
+.mtya-studio-panel-anchor {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * Below xs the panel is anchored on the LEFT as well, so it spans the viewport between the two
+ * insets instead of keeping a fixed width that would run off a phone screen, and its height is
+ * capped to whatever is left under its own top inset (published inline as `--mtya-panel-top`),
+ * so the cap tracks the anchor and the two can never drift.
+ */
+@container mtya-studio (max-width: 36em) {
+  .mtya-studio-panel-anchor {
+    left: var(--mantine-spacing-md);
+    max-height: calc(100dvh - var(--mtya-panel-top) - var(--mantine-spacing-md));
+  }
+}
+
+/*
+ * The thumbnail filling the top media slot of each layer card. Compact enough that the card row
+ * stays inside the floating panel's narrow width without dominating its vertical space, and a
+ * step shorter below the panel's own narrow breakpoint so more of a long picker fits the capped
+ * panel height there.
+ *
+ * The height lives here rather than on the Image's `h` style prop on purpose: a responsive
+ * Mantine style prop injects a per-instance <style> element beside the element, which would sit
+ * inside every card (extra nodes on a grid that renders dozens), and it pollutes the card's text
+ * content. One class covers every card.
+ */
+.mtya-layers-card-thumb {
+  height: var(--mtya-layer-thumb-height, 52px);
+}
+
+@container mtya-studio (max-width: 36em) {
+  .mtya-layers-card-thumb {
+    height: var(--mtya-layer-thumb-height-sm, 40px);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Search
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The search field skins as a member of the floating control family: the same soft shadow, md
+ * radius, and neutral glyph/text colour the map controls wear. Mantine's `default` variant emits
+ * `--ai-bg` and `--ai-hover` as INLINE styles (its varsResolver sets them whenever a variant is
+ * present), and an inline style outranks a class, so the background cannot be driven through a
+ * custom property from here; the held tint paints `background-color` directly instead.
+ *
+ * The class carries a `-studio-` infix and MUST keep it. `@mountaya/elements-react` publishes
+ * a `.mtya-search-input` of its own for the bare input inside its `SearchControl`, where the
+ * `.mtya-search-field` wrapper is what carries the surface, so that rule strips the input's
+ * own `background` and `border`. This stylesheet bundles that one, and the two rules have
+ * equal specificity, so under a shared name the studio's declarations below would win where
+ * they OVERLAP and the two elements-react declares alone would still land: the bar would render
+ * transparent and frameless over the map while keeping this file's colour, radius and shadow,
+ * which reads as a styling bug in the theme rather than as a name collision. The custom
+ * properties keep their published `--mtya-search-input-*` names: they are a theming contract
+ * (see theme/rules/tokens.ts) and they collide with nothing.
+ */
+.mtya-studio-search-input {
+  /*
+   * A notch under the sm default so the query and placeholder read a touch smaller than the
+   * surrounding chrome, matching the result rows. Font only; the control keeps its height.
+   */
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mtya-search-input-color, #404040);
+  border-radius: var(--mantine-radius-md);
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+/*
+ * The neutral colour above reads on a light surface; on a dark embed the query text would sit
+ * dark-on-dark, so it flips to the soft light grey the control glyphs use. An attribute selector
+ * rather than the `light-dark()` function, for the reason stated at the top of this file:
+ * LightningCSS lowers `light-dark()` into a toggle polyfill and drops the companion declaration
+ * in code-split CSS, collapsing the value.
+ */
+[data-mtya-color-scheme="dark"] .mtya-studio-search-input {
+  color: var(--mtya-search-input-color-dark, var(--mantine-color-dark-0));
+}
+
+/*
+ * The held tint mirrors an open control panel: while the results dropdown is open the bar reads
+ * as the same grey-held surface. `data-active` is set on the input by the owner whenever the
+ * dropdown shows. The border drops to TRANSPARENT rather than being removed so the bar reads as
+ * one continuous surface with the dropdown flush beneath it while keeping its 1px border box, so
+ * the field never shifts as the state flips.
+ */
+.mtya-studio-search-input[data-active] {
+  background-color: var(--mtya-search-input-held-bg, var(--mantine-color-gray-1));
+  border-color: transparent;
+}
+
+[data-mtya-color-scheme="dark"] .mtya-studio-search-input[data-active] {
+  background-color: var(--mtya-search-input-held-bg-dark, var(--mantine-color-dark-5));
+}
+
+/*
+ * Focus dissolves the bar's border instead of flipping it to Mantine's primary: the field reads
+ * as a frameless surface the moment it engages. Mantine's layered input styles drive the focus
+ * border through `--input-bd-focus` and paint a ring; these rules are unlayered, so re-pointing
+ * that variable and the border colour at transparent wins without `!important`. A text input
+ * matches `:focus-visible` on pointer focus too, a UA heuristic this accepts, so one treatment
+ * covers keyboard and pointer.
+ */
+.mtya-studio-search-input:focus,
+.mtya-studio-search-input:focus-within,
+.mtya-studio-search-input:focus-visible {
+  --input-bd-focus: transparent;
+  outline: none;
+  border-color: transparent;
+}
+
+/*
+ * The results panel floats beneath the bar, anchored to the prompt ROW (the bar plus whatever
+ * sits beside it) rather than to the column: `inset-inline: 0` spans that row's full width, so
+ * the dropdown's right edge lands flush with the trailing control however wide it is, while its
+ * left edge stays on the bar's. The top inset clears the bar by one xs step, and the z-index
+ * sits it above its row siblings within the anchor's stacking band (above the map, below
+ * portalled menus). Absolute, out of flow, is what frees it to overhang the column.
+ */
+.mtya-search-dropdown {
+  position: absolute;
+  inset-block-start: calc(100% + var(--mantine-spacing-xs));
+  inset-inline: 0;
+  z-index: 1;
+}
+
+/*
+ * The positioning context for the assistant tab: the bar sits in normal flow and the tab row is
+ * absolutely placed beneath it. Relative only, with no z-index, so the tab row's negative one
+ * lands it behind the bar within this stacking band rather than behind the map.
+ */
+.mtya-search-bar-row {
+  position: relative;
+}
+
+/*
+ * The tab row places the assistant tab below the bar and centres it. It is pulled up so the
+ * tab's top hides behind the bar (the z-index keeps it behind and the bar's opaque background
+ * covers it), spans the bar's width, and centres with flexbox. Centring lives HERE rather than
+ * as a transform on the button on purpose: Mantine's Button writes its own transform on
+ * `:active`, which would override a translateX centring and make the tab jump aside on press,
+ * dropping the click.
+ */
+.mtya-search-ai-tab-row {
+  position: absolute;
+  inset-block-start: calc(100% - 11px);
+  inset-inline: 0;
+  z-index: -1;
+  display: flex;
+  justify-content: center;
+}
+
+/*
+ * The tab itself: rounded bottom corners and a soft shadow so it reads as a tab emerging from
+ * behind the field. `height: auto` is load-bearing: Mantine's fixed button height would clip
+ * the label once the top padding pushes it down; with it the padding grows the tab so the whole
+ * label sits in the visible, peeking part.
+ */
+.mtya-search-ai-tab {
+  height: auto;
+  padding-inline: var(--mantine-spacing-xl);
+  padding-top: 15px;
+  padding-bottom: 5px;
+  border-radius: 0 0 var(--mantine-radius-md) var(--mantine-radius-md);
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+/*
+ * The two-column dropdown must never reflow as results land. The category labels never change,
+ * so the rail self-sizes to the longest one ONCE and then holds that width (`flex-shrink: 0`
+ * keeps it from collapsing, and the reserved badge slot keeps a counted tab the same width as an
+ * uncounted one). The root spans the fixed-width dropdown so the block fills it rather than
+ * shrink-wrapping to the longest row, and the panel takes the remainder and clips its rows
+ * (`min-width: 0`) instead of widening to its content.
+ */
+.mtya-search-tabs {
+  width: 100%;
+}
+
+.mtya-search-tabs-list {
+  flex-shrink: 0;
+}
+
+.mtya-search-tabs-panel {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/*
+ * The reserved count column on every tab: a fixed minimum width sized for the two-digit cap, so
+ * the slot (and therefore the rail) stays the same width whether or not the tab carries a
+ * count, with the badge pinned to the slot's trailing edge.
+ */
+.mtya-search-tabs-badge {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 2rem;
+}
+
+/*
+ * A settled-empty category is a disabled vertical tab. The default variant's tab border is
+ * transparent at rest and turns visible on hover, and Mantine's own disabled-hover rule clears
+ * only the background, leaving that border to paint an inline-end line on an inert tab. Holding
+ * it transparent is what makes the empty category read as fully inert. A disabled tab is never
+ * active, so this cannot touch the active tab's indicator.
+ */
+.mtya-search-tabs-tab:where([data-disabled]):hover {
+  border-color: transparent;
+}
+
+/*
+ * The same tab is non-selectable, but its 0 count must read like any populated category's, so
+ * it holds full opacity rather than Mantine's disabled fade. The not-allowed cursor and the
+ * absent hover border carry the non-interactive state instead, and the count never dims.
+ */
+.mtya-search-tabs-tab:where([data-disabled]) {
+  opacity: 1;
+}
+
+/*
+ * One search hit: an ARIA `option` inside the parent's `listbox`. `content-visibility: auto`
+ * pairs with `contain-intrinsic-size` so a category's rows skip layout and paint while scrolled
+ * out of view while still reserving their height: the list paints only what is on screen
+ * without virtualization machinery. It is also the marquee host: hovering or focusing the row
+ * drives the title's and subtitle's reveal from one place.
+ */
+.mtya-search-row {
+  min-height: 44px;
+  contain-intrinsic-size: auto 52px;
+  padding-block: var(--mantine-spacing-xs);
+  padding-inline: var(--mantine-spacing-sm);
+  content-visibility: auto;
+  overflow: hidden;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.mtya-search-row:where(:hover, :focus-within) {
+  background-color: var(--mtya-search-row-hover-bg, var(--mantine-color-gray-1));
+}
+
+/*
+ * The keyboard cursor's row wins over the hover surface, so an arrow-key selection stays
+ * visually distinct from the row the pointer happens to be over.
+ */
+.mtya-search-row[data-selected] {
+  background-color: var(--mtya-search-row-selected-bg, var(--mantine-color-blue-light));
+}
+
+/*
+ * The title column shrinks and clips (`flex: 1` plus `min-width: 0`) so the bounded activity
+ * cluster sits beside it without wrapping, keeping the name and description the row's priority.
+ */
+.mtya-search-row-title-column {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/*
+ * The trailing cluster of compatible-activity glyphs. `flex-shrink: 0` keeps it from collapsing
+ * inside the row's nowrap group, so the bounded cluster stays fully visible while the title
+ * column absorbs all of the row's width pressure.
+ */
+.mtya-search-row-activities {
+  flex-shrink: 0;
+}
+
+/*
+ * The row's first line, carried inside the shared marquee: bold at the xs size, so it reads as
+ * the hit's identity. The marquee owns the clip, the ellipsis and the hover reveal; this sets
+ * only the type.
+ */
+.mtya-search-row-title {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+}
+
+/*
+ * The dimmed description line beneath it, at the same size, matching the second line every other
+ * row in the studio carries.
+ */
+.mtya-search-row-secondary {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Export dialog
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The dialog body: a rail of every format on the left, a detail pane for the selected one on the
+ * right, separated by a hairline. Both columns stretch to the taller of the two (always the
+ * rail, whose contents never change), which is what makes the dialog's height constant and lets
+ * the pane anchor its own controls.
+ */
+.mtya-export-split {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  gap: var(--mantine-spacing-lg);
+  align-items: stretch;
+
+  /*
+   * Pinned to its tallest state (the formats that carry a variant row the others do not), so
+   * the dialog is one height whichever format is being browsed. It also opens inside an
+   * embedded studio iframe, where a footer that moved as the selection changed could land
+   * outside the frame. The reserve is the difference between the two states only, and because
+   * the receipt is bottom-anchored the slack lands as breathing room above it rather than as an
+   * empty box in the middle of the pane.
+   */
+  min-height: 19rem;
+}
+
+.mtya-export-rail {
+  padding-right: var(--mantine-spacing-lg);
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * The pane fills the rail's height so its trailing controls can be bottom-anchored.
+ * `min-width: 0` lets long hint text wrap instead of widening the grid column.
+ */
+.mtya-export-detail {
+  min-width: 0;
+  height: 100%;
+}
+
+/*
+ * The receipt is pushed to the bottom of the pane, so the file that will land sits at an
+ * identical position for every format: neither the description's length nor the variant control
+ * can move it, and it stays directly above the button that produces it.
+ */
+.mtya-export-outcome {
+  margin-top: auto;
+}
+
+/*
+ * The receipt frames the one thing the dialog is for: the file that will land. A subtle surface
+ * and hairline set it apart from the pane's prose without competing with the rail's cards.
+ */
+.mtya-export-receipt {
+  padding: var(--mantine-spacing-xs);
+  background-color: var(--mantine-color-default-hover);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+}
+
+/*
+ * The receipt names the file, so it is set in the monospace face: a filename is a literal, and
+ * reading it as one makes the extension unambiguous.
+ */
+.mtya-export-filename {
+  font-family: var(--mantine-font-family-monospace);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The co-pilot conversation
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * Each tool action reads as a discrete, quiet agent action rather than a plain text line: a
+ * hairline border and a faint raised surface group the status line and its disclosure into one
+ * contained row, set apart from the reply prose without shouting. `overflow: hidden` clips the
+ * disclosure button's rectangular hover fill to the container's rounded corners.
+ */
+.mtya-activity-row {
+  overflow: hidden;
+  background-color: var(--mantine-color-default);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/*
+ * The collapsed row is a full-width disclosure button; the padding gives the hover surface room
+ * and matches the static row so glyphs align whether or not a row has details. The container
+ * owns the corner radius, so the button carries none.
+ */
+.mtya-activity-row-button {
+  width: 100%;
+  padding: var(--mantine-spacing-xxs) var(--mantine-spacing-xs);
+}
+
+.mtya-activity-row-button:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/* A row with nothing to expand renders as a plain line, at the button's padding so its status
+   glyph lines up with the expandable rows beside it. */
+.mtya-activity-row-static {
+  padding: var(--mantine-spacing-xxs) var(--mantine-spacing-xs);
+}
+
+/* The label takes the row's free space and truncates, so the collapsed line stays one line and
+   the chevron pins to the trailing edge. */
+.mtya-activity-row-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The chevron turns a quarter when the row opens. `currentColor` tracks the dimmed treatment;
+   the rotation is suppressed under reduced motion. */
+.mtya-activity-row-chevron {
+  color: var(--mantine-color-dimmed);
+  transition: transform 150ms ease;
+}
+
+.mtya-activity-row-chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-activity-row-chevron {
+    transition: none;
+  }
+}
+
+/* The expanded detail (the tool name, the settled summary, or the error) wraps a long
+   unbroken token or URL instead of widening the row past the panel. */
+.mtya-activity-row-detail {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The captured tool input can carry long JSON lines. Mantine's Code already scrolls its own
+ * overflow; capping it at the row width keeps a wide value scrolling inside its own block (the
+ * JSON stays readable and unwrapped), so it never widens the panel.
+ */
+.mtya-activity-row-input {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/*
+ * The rendered markdown stacks its blocks on a uniform vertical rhythm. A flex gap gives every
+ * block the same spacing without per-block margins, and `overflow-wrap: anywhere` breaks a long
+ * autolinked URL inside the narrow chat column instead of letting it widen the panel.
+ */
+.mtya-markdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  overflow-wrap: anywhere;
+}
+
+/* The block elements ship their own margins; zeroing them makes the flex gap above the single
+   source of spacing between blocks. */
+.mtya-markdown :where(p, ul, ol, pre, blockquote, table) {
+  margin: 0;
+}
+
+/* A quoted passage is marked with a leading rule and dimmed text rather than a full callout,
+   which keeps it legible in the narrow chat column. */
+.mtya-markdown-blockquote {
+  padding-inline-start: var(--mantine-spacing-xs);
+  color: var(--mantine-color-dimmed);
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+}
+
+/*
+ * A fenced block drops to the extra-small type scale so a wide sample stays readable in the
+ * narrow column, and scrolls a long line inside its own block (capped at the column width), so
+ * the panel itself never gains a horizontal scrollbar.
+ */
+.mtya-markdown-code {
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: var(--mantine-font-size-xs);
+}
+
+/* A GFM table scrolls horizontally instead of widening the panel, at the extra-small type scale
+   so more columns fit before it has to. */
+.mtya-markdown-table {
+  overflow-x: auto;
+  font-size: var(--mantine-font-size-xs);
+}
+
+/*
+ * The composer is a bordered chat input: a soft frame around the unstyled textarea and its
+ * control row. The border lifts to the primary filled colour while anything inside is focused,
+ * so the input reads as active without a heavy focus ring.
+ */
+.mtya-chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm);
+  background-color: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+}
+
+.mtya-chat-composer:focus-within {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+/*
+ * The composer frame owns the inset, so the textarea sits flush on every side. Mantine's
+ * unstyled variant zeroes a textarea's horizontal padding, but a multiline input still carries
+ * a size-based vertical padding set inline, so `padding-block: 0` levels the top with the sides
+ * and the composer's own padding becomes the single uniform inset. A long unbroken draft token
+ * then wraps rather than forcing a horizontal scroll, so the frame keeps its width whatever is
+ * typed.
+ */
+.mtya-chat-composer textarea {
+  padding-block: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The wrap guard every transcript turn shares: `overflow-wrap: anywhere` breaks a long unbroken
+ * token or URL so it can never widen the panel, and `min-width: 0` lets the flex column child
+ * shrink so a wide child is contained rather than stretching the column. `overflow-wrap` is
+ * inherited, so this one rule reaches every turn's descendant text (the reply prose, the error
+ * alert, the confirmation summary) from one place.
+ *
+ * `content-visibility: auto` skips layout and paint for a turn scrolled out of view and reserves
+ * its height instead. Turn heights vary widely (a one-line tool row, a tall markdown reply), so
+ * the reserved size falls back to a short turn only until a turn has rendered once; the
+ * remembered real height then anchors the scroll so revisiting earlier turns stays stable.
+ */
+.mtya-chat-turn {
+  min-width: 0;
+  contain-intrinsic-size: auto 48px;
+  content-visibility: auto;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The reader's own words are shaped into a trailing-aligned bubble: the large radius rounds the
+ * soft surface, and `word-break` keeps even a pasted URL wrapping inside the bubble instead of
+ * pushing it wider.
+ */
+.mtya-chat-user-bubble {
+  word-break: break-word;
+  border-radius: var(--mantine-radius-lg);
+}
+
+/*
+ * These two rows undo what a Mantine Button does to multi-line content, because both cards stack
+ * a title over a secondary line inside one.
+ *
+ * The button ROOT sets `text-align: center`, which is inherited, so `justify` (which only moves
+ * the flex box holding [section | label]) leaves the text itself centred inside a stack as wide
+ * as its widest line, and a card of routes would render its names down the middle. The LABEL
+ * sets nowrap plus `overflow: hidden` with no ellipsis, so a metric line one pixel too wide
+ * would be cut mid-glyph rather than trailing off.
+ */
+.mtya-chat-option-row,
+.mtya-chat-suggestion-row {
+  text-align: left;
+}
+
+/*
+ * The hover paint is withheld from an inert row. Both cards report inertness with
+ * `data-disabled` rather than the native attribute (the row the reader just activated has to
+ * keep its focus, which a disabled control drops), so the guard has to read that attribute too;
+ * `:not(:disabled)` alone would let a settled card light up under the pointer as if it could
+ * still be picked.
+ */
+.mtya-chat-option-row:not(:disabled):not([data-disabled]):hover,
+.mtya-chat-suggestion-row:not(:disabled):not([data-disabled]):hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/*
+ * The content inside the button. `min-width: 0` is the load-bearing half: a flex child refuses
+ * to shrink below its content width by default, so the content would stay at its natural width
+ * and the label's `overflow: hidden` would cut it. `white-space: normal` undoes the button
+ * label's nowrap so the content wraps instead of being cut mid-glyph.
+ */
+.mtya-chat-option-body {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+}
+
+/*
+ * The previewed-candidate highlight: while a row's route is the one drawn on the map, its border
+ * takes the primary colour (the chat counterpart of a result row's selected highlight), so the
+ * row and the line agree at a glance. Border COLOUR only, never width, so the highlight cannot
+ * shift the layout.
+ */
+.mtya-chat-suggestion-row[data-previewed] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+/*
+ * The pending-reply loader. Mantine's `respectReducedMotion` reaches its JS transitions only,
+ * and a dots loader animates on raw CSS keyframes with no static variant to switch to, so the
+ * reduced-motion guard lands here: the pulse stops and the three dots stay drawn, which keeps
+ * the "composing" signal instead of trading it for a blank lane. The rule reaches the dots
+ * themselves rather than the wrapper, since they are what carries the animation.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .mtya-chat-thinking * {
+    animation-duration: 0s;
+    animation-iteration-count: 1;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The itinerary editor's own surfaces
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * `.mtya-activity-guide-head` and `.mtya-activity-guide-row` share one column template, so every
+ * capability glyph lands under the header that names it. The template is declared twice rather
+ * than through a single grid over all cells because each row needs to carry its own background
+ * for the held state, which a flat grid of cells cannot do.
+ */
+.mtya-activity-guide-head,
+.mtya-activity-guide-row {
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr) 7.5rem 7.5rem 7.5rem;
+  gap: var(--mantine-spacing-xs);
+}
+
+/*
+ * The head carries the whole primer: each capability is named once, glyphed once, and
+ * defined once, directly above the column of marks that compares it. A definition here costs
+ * a short line read where it is needed; the same definitions in prose blocks above the table
+ * would put a wall of text between the reader and the answer.
+ *
+ * Its cells top-align so the glyphs and the names stay on one baseline however many
+ * lines a translated definition takes: bottom-aligning lifts a column whose definition
+ * wraps, and the names stop reading as one row. A single rule separates the
+ * definitions from the data. The first two columns are deliberately unheaded: a column
+ * of activity glyphs and a column of terrain phrases announce themselves.
+ */
+.mtya-activity-guide-head {
+  align-items: start;
+  padding: 0 var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  margin-block-end: var(--mantine-spacing-xs);
+  border-block-end: 1px solid var(--mantine-color-default-border);
+}
+
+/* `.mtya-activity-guide-head-mark` stacks a column's glyph, name and definition above its marks. */
+.mtya-activity-guide-head-mark {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  color: var(--mantine-color-dimmed);
+  text-align: center;
+}
+
+/*
+ * `.mtya-activity-guide-head-label` holds a capability's name on one line. The names are kept
+ * short enough in every language to fit the column, and nowrap makes that a guarantee rather
+ * than a hope: a wrapped name would sit the column titles off the baseline of each other.
+ */
+.mtya-activity-guide-head-label {
+  font-size: var(--mantine-font-size-xxs);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--mantine-color-text);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/*
+ * `.mtya-activity-guide-head-gloss` is the column's definition: a handful of words, allowed to
+ * wrap onto a second line so a longer translation stays readable rather than truncating the one
+ * thing that makes the column legible. text-wrap:balance keeps those two lines even.
+ */
+.mtya-activity-guide-head-gloss {
+  font-size: var(--mantine-font-size-xxs);
+  line-height: 1.3;
+  color: var(--mantine-color-dimmed);
+  text-wrap: balance;
+}
+
+/*
+ * `.mtya-activity-guide-body` scrolls within a fixed height, so the dialog stays the same size
+ * as the catalog grows: new activities lengthen the scroll, never the modal. The cap is set just
+ * below a laptop's comfortable dialog height so the footnote and the action row stay in view.
+ */
+.mtya-activity-guide-body {
+  max-height: 25rem;
+  overflow-y: auto;
+}
+
+/*
+ * `.mtya-activity-guide-group` heads each category inside the scrolling body. It takes a top
+ * margin on every group after the first so the categories read as bands, and none on the first
+ * so the table starts flush under its header.
+ */
+.mtya-activity-guide-group {
+  margin-block: var(--mantine-spacing-sm) var(--mantine-spacing-xxs);
+}
+
+.mtya-activity-guide-body > *:first-child.mtya-activity-guide-group {
+  margin-block-start: 0;
+}
+
+/*
+ * `.mtya-activity-guide-row` is one activity. It carries no rule of its own: the rows are held
+ * apart by their padding and by the category headings, and the columns are already aligned, so
+ * a rule between every pair would only add noise. The hover tint is the sole row-level chrome,
+ * and it doubles as the cue that a fuller explanation waits behind the row.
+ */
+.mtya-activity-guide-row {
+  position: relative;
+  align-items: center;
+  padding: 7px var(--mantine-spacing-xs);
+  cursor: help;
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color 120ms ease;
+}
+
+.mtya-activity-guide-row:hover:not([data-selected]) {
+  background-color: var(--mantine-color-default-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-activity-guide-row {
+    transition: none;
+  }
+}
+
+/*
+ * The held row takes the primary tint plus an accent bar on its leading edge, so the
+ * activity the form currently carries is findable without the row implying it can be
+ * clicked. The bar is a pseudo-element, so the row's height never shifts between states.
+ */
+.mtya-activity-guide-row[data-selected] {
+  background-color: var(--mantine-primary-color-light);
+}
+
+.mtya-activity-guide-row[data-selected]::before {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 0;
+  width: 2px;
+  content: "";
+  background-color: var(--mantine-primary-color-filled);
+  border-radius: 2px;
+}
+
+/*
+ * `.mtya-activity-guide-name` holds the glyph and the activity's name. min-width:0 lets a long
+ * name truncate inside its fixed column rather than pushing the capability columns out of
+ * alignment with the header above them.
+ */
+.mtya-activity-guide-name {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+  min-width: 0;
+}
+
+/*
+ * `.mtya-activity-guide-description` is held to a single line. Every activity is summarised in a
+ * short phrase, so the row height is constant and the table's height is simply its row count: no
+ * row can wrap and push the body into a scroll. A phrase long enough to overrun its column
+ * (a longer translation) truncates rather than wrapping, keeping that guarantee.
+ */
+.mtya-activity-guide-description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* `.mtya-activity-guide-mark` centres the capability glyph under its header. */
+.mtya-activity-guide-mark {
+  display: flex;
+  justify-content: center;
+}
+
+/*
+ * `.mtya-elevation-sheet-sheet` is the compact-viewport form of the docked elevation profile: a
+ * bottom sheet that spans the viewport edge to edge instead of the desktop dock's inset
+ * card. --mtya-sheet-drag carries the live finger offset during a drag and is written
+ * through a ref (never per-frame React state), so a gesture costs no re-render;
+ * it is cleared on release and the sheet settles onto its snap.
+ */
+.mtya-elevation-sheet-sheet {
+  touch-action: none;
+  transform: translateY(var(--mtya-sheet-drag, 0px));
+}
+
+/*
+ * `.mtya-elevation-sheet-handle` is the full-width grab target above the profile content. It is
+ * a real button so a keyboard and a screen reader reach the snap cycle too: a drag
+ * gesture alone would leave the analysis section unreachable without a pointer.
+ */
+.mtya-elevation-sheet-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: var(--mantine-spacing-xxs) 0;
+  touch-action: none;
+  cursor: grab;
+  background: transparent;
+  border: 0;
+}
+
+.mtya-elevation-sheet-handle:active {
+  cursor: grabbing;
+}
+
+/* `.mtya-elevation-sheet-grip` is the 36x4 rounded bar that reads as "drag me". */
+.mtya-elevation-sheet-grip {
+  width: 36px;
+  height: 4px;
+  background-color: var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mtya-elevation-sheet-sheet {
+    transition: transform 150ms ease;
+  }
+
+  /*
+   * While the finger is down the sheet must track it exactly, so the settle
+   * transition is suppressed for the duration of the gesture.
+   */
+  .mtya-elevation-sheet-sheet[data-dragging="true"] {
+    transition: none;
+  }
+}
+
+/*
+ * `.mtya-import-legend-solid` and `.mtya-import-legend-dashed` are the legend's stroke samples.
+ * They are drawn as a border on a fixed-width span rather than as an icon because what they
+ * stand for IS a stroke: a glyph would be a picture of a line where the line itself is
+ * available.
+ *
+ * The samples carry no color. The map paints each segment's pair in that segment's
+ * own hue, so a legend swatch in any one of them would claim to be about that
+ * segment; the neutral text color says "this is what a stroke of this kind means"
+ * and nothing more.
+ *
+ * The solid sample keeps the full text color while its label is dimmed with the
+ * rest of the caption: the sample is the whole distinction between the two rows, so
+ * it is the one thing here that must not fade.
+ */
+.mtya-import-legend-solid,
+.mtya-import-legend-dashed {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  border-top-color: var(--mantine-color-text);
+  border-top-width: 2px;
+}
+
+.mtya-import-legend-solid {
+  border-top-style: solid;
+}
+
+.mtya-import-legend-dashed {
+  border-top-color: var(--mantine-color-dimmed);
+  border-top-style: dashed;
+}
+
+/*
+ * The two comparison captures are photographs of a map, so they carry no edge of
+ * their own against the dialog surface: the hairline is what stops a pale ridge or
+ * a snowfield from bleeding into the background. The aspect ratio is pinned so the
+ * pair stays the same height whatever the source crop, which is the whole point of
+ * showing them side by side.
+ *
+ * The scheme split is a light default plus a [data-mtya-color-scheme="dark"]
+ * override rather than the CSS light-dark() function, for the reason stated at the top of
+ * this file: lowered, both fallbacks emit and the property resets to its initial value.
+ */
+/*
+ * A 21:9 letterbox, not 16:9: the dialog stacks two of these rows above its prose, and
+ * every row of height here is height the reader has to scroll past to reach the
+ * argument. A route is a long thin thing photographed from above, so the vertical band
+ * a squarer crop adds is empty hillside; cutting it lets the capture be framed
+ * TIGHTER on the ground instead, which is what makes the two lines legible at the
+ * ~285px the pair actually renders at.
+ */
+.mtya-routing-guide-comparison {
+  aspect-ratio: 21 / 9;
+  object-fit: cover;
+  border: 1px solid var(--mantine-color-gray-3);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-routing-guide-comparison {
+  border-color: var(--mantine-color-dark-4);
+}
+
+/*
+ * `.mtya-routing-guide-pair` holds one comparison's two captures: side by side in a studio of
+ * Mantine's `xs` width and up, stacked in a narrower one. The breakpoint reads the studio
+ * rather than the window, since the guide is a dialog of a studio that may be one region of a
+ * page.
+ */
+.mtya-routing-guide-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xs);
+}
+
+@container mtya-studio (width >= 36em) {
+  .mtya-routing-guide-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * The frame exists to anchor the caption over the capture. Which picture is which is a
+ * property of the picture, so the label rides on it instead of claiming a text row of
+ * its own under each one: two before/after rows plus their prose is a tall dialog,
+ * and those rows are the cheapest height to give back. It also keeps the pairing
+ * unambiguous once the pair wraps to a single column in a narrow studio, where
+ * captions underneath read as a caption for the image below them.
+ */
+.mtya-routing-guide-frame {
+  position: relative;
+}
+
+/*
+ * Both captures are the same light topo raster in either colour scheme, so a single
+ * appearance covers both and no scheme override is needed: a near-opaque white pill
+ * stays legible over contour lines without hiding the ground it sits on.
+ */
+.mtya-routing-guide-caption {
+  position: absolute;
+  inset-block-end: var(--mantine-spacing-xxs);
+  inset-inline-start: var(--mantine-spacing-xxs);
+  padding: 2px var(--mantine-spacing-xs);
+  color: var(--mantine-color-dark-9);
+  background-color: rgb(255 255 255 / 0.9);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/*
+ * `.mtya-itinerary-identity-line` is the whole identity row. It carries `min-width: 0` for the
+ * same reason its ancestors in SidenavContentHeader do: the chain that lets the name below give
+ * up its width has to be unbroken from the panel down, and a single link holding its content
+ * width holds the whole line's.
+ *
+ * `.mtya-itinerary-identity-activity` is the activity glyph + its translated name, and it is the
+ * ONE element on the identity line whose length is not bounded by the data model: an activity
+ * name runs as long as the language makes it ("Randonnée en raquettes", "Ski de randonnée
+ * nordique"). It gives up its width first (`min-width: 0` is what lets a flex item
+ * shrink past its content at all), so the measurements beside it keep their shape and
+ * the name ellipsises instead.
+ *
+ * Without this the line would grow: the editor panel is a vertical scroller, and a
+ * scroller that is not clipped on the other axis answers content wider than itself
+ * with a HORIZONTAL scrollbar. A 340px panel that slides sideways is never what the
+ * reader wanted, so the line is built so it cannot happen.
+ */
+.mtya-itinerary-identity-line,
+.mtya-itinerary-identity-activity,
+.mtya-itinerary-identity-activity-name {
+  min-width: 0;
+}
+
+/*
+ * `.mtya-profile-strip-row` is the strip's one line of stat cells. The gap tightens below the sm
+ * breakpoint so more cells fit before the strip has to scroll at all.
+ *
+ * The gap lives here rather than on the Group's responsive `gap` prop on purpose:
+ * a responsive Mantine style prop injects a per-instance <style> element beside
+ * the element, which would land inside the very row whose height is load-bearing
+ * for the elevation panel's fit budget.
+ */
+.mtya-profile-strip-row {
+  gap: var(--mantine-spacing-xl);
+}
+
+@container mtya-studio (max-width: 48em) {
+  .mtya-profile-strip-row {
+    gap: var(--mantine-spacing-md);
+  }
+}
+
+/*
+ * The segment chooser in the profile's header, which narrows where the studio does.
+ *
+ * A CSS rule rather than a responsive style prop. Mantine's `w={{ base: 120, sm: 180 }}` injects
+ * a per-instance `<style>` element beside the field and measures the VIEWPORT, so a studio in a
+ * narrow pane of a wide window would read the window and stay wide. This measures the studio,
+ * and costs no extra node.
+ */
+.mtya-profile-segment-select {
+  inline-size: 180px;
+}
+
+@container mtya-studio (max-width: 48em) {
+  .mtya-profile-segment-select {
+    inline-size: 120px;
+  }
+}
+
+/*
+ * `.mtya-group-range-box` is the bordered container the range rows sit in, matching the editor
+ * list's frame so the picker reads as the same kind of list the sidenav shows. It scrolls
+ * rather than growing without bound: a long chain must not push the modal's footer
+ * off the viewport.
+ *
+ * It is a `<fieldset>`, because the chevrons inside it are one control over one run
+ * rather than unrelated buttons, so the chrome a browser gives a fieldset is taken back
+ * here: its inset margin, its padding (the rows carry their own), and above all
+ * `min-inline-size: min-content`, which would otherwise stop the box shrinking inside the
+ * modal's column and defeat the row names' truncation.
+ */
+.mtya-group-range-box {
+  min-inline-size: 0;
+  max-block-size: 240px;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/*
+ * One collection in the membership picker's dropdown.
+ *
+ * The same off-screen skipping the editor list and the search results use: an organization's
+ * collection tree is its own to grow, and the dropdown lays out every option that matches the
+ * search, so on a large workspace most of what it holds is scrolled out of view and laid out
+ * on every keystroke. The reserved size is one line of an `xs` option, which is what these are;
+ * `auto` means the real height replaces it as soon as an option has been rendered once.
+ *
+ * Deliberately on the OPTION rather than a windowing hook over the list. Mantine's combobox
+ * navigates by querying option nodes, and the listbox names its active row with
+ * `aria-activedescendant`: both resolve through the DOM node, so a list that removed the
+ * off-screen ones would stop arrowing past the window and would announce nothing.
+ */
+.mtya-collection-option {
+  contain-intrinsic-size: auto 28px;
+  content-visibility: auto;
+}
+
+/*
+ * The rows get the same off-screen skipping the editor list gives its own, for the
+ * same reason: this box shows the WHOLE chain inside 240px, so on a long itinerary
+ * most of what it holds is scrolled out of view, and laying all of it out on every
+ * chevron press is work nobody sees. The reserved size is a single-line row: these
+ * carry a name and at most a badge, so they never grow the way an editor row does.
+ */
+/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+.mtya-group-range-box > * {
+  contain-intrinsic-size: auto 36px;
+  padding: var(--mantine-spacing-xs);
+  content-visibility: auto;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+.mtya-group-range-box > * + * {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * A row inside the chosen run carries a solid rail in the group's colour along its
+ * inline start, the same signal the editor list paints on a grouped row, so the
+ * picker and the list agree on what "in this group" looks like. The rail is drawn
+ * INSIDE the row box, so nothing depends on the row overflowing.
+ */
+.mtya-group-range-row {
+  position: relative;
+}
+
+.mtya-group-range-row[data-selected]::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  content: "";
+  background-color: var(--group-color);
+}
+
+/* The run's two ends round the rail off, so it reads as one continuous bracket. */
+.mtya-group-range-row[data-run-first]::before {
+  border-start-start-radius: 3px;
+  border-start-end-radius: 3px;
+}
+
+.mtya-group-range-row[data-run-last]::before {
+  border-end-start-radius: 3px;
+  border-end-end-radius: 3px;
+}
+
+/*
+ * A row already held by another group is a hard stop: it can never join this one, so
+ * it is dimmed to read as unavailable while staying legible enough to explain itself
+ * through the badge naming its owner.
+ */
+.mtya-group-range-row[data-foreign] {
+  opacity: 0.55;
+}
+
+/*
+ * `.mtya-suggestion-list-box` is the bordered frame the suggestion result rows sit in. It is the
+ * suggest flow's OWN copy of the editor-list frame (deliberately not shared with the
+ * segment/waypoint editors' EditorListSection), because the rows it holds answer to a
+ * different surface. A suggestion offered in this panel and the same suggestion
+ * offered by the co-pilot in the conversation are one action, so this frame paints in
+ * the CHAT card's vocabulary rather than the editors': the neutral hover surface and
+ * the primary previewed edge below are the tokens ChatTranscript's suggestion rows
+ * use. Only the frame itself still reads as one family with the editors (a 1px
+ * border and small radius matching the form inputs above the list, each direct child
+ * one padded row with a hairline divider between adjacent rows), so the section sits
+ * in the panel's rhythm while the rows inside it agree with the chat.
+ */
+.mtya-suggestion-list-box {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+.mtya-suggestion-list-box > * {
+  padding: var(--mantine-spacing-xs);
+  cursor: pointer;
+}
+
+/*
+ * Each row highlights on hover with the neutral surface the chat card's rows take.
+ * The background lives on the padded row element so the highlight and the pointer
+ * cursor cover the ENTIRE row including its padding, which is exactly the area that
+ * previews the route, so what lights up is what responds.
+ */
+.mtya-suggestion-list-box > *:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/*
+ * The previewed row (via the data-selected the row sets) is signalled by its EDGE
+ * taking the primary color, never by a fill: the chat card's previewed row does the
+ * same, and leaving the surface free means the hover paint still reads on the
+ * previewed row instead of being swallowed by it. The chat row is a bordered Button,
+ * so it simply recolors its own border; a row here has no border of its own (the
+ * frame owns the border and the dividers between rows), so it draws the same edge as
+ * an inset ring, which costs no layout the way an added border would and leaves the
+ * divider system untouched.
+ */
+.mtya-suggestion-list-box > *[data-selected] {
+  box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+}
+
+/*
+ * `.mtya-suggestion-list-empty-row` wraps the empty-state explainer that fills the frame when a
+ * generation resolved with no candidates. It is not a click target, so it opts out of the row
+ * hover background and the pointer cursor the rules above give every direct child (its higher
+ * specificity, `.mtya-suggestion-list-box > .mtya-suggestion-list-empty-row`, overrides them),
+ * leaving the explainer reading as static copy rather than a selectable row, matching
+ * the segment/waypoint empty-row opt-out.
+ */
+.mtya-suggestion-list-box > .mtya-suggestion-list-empty-row {
+  cursor: default;
+  background-color: transparent;
+}
+
+.mtya-suggestion-list-box > .mtya-suggestion-list-empty-row:hover {
+  background-color: transparent;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+.mtya-suggestion-list-box > * + * {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * The embed snippet's code block is constrained to its container so a long iframe src URL
+ * scrolls horizontally inside the block rather than widening the wizard's stage column, which
+ * would overflow the modal on the x axis. The root clips, and the inner <pre> Mantine renders
+ * scrolls on overflow.
+ */
+.mtya-embed-snippet {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.mtya-embed-snippet pre {
+  overflow-x: auto;
+}
+
+/*
+ * The POI picker's trigger, painted from the SAME control tokens the published map controls
+ * read (`--mtya-control-*` on `.mtya-controls`, with the values here as fallbacks for a
+ * consumer who has not declared them). It cannot use `.mtya-control-button` itself: that rule
+ * fixes a square `--mtya-control-size` box, and this control is a labelled pill with a leading
+ * glyph and a trailing status badge. What it shares is everything a reader compares it against
+ * (the surface, the radius, the shadow, the hover and held greys), so the one control on the
+ * LEFT of the map reads as the same kind of thing as the stack on the right.
+ *
+ * The held state keys off `data-expanded` rather than `aria-pressed`: this is a Menu trigger,
+ * not a toggle, so Mantine marks it open with that attribute and there is no pressed state to
+ * read. Every rule pairs the class with `:not(:disabled, [data-disabled])`, which lifts it
+ * above Mantine's own variant colours regardless of stylesheet order, and Mantine's `default`
+ * variant emits its background as an INLINE style, which a class cannot override, so the
+ * background is painted directly rather than through its `--btn-*` variables.
+ */
+.mtya-poi-trigger {
+  color: var(--mtya-control-fg, #212529);
+  background-color: var(--mtya-control-bg, #ffffff);
+  box-shadow: var(--mtya-control-shadow, 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%));
+}
+
+.mtya-poi-trigger:not(:disabled, [data-disabled]):hover,
+.mtya-poi-trigger:not(:disabled, [data-disabled]):active,
+.mtya-poi-trigger[data-expanded]:not(:disabled, [data-disabled]) {
+  background-color: var(--mtya-control-bg-hover, #f1f3f5);
+}
+
+.mtya-poi-trigger:disabled,
+.mtya-poi-trigger[data-disabled] {
+  color: var(--mtya-control-fg-disabled, #adb5bd);
+}
+
+/*
+ * Mantine seats a button's left section an `xs` gap from the label, a touch wide for a
+ * labelled control this small. The attribute selector reaches Mantine's left-section span,
+ * whose own class is hashed: `data-position` is the stable hook.
+ */
+.mtya-poi-trigger [data-position="left"] {
+  margin-inline-end: var(--mantine-spacing-xxs);
+}
+
+/*
+ * .mtya-subheader-band is the publication strip directly under the editor's header. It breaks
+ * out of the panel's `md` padding the same way the sidenav header does at the top edge, so its
+ * bottom divider spans the full panel width and the two chrome edges read as one system rather
+ * than as a header and a floating card.
+ *
+ * It does NOT stick. The header above it stays in reach while the segment list scrolls because
+ * the back affordance and the title are navigation; publication is a decision the reader makes
+ * once, and a second pinned row would spend a third of a 340px panel's height on chrome before
+ * a single segment showed.
+ *
+ * The padding is symmetric because the band is one row: the state and the act on it sit on the
+ * same baseline, so there is no second line for a heavier bottom inset to balance. The negative
+ * top margin cancels the panel's `md` gap so the band seats flush against the header's own
+ * divider: two hairlines with a gap between them would read as an empty row.
+ */
+.mtya-subheader-band {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  margin-inline: calc(-1 * var(--mantine-spacing-md));
+  margin-top: calc(-1 * var(--mantine-spacing-md));
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * .mtya-subheader-status is the dot + word + age group, and .mtya-subheader-age the dimmed
+ * trailer inside it. The band's flexible end: `min-width: 0` is what lets a flex item shrink
+ * past its content, so a long translation gives up its width here rather than pushing the
+ * action off the panel. What survives the squeeze is what matters: the mark and the state
+ * word come first, and only the dimmed age behind them ellipsises.
+ */
+.mtya-subheader-status,
+.mtya-subheader-age {
+  min-width: 0;
+}
+
+/*
+ * .mtya-subheader-settled is the settled pill, and it carries no act of its own: the band
+ * states what the public sees, and the itinerary action menu one row above owns the verbs,
+ * withdrawal included.
+ *
+ * It is a Button by shape only. The element is a div, so it is not focusable and answers no
+ * press, and these two rules finish the job for the pointer: no hover, no click cursor,
+ * nothing that invites one.
+ *
+ * It is deliberately NOT a disabled button. A greyed-out control reads as an action the panel
+ * has broken; a lime, checked, unpressable one reads as the answer, "this is live", which is
+ * what the row is actually saying.
+ */
+.mtya-subheader-settled {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * A place's own mark
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * `.mtya-place-mark` is the picture the tile server paints on the map: a waypoint's glyph
+ * centred in a disc filled with the waypoint's colour. Every surface that names one place (a
+ * dialog header, a row's affordance, a full-screen editor's hero) draws it from here, so a
+ * reader who clicked a pin meets the same shape wherever the click took them.
+ *
+ * Both dimensions read a custom property with a default, so a host retints or resizes every
+ * mark at once from any ancestor, and the component that renders one sets the two values for
+ * the instance rather than carrying a style object per size.
+ *
+ * The glyph colour is white rather than a token: the disc is filled with an author-chosen hex
+ * that a scheme token knows nothing about, and white is what the sprite generator paints.
+ */
+.mtya-place-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--mtya-place-mark-size, 28px);
+  height: var(--mtya-place-mark-size, 28px);
+  color: #fff;
+  background-color: var(--mtya-place-mark-color, #3b82f6);
+  border-radius: 50%;
+}
+
+/*
+ * The halo is for the one place a mark is the SUBJECT rather than an affordance: a full-screen
+ * editor's hero. Two rings of the mark's own colour, mixed far toward transparent, so the disc
+ * sits in a glow rather than behind a border. At a header's size this reads as a smudge, which
+ * is why it is opt-in rather than the default.
+ */
+.mtya-place-mark[data-halo] {
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--mtya-place-mark-color, #3b82f6) 14%, transparent),
+    0 0 0 14px color-mix(in srgb, var(--mtya-place-mark-color, #3b82f6) 7%, transparent);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The place editor
+ *
+ * The full-screen workbench a waypoint is written in: a places column, a tabbed sheet, and the
+ * published card beside it. Everything here is prefixed `mtya-pe-` and sits in one block,
+ * because it belongs to that one surface rather than to the chrome it borrows from.
+ *
+ * Every rule below restates a treatment Mountaya's own application ALREADY has, in the one place
+ * a published package cannot reach it from: the settings list row's hover, the page canvas its
+ * section cards sit on, the reading measure its fields are held to. They are here because those
+ * live in that application's own stylesheet, which this package does not depend on and must
+ * not.
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The stage's scrolling column. The full-screen shell makes the header and footer static, so
+ * this is the one thing that scrolls, and on the y axis only, because a focus ring or a slider
+ * thumb grazing the column's edge must never mint a horizontal scrollbar.
+ */
+.mtya-pe-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/*
+ * The canvas a section card sits on, the relationship a settings page draws, where white
+ * bordered cards read as raised against a page a hair darker than they are. Without it a
+ * bordered card on a white shell reads as a hairline box drawn on nothing, which is how a
+ * settings page stops looking like one.
+ */
+.mtya-pe-canvas {
+  background-color: var(--mantine-color-gray-0);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-pe-canvas {
+  background-color: var(--mantine-color-dark-8);
+}
+
+/*
+ * The right-hand aside: the live preview beside a stage whose own content is the page. The
+ * mirror of `.mtya-fullscreen-rail`, whose divider is on the other edge: a
+ * border on the wrong side reads as a gap between two panels rather than as the seam between
+ * them.
+ */
+.mtya-pe-aside {
+  flex-shrink: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+@container mtya-studio (width >= 48em) {
+  .mtya-pe-aside {
+    border-left: 1px solid var(--mantine-color-default-border);
+  }
+}
+
+/*
+ * The reading column a section's fields are held to: the measure of Mantine's `sm` container,
+ * wide enough for a two-column field row, narrow enough that a label and its control stay on one
+ * eye movement.
+ */
+.mtya-pe-sheet {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+/*
+ * The grid of the tabs whose cards are not prose-shaped: two columns in a studio of Mantine's
+ * `md` width and up, one in a narrower studio. The gap is `CARD_GAP`, which the component
+ * writes as `--mtya-pe-card-gap` so the tabs that stack their cards and the tabs that grid
+ * them keep one rhythm.
+ */
+.mtya-pe-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mtya-pe-card-gap);
+}
+
+@container mtya-studio (width >= 62em) {
+  .mtya-pe-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * The amenity picker's tiles, by the room the studio has: two a row in a studio of Mantine's
+ * `sm` width and up, one in a narrower studio.
+ *
+ * Two at the reading measure, and that is a LEGIBILITY figure rather than a density one: three
+ * columns fit the English vocabulary and clip the French, where "Assistance personnelle" and
+ * "Point de chronométrage" run past the tile and ellipsise. A service a reader has to decode
+ * from its first nine letters is worse than a longer list, and this list is scanned once per
+ * place rather than read.
+ */
+.mtya-pe-tile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xs);
+}
+
+@container mtya-studio (width >= 48em) {
+  .mtya-pe-tile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * One service tile in the amenity picker: a glyph, its word, and the tick that closes the row.
+ *
+ * `Checkbox.Card` paints its own surface, border and selected state from the theme; what it does
+ * not do is lay its children out, because it has no idea what a caller put inside one. This is
+ * that row, and the label between the two fixed ends is the part that gives up width, so a long
+ * service name wraps rather than pushing the tick out of the tile. It WRAPS rather than
+ * ellipsises: the grid stretches every tile in a row to the tallest of them, so a second line
+ * costs the row and not the reader.
+ */
+.mtya-pe-tile {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: center;
+}
+
+.mtya-pe-tile-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/*
+ * A settings LIST row: a record in a list inside a card, flat, with no card of its own and a
+ * neutral surface under the cursor. It is a click target here (it selects the place being
+ * edited), which a settings list row usually is not, so it carries the pointer as well.
+ */
+.mtya-pe-list-row {
+  display: block;
+  width: 100%;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.mtya-pe-list-row:where(:hover) {
+  background-color: var(--mantine-color-gray-1);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-pe-list-row:where(:hover) {
+  background-color: var(--mantine-color-dark-6);
+}
+
+.mtya-pe-list-row[data-active] {
+  color: var(--mantine-primary-color-light-color);
+  background-color: var(--mantine-primary-color-light);
+}

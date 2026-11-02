@@ -1,0 +1,11 @@
+{
+  "name": "consumer-install-node",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Node program before the SDK is installed: a compiler and Node's types, with no bundler, no framework and no renderer.",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "typescript": "7.0.2"
+  }
+}

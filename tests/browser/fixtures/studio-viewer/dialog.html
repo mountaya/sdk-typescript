@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio dialog bounds harness</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+      }
+      /* A fixed frame below the top of a page that scrolls on past it. */
+      [data-layout="embedded"] #root {
+        width: 720px;
+        height: 480px;
+        margin: 200px 0 0 40px;
+      }
+      /* The host draws its root with no height of its own: the frame states one. */
+      [data-layout="embedded"] #root > .mtya-studio {
+        height: 100%;
+      }
+      [data-layout="embedded"] #after {
+        height: 3000px;
+      }
+      /* A root that wraps a page taller than the window, with nothing after it. */
+      [data-layout="page"] .page-content {
+        height: 3000px;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-browser host for the box a studio dialog fills. The module entry mounts a studio host
+      in the layout a case asks for and opens one of its dialogs, and publishes
+      window.dialogHarness. The studio-viewer Playwright specs measure the dialog against the
+      host's root and the window.
+    -->
+    <div id="root"></div>
+    <div id="after"></div>
+    <script src="./dialog.tsx" type="module"></script>
+  </body>
+</html>
