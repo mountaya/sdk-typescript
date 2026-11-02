@@ -671,7 +671,8 @@ test("a stored date reads back into the picker as the instant it carries", async
   const field = screen.getByRole("button", { name: "Value of field 1" });
 
   expect(field.textContent).toContain("2026");
-  expect(field.textContent).toMatch(/\d{2}:\d{2}/);
+  // The host's locale spells the time: `08:30` on a 24-hour clock, `8:30 AM` on a 12-hour one.
+  expect(field.textContent).toMatch(/\d{1,2}:\d{2}/);
 });
 
 test("a duration is collected in minutes and stored in the seconds the contract takes", async () => {
