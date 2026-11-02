@@ -12,6 +12,8 @@ EXACT peer rather than a range, so a version published on its own names siblings
 exist and fails at a consumer's install. They are versioned and published together: install
 every `@mountaya/*` package at one version.
 
-## [v0.1.0] - 2026-11-02
+## [Unreleased]
 
-Initial public release.
+## [0.1.0]
+
+Initial public release: the package root, and the entry point `./query`.
