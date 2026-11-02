@@ -314,8 +314,8 @@
   },
   "scripts": {
     "attw": "attw --pack . --exclude-entrypoints ./styles.css --exclude-entrypoints ./maplibre-worker.mjs",
-    "build": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup && node scripts/build-worker.mjs && node ../../scripts/compose-styles.mjs",
-    "dev": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup --watch",
+    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup && node scripts/build-worker.mjs && node ../../scripts/compose-styles.mjs",
+    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup --watch",
     "generate:glyphs": "node scripts/generate-glyphs.mjs",
     "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
     "generate:worker": "node scripts/build-worker.mjs",

@@ -1,6 +1,6 @@
 // Resolves `typescript` to the compiler API, for the build tools that still call it.
 //
-//   NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup
+//   NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup
 //
 // TypeScript 7 is a native compiler: its package carries the `tsc` executable and publishes no
 // compiler API, which TypeScript 6 is the last line to ship, as `@typescript/typescript6`. Every

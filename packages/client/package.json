@@ -88,8 +88,8 @@
   },
   "scripts": {
     "attw": "attw --pack .",
-    "build": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup",
-    "dev": "NODE_OPTIONS=--import=../../scripts/lib/typescriptApi.mjs tsup --watch",
+    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup",
+    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup --watch",
     "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
     "lint": "npm run typecheck && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
     "prepublishOnly": "npm run build && npm run publint && npm run attw",

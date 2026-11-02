@@ -22,6 +22,9 @@ TypeScript 7 is a native compiler and ships no compiler API. Type-checking runs 
 that reads a program, a source file or a checker imports `@typescript/typescript6`, the API
 companion, never `typescript`. tsup still imports `typescript`, so each package's `build` and
 `dev` preload `scripts/lib/typescriptApi.mjs`, which resolves that specifier to the companion.
+They also give Node a 4 GB heap: the declarations tsup bundles in a worker reach about 3 GB in
+`elements` and 2.6 GB in `studio`, past the 2 GB Node takes by default on a machine with 8 GB of
+memory, which CI's runner is.
 
 The gate runs on two Node versions. The floor is the root manifest's `engines.node`, and every
 package's `engines.node` is the same `>=` range; the ceiling is the Node `mise.toml` pins. The
