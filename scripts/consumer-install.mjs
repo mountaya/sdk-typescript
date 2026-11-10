@@ -465,6 +465,11 @@ export const DECLARATION_NEEDS = [
       REACHES_MARKER_OPTIONS,
   },
   {
+    entry: "@mountaya/elements ./navigation",
+    needs: [CLIENT],
+    reason: takesWireTypes("the maneuver and the steps of each surface a route is read from"),
+  },
+  {
     entry: "@mountaya/elements ./profile",
     needs: [CLIENT],
     reason: takesWireTypes("the surface, way and difficulty types a profile is colored by"),

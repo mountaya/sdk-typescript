@@ -170,6 +170,17 @@
         "default": "./dist/map-client/index.cjs"
       }
     },
+    "./navigation": {
+      "@mountaya/source": "./src/navigation/index.ts",
+      "import": {
+        "types": "./dist/navigation/index.d.ts",
+        "default": "./dist/navigation/index.js"
+      },
+      "require": {
+        "types": "./dist/navigation/index.d.cts",
+        "default": "./dist/navigation/index.cjs"
+      }
+    },
     "./package.json": "./package.json",
     "./profile": {
       "@mountaya/source": "./src/profile/index.ts",
@@ -368,6 +379,9 @@
       ],
       "map-client": [
         "./dist/map-client/index.d.ts"
+      ],
+      "navigation": [
+        "./dist/navigation/index.d.ts"
       ],
       "profile": [
         "./dist/profile/index.d.ts"

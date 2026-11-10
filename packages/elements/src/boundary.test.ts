@@ -257,13 +257,14 @@ const ECMASCRIPT_ONLY_ENTRIES = ["errors", "geo", "i18n", "icons", "timezone", "
 /**
  * The entries a program with no DOM library compiles once it declares a host's timers.
  *
- * `./layers` and `./search` each schedule work: a listener round goes out on a microtask, and a
- * search debounces on a timer and aborts on a signal. Those names are a host's, which a server
- * declares as much as a page, so the program takes Node's declarations and nothing else. What
- * the rule holds is the rest: neither entry names `HTMLElement`, a marker's options or the
- * `GeoJSON` namespace, so a server that draws a manifest or ranks search rows compiles them.
+ * `./layers`, `./navigation` and `./search` each schedule work: a listener round goes out on a
+ * microtask, a navigation abandons a route request on a signal, and a search debounces on a timer
+ * and aborts on a signal. Those names are a host's, which a server declares as much as a page, so
+ * the program takes Node's declarations and nothing else. What the rule holds is the rest: none of
+ * them names `HTMLElement`, a marker's options or the `GeoJSON` namespace, so a server that draws a
+ * manifest, follows a route or ranks search rows compiles them.
  */
-const HOST_TIMER_ENTRIES = ["layers", "search"];
+const HOST_TIMER_ENTRIES = ["layers", "navigation", "search"];
 
 /**
  * ambientReadsOf compiles one module with ECMAScript's own library and no other, and answers

@@ -22,5 +22,5 @@ every `@mountaya/*` package at one version.
 
 Initial public release: the package root, and the entry points `./agent`, `./camera`,
 `./collab`, `./data`, `./editor`, `./errors`, `./geo`, `./i18n`, `./i18n/fr`, `./icons`,
-`./layers`, `./map-client`, `./profile`, `./seams`, `./search`, `./style`, `./testing`,
-`./timezone`, `./units`, `./video`, `./view`.
+`./layers`, `./map-client`, `./navigation`, `./profile`, `./seams`, `./search`, `./style`,
+`./testing`, `./timezone`, `./units`, `./video`, `./view`.

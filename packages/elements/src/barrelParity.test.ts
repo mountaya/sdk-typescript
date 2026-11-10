@@ -101,6 +101,11 @@ const SUBPATH_BARRELS = Object.keys(
  * `./timezone` is one function over a large table. It is the clearest case of the rule the
  * entry-point policy states directly: a root barrel never carries timezone data.
  *
+ * `./navigation` is opt-in because it is a WORKLOAD of its own, as `./camera` is: following a
+ * route, its step adapters, its progress and the engine that asks for routes and moves through
+ * the statuses. A consumer drawing a map follows no route, and one following a route needs no
+ * map, so neither carries the other.
+ *
  * `./testing` holds the fixtures a consumer's suite stands on (the map double, the map-client stub
  * and spy). A consumer who writes no test against this package resolves none of it, and the
  * root reaching it would put test fixtures in every application's graph.
@@ -125,6 +130,7 @@ const optInSubpaths = new Set([
   "./i18n",
   "./i18n/fr",
   "./map-client",
+  "./navigation",
   "./testing",
   "./timezone",
   "./video",

@@ -1,8 +1,13 @@
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
+
+import {
+  NAVIGATION_INSTRUCTION_KEYS,
+  type NavigationInstructionKey,
+} from "@mountaya/elements/navigation";
 
 import type { ManeuverType } from "../../index.js";
 import { frStudioStrings } from "../fr/rules/fr.js";
-import { maneuverIcon, maneuverText } from "./maneuvers.js";
+import { type ManeuverCopy, maneuverIcon, maneuverText } from "./maneuvers.js";
 import { studioStrings } from "./studioCopy.js";
 
 /** The languages Mountaya translates the studio into: English built in, French imported. */
@@ -87,5 +92,17 @@ test("every maneuver type resolves both a named and a nameless instruction in ev
       expect(maneuverText(copy, type, "Main Street")).not.toBe("");
       expect(maneuverText(copy, type, "")).not.toBe("");
     }
+  }
+});
+
+test("the maneuver copy holds a sentence for every instruction key and for no other", () => {
+  // Which key a step is said with is the geo layer's rule, so the copy resolves its keys as they
+  // are: a key the copy lacks would be an instruction said in no language, and a key the rule
+  // never answers a sentence nobody meets.
+  expectTypeOf<keyof ManeuverCopy>().toEqualTypeOf<NavigationInstructionKey>();
+  for (const language of TRANSLATED) {
+    expect(Object.keys(translated[language].maneuver).sort(), language).toEqual(
+      [...NAVIGATION_INSTRUCTION_KEYS].sort(),
+    );
   }
 });

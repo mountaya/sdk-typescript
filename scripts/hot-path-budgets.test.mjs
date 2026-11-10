@@ -116,6 +116,10 @@ const REGISTRY = {
   "token-identity":
     "useStudioTokens answers one object per token set, never one per call, since a memoized " +
     "element handed it as style renders with its parent otherwise.",
+  "route-measure":
+    "A navigation reading fix after fix along the route it follows measures the route's line " +
+    "once, when the first position is read along it, never once per fix, since a measurement is " +
+    "a haversine per vertex of the whole route.",
 };
 
 /** The start of a budget test's title, with the name of the hot path it budgets captured. */

@@ -8,8 +8,8 @@ npm install @mountaya/elements maplibre-gl@6.16.0 @mountaya/client
 ```
 
 `maplibre-gl` is named at the release `@mountaya/elements` builds its map worker from, so the
-renderer and the worker agree. The peer range is wider, for an application that already holds a
-renderer; the elements warn on the first map where the two differ.
+renderer and the worker agree. The peer range is `^6.10.0`, for an application that already
+holds a renderer; the elements warn on the first map where the two differ.
 
 A map needs a container with a size of its own, the stylesheet, and a client whose publishable
 key carries the `tiles` scope, which reads the layers manifest and every tile, and the
@@ -638,6 +638,85 @@ A listener that throws stops neither the round nor the listeners after it. Every
 told, no command throws what a listener threw, and the first fault of a notification reaches
 the runtime as an uncaught error on a microtask.
 
+## Following a route
+
+`@mountaya/elements/navigation` tells a traveller what to do next, how far and how long is left,
+and when they have left the route. It draws nothing and calls no network: the route comes from
+a source you write, and each position from wherever your application reads one.
+
+```ts
+import { extractLineStrings } from "@mountaya/elements/geo";
+import {
+  NavigationEngine,
+  readDirectionsSteps,
+  stepInstruction,
+} from "@mountaya/elements/navigation";
+
+const navigation = new NavigationEngine({
+  // Your route source: one Data API request, its steps read into the one vocabulary the
+  // navigation reads. The signal aborts when the navigation stops.
+  route: async (waypoints: [number, number][], { signal }) => {
+    const { routes } = await mountaya.data.directions(
+      { activity: "HIKING_AND_TRAIL", waypoints },
+      { signal },
+    );
+    const route = routes[0];
+    if (route === undefined) {
+      throw new Error("No route joins these waypoints.");
+    }
+    const line = extractLineStrings(route.geometry)[0]?.coordinates ?? [];
+
+    return {
+      duration: route.duration,
+      line,
+      steps: readDirectionsSteps(route.steps, line.length).steps,
+    };
+  },
+});
+
+const stop = navigation.subscribe(() => {
+  const { progress, route, status } = navigation.getSnapshot();
+  const ahead = progress === null || progress.next === null ? undefined : route?.steps[progress.next];
+  // A copy key and its arguments, never a sentence: your strings say it in every language.
+  const instruction = ahead === undefined ? null : stepInstruction(ahead);
+  // How far and how long to that maneuver, and to the arrival.
+  const remaining = progress?.toManeuver;
+});
+
+navigation.start([
+  [6.8652, 45.9237],
+  [6.9106, 45.901],
+]);
+navigation.setPosition([6.8655, 45.9239]); // each position your location source reports
+stop();
+```
+
+A step list is read from the surface that wrote it: `readDirectionsSteps` for the Data API and
+`readItineraryDirectionsSteps` for a REST directions segment. A maneuver this release does not
+know reads as `unknown` rather than dropping the step, and a list whose vertex ranges do not cover
+the route once, in order, is refused whole: the route is then followed as one with no steps, a
+departure over the whole line and an arrival on its last vertex. A turn announced at the wrong
+junction is worse than none.
+
+An instruction is `stepInstruction(step)`: a key and the arguments it takes, `turn-left` with the
+way's `name`, `turn-leftPlain` where no way is named, and `roundaboutExit` with the `exit` at a
+roundabout. `NAVIGATION_INSTRUCTION_KEYS` is every key there is, so a test of your own strings
+can hold a sentence for each.
+
+The status moves through a closed set, `NAVIGATION_STATUSES`. A position more than 50 m from the
+route is `off-route`, a fixed distance in every app and every SDK, and back within it is
+`navigating`; a traveller on the route whose progress reaches its end has `arrived`. Off the route,
+`navigation.reroute(request)` asks for a new route from where the traveller is, and does nothing in
+any other status. At most one request is in flight: a start or a reroute made meanwhile waits for
+its answer, and only the newest waits. A new route that fails leaves the traveller `off-route` on
+the route they hold, with the reason in `error`.
+
+The rules under the engine are published too, for a machine of your own: `followedRouteOf(route)`
+answers the steps a route is followed by, and `navigationProgressAt(route, position, previous)`
+where a traveller stands on it and what is left. Distances are measured along the route's own
+geometry, a vertex that names no place measured across, and times are the steps' own durations,
+prorated within the current step.
+
 ## Changing how it paints
 
 Three layers of "make it ours", and they do not overlap. `--mtya-*` custom properties theme the
@@ -1145,6 +1224,15 @@ declare one for the application; an application bundled by esbuild alone, or by 
 that ships no such declaration, states it in a `.d.ts` file of its own:
 `declare module "*.css";`.
 
+### A type-check rejects `placesToGeoJson` as a GeoJSON source's `data`
+
+`placesToGeoJson`, `poisToGeoJson` and `matrixToGeoJson` answer a feature for every datum, and
+one whose point names no place carries no geometry, as RFC 7946 allows, so the geometry they type
+admits `null`. MapLibre's `GeoJSON.GeoJSON` type takes no feature without a geometry, and its
+renderer draws nothing for one. Hand the source the features that have a geometry, each still
+carrying its `mtyaIndex`: for places,
+`features.filter((feature): feature is Feature<Point> => feature.geometry !== null)`.
+
 ### `npm install` fails with `ERESOLVE`
 
 A peer cannot be satisfied by a single version. `@mountaya/client` is pinned to this package's
@@ -1252,6 +1340,13 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 | Declared under | Values | Types |
 | --- | --- | --- |
 | rules | none | `BaseTerrainConfig`, `BoundaryDraft`, `BoundaryEditOptions`, `BoundingBox`, `CameraPose`, `ContextMenuZone`, `DraftPhase`, `FeatureHit`, `FeatureHoverHandlers`, `FitBoundsPadding`, `GeolocateResult`, `ItineraryEmphasis`, `ItineraryExclusions`, `ItineraryPreviewLine`, `ItineraryPreviewRender`, `ItineraryPreviewWaypoint`, `MapClient`, `MapConstraints`, `MapContextMenuEvent`, `MapPointerMove`, `MapViewport`, `MapViewportChange`, `Overlay`, `OverlayFeature`, `OverlayZoomRange`, `PeerDraftEntity`, `PeerDraftKind`, `PoiInfo`, `PointPickChange`, `PointPickOptions`, `ProfileMarkerIcon`, `RecordingCamera`, `RecordOutput`, `RecordProfile`, `SearchHighlight`, `SegmentDraft`, `SegmentEditOptions`, `SegmentViaPromptEvent`, `TileRequest`, `TileRequestTransform`, `VideoProgress`, `VideoRecordingResult`, `VideoSeam`, `WaypointCursorOptions`, `WaypointDraftSnapshot`, `WaypointEditOptions`, `WaypointEngineDraftChange`, `ZoneDraft`, `ZoneEditOptions` |
+
+#### `@mountaya/elements/navigation`
+
+| Declared under | Values | Types |
+| --- | --- | --- |
+| engines | `NavigationEngine` | `NavigationEngineOptions`, `NavigationRouteSource`, `NavigationSnapshot` |
+| rules | `followedRouteOf`, `NAVIGATION_INSTRUCTION_KEYS`, `NAVIGATION_STATUSES`, `navigationProgressAt`, `readDirectionsSteps`, `readItineraryDirectionsSteps`, `stepInstruction` | `FollowedRoute`, `LngLat`, `ManeuverType`, `NavigationInstruction`, `NavigationInstructionKey`, `NavigationProgress`, `NavigationRemainder`, `NavigationRoute`, `NavigationStatus`, `NavigationStep`, `NavigationStepsReading` |
 
 #### `@mountaya/elements/profile`
 

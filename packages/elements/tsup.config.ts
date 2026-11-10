@@ -50,6 +50,7 @@ export default defineConfig({
     "i18n/fr/index": "src/i18n/fr/index.ts",
     "layers/index": "src/layers/index.ts",
     "map-client/index": "src/map-client/index.ts",
+    "navigation/index": "src/navigation/index.ts",
     "profile/index": "src/profile/index.ts",
     "search/index": "src/search/index.ts",
     "seams/index": "src/seams/index.ts",

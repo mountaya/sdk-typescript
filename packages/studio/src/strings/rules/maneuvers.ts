@@ -1,3 +1,5 @@
+import { type NavigationInstruction, stepInstruction } from "@mountaya/elements/navigation";
+
 import type { ManeuverType } from "../../rules/types.js";
 import type { StudioStrings } from "./en.js";
 
@@ -57,16 +59,26 @@ export const maneuverIcon: Record<ManeuverType, ManeuverGlyph> = {
 };
 
 /**
+ * namesTheWay reports whether an instruction is said with its maneuver's own key, the one that
+ * takes the way's name.
+ */
+const namesTheWay = (
+  instruction: NavigationInstruction,
+): instruction is Extract<NavigationInstruction, { readonly key: ManeuverType }> =>
+  "name" in instruction.arguments && !("exit" in instruction.arguments);
+
+/**
  * maneuverText resolves the localized instruction for a step from its maneuver
  * type, way name, and (for a roundabout) the exit to take.
  *
- * When the step names a way (not empty and not the "-" the router writes for an
- * unnamed one) it reads the named sentence, `copy[type](name)` ("Turn left onto Main
- * Street"); otherwise the nameless variant ("Turn left"). A roundabout carrying an exit
- * number surfaces it through the shared `roundaboutExit` pair ("At the roundabout,
- * take exit 2 onto Main Street"). The keys live under `maneuver.*`, one pair
- * (`<TYPE>` / `<TYPE>Plain`) per ManeuverType, so every maneuver has both forms in
- * every language.
+ * Which sentence is said is the geo layer's rule, `stepInstruction` of
+ * `@mountaya/elements/navigation`, and this resolves the copy key it answers with the arguments
+ * it names. When the step names a way (not empty and not the "-" the router writes for an
+ * unnamed one) it reads the named sentence, `copy[type](name)` ("Turn left onto Main Street");
+ * otherwise the nameless variant ("Turn left"). A roundabout carrying an exit number surfaces it
+ * through the shared `roundaboutExit` pair ("At the roundabout, take exit 2 onto Main Street").
+ * The keys live under `maneuver.*`, one pair (`<TYPE>` / `<TYPE>Plain`) per ManeuverType, so
+ * every maneuver has both forms in every language.
  *
  * @param exitNumber The roundabout exit to take. 0, the default, names none.
  */
@@ -76,12 +88,16 @@ export const maneuverText = (
   name: string,
   exitNumber = 0,
 ): string => {
-  const named = name.length > 0 && name !== "-";
+  const instruction = stepInstruction({ exitNumber, maneuver: type, name });
 
-  // A roundabout's usefulness is the exit to take, so surface it when the router gives one.
-  if ((type === "enter-roundabout" || type === "exit-roundabout") && exitNumber > 0) {
-    return named ? copy.roundaboutExit(exitNumber, name) : copy.roundaboutExitPlain(exitNumber);
+  switch (instruction.key) {
+    case "roundaboutExit":
+      return copy.roundaboutExit(instruction.arguments.exit, instruction.arguments.name);
+    case "roundaboutExitPlain":
+      return copy.roundaboutExitPlain(instruction.arguments.exit);
+    default:
+      return namesTheWay(instruction)
+        ? copy[instruction.key](instruction.arguments.name)
+        : copy[instruction.key];
   }
-
-  return named ? copy[type](name) : copy[`${type}Plain`];
 };
