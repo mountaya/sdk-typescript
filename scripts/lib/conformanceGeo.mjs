@@ -1,5 +1,5 @@
 // The conformance runners for the renderer-free rules of `@mountaya/elements`: units, geodesy,
-// the camera's maths, the profile, style, layers, icons, search and time zones.
+// the camera's maths, the profile, style, layers, icons, search, time zones and navigation.
 //
 // `scripts/conformance.test.mjs` spreads this object into its `RUNNERS`, so a capability whose
 // runner lives here is covered exactly as one written there: an id the registry declares and no
@@ -659,5 +659,160 @@ export const geoRunners = {
     const { findOverlay } = await import("@mountaya/elements/layers");
 
     return findOverlay(input.layers, input.slug, input.kind);
+  },
+
+  "geo.navigation.steps": async ({ input }) => {
+    const navigation = await import("@mountaya/elements/navigation");
+    const readers = {
+      data: navigation.readDirectionsSteps,
+      rest: navigation.readItineraryDirectionsSteps,
+    };
+    const { refused, steps } = wordOf(
+      readers,
+      input.surface,
+      "the surface",
+    )(input.steps, input.coordinateCount);
+
+    return { refused, steps };
+  },
+
+  "geo.navigation.stepless-route": async ({ input }) => {
+    const { followedRouteOf } = await import("@mountaya/elements/navigation");
+
+    // A geometry with no vertex is no route to follow, which the fixture writes as null.
+    return followedRouteOf(input)?.steps ?? null;
+  },
+
+  "geo.navigation.instruction-keys": async ({ fixtureBody, input }) => {
+    const { NAVIGATION_INSTRUCTION_KEYS, stepInstruction } = await import(
+      "@mountaya/elements/navigation"
+    );
+    const { keys } = fixtureBody.constants;
+
+    // The keys the strings resolve are every key the contract names, and no other.
+    expect([...NAVIGATION_INSTRUCTION_KEYS].sort(), "every key there is").toStrictEqual(
+      Object.keys(keys).sort(),
+    );
+
+    const { arguments: taken, key } = stepInstruction(input);
+
+    // The arguments are the ones the key takes, in the order it takes them.
+    expect(Object.keys(taken), `the arguments ${key} takes`).toStrictEqual(keys[key]);
+
+    return { arguments: taken, key };
+  },
+
+  "geo.navigation.progress": async ({ input }) => {
+    const { navigationProgressAt } = await import("@mountaya/elements/navigation");
+
+    return navigationProgressAt(
+      { line: input.line, steps: input.steps },
+      input.position,
+      input.previous,
+    );
+  },
+
+  "geo.navigation.off-route": async ({ fixtureBody, input }) => {
+    // The rule the navigation engine reads a position through, which no entry point publishes: a
+    // consumer observes it as the status a position moves the engine to.
+    const { isOffRoute, isOffRouteAt, OFF_ROUTE_METERS } = await import(
+      "../../packages/elements/src/navigation/rules/offRoute.ts"
+    );
+
+    expect(OFF_ROUTE_METERS, "the threshold").toBe(fixtureBody.constants.offRouteMeters);
+
+    return input.meters === undefined
+      ? isOffRouteAt(input.position, [{ coordinates: input.line, type: "LineString" }])
+      : isOffRoute(input.meters);
+  },
+
+  "geo.navigation.status": async ({ fixtureBody, input }) => {
+    // The table the navigation engine moves through, which no entry point publishes whole: a
+    // consumer observes it as the status each command and position leaves the engine in.
+    const status = await import("../../packages/elements/src/navigation/rules/status.ts");
+    const { NavigationEngine } = await import("@mountaya/elements/navigation");
+    const { constants } = fixtureBody;
+
+    expect(status.NAVIGATION_STATUSES, "the statuses").toStrictEqual(constants.statuses);
+    expect(status.NAVIGATION_EVENTS, "the events").toStrictEqual(constants.events);
+    expect(status.navigationTransitions, "the table").toStrictEqual(constants.transitions);
+    expect(
+      new NavigationEngine({ route: () => new Promise(() => {}) }).getSnapshot().status,
+      "the status a navigation starts in",
+    ).toBe(constants.initial);
+
+    let current = constants.initial;
+
+    return input.events.map((event) => {
+      expect(status.NAVIGATION_EVENTS, "the event").toContain(event);
+      current = status.navigationStatusAfter(current, event);
+
+      return current;
+    });
+  },
+
+  "geo.navigation.route-request": async ({ input }) => {
+    const { NavigationEngine } = await import("@mountaya/elements/navigation");
+
+    // The engine a binding drives, over a route source that answers when the case says so: each
+    // request it sends is held open under its name, with the route or the failure it answers.
+    const pending = new Map();
+    const sent = [];
+    const delivered = [];
+    const navigation = new NavigationEngine({
+      route: (request) => {
+        sent.push(request);
+
+        return new Promise((resolve, reject) => {
+          pending.set(request, {
+            failure: new Error(`no route for ${request}`),
+            reject,
+            resolve,
+            route: { duration: null, line: [[0, 0]], steps: [] },
+          });
+        });
+      },
+    });
+    // An answer acted on is the route it carries followed, or the failure it carries reported.
+    const settle = async (request, answer) => {
+      const held = pending.get(request);
+
+      expect(held, `an answer to ${request}, which was sent`).toBeDefined();
+      if (answer === "route") {
+        held.resolve(held.route);
+      } else {
+        held.reject(held.failure);
+      }
+      await new Promise((settled) => {
+        setTimeout(settled, 0);
+      });
+
+      const { error, route } = navigation.getSnapshot();
+      const acted = answer === "route" ? route?.line === held.route.line : error === held.failure;
+
+      if (acted) {
+        delivered.push({ answer, request });
+      }
+    };
+    const events = {
+      answer: ({ request }) => settle(request, "route"),
+      cancel: () => {
+        navigation.stop();
+      },
+      fail: ({ request }) => settle(request, "failure"),
+      request: ({ request }) => {
+        navigation.start(request);
+      },
+    };
+
+    try {
+      for (const event of input.events) {
+        await wordOf(events, event.event, "the event")(event);
+      }
+    } finally {
+      navigation.dispose();
+    }
+
+    return { delivered, sent };
   },
 };

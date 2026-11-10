@@ -280,6 +280,10 @@ const snapshotPreferencesSchema = z.strictObject({
  * snapshot, and empty for a viewer who does not hold `map-overlays` in that scope (whose answer
  * follows the organization's agreement and, under a publishable key, its safety rules), when that
  * request fails, or when the context holds no `api`.
+ *
+ * The activities are the activity catalog's, in the Data API spelling: what the platform serves,
+ * which leaves out a contract member it has switched off. Empty when the catalog has not loaded or
+ * the context holds no `api`.
  */
 const snapshotCatalogSchema = z.strictObject({
   activities: z.array(z.string()),

@@ -20,8 +20,8 @@
  * stream nothing can revive for as long as the tab is open. A reconnect is judged by whether the
  * open was PRODUCTIVE, since a gateway that says one thing and hangs up delivers a frame every
  * time. A read that fails reopens only when the next open can outlive the failure: a dropped
- * connection, a 429, a 503 or a 504, and never a 502, which the gateway answers for a run the
- * provider's rate limit already ended.
+ * connection, a 429, a 503 or a 504. A run the provider's rate limit already ended is answered
+ * 409, which every reopen would meet again, and a 502 is never reopened either.
  *
  * There: a ceiling that doubles from half a second to 15 seconds, and no attempt limit, because a
  * collaboration feed is background and a persistently-unreachable endpoint should keep trying at
@@ -425,10 +425,11 @@ const PRODUCTIVE_FRAME_COUNT = 1;
  * REOPEN_STATUSES are the answers to a stream open that the next open can outlive: 429
  * (the gateway is shedding load), 503 and 504 (the gateway or a proxy in front of it failed
  * for a moment). The run behind each is intact, so the engine reopens on its reconnect
- * schedule. 502 is absent on purpose: the contract answers it for a run the provider's
- * rate limit already ended, so a reopen repeats the answer. 500 is absent because a failed
- * request is not assumed safe to repeat, and every other 4xx is absent because the same
- * request meets the same refusal.
+ * schedule. 502 is absent: the stream's contract declares none, so one comes from a proxy in
+ * front of the gateway, and it is not assumed to be a moment's failure. 500 is absent because
+ * a failed request is not assumed safe to repeat, and every 4xx but the 429 is absent because
+ * the same request meets the same refusal, the 409 of a run the provider's rate limit already
+ * ended included.
  */
 const REOPEN_STATUSES: readonly number[] = [429, 503, 504];
 
@@ -668,8 +669,10 @@ export class AgentEngine {
    * `done`, on {@link close} or {@link dispose}, when a later start or
    * {@link resume} replaces the run, and when its reconnects stop being productive.
    *
-   * It rejects when the start or the stream fails for good: a start answered with
-   * anything but a 502, 503 or 504, a stream open answered with anything but a 429,
+   * It rejects when the start or the stream fails for good: a start whose post is
+   * refused, at once for most answers and, for a 429, a 502, a 503, a 504 or a dropped
+   * connection, once the transport has repeated it under the start's idempotency key
+   * as far as its retry policy goes, a stream open answered with anything but a 429,
    * 503 or 504, a fault in one of the host's own seams, and a stream that is still
    * failing when the reconnect ceiling is reached, whether its connection stays down
    * or every open is answered 429, 503 or 504; that one rejects with the last

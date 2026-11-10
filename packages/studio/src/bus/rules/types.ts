@@ -569,8 +569,9 @@ const toolErrorCodes = {
  * - "invalid-input": the schema rejected the raw input, or a server validation did (a 400).
  * - "limit-reached": a ceiling was reached: one the agreement sets (its seats, its published
  *   itineraries, its monthly allowance), the itineraries a personal space keeps, or the co-pilot
- *   tabs the studio keeps open. An API refusal is one when an entry carries `LIMIT_REACHED` or a
- *   429 names a wait longer than a minute, and a retry soon does not lift it.
+ *   tabs the studio keeps open. An API refusal is one when an entry carries `LIMIT_REACHED` (a
+ *   429 naming no wait) or when a 429 names a wait longer than a minute, and a retry soon does
+ *   not lift it.
  * - "no-api": the handler needs a data seam the host did not supply. It, "no-map" and
  *   "no-session" are the only refusals that describe the STUDIO rather than the request, and
  *   they are codes for the same reason every other member is: a surface that can name the
@@ -584,8 +585,8 @@ const toolErrorCodes = {
  *   editor is one-at-a-time in several places, and a verb aimed at a closed one is an
  *   ordering mistake rather than a failure of the thing it names.
  * - "not-found": the targeted resource does not exist (a 404).
- * - "rate-limited": the caller exceeded a per-minute rate limit (a 429 naming no wait, or a wait
- *   of a minute or less), which a moment's wait clears.
+ * - "rate-limited": the caller exceeded a per-minute rate limit (a 429 not coded `LIMIT_REACHED`
+ *   naming no wait, or a wait of a minute or less), which a moment's wait clears.
  * - "split-on-end": a split point resolved to the very start or end of a segment, where
  *   cutting would produce an empty half. Its own code because the surface answers it with
  *   "aim further along the line", which a category alone cannot say.

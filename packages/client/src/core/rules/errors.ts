@@ -7,19 +7,17 @@
  * caller branches on a class or a code rather than on a status number.
  *
  * A 402 says something about the organization's agreement or its billing: a product the
- * organization does not hold, a call past a ceiling its agreement sets, an organization billed by
- * card with no payment method on file, which the Data API refuses, or invoices still owed, which
- * keep its Data API subscription from opening. Every 402 is one class here, and each is answered by
- * changing the agreement or the billing details, not in code. Its entry carries
- * `PAYMENT_REQUIRED`, or `LIMIT_REACHED` where the call is past a ceiling the agreement sets (its
- * seats, its published itineraries, its published zones).
+ * organization does not hold, an organization billed by card with no payment method on file, which
+ * the Data API refuses, or invoices still owed, which keep its Data API subscription from opening.
+ * Every 402 is one class here, carrying `PAYMENT_REQUIRED`, and each is answered by changing the
+ * agreement or the billing details, not in code.
  *
  * A 403 says what the caller may not do whatever the agreement holds: a scope its key lacks,
- * another organization, a calling page the organization does not allow, a member without the role,
- * or a ceiling no agreement changes (the itineraries a personal space keeps, the invitations an
- * organization may hold waiting), whose entry carries `LIMIT_REACHED`. A limit or a monthly
- * allowance that is spent is a 429. Those three are routinely conflated and each wants a different
- * response from a caller, so none of them shares a class with another.
+ * another organization, a calling page the organization does not allow, or a member without the
+ * role. A limit or a monthly allowance that is spent is a 429, and so is a ceiling (the seats, the
+ * published itineraries or zones, the invitations waiting, the itineraries of a personal space),
+ * whose entry carries `LIMIT_REACHED` and which names no wait. Those three are routinely conflated
+ * and each wants a different response from a caller, so none of them shares a class with another.
  *
  * Every error the API answered names its request: the answer's `X-Request-Id`, the one thing a
  * caller quotes to support, and the rate-limit state its headers describe.
@@ -328,9 +326,10 @@ export class MountayaApiError extends MountayaError {
    * `Retry-After` header, read as whole seconds or an HTTP date; undefined where the header was
    * absent or neither.
    *
-   * Every 429 names one, the wait a spent limit asks for ({@link MountayaRateLimitError}). A 503
-   * names one where the API knows when it can answer, and a 409 whose `Idempotency-Key` is still
-   * in use names the second the first request may take. The client waits each out itself where it
+   * Every 429 of a limit names one, the wait a spent limit asks for
+   * ({@link MountayaRateLimitError}); a ceiling's 429, coded `LIMIT_REACHED`, names none, since no
+   * wait lifts it. A 503 names one where the API knows when it can answer, and a 409 whose
+   * `Idempotency-Key` is still in use names the second the first request may take. The client waits each out itself where it
    * repeats the call and the wait fits its `retry.maxWaitMs`; an error that arrives carrying one
    * is the wait a caller schedules the next call from, and one carrying none says nothing of when.
    */
@@ -388,15 +387,14 @@ export class MountayaAuthenticationError extends MountayaApiError {
 
 /**
  * 402: the organization does not hold the product the call needs, such as Map Studio for a write
- * into one of its itineraries; the call is past what its agreement covers, such as its published
- * itinerary limit or its seats; or, on the Data API, a self-serve organization has no payment
+ * into one of its itineraries; or, on the Data API, a self-serve organization has no payment
  * method on file, or still owes invoices its payment method could not pay, which keep a
- * subscription from opening. The message names which, in the API's words: a product or a ceiling
- * of the agreement is changed with Mountaya (https://mountaya.com/en/contact/), and a payment
- * method is added, and what is owed paid, in the organization's billing settings.
+ * subscription from opening. The message names which, in the API's words: a product of the
+ * agreement is changed with Mountaya (https://mountaya.com/en/contact/), and a payment method is
+ * added, and what is owed paid, in the organization's billing settings.
  *
- * Its entry carries `PAYMENT_REQUIRED`, or `LIMIT_REACHED` for a call past a ceiling of the
- * agreement, which `hasCode("LIMIT_REACHED")` reads.
+ * Its entry carries `PAYMENT_REQUIRED`. A call past a ceiling of the agreement, such as its seats
+ * or its published itineraries, is a {@link MountayaRateLimitError} coded `LIMIT_REACHED` instead.
  */
 export class MountayaBillingError extends MountayaApiError {
   override readonly name = "MountayaBillingError";
@@ -405,14 +403,13 @@ export class MountayaBillingError extends MountayaApiError {
 /**
  * 403: the caller may not do this, whatever the organization's agreement holds. A scope its key
  * does not carry, a resource outside its organization, or a page the organization does not allow
- * to call. A create past the itineraries a personal space keeps is one too, and so is an invitation
- * past the ones an organization may hold waiting, each entry carrying `LIMIT_REACHED`: no
- * agreement changes either ceiling. So is a call that acts as a member whose session token names a
- * user without the role the call asks.
+ * to call. So is a call that acts as a member whose session token names a user without the role
+ * the call asks.
  *
- * A product the organization does not hold, and a ceiling its agreement sets, are a
- * {@link MountayaBillingError} instead: the agreement is what answers them, where a 403 is answered
- * by the key, the page or the member.
+ * A product the organization does not hold is a {@link MountayaBillingError} instead: the
+ * agreement is what answers it, where a 403 is answered by the key, the page or the member. A
+ * ceiling, such as the itineraries a personal space keeps, is a {@link MountayaRateLimitError}
+ * coded `LIMIT_REACHED`.
  */
 export class MountayaForbiddenError extends MountayaApiError {
   override readonly name = "MountayaForbiddenError";
@@ -453,6 +450,12 @@ export class MountayaConflictError extends MountayaApiError {
  * with that key has not finished.
  */
 export const KEY_IN_USE_CODE = "IDEMPOTENCY_KEY_IN_USE";
+
+/**
+ * CEILING_CODE is the code of a 429 refusing a ceiling rather than a limit counted over a window,
+ * `LIMIT_REACHED`: it names no wait, and no wait lifts it, so the client never repeats it.
+ */
+export const CEILING_CODE = "LIMIT_REACHED";
 
 /**
  * MountayaIdempotencyKeyInUseError is the 409 whose first entry is coded `IDEMPOTENCY_KEY_IN_USE`:
@@ -596,17 +599,26 @@ export class MountayaPayloadTooLargeError extends MountayaApiError {
 }
 
 /**
- * 429: a limit is spent: a per-minute limit of the Tile or Data API, a monthly allowance there,
- * one of the Map Studio API's own limits (a key's reads, imports and previews, routed writes,
- * agent runs, collaboration signals, stream opens, invitations, `postSession`,
- * `postOrganizationLookup`), or the signed download URL an export answers with.
+ * 429: a limit is spent, or a ceiling is reached. A limit is a per-minute limit of the Tile or
+ * Data API, a monthly allowance there, one of the Map Studio API's own limits (a key's reads,
+ * imports and previews, routed writes, agent runs, collaboration signals, stream opens,
+ * invitations, `postSession`, `postOrganizationLookup`), or the signed download URL an export
+ * answers with. A ceiling is the seats, the published itineraries or the published zones an
+ * agreement allows, the invitations an organization may have waiting at once, or the itineraries
+ * a personal space keeps.
  *
- * `retryAfter` is seconds, from the `Retry-After` every 429 carries, the client's own retries
+ * `retryAfter` is seconds, from the `Retry-After` a limit's 429 carries, the client's own retries
  * waiting it out where it fits the call's `retry.maxWaitMs`. A per-minute limit names the
  * seconds left in its minute, which the client waits out within its budget before it asks again.
- * A spent monthly allowance names the seconds until the next month begins in UTC, a wait past any
- * budget, so the error arrives at once and carries it. Each surface's limits are its own, so a
- * caller that hits this on one surface has learned nothing about its headroom on another.
+ * A spent monthly allowance names the seconds until the organization's next billing period
+ * begins, a wait past any budget, so the error arrives at once and carries it. Each surface's
+ * limits are its own, so a caller that hits this on one surface has learned nothing about its
+ * headroom on another.
+ *
+ * A ceiling is told apart by its code: its entry carries `LIMIT_REACHED`, which
+ * `hasCode("LIMIT_REACHED")` reads, and `metadata` names the ceiling with what it allows and what
+ * is held (`{ limit, allowed, used }`). It names no wait, so `retryAfter` is undefined, and the
+ * client never repeats it: it lifts when something is freed or the agreement changes.
  */
 export class MountayaRateLimitError extends MountayaApiError {
   override readonly name = "MountayaRateLimitError";
@@ -844,9 +856,8 @@ export const metadataOf = (body: unknown): ErrorMetadata | undefined => {
 
 /**
  * PAYMENT_REQUIRED_CODE is the code of a 402, the status {@link MountayaBillingError} stands for:
- * a product the organization does not hold, a call past what its agreement covers, or, on the
- * Data API, a self-serve organization with no payment method on file or with invoices still owed.
- * A 402 refusing a ceiling of the agreement carries `LIMIT_REACHED` in its place.
+ * a product the organization does not hold, or, on the Data API, a self-serve organization with no
+ * payment method on file or with invoices still owed.
  */
 export const PAYMENT_REQUIRED_CODE = "PAYMENT_REQUIRED";
 
@@ -856,11 +867,18 @@ export const PAYMENT_REQUIRED_CODE = "PAYMENT_REQUIRED";
  *
  * Every remedy is named because the status alone does not say which fact the API refused for,
  * and choosing one here would send a reader with no payment method on file, or with an invoice
- * still owed, to change an agreement that already covers the call, or a reader past a ceiling to
- * a settings page that cannot lift it. The API's own message names the fact.
+ * still owed, to change an agreement that already covers the call, or a reader without the
+ * product to a settings page that cannot grant it. The API's own message names the fact.
  */
 const BILLING_STEP =
-  "The API's message says which applies: a product or a ceiling of the organization's agreement is changed with Mountaya (https://mountaya.com/en/contact/), and a missing payment method is added, or an invoice still owed paid, in the organization's billing settings.";
+  "The API's message says which applies: a product of the organization's agreement is changed with Mountaya (https://mountaya.com/en/contact/), and a missing payment method is added, or an invoice still owed paid, in the organization's billing settings.";
+
+/**
+ * What a 429 coded `LIMIT_REACHED` asks a caller to do: no wait lifts a ceiling, so the step names
+ * the two things that do rather than a wait.
+ */
+const CEILING_STEP =
+  "No wait lifts a ceiling, so this call is not repeated: free a place in what the error's metadata names, or change the organization's agreement with Mountaya (https://mountaya.com/en/contact/) where it sets that ceiling.";
 
 /** What a 401 asks a caller to check, whatever the call. */
 const CREDENTIAL_STEP =
@@ -945,7 +963,8 @@ export interface FailureDeclaration {
  * `IDEMPOTENCY_KEY_IN_USE`, whose first request is still running; a message that stops at the
  * status leaves the reader of a log to work it out. Every other status says nothing a caller can act on beyond
  * the API's own message: a 400 or another 409 is about this request, which the entries describe,
- * and a 5xx is the API's.
+ * and a 5xx is the API's. A 429 coded `LIMIT_REACHED` is a ceiling, which no wait lifts, so its
+ * step names what does rather than a wait.
  *
  * What the operation declares sharpens the step. A call that acts as a member is told which user
  * its session token has to name, and `postSession`, authenticated by a secret key, is told about
@@ -984,6 +1003,10 @@ const nextStepFor = (
     case 412:
       return PRECONDITION_STEP;
     case 429: {
+      if (code === CEILING_CODE) {
+        return CEILING_STEP;
+      }
+
       // A wait of none is still a wait for the limit's window, so it is named without a number.
       const wait =
         retryAfterSeconds === undefined || retryAfterSeconds === 0
@@ -1316,7 +1339,7 @@ export const errorFromBody = (
  * @param message - The error's message, as {@link failureMessage} spells one.
  * @param status - The HTTP status the response carried.
  * @param entries - The envelope's entries, none where omitted. The status alone decides the
- *   class, a 402's included, whatever code an entry carries.
+ *   class, a 402's and a 429's included, whatever code an entry carries.
  * @param details - What the answer sent beside them: the envelope's metadata, the request id, the
  *   rate-limit state, the `Idempotency-Key` the call sent, the wait its `Retry-After` names as
  *   `retryAfter`, and the tag a 412 carries as its `etag`, which every other status leaves out.

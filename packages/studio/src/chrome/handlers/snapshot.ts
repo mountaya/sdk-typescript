@@ -28,22 +28,32 @@ import {
 import type { UiState } from "../stores/uiStore.js";
 
 /**
- * ACTIVITY_SLUGS is the studio's activity vocabulary in the Data API form the agent's routing
- * and analysis tools accept: `directions.compute` and the `data.query` operations both take
- * the UPPER_SNAKE enum, not the lowercase REST slug.
+ * catalogActivities is the studio's activity vocabulary in the Data API form the agent's routing
+ * and analysis tools accept: `directions.compute` and the `data.query` operations both take the
+ * UPPER_SNAKE enum, not the lowercase REST slug.
  *
- * The snapshot publishes it as the catalog's `activities` so the model both knows the full set
- * a route can be planned for AND passes a slug the tools can resolve: the itinerary itself
- * carries only the immutable activity_id, never a slug.
+ * The snapshot publishes it as the catalog's `activities` so the model both knows the set a route
+ * can be planned for AND passes a slug the tools can resolve: the itinerary itself carries only
+ * the immutable activity_id, never a slug.
  *
- * DERIVED from the published REST vocabulary rather than restated, because a hand-kept twin of
- * a member list is the failure that compiles: `satisfies readonly ActivitySlug[]` pins every
- * entry to a real Data API value, and would go on passing with an activity missing from the
- * list entirely, which reads to the model as an activity nothing can be planned for.
+ * READ from the activity catalog the platform serves, never from the contract's `ActivitySlug`
+ * members. The contract keeps a member for an activity the platform has switched off (gravel and
+ * mountain biking today, until they can be routed), and the catalog is where switching off shows:
+ * offering the model every member would have it plan for an activity every tool then refuses.
+ * The pickers read the same catalog, so the model and the person are offered one set.
+ *
+ * Empty when the context holds no `api` or the catalog has not loaded, as the overlays are: a
+ * run can start without it, and an empty list claims nothing. A catalog slug this build does not
+ * know is left out rather than failing the snapshot.
  */
-const ACTIVITY_SLUGS = restActivitySlugSchema.options.map(
-  toDataActivity,
-) satisfies readonly DataSchema.ActivitySlug[];
+const catalogActivities = (ctx: StudioToolContext): DataSchema.ActivitySlug[] =>
+  (ctx.api?.cache.get({ kind: "activities" }) ?? []).flatMap((category) =>
+    category.children.flatMap((activity) => {
+      const slug = restActivitySlugSchema.safeParse(activity.slug);
+
+      return slug.success ? [toDataActivity(slug.data)] : [];
+    }),
+  );
 
 /**
  * OVERLAY_SURFACE_CATEGORY_SLUG is the manifest category whose raster overlays are
@@ -402,7 +412,7 @@ export const buildStudioSnapshot = async (ctx: StudioToolContext): Promise<Studi
   const snapshot: StudioSnapshot = {
     capabilities: [...ctx.capabilities],
     catalog: {
-      activities: [...ACTIVITY_SLUGS],
+      activities: catalogActivities(ctx),
       overlays,
     },
     editSession: buildEditSession(ui),

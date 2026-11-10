@@ -111,7 +111,7 @@ const manifest = (
   overlays: CategoryOverlays[],
   elevationUrl = "https://dem.test/tiles.json",
 ): Layers => ({
-  elevation: { tile_size: 512, url: elevationUrl },
+  elevation: { id: "55763749-32b4-42d5-9f62-b6c51ef54d99", tile_size: 512, url: elevationUrl },
   itineraries: overlay("itineraries"),
   overlays,
   terrains: [],

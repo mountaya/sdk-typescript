@@ -4,13 +4,17 @@
  * Three things about the API shape this module, and each is easy to get wrong from the outside.
  *
  * **A limit is reported, never counted against.** Every 429 of every surface names its wait in
- * `Retry-After`: the seconds left in a per-minute window, from 1 to 60, which the default budget
- * waits out; or, for a daily bound such as the organizations one user creates or the invitations
- * one organization sends, the seconds until the next day begins in UTC, up to 86400; or, for a
- * spent monthly allowance, the seconds until the next month begins in UTC. No budget a client
- * would set waits for a spent daily bound or monthly allowance, so that error arrives at once and
- * carries the wait. The figures an organization is held to are its agreement's, which may raise, lower or
- * remove them, so the client never tries to predict a 429, only to recover from one.
+ * `Retry-After`, but a ceiling's: the seconds left in a per-minute window, from 1 to 60, which the
+ * default budget waits out; or, for a daily bound such as the organizations one user creates or
+ * the invitations one organization sends, the seconds until the next day begins in UTC, up to
+ * 86400; or, for a spent monthly allowance, the seconds until the organization's next billing
+ * period begins. No budget a client would set waits for a spent daily bound or monthly allowance,
+ * so that error arrives at once and carries the wait. A ceiling (the seats, the published
+ * itineraries or zones, the invitations waiting, the itineraries of a personal space) is the one
+ * 429 whose entry is coded `LIMIT_REACHED`: it names no wait, since no wait lifts it, and it is
+ * never repeated, whatever the operation declares. The figures an organization is held to are its
+ * agreement's, which may raise, lower or remove them, so the client never tries to predict a 429,
+ * only to recover from one.
  *
  * **Every write carries a key, and the key is what makes a repeat safe.** A dropped socket does
  * not say whether a write landed. The API answers a repeated `Idempotency-Key` with the answer it
@@ -27,7 +31,7 @@
  * is declared by the operation, not inferred.
  */
 
-import { KEY_IN_USE_CODE, refuseOption } from "./errors.js";
+import { CEILING_CODE, KEY_IN_USE_CODE, refuseOption } from "./errors.js";
 
 /** The public surfaces: the Data API, the Map Studio REST API and the Tile API. */
 export type Surface = "rest" | "tiles" | "data";
@@ -82,10 +86,10 @@ export interface RetryOptions {
    *
    * A wait is taken only where it fits what the waits before it left. One that does not fit is
    * not taken: the attempt settles with the error its status maps to, which on a 429 carries the
-   * seconds the answer named for the caller to schedule from. A spent monthly allowance names a
-   * wait past any budget a client would set, so it settles at once. It is the one bound on the
-   * repeats of a write whose `Idempotency-Key` is still in use, each of which waits at least a
-   * second, so a call that leaves it at `0` repeats none of them.
+   * seconds the answer named for the caller to schedule from. A spent daily bound or monthly
+   * allowance names a wait past any budget a client would set, so it settles at once. It is the
+   * one bound on the repeats of a write whose `Idempotency-Key` is still in use, each of which
+   * waits at least a second, so a call that leaves it at `0` repeats none of them.
    *
    * @default 60000
    */
@@ -222,7 +226,9 @@ export const isKeyInUse = (args: {
 /**
  * shouldRetry decides whether an attempt may be repeated.
  *
- * - A 429 is repeated whatever the operation declares: the API has said it did nothing.
+ * - A 429 is repeated whatever the operation declares: the API has said it did nothing. A 429
+ *   coded `LIMIT_REACHED` is the exception, never repeated: it refuses a ceiling, which lifts when
+ *   something is freed or the agreement changes and never by waiting.
  * - A 502, a 503, a 504 and a request that never arrived are repeated where the operation
  *   declares itself idempotent or the request carried a key, which the API answers by replaying
  *   the answer it stored rather than running the write twice.
@@ -241,11 +247,15 @@ export const shouldRetry = (args: {
   /** Whether the request carried an `Idempotency-Key`. */
   readonly keyed?: boolean | undefined;
   readonly status?: number | undefined;
-  /** The classifying code of the answer's first entry, read for a 409 alone. */
+  /** The classifying code of the answer's first entry, read for a 409 and a 429 alone. */
   readonly code?: string | undefined;
 }): boolean => {
   if (args.status === 409) {
     return isKeyInUse(args);
+  }
+
+  if (args.status === 429 && args.code === CEILING_CODE) {
+    return false;
   }
 
   if (args.retries >= args.maxRetries) {

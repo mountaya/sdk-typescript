@@ -4199,6 +4199,85 @@ describe("MountayaTransport Retry-After", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("never repeats a 429 coded LIMIT_REACHED, a ceiling, and raises it with its figures and no wait", async () => {
+    // A ceiling names no wait and no wait lifts it, so neither an idempotent read nor a keyed
+    // write sends it again, however many attempts the policy allows.
+    const ceiling = { allowed: 3, limit: "personal-itineraries", used: 3 };
+    const refused = () =>
+      vi.fn<typeof fetch>(
+        async () =>
+          new Response(
+            JSON.stringify({
+              errors: [{ extensions: { code: "LIMIT_REACHED" }, message: "Personal space full." }],
+              extensions: { metadata: ceiling },
+            }),
+            { headers: { "content-type": "application/json" }, status: 429 },
+          ),
+      );
+    const overRead = refused();
+    const overWrite = refused();
+    const policy = { baseDelayMs: 0, maxRetries: 2 };
+    const read = new MountayaTransport({
+      credential: publishableCredential,
+      fetch: overRead,
+      retry: policy,
+    });
+    const write = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { cookie: true },
+      fetch: overWrite,
+      retry: policy,
+    });
+
+    const readError = await getActivities(read).catch((error: unknown) => error);
+    const writeError = await write
+      .request({
+        body: { name: "Tour" },
+        idempotent: false,
+        method: "POST",
+        operationId: "postItinerary",
+        path: "/v1/itineraries",
+        surface: "rest",
+        takesIdempotencyKey: true,
+      })
+      .catch((error: unknown) => error);
+
+    expect(overRead).toHaveBeenCalledTimes(1);
+    expect(overWrite).toHaveBeenCalledTimes(1);
+    for (const error of [readError, writeError]) {
+      expect(error).toBeInstanceOf(MountayaRateLimitError);
+      expect((error as MountayaRateLimitError).code).toBe("LIMIT_REACHED");
+      expect((error as MountayaRateLimitError).metadata).toEqual(ceiling);
+      expect((error as MountayaRateLimitError).retryAfter).toBeUndefined();
+    }
+  });
+
+  it("still repeats a 429 not coded LIMIT_REACHED, reading its entry without spending its body", async () => {
+    // The code is read to tell a ceiling from a limit; the error the last attempt raises still
+    // carries the envelope it was answered with.
+    const sent = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            errors: [{ extensions: { code: "TOO_MANY_REQUESTS" }, message: "slow down" }],
+          }),
+          { headers: { "content-type": "application/json" }, status: 429 },
+        ),
+    );
+    const transport = new MountayaTransport({
+      credential: publishableCredential,
+      fetch: sent,
+      retry: { baseDelayMs: 0, maxRetries: 2 },
+    });
+
+    const error = await getActivities(transport).catch((caught: unknown) => caught);
+
+    expect(sent).toHaveBeenCalledTimes(3);
+    expect(error).toBeInstanceOf(MountayaRateLimitError);
+    expect((error as MountayaRateLimitError).code).toBe("TOO_MANY_REQUESTS");
+    expect((error as MountayaRateLimitError).message).toMatch(/slow down/);
+  });
+
   it("stops at once on a 503 whose header asks for more than 60 seconds, as the error its status maps to", async () => {
     // The bound is the same whatever the status: a proxy's two-minute maintenance window is not
     // waited out any more than a quota's hour is. A 503 maps to MountayaServerError, which

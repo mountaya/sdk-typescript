@@ -84,7 +84,11 @@ const categoryOf = (slug, overlays) => ({
  * passes here: a fixture states overlays and no category, so it does not say which ones answer.
  */
 const manifestOf = (overlays) => ({
-  elevation: { tile_size: 512, url: "https://elevation.example.com/tiles.json" },
+  elevation: {
+    id: "55763749-32b4-42d5-9f62-b6c51ef54d99",
+    tile_size: 512,
+    url: "https://elevation.example.com/tiles.json",
+  },
   itineraries: overlayOf("itineraries"),
   overlays: [
     categoryOf("classic", [overlayOf("conformance-first-category")]),

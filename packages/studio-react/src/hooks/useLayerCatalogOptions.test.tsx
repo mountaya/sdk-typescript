@@ -72,7 +72,11 @@ const { useLayerCatalogOptions } = await import("./useLayerCatalogOptions.js");
 const read = (language: string) => renderHook(() => useLayerCatalogOptions(language)).result;
 
 const catalog = (): Layers => ({
-  elevation: { tile_size: 512, url: "https://tiles.test/terrain-rgb.json" },
+  elevation: {
+    id: "55763749-32b4-42d5-9f62-b6c51ef54d99",
+    tile_size: 512,
+    url: "https://tiles.test/terrain-rgb.json",
+  },
   itineraries: overlay("itineraries", { en: "Itineraries" }),
   overlays: [
     category("conditions", { en: "Conditions", fr: "Conditions météo" }, [
@@ -150,7 +154,11 @@ test("a manifest still arriving is loading rather than empty", () => {
 
 test("a catalog that arrived carrying nothing is empty rather than loading", () => {
   manifest.value = {
-    elevation: { tile_size: 512, url: "https://tiles.test/terrain-rgb.json" },
+    elevation: {
+      id: "55763749-32b4-42d5-9f62-b6c51ef54d99",
+      tile_size: 512,
+      url: "https://tiles.test/terrain-rgb.json",
+    },
     itineraries: overlay("itineraries", { en: "Itineraries" }),
     overlays: [],
     terrains: [],
@@ -181,7 +189,11 @@ test("a category holding no overlays does not make the catalog look populated", 
   // `isEmpty` walks the items rather than the groups, so a manifest carrying category
   // headings and no overlays under them reports empty, which is what a reader sees.
   manifest.value = {
-    elevation: { tile_size: 512, url: "https://tiles.test/terrain-rgb.json" },
+    elevation: {
+      id: "55763749-32b4-42d5-9f62-b6c51ef54d99",
+      tile_size: 512,
+      url: "https://tiles.test/terrain-rgb.json",
+    },
     itineraries: overlay("itineraries", { en: "Itineraries" }),
     overlays: [category("conditions", { en: "Conditions" }, [])],
     terrains: [],

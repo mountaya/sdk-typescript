@@ -167,10 +167,10 @@ export const deleteZone = async (client: Mountaya, zoneId: string): Promise<void
  * with a publishable key alone. The studio keeps reading and writing the draft. It takes no
  * body. The response is the zone's draft carrying the derived `status`, `published_at` and
  * `has_unpublished_changes`. A non-ok response throws: a 402 when the organization's agreement
- * does not include Map Publishing or its published zones are at their limit, a 403 for a
- * personal zone or a role that reads only, and a 409 while the zone is locked in the
- * collaboration session, the caller's own lock included, since a held lock is an edit that has
- * not been committed.
+ * does not include Map Publishing, a 429 coded `LIMIT_REACHED` when its published zones are at
+ * their limit, a 403 for a personal zone or a role that reads only, and a 409 while the zone is
+ * locked in the collaboration session, the caller's own lock included, since a held lock is an
+ * edit that has not been committed.
  *
  * A publication the API made and cannot answer again answers the zone read again, carrying the
  * publication it holds, and is never sent a second time.

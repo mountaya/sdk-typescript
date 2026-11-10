@@ -112,11 +112,12 @@ if (error instanceof MountayaBillingError) return <AgreementNotice />;
 ```
 
 A `402` states a fact about the organization's agreement: the organization does not hold the
-product, the call is past what the agreement covers, or, on the Data API, no payment method is on
-file or an invoice is still owed, and the message says which. It is answered outside the code: a
-product or a ceiling of the agreement is changed with Mountaya
-([talk to us](https://mountaya.com/en/contact/)), and a missing payment method is added, or an
-invoice still owed paid, in the organization's billing settings.
+product, or, on the Data API, no payment method is on file or an invoice is still owed, and the
+message says which. It is answered outside the code: a product of the agreement is changed with
+Mountaya ([talk to us](https://mountaya.com/en/contact/)), and a missing payment method is added,
+or an invoice still owed paid, in the organization's billing settings. A call past a ceiling of the
+agreement, such as its seats, is a `MountayaRateLimitError` coded `LIMIT_REACHED` instead, which
+no wait lifts.
 
 ### Any operation
 

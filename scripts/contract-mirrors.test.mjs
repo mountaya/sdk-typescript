@@ -85,7 +85,7 @@ import { entryPoints, packageDirs, resolveSpecifier } from "./lib/publicSurface.
  * ## A code the studio reads off an error entry is one the contract declares
  *
  * The studio classifies a thrown API failure by the code on an entry of its envelope before its
- * status (a ceiling's `LIMIT_REACHED` on a 402 or a 403), and it writes that code as a string of
+ * status (a ceiling's `LIMIT_REACHED` on a 429 naming no wait), and it writes that code as a string of
  * its own, because it imports nothing from `@mountaya/client`. A code the contract does not
  * declare is a refusal the classifier waits for and the API never sends, and nothing else fails
  * on it. So every code handed to {@link ENTRY_CODE_READER} is read, written in place or followed

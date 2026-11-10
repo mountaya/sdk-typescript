@@ -39,7 +39,10 @@ describe("createTransformRequest", () => {
     ["Tile", "https://tiles.mountaya.com/v1/terrains/topo/light/12/2093/1425"],
     ["SpriteJSON", "https://tiles.mountaya.com/v1/terrains/topo/light/sprites/sprite.json"],
     ["SpriteImage", "https://tiles.mountaya.com/v1/terrains/topo/light/sprites/sprite@2x.png"],
-    ["Glyphs", "https://tiles.mountaya.com/v1/glyphs/Noto%20Sans%20Regular/0-255"],
+    [
+      "Glyphs",
+      "https://tiles.mountaya.com/v1/terrains/topo/light/glyphs/Noto%20Sans%20Regular/0-255",
+    ],
     ["Source", "https://tiles.mountaya.com/v1/elevation/tiles.json"],
     ["Tile", "https://tiles.mountaya.com/v1/elevation/12/2093/1425"],
   ])(

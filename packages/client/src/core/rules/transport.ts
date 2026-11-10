@@ -2083,11 +2083,12 @@ export class MountayaTransport {
         return { idempotencyKey, response };
       }
 
-      // A 409 is repeated only where its entry says the key is still in use, so a keyed one is
-      // read here, once, under the bounds a refusal's body is read under, and handed on rebuilt
-      // from what was read where it is not repeated.
+      // A 409 is repeated only where its entry says the key is still in use, and a 429 only where
+      // its entry does not say it refuses a ceiling, so a keyed 409 and every 429 are read here,
+      // once, under the bounds a refusal's body is read under, and handed on rebuilt from what
+      // was read where they are not repeated.
       let code: string | undefined;
-      if (response.status === 409 && keyed) {
+      if ((response.status === 409 && keyed) || response.status === 429) {
         const text = await readFailureText(response, args.signal);
         code = firstCodeOf(text);
         response = rereadable(response, text);

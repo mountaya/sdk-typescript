@@ -636,7 +636,7 @@ test("create mode hands a refusal the host takes to the host, not to an inline e
   // intact. Which refusals it takes is the host's to say, through `handleRefusal`.
   dispatch.mockImplementation(async (tool) =>
     tool === "studio.itinerary.create"
-      ? { code: "limit-reached", error: "create itinerary: 402", ok: false }
+      ? { code: "limit-reached", error: "create itinerary: 429", ok: false }
       : { ok: true, summary: "" },
   );
 

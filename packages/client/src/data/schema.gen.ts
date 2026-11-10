@@ -81,11 +81,11 @@ export type ActivitySlug =
   | "BACKCOUNTRY_SKIING"
   /** Cross-country (nordic) skiing on groomed trails. Balanced routing that favors designated tracks; waypoints must lie within about 400 m of a routable way. Default speed: ~8 km/h. */
   | "CROSS_COUNTRY_SKIING"
-  /** Gravel biking on mixed-surface roads and tracks. Freehand line editing only; neither directions nor surface analysis is available, so you draw the route yourself. Default speed: ~20 km/h. */
+  /** Gravel biking on mixed-surface roads and tracks. Unavailable: the activity catalog does not list it, and a request naming it is refused, for routing, freehand line editing and analysis alike. Default speed: ~20 km/h. */
   | "GRAVEL_BIKE"
   /** Hiking and trail running on footpaths. Balanced routing that favors trails, paths, and quieter, greener ways; waypoints must lie within about 400 m of a routable path. Default speed: ~4.5 km/h. */
   | "HIKING_AND_TRAIL"
-  /** Mountain biking on off-road trails and singletrack. Freehand line editing only; neither directions nor surface analysis is available, so you draw the route yourself. Default speed: ~15 km/h. */
+  /** Mountain biking on off-road trails and singletrack. Unavailable: the activity catalog does not list it, and a request naming it is refused, for routing, freehand line editing and analysis alike. Default speed: ~15 km/h. */
   | "MOUNTAIN_BIKE"
   /** Expert trail routing on the same trail network as HIKING_AND_TRAIL, tuned for maximum reach: most-direct routing, no scenic bias, and unlimited waypoint snapping, so routes can start or end far off-network and follow very unconventional lines (only ferries are excluded). Also supports freehand line editing. Default speed: ~8 km/h. */
   | "PROFESSIONAL_TRAIL"
@@ -144,6 +144,12 @@ export type AnalyzeGeometryResult = {
   /**
    * The analysis of the submitted geometry: elevation, slope, surface, way type,
    * trail difficulty and route-level advisories.
+   *
+   * A stretch the routing engine fails to classify on Mountaya's side is reported
+   * as one UNKNOWN segment, as a stretch it has no data for is, and the field then
+   * carries an INTERNAL_ERROR entry in `errors` beside the analysis, which keeps
+   * everything else it read. Such a request is recorded as a failure (5xx), so it
+   * counts toward neither the monthly allowance nor an invoice.
    */
   analysis: GeometryAnalysis;
   /**
@@ -189,7 +195,7 @@ export type AvoidanceOutcome =
   | "NOT_NEEDED"
   /** The request carried no `avoid` list. */
   | "NOT_REQUESTED"
-  /** The hazards were found and excluded, but no route survived, so the route returned is the original one and still crosses them. Usually means a waypoint sits on the hazardous way itself, which no exclusion can route around. */
+  /** The hazards were found and excluded, but no route survived, so the route returned is the original one and still crosses them. Usually means a waypoint sits on the hazardous way itself, which no exclusion can route around. Also the outcome of a re-route that failed on Mountaya's side, which an INTERNAL_ERROR entry in `errors` then flags beside the route. */
   | "NO_ROUTE";
 
 /**
@@ -295,7 +301,11 @@ export type DirectionsInput = {
    * actually crosses it. Avoidance is best-effort: read `avoidance` on the result
    * to learn whether it was applied, and the analysis `advisories` to learn what
    * the returned route still crosses. A waypoint placed ON a hazardous way cannot
-   * be routed around and yields `NO_ROUTE`.
+   * be routed around and yields `NO_ROUTE`. A re-route that fails on Mountaya's
+   * side keeps the first route as `NO_ROUTE` too, and the field then carries an
+   * INTERNAL_ERROR entry in `errors` beside its data; such a request is recorded
+   * as a failure (5xx), so it counts toward neither the monthly allowance nor an
+   * invoice.
    *
    * Routing around a hazard needs the per-stretch hazard data the routing engine
    * returns with a route, and a SKI_TOURING, CROSS_COUNTRY_SKIING or
@@ -331,7 +341,16 @@ export type DirectionsInput = {
    * out-of-range waypoint that stretches the polyline past 100 km is first reported
    * at ["input", "waypoints"]. Prefer the fewest waypoints that pin the intended
    * route.
-   * Example: [[6.8712, 45.9231], [6.9271, 45.9682]] (Chamonix to Argentière).
+   *
+   * A waypoint that no routable way reaches for the activity, or waypoints no
+   * route connects, is refused with VALIDATION_FAILED at ["input", "waypoints"].
+   * A request within the 100 km bound on the waypoints' line that the routing
+   * engine still measures past it is VALIDATION_FAILED at ["input"], and its
+   * message is the engine's own, in English whatever the Accept-Language header
+   * asks for. Those are the routing engine's only answers that are the caller's
+   * to fix: any other failure of the engine, its refusal of a parameter this API
+   * built included, is INTERNAL_ERROR.
+   * Example: [[6.8712, 45.9231], [6.9271, 45.9822]] (Chamonix to Argentière).
    */
   waypoints: Array<Array<Scalars["Float"]["input"]>>;
 };
@@ -448,10 +467,15 @@ export type ElevationSummary = {
  *
  * This API sends BAD_REQUEST, VALIDATION_FAILED, UNAUTHORIZED, PAYMENT_REQUIRED,
  * FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, PAYLOAD_TOO_LARGE, TOO_MANY_REQUESTS,
- * INTERNAL_ERROR, NOT_IMPLEMENTED and GATEWAY_TIMEOUT, and SERVICE_UNAVAILABLE to
- * Mountaya's web application alone. CONFLICT and BAD_GATEWAY are never sent here:
- * they complete the vocabulary this API shares with the REST surfaces, so one
- * switch handles all three.
+ * INTERNAL_ERROR, NOT_IMPLEMENTED and GATEWAY_TIMEOUT. CONFLICT, BAD_GATEWAY and
+ * SERVICE_UNAVAILABLE are never sent here: they complete the vocabulary this API
+ * shares with the REST surfaces, so one switch handles all three.
+ *
+ * The GraphQL protocol's own refusals, made before any field runs, carry codes
+ * outside this enum, as the schema's introduction states: PERSISTED_QUERY_NOT_FOUND,
+ * GRAPHQL_PARSE_FAILED and GRAPHQL_VALIDATION_FAILED, DEPTH_LIMIT_EXCEEDED for an
+ * operation nested deeper than 15 levels, and COMPLEXITY_LIMIT_EXCEEDED for one
+ * over the complexity ceiling of 500.
  *
  * The REST surfaces also define codes this API never sends.
  * AI_PROVIDER_NOT_CONFIGURED (on the Map Studio API) refines a 409 answered when an
@@ -461,10 +485,11 @@ export type ElevationSummary = {
  * first answer cannot be replayed, and PRECONDITION_FAILED (on the Map Studio
  * API) is the 412 of a write whose If-Match names a version the resource has moved
  * on from; this API takes no write, so it takes neither header. LIMIT_REACHED (on
- * the Map Studio API) refines the 402 or 403 that refuses a ceiling, the seats,
- * the published itineraries, the published zones, the invitations an organization may have waiting at
- * once (`pending-invitations`) or the personal space's itineraries, none of which
- * this API reaches.
+ * the Map Studio API) refines the 429 that refuses a ceiling rather than a limit
+ * counted over a window, and carries no Retry-After: the seats, the published
+ * itineraries, the published zones, the invitations an organization may have
+ * waiting at once (`pending-invitations`) or the personal space's itineraries,
+ * none of which this API reaches.
  */
 export type ErrorCode =
   /** Never sent by this API. Part of the shared vocabulary. */
@@ -489,9 +514,9 @@ export type ErrorCode =
   | "PAYLOAD_TOO_LARGE"
   /** The organization does not hold the Data API, or it is billed by card and has no payment method on file. The Data API is held while the metered subscription the organization's first card opens is in force, or by the organization's agreement with Mountaya. The product is checked before the key's scope, so a key without the scope in an organization that does not hold the Data API is answered this rather than FORBIDDEN. The payment method is checked after the scope, so the same key in an organization with no payment method on file is answered FORBIDDEN. `exportItinerary` also answers it for the draft of an itinerary whose organization does not hold Map Publishing. */
   | "PAYMENT_REQUIRED"
-  /** Sent only to a request from Mountaya's web application, made signed in to it rather than with a key, whose session cannot be checked yet: too many sessions sent from the calling address have been refused within the minute, so one not checked moments earlier is not checked until the minute's window turns. The session may be perfectly valid, which is why it is not a 401: send the request again after `Retry-After`, the whole seconds until then. A request made with a publishable key is never answered it. */
+  /** Never sent by this API. Part of the shared vocabulary. */
   | "SERVICE_UNAVAILABLE"
-  /** A limit on the organization's requests to this API is spent, and the response carries `Retry-After`, the whole seconds until it lifts. Either its per-minute limit, 60 requests a minute unless its agreement sets another figure, which every key of the organization draws on: wait out the minute. Or the monthly allowance its agreement may set, which counts the root fields answered without an error over the current calendar month in UTC, the MCP server's included: every request of the organization's own clients is refused until the next month begins in UTC. A request made with a session token minted for studio-embedded counts toward neither, and is refused instead once a bound of its own is spent, as this API's introduction states. */
+  /** A limit on the organization's requests to this API is spent, and the response carries `Retry-After`, the whole seconds until it lifts. Either its per-minute limit, 60 requests a minute unless its agreement sets another figure, which every key of the organization draws on: wait out the minute. Or the monthly allowance its agreement may set, which counts the root fields answered without an error over the organization's current billing period, the MCP server's included: every request of the organization's own clients is refused until the next billing period begins. A request made with a session token minted for studio-embedded counts toward neither, and is refused instead once a bound of its own is spent, as this API's introduction states. So is a request from Mountaya's web application, made signed in to it rather than with a key, whose session cannot be checked yet because too many sessions sent from the calling address have been refused within the minute: the session may be perfectly valid, which is why it is not a 401, and `Retry-After` names the seconds until the minute's window turns. */
   | "TOO_MANY_REQUESTS"
   /** No publishable key, a secret key sent in its place, or an unknown or revoked key, including any key of a canceled organization; or a session token that is absent, invalid, expired or minted for another key. */
   | "UNAUTHORIZED"
@@ -697,7 +722,10 @@ export type GeometryAnalysis = {
    * Elevation in meters above sea level, one value per vertex, in order: per input
    * coordinate for `analyzeGeometry`, and per vertex of the returned route geometry
    * for `directions` and `suggestions`. Lets the client build a 3D version of the
-   * line for an elevation profile.
+   * line for an elevation profile. A vertex beyond 85.0511 degrees of latitude,
+   * north or south, lies past the elevation source's coverage: it reads 0, which
+   * is no data rather than an altitude, and is left out of the ascent, descent,
+   * altitude, gradient and slope figures, which describe the covered part alone.
    */
   elevations: Array<Scalars["Float"]["output"]>;
   /** Slope angle segments along the geometry in degrees, referencing coordinate indices. */
@@ -714,24 +742,27 @@ export type GeometryAnalysis = {
   speedInfo: Array<SpeedInfo>;
   /**
    * Surface type segments along the geometry, referencing coordinate indices.
-   * `analyzeGeometry` covers a stretch it has no data for with one UNKNOWN segment.
+   * `analyzeGeometry` covers a stretch it has no data for, or one the routing
+   * engine failed on (which `errors` then flags), with one UNKNOWN segment.
    * Empty for the activities that carry no surface, way type or trail difficulty
    * analysis: the four winter activities (BACKCOUNTRY_SKIING, SKI_TOURING,
-   * CROSS_COUNTRY_SKIING and SNOWSHOE_WALKING), GRAVEL_BIKE and MOUNTAIN_BIKE.
+   * CROSS_COUNTRY_SKIING and SNOWSHOE_WALKING).
    */
   surfaceInfo: Array<SurfaceInfo>;
   /**
    * Trail difficulty segments along the geometry, referencing coordinate indices.
    * Graded on the SAC hiking scale for walking activities and the mountain-biking
-   * scale for cycling ones. `analyzeGeometry` covers a stretch it has no data for
-   * with one UNKNOWN segment. Empty for the activities with no analysis (see
+   * scale for cycling ones. `analyzeGeometry` covers a stretch it has no data for,
+   * or one the routing engine failed on (which `errors` then flags), with one
+   * UNKNOWN segment. Empty for the activities with no analysis (see
    * surfaceInfo), and on a route whose routing graph carries no trail-difficulty
    * data.
    */
   trailDifficultyInfo: Array<TrailDifficultyInfo>;
   /**
    * Way type segments along the geometry, referencing coordinate indices.
-   * `analyzeGeometry` covers a stretch it has no data for with one UNKNOWN segment.
+   * `analyzeGeometry` covers a stretch it has no data for, or one the routing
+   * engine failed on (which `errors` then flags), with one UNKNOWN segment.
    * Empty for the activities with no analysis (see surfaceInfo).
    */
   wayTypeInfo: Array<WayTypeInfo>;
@@ -772,18 +803,22 @@ export type Isochrone = {
 /** Input for computing isochrones. */
 export type IsochronesInput = {
   /**
-   * Activity to use for routing. BACKCOUNTRY_SKIING, GRAVEL_BIKE and
-   * MOUNTAIN_BIKE have no routing and are VALIDATION_FAILED at
-   * ["input", "activity"].
+   * Activity to use for routing. BACKCOUNTRY_SKIING has no routing, and
+   * GRAVEL_BIKE and MOUNTAIN_BIKE are unavailable: all three are
+   * VALIDATION_FAILED at ["input", "activity"].
    */
   activity: ActivitySlug;
   /**
    * Starting locations as [longitude, latitude] coordinate pairs (WGS 84), one
-   * to five (none, or more than five, is VALIDATION_FAILED at
+   * or two (none, or more than two, is VALIDATION_FAILED at
    * ["input", "locations"]). Each is exactly two numbers, a longitude between -180 and 180 and a
    * latitude between -90 and 90, and one that is not is VALIDATION_FAILED at
-   * ["input", "locations", i]. A location no routable way reaches is
-   * VALIDATION_FAILED at ["input", "locations"].
+   * ["input", "locations", i]. Each location is placed on the activity's network
+   * as a `directions` waypoint is, within the same radius (400 meters for most
+   * activities) and on the ways the activity routes on, so a way it avoids, a
+   * ferry line for one, never places it. A location no such way lies near is
+   * VALIDATION_FAILED at ["input", "locations", i], one entry per such location:
+   * a point in a lake or out at sea, for example.
    * Example: [[6.8712, 45.9231]] (single origin at Chamonix).
    */
   locations: Array<Array<Scalars["Float"]["input"]>>;
@@ -1169,9 +1204,9 @@ export type MatchedField =
 /** Input for computing a time-distance matrix. */
 export type MatrixInput = {
   /**
-   * Activity to use for routing. BACKCOUNTRY_SKIING, GRAVEL_BIKE and
-   * MOUNTAIN_BIKE have no routing and are VALIDATION_FAILED at
-   * ["input", "activity"].
+   * Activity to use for routing. BACKCOUNTRY_SKIING has no routing, and
+   * GRAVEL_BIKE and MOUNTAIN_BIKE are unavailable: all three are
+   * VALIDATION_FAILED at ["input", "activity"].
    */
   activity: ActivitySlug;
   /**
@@ -1187,11 +1222,23 @@ export type MatrixInput = {
    * Locations as [longitude, latitude] coordinate pairs (WGS 84), 2 to 50 (fewer
    * or more is VALIDATION_FAILED at ["input", "locations"]). Each is exactly two
    * numbers, a longitude between -180 and 180 and a latitude between -90 and 90,
-   * and one that is not is VALIDATION_FAILED at ["input", "locations", i]. A
-   * request the routing engine refuses within those bounds is VALIDATION_FAILED
-   * at ["input"], and its message is the engine's own, in English whatever the
-   * Accept-Language header asks for.
-   * Example: [[6.8712, 45.9231], [4.8357, 45.7640], [5.7245, 45.1885]] (Chamonix, Lyon, Grenoble).
+   * and one that is not is VALIDATION_FAILED at ["input", "locations", i]. No two
+   * locations may lie more than 20 km apart in a straight line, and a matrix two
+   * of whose locations do is VALIDATION_FAILED at ["input", "locations"]: past
+   * that span the routing engine cannot search between them. A location the
+   * routing engine cannot place on the network answers its pairs null rather
+   * than failing, and so does a location on ways no other location connects to,
+   * an enclosed site for one: its pairs with the rest of the network are null, as
+   * no route joins them, and the pairs between two locations on the same enclosed
+   * site are answered. A matrix of many locations over a dense network, whose
+   * search the engine cannot hold at once, is computed one source at a time and
+   * answered exactly as the whole matrix would have been, recorded as one request
+   * with the elements asked for, null cells included; one holding such an
+   * enclosed location takes a few seconds more, and under load the engine is
+   * waited for within the request's time budget. Any failure of the engine within those
+   * bounds is INTERNAL_ERROR, never the caller's to fix: a ceiling of its own set
+   * below them, or a source whose own search it cannot hold either.
+   * Example: [[6.8694, 45.9237], [6.9271, 45.9822], [6.7997, 45.8906]] (Chamonix, Argentière, Les Houches).
    */
   locations: Array<Array<Scalars["Float"]["input"]>>;
   /**
@@ -1512,6 +1559,12 @@ export type PoisInput = {
    * Polyline or polygon geometry expanded by a buffer in meters. Mutually
    * exclusive with bbox. POIs are returned only when within the buffer and
    * annotated with their distance to the geometry.
+   *
+   * A buffered area is asked as the bounding box around it, which the geocoder
+   * ranks and caps at `limit` before the buffer is applied: along a long or
+   * diagonal line, most of that box lies outside the buffer, and the answer can
+   * hold fewer POIs than the area does. Ask for the buffered area in shorter
+   * parts to cover it in full.
    */
   buffered?: InputMaybe<BufferedAreaInput> | undefined;
   /** POI categories to include. Required. Between 1 and 20 categories. */
@@ -1623,18 +1676,21 @@ export type PoisResult = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -1658,9 +1714,9 @@ export type PoisResult = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -1721,8 +1777,11 @@ export type PoisResult = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -1752,7 +1811,9 @@ export type PoisResult = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -1771,13 +1832,19 @@ export type PoisResult = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -1828,7 +1895,8 @@ export type PoisResult = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -1846,7 +1914,8 @@ export type PoisResult = {
  */
 export type Query = {
   /**
-   * Analyze surface and way type of an existing geometry.
+   * Analyze surface and way type of an existing geometry. An analysis the routing
+   * engine failed on in part is answered as `analysis` states.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -1856,12 +1925,10 @@ export type Query = {
    * Compute directions between waypoints for a given activity.
    * Returns one or more routes with distance, duration, geometry, and analysis.
    *
-   * A waypoint that no routable way reaches for the activity is refused with
-   * VALIDATION_FAILED at ["input", "waypoints"]. A request the routing engine
-   * itself refuses is VALIDATION_FAILED at ["input"], and its message is the
-   * engine's own, in English whatever the Accept-Language header asks for.
-   * BACKCOUNTRY_SKIING, GRAVEL_BIKE and MOUNTAIN_BIKE have no routing at all and
-   * are VALIDATION_FAILED at ["input", "activity"].
+   * A waypoint the routing engine cannot route is refused as `waypoints` states,
+   * and every other failure of the engine is INTERNAL_ERROR.
+   * BACKCOUNTRY_SKIING has no routing at all, and GRAVEL_BIKE and MOUNTAIN_BIKE
+   * are unavailable: all three are VALIDATION_FAILED at ["input", "activity"].
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -1906,8 +1973,9 @@ export type Query = {
    * published, and 404 when it has no publication. Downloads beyond 60 a
    * minute from one address, an IPv6 address counted by its /64 prefix, answer
    * 429, and so do downloads beyond 6,000 a minute of the URLs one organization's
-   * keys minted, counted once a link is known to be genuine and before the file
-   * is rendered. An expired or altered link, or one whose key has been revoked,
+   * keys minted, or beyond 3,000 a minute of the URLs one person signed in to
+   * Mountaya's web application minted, counted once a link is known to be genuine
+   * and before the file is rendered. An expired or altered link, or one whose key has been revoked,
    * answers 404. The refusal a mint gives for the itinerary itself is given again by the
    * download when it has come to apply since, as it is rather than as that 404: a
    * plain 402 PAYMENT_REQUIRED for a draft whose organization does not hold Map
@@ -1935,9 +2003,9 @@ export type Query = {
    * Forward geocode a free-text query into a list of named places. Returns
    * cities, regions, natural features, and addresses ranked by relevance.
    *
-   * A query the geocoder itself refuses is VALIDATION_FAILED at ["input"], and its
-   * message is the geocoder's own, in English whatever the Accept-Language header
-   * asks for.
+   * Every parameter the geocoder is asked with is checked or built by this API, so
+   * a failure of the geocoder, its refusal of a request included, is
+   * INTERNAL_ERROR, never the caller's to fix.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -1948,13 +2016,12 @@ export type Query = {
    * given activity. Returns polygons representing areas reachable within the
    * specified range.
    *
-   * The input's own bounds (one to five locations, one to six ranges, each range
+   * The input's own bounds (one or two locations, one to six ranges, each range
    * at most 7,200 seconds or 25,000 meters, and a speed that stretches no time
    * range past 7,200 seconds) are checked first, each refusal at the field it
-   * names. A request within them that the routing engine still refuses,
-   * its own ceilings having moved below these, is VALIDATION_FAILED at ["input"],
-   * and its message is the engine's own, in English whatever the Accept-Language
-   * header asks for.
+   * names, and then each location is placed on the activity's network, as
+   * `locations` states. Any failure of the routing engine after that is
+   * INTERNAL_ERROR, a ceiling of its own set below these bounds included.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -2007,6 +2074,16 @@ export type Query = {
    * Compute a time-distance matrix between locations for a given activity.
    * Returns duration and/or distance grids between all source-destination pairs.
    *
+   * The costs are the routing engine's over its whole network: unlike
+   * `directions`, they do not leave out the ways an activity avoids, so a cost may
+   * cross a ferry, a ford or steps the activity's own route would not take. Use
+   * `directions` for a route exact to the activity.
+   *
+   * A matrix whose search the routing engine cannot hold at once, many locations
+   * over a dense network, is computed one source at a time and answered exactly
+   * as the whole matrix, recorded as one request, in a few seconds more (see
+   * `locations`).
+   *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
    */
@@ -2020,11 +2097,11 @@ export type Query = {
    *
    * `limit` caps what the geocoder is asked for, and a POI outside the buffered
    * area, or a feature that maps to no POI category, is dropped after that, so
-   * fewer than `limit` POIs can come back.
+   * fewer than `limit` POIs can come back (see `buffered`).
    *
-   * A query the geocoder itself refuses is VALIDATION_FAILED at ["input"], and its
-   * message is the geocoder's own, in English whatever the Accept-Language header
-   * asks for.
+   * Every parameter the geocoder is asked with is checked or built by this API, so
+   * a failure of the geocoder, its refusal of a request included, is
+   * INTERNAL_ERROR, never the caller's to fix.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -2033,8 +2110,8 @@ export type Query = {
   /**
    * Reverse geocode a [longitude, latitude] point into a list of named places.
    * Returns the place closest to the point, optionally constrained by layer or
-   * radius. A lookup the geocoder itself refuses is VALIDATION_FAILED at
-   * ["input"], with the geocoder's own English message.
+   * radius. A failure of the geocoder, its refusal of a lookup included, is
+   * INTERNAL_ERROR, never the caller's to fix.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -2045,9 +2122,8 @@ export type Query = {
    * entities (itineraries, collections, zones).
    *
    * Each enabled target runs on its own: a failed target leaves its section null
-   * and adds an entry to `errors`. A malformed `focus` or `bbox` fails the
-   * request, as does one whose every enabled target failed, which counts toward
-   * neither the monthly allowance nor an invoice (see `SearchResult`). A feature
+   * and adds an entry to `errors`, and `SearchResult` says how a failure is
+   * answered and counted. A malformed `focus` or `bbox` fails the request. A feature
    * found by more than one of places, pois and ways is returned once, in `ways`
    * first, then `pois`.
    *
@@ -2071,18 +2147,9 @@ export type Query = {
    * Suggested routes NEVER cross a tollway or an access-restricted way. There is
    * no opt-out: proposing somewhere to go is a different act from a user
    * deliberately routing across such a way, which `directions` still allows. Every
-   * candidate's `analysis.advisories` therefore reports no hazard. When no
-   * hazard-free candidate can be generated from the given points, this fails with
-   * VALIDATION_FAILED at ["input", "start"] rather than returning one that crosses
-   * something, and so does a request for which no candidate can be routed at all.
-   * BACKCOUNTRY_SKIING, GRAVEL_BIKE and MOUNTAIN_BIKE have no routing and are
-   * VALIDATION_FAILED at ["input", "activity"].
-   *
-   * For SKI_TOURING, CROSS_COUNTRY_SKIING and SNOWSHOE_WALKING the hazard check
-   * reads the routing engine's route-level warning, as there is no per-stretch data
-   * for those three (see RouteAdvisories). That warning is raised by any access
-   * tag, so a candidate crossing a PERMISSIVE, AGRICULTURAL or FORESTRY way is
-   * dropped as well.
+   * candidate's `analysis.advisories` therefore reports no hazard. A request no
+   * candidate survives fails as `start` states, and `routes` says when fewer come
+   * back than were asked for.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope when the
    * call arrives through Mountaya's MCP server, and a session token.
@@ -2201,18 +2268,21 @@ export type Query = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -2236,9 +2306,9 @@ export type Query = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -2299,8 +2369,11 @@ export type Query = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -2330,7 +2403,9 @@ export type Query = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -2349,13 +2424,19 @@ export type Query = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -2406,7 +2487,8 @@ export type Query = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -2510,18 +2592,21 @@ export type QueryAnalyzeGeometryArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -2545,9 +2630,9 @@ export type QueryAnalyzeGeometryArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -2608,8 +2693,11 @@ export type QueryAnalyzeGeometryArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -2639,7 +2727,9 @@ export type QueryAnalyzeGeometryArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -2658,13 +2748,19 @@ export type QueryAnalyzeGeometryArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -2715,7 +2811,8 @@ export type QueryAnalyzeGeometryArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -2819,18 +2916,21 @@ export type QueryDirectionsArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -2854,9 +2954,9 @@ export type QueryDirectionsArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -2917,8 +3017,11 @@ export type QueryDirectionsArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -2948,7 +3051,9 @@ export type QueryDirectionsArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -2967,13 +3072,19 @@ export type QueryDirectionsArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -3024,7 +3135,8 @@ export type QueryDirectionsArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -3128,18 +3240,21 @@ export type QueryExportItineraryArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -3163,9 +3278,9 @@ export type QueryExportItineraryArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -3226,8 +3341,11 @@ export type QueryExportItineraryArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -3257,7 +3375,9 @@ export type QueryExportItineraryArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -3276,13 +3396,19 @@ export type QueryExportItineraryArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -3333,7 +3459,8 @@ export type QueryExportItineraryArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -3437,18 +3564,21 @@ export type QueryGeocodeArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -3472,9 +3602,9 @@ export type QueryGeocodeArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -3535,8 +3665,11 @@ export type QueryGeocodeArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -3566,7 +3699,9 @@ export type QueryGeocodeArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -3585,13 +3720,19 @@ export type QueryGeocodeArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -3642,7 +3783,8 @@ export type QueryGeocodeArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -3746,18 +3888,21 @@ export type QueryIsochronesArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -3781,9 +3926,9 @@ export type QueryIsochronesArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -3844,8 +3989,11 @@ export type QueryIsochronesArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -3875,7 +4023,9 @@ export type QueryIsochronesArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -3894,13 +4044,19 @@ export type QueryIsochronesArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -3951,7 +4107,8 @@ export type QueryIsochronesArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -4055,18 +4212,21 @@ export type QueryItineraryArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -4090,9 +4250,9 @@ export type QueryItineraryArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -4153,8 +4313,11 @@ export type QueryItineraryArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -4184,7 +4347,9 @@ export type QueryItineraryArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -4203,13 +4368,19 @@ export type QueryItineraryArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -4260,7 +4431,8 @@ export type QueryItineraryArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -4364,18 +4536,21 @@ export type QueryMatrixArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -4399,9 +4574,9 @@ export type QueryMatrixArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -4462,8 +4637,11 @@ export type QueryMatrixArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -4493,7 +4671,9 @@ export type QueryMatrixArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -4512,13 +4692,19 @@ export type QueryMatrixArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -4569,7 +4755,8 @@ export type QueryMatrixArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -4673,18 +4860,21 @@ export type QueryPoisArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -4708,9 +4898,9 @@ export type QueryPoisArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -4771,8 +4961,11 @@ export type QueryPoisArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -4802,7 +4995,9 @@ export type QueryPoisArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -4821,13 +5016,19 @@ export type QueryPoisArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -4878,7 +5079,8 @@ export type QueryPoisArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -4982,18 +5184,21 @@ export type QueryReverseGeocodeArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5017,9 +5222,9 @@ export type QueryReverseGeocodeArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -5080,8 +5285,11 @@ export type QueryReverseGeocodeArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -5111,7 +5319,9 @@ export type QueryReverseGeocodeArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -5130,13 +5340,19 @@ export type QueryReverseGeocodeArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -5187,7 +5403,8 @@ export type QueryReverseGeocodeArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -5291,18 +5508,21 @@ export type QuerySearchArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5326,9 +5546,9 @@ export type QuerySearchArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -5389,8 +5609,11 @@ export type QuerySearchArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -5420,7 +5643,9 @@ export type QuerySearchArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -5439,13 +5664,19 @@ export type QuerySearchArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -5496,7 +5727,8 @@ export type QuerySearchArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -5600,18 +5832,21 @@ export type QuerySuggestionsArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5635,9 +5870,9 @@ export type QuerySuggestionsArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -5698,8 +5933,11 @@ export type QuerySuggestionsArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -5729,7 +5967,9 @@ export type QuerySuggestionsArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -5748,13 +5988,19 @@ export type QuerySuggestionsArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -5805,7 +6051,8 @@ export type QuerySuggestionsArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -5909,18 +6156,21 @@ export type QueryTerrainGridArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5944,9 +6194,9 @@ export type QueryTerrainGridArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -6007,8 +6257,11 @@ export type QueryTerrainGridArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -6038,7 +6291,9 @@ export type QueryTerrainGridArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -6057,13 +6312,19 @@ export type QueryTerrainGridArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -6114,7 +6375,8 @@ export type QueryTerrainGridArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -6218,18 +6480,21 @@ export type QueryTerrainProfileArgs = {
  *   earlier and the calling address has had too many unknown publishable keys
  *   refused within the minute, 60, a key refused again within seconds counted
  *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields.
+ *   429, answered before any limit is weighed, carries no rate-limit fields, nor
+ *   does the 429 of a request from Mountaya's web application whose session
+ *   cannot be checked yet, described below.
  *   Every 429 carries `Retry-After`, the
  *   whole seconds until the limit lifts, rounded up so it is at least 1: the
  *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the next month begins in UTC for a spent allowance, until which every
+ *   the organization's next billing period begins for a spent allowance, until
+ *   which every
  *   request of the organization's own clients is refused. Every key of the organization draws on the same
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
  *   agreement may also set a monthly allowance, which counts something else:
- *   root fields answered without an error over the current calendar month in
- *   UTC, the MCP server's requests included, so an operation asking two root
+ *   root fields answered without an error over the organization's current
+ *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -6253,9 +6518,9 @@ export type QueryTerrainProfileArgs = {
  * opaque 500 INTERNAL_ERROR, never a 401, and so is a failure to read the
  * organization's entitlements, never a 402. A request from Mountaya's web
  * application whose session cannot be checked yet, because too many sessions
- * sent from its address were refused within the minute, is a 503
- * SERVICE_UNAVAILABLE with Retry-After, never a 401; no request made with a key
- * is answered it. Every 401 carries the same message and a WWW-Authenticate
+ * sent from its address were refused within the minute, is a 429
+ * TOO_MANY_REQUESTS with Retry-After, never a 401; no request made with a key
+ * is answered it, and it carries no rate-limit fields. Every 401 carries the same message and a WWW-Authenticate
  * header.
  *
  * Rate-limit fields: every answer the limits weighed under a key carries the IETF
@@ -6316,8 +6581,11 @@ export type QueryTerrainProfileArgs = {
  * - "message": a human-readable string localized by the Accept-Language header. A
  *   region tag falls back to its primary language, so fr-CA reads French, and a
  *   language this API does not carry reads English. A refusal relayed from the
- *   routing engine or the geocoder carries that service's own message, in English,
- *   and so does a refusal by the GraphQL protocol itself, described below.
+ *   routing engine, which `directions` alone relays, carries the engine's own
+ *   message, in English, and so does a refusal by the GraphQL protocol itself,
+ *   described below. An upstream's answer is the caller's to fix only where a
+ *   field says so; every other failure of the routing engine, the geocoder or the
+ *   elevation source is INTERNAL_ERROR.
  * - "extensions.code": an ErrorCode value, whose description says which of them
  *   this API sends.
  * - "extensions.path": on every VALIDATION_FAILED entry, the field path within
@@ -6347,7 +6615,9 @@ export type QueryTerrainProfileArgs = {
  * header. The 413 and the 400 are answered once the credential, the product, the
  * key's scope and the per-minute limit have passed, and count against that
  * limit. Once fields run, their errors arrive in a 200 response beside
- * whatever data resolved.
+ * whatever data resolved. A field answered only in part because an upstream
+ * failed on Mountaya's side keeps the data it resolved and carries an
+ * INTERNAL_ERROR entry at its own path, and counts as a failed field.
  *
  * A few requests are refused by the GraphQL protocol itself, before any field
  * runs, with codes outside ErrorCode: GRAPHQL_PARSE_FAILED for a document that
@@ -6366,13 +6636,19 @@ export type QueryTerrainProfileArgs = {
  * PERSISTED_QUERY_NOT_SUPPORTED, the answer of a server that declines the
  * protocol, which this API never sends.
  *
- * Every operation is held to a complexity ceiling of 500 before any field runs. A
- * field costs one plus what its selection costs, and a root field costs 100 on
- * top, so an operation carries at most four root fields, aliases included, however
- * small their selections, while any single query of this schema fits with its full
- * selection. An operation over the ceiling is refused as a whole: `data` is null
- * and the one error carries the code COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode,
- * with a message in English, in a 200 response. Split a larger batch across
+ * Every operation is held to a depth limit of 15 and then to a complexity ceiling
+ * of 500 before any field runs. A root field is at depth one and each selection
+ * nested inside a field one deeper, through fragments as written in place, and
+ * the introspection fields are not counted. An operation whose selections nest
+ * deeper than 15 levels is refused as a whole: `data` is null and the one error
+ * carries the code DEPTH_LIMIT_EXCEEDED, outside ErrorCode, with a message in
+ * English, in a 200 response. No query of this schema needs that depth with its
+ * full selection. A field costs one plus what its selection costs, and a root
+ * field costs 100 on top, so an operation carries at most four root fields,
+ * aliases included, however small their selections, while any single query of
+ * this schema fits with its full selection. An operation over the ceiling is
+ * refused as a whole the same way, its one error carrying the code
+ * COMPLEXITY_LIMIT_EXCEEDED, outside ErrorCode. Split a larger batch across
  * requests.
  *
  * An enum value sent in the variables must be spelled as this schema spells it.
@@ -6423,7 +6699,8 @@ export type QueryTerrainProfileArgs = {
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
- *     complexity ceiling (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
+ *     depth limit (DEPTH_LIMIT_EXCEEDED), then the complexity ceiling
+ *     (COMPLEXITY_LIMIT_EXCEEDED), then an enum value in the
  *     variables spelled in another case (GRAPHQL_VALIDATION_FAILED, in a 200
  *     response).
  * 13. The fields: VALIDATION_FAILED, NOT_FOUND and the rest, each entry in a 200
@@ -6692,10 +6969,22 @@ export type SearchInput = {
  * rules, so a value one target refuses surfaces as its VALIDATION_FAILED entry
  * instead of failing the request. A request whose every enabled target failed is
  * answered no result and one error rather than a result holding nothing but its
- * `errors`, coded VALIDATION_FAILED where every target refused the input and
- * INTERNAL_ERROR otherwise. A feature two targets found is returned in one
+ * `errors`: where every target refused the request, the refusal of the first
+ * target in the order the sections are listed (VALIDATION_FAILED at the field it
+ * names, or its own code), and INTERNAL_ERROR as soon as a target failed on
+ * Mountaya's side. Such a request counts toward neither the monthly allowance nor
+ * an invoice. A feature two targets found is returned in one
  * section only, as `search` states, so a section can hold fewer entries than its
  * target alone would return.
+ *
+ * The one exception to a failed branch leaving its section null is the ways
+ * target asked to verify (`verifyWays`) whose verification failed on Mountaya's
+ * side for some way: it keeps its section, each activity it could not check kept
+ * as `verifyWays` keeps an unchecked one, and surfaces an INTERNAL_ERROR entry in
+ * errors[] beside it. A request one of whose targets failed on Mountaya's side,
+ * or answered only in part because of a failure on Mountaya's side, keeps every
+ * section that answered and is recorded as a failure (5xx), so it counts toward
+ * neither the monthly allowance nor an invoice.
  */
 export type SearchResult = {
   /**
@@ -6704,8 +6993,9 @@ export type SearchResult = {
    */
   collections?: Maybe<CollectionsResult> | undefined;
   /**
-   * Graceful-degradation entries: one per target whose branch failed. Empty
-   * when every enabled branch succeeded.
+   * Graceful-degradation entries: one per target whose branch failed, or answered
+   * only in part because of a failure on Mountaya's side. Empty when every enabled
+   * branch succeeded.
    */
   errors: Array<SearchTargetError>;
   /**
@@ -6772,10 +7062,7 @@ export type SearchTargetError = {
    * target on its own would have emitted on the spec `errors[]` array.
    */
   code: ErrorCode;
-  /**
-   * Message describing the failure, localized by the Accept-Language header. A
-   * refusal relayed from the geocoder is the geocoder's own text, in English.
-   */
+  /** Message describing the failure, localized by the Accept-Language header. */
   message: Scalars["String"]["output"];
   /** Identifier of the target whose branch failed. */
   target: SearchTarget;
@@ -6844,8 +7131,8 @@ export type SpeedInfo = {
    * or a technical trail. Never above the activity's maximum speed, in km/h: 12 for
    * HIKING_AND_TRAIL, 20 for PROFESSIONAL_TRAIL, 22 for RUNNING, 40 for
    * BACKCOUNTRY_SKIING and SKI_TOURING, 30 for CROSS_COUNTRY_SKIING, 8 for
-   * SNOWSHOE_WALKING, 50 for GRAVEL_BIKE, 45 for MOUNTAIN_BIKE and 60 for
-   * ROAD_CYCLING. A stretch at that cap stays there whatever `speed` asks for.
+   * SNOWSHOE_WALKING and 60 for ROAD_CYCLING. A stretch at that cap stays there
+   * whatever `speed` asks for.
    */
   value: Scalars["Float"]["output"];
 };
@@ -6946,7 +7233,10 @@ export type SuggestionSeedsInput = {
 
 /** Input for generating route suggestions matching distance constraints. */
 export type SuggestionsInput = {
-  /** Activity to use for routing. */
+  /**
+   * Activity to use for routing. BACKCOUNTRY_SKIING, GRAVEL_BIKE and MOUNTAIN_BIKE
+   * have no routing and are VALIDATION_FAILED at ["input", "activity"].
+   */
   activity: ActivitySlug;
   /**
    * Target elevation gain (ascent) in meters, a finite number, 0 or more (a
@@ -6954,8 +7244,10 @@ export type SuggestionsInput = {
    * A positive target ranks fresh
    * candidates by their distance and ascent gaps combined, and drops every fresh
    * candidate whose ascent is more than 50% above or below it, so fewer routes than
-   * `candidates`, or none, can come back with no error. A pinned seed is kept
-   * whatever its ascent.
+   * `candidates`, or none, can come back with no error. Only a candidate that
+   * failed on Mountaya's side adds an error to such an answer (see `start` for
+   * when it is asked for once more, and SuggestionsResult.routes). A pinned seed
+   * is kept whatever its ascent.
    * Example: 800.0 for 800 m of climbing.
    */
   ascent?: InputMaybe<Scalars["Float"]["input"]> | undefined;
@@ -6985,7 +7277,7 @@ export type SuggestionsInput = {
    * ["input", "end"] otherwise). When omitted, the route loops back to the start
    * point. When provided and different from start, generates a point-to-point
    * route shaped to meet the target distance.
-   * Example: [6.9100, 45.9200] (Saint-Gervais).
+   * Example: [6.7113, 45.8929] (Saint-Gervais-les-Bains).
    */
   end?: InputMaybe<Array<Scalars["Float"]["input"]>> | undefined;
   /**
@@ -7024,6 +7316,17 @@ export type SuggestionsInput = {
    * longitude between -180 and 180 and a latitude between -90 and 90
    * (VALIDATION_FAILED at ["input", "start"] otherwise).
    * Example: [6.8712, 45.9231] (Chamonix).
+   *
+   * When no hazard-free candidate can be generated from the given points, the
+   * request fails with VALIDATION_FAILED at ["input", "start"] rather than
+   * returning one that crosses something, and so does a request for which no
+   * candidate can be routed at all because the routing engine finds no routable
+   * point or no route for any of them. A candidate that failed on Mountaya's side
+   * is asked for once more when the answer would otherwise fall short or fail
+   * because of it and the request's time budget leaves room, and one that
+   * answers then leaves these answers as they are. When no candidate survives
+   * and one of them failed on Mountaya's side, the request is INTERNAL_ERROR
+   * instead, whichever candidate finished first.
    */
   start: Array<Scalars["Float"]["input"]>;
 };
@@ -7035,6 +7338,22 @@ export type SuggestionsResult = {
    * fresh candidates nearest the target distance first, or nearest the distance
    * and ascent targets combined when `ascent` is positive. Can hold fewer routes
    * than `candidates`.
+   *
+   * A candidate crossing a hazard is dropped. For SKI_TOURING,
+   * CROSS_COUNTRY_SKIING and SNOWSHOE_WALKING the hazard check reads the routing
+   * engine's route-level warning, as there is no per-stretch data for those three
+   * (see RouteAdvisories). That warning is raised by any access tag, so a
+   * candidate crossing a PERMISSIVE, AGRICULTURAL or FORESTRY way is dropped as
+   * well.
+   *
+   * When fewer candidates than `candidates` survive because one failed on
+   * Mountaya's side, or a seed `seeds.include` names failed there (whether asked
+   * for once more or not, as `start` states), the field keeps the candidates that
+   * survived and carries an INTERNAL_ERROR entry in `errors` beside them, and the
+   * request is recorded as a failure (5xx), so it counts toward neither the
+   * monthly allowance nor an invoice. An answer holding every candidate asked for
+   * is served whichever extra candidate failed, and a candidate the routing
+   * engine found no routable point or no route for is no such failure.
    */
   routes: Array<SuggestionRoute>;
 };
@@ -7261,7 +7580,7 @@ export type TerrainSample = {
 export type TerrainSamplesInput = {
   /**
    * Locations as [longitude, latitude] coordinate pairs (WGS 84).
-   * Example: [[6.8712, 45.9231], [6.9212, 45.8802]] (Chamonix, Les Houches).
+   * Example: [[6.8712, 45.9231], [6.7991, 45.8915]] (Chamonix, Les Houches).
    * Must contain between 1 and 100 locations; any other count is
    * VALIDATION_FAILED at ["input", "locations"]. Each is exactly two numbers, a
    * longitude between -180 and 180 and a latitude between -90 and 90, and one that

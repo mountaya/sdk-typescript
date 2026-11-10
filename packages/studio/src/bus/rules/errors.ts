@@ -28,9 +28,10 @@ import type { ToolErrorCode, ToolResult } from "./types.js";
  * maps to "invalid-input" rather than falling through to "internal", which would read as a
  * bug in the application.
  *
- * A 402 is a refusal of what the agreement covers and maps to "upgrade-required", and a 429 is a
- * rate limit spent and maps to "rate-limited". Each is the fallback for its status: a refusal
- * of a ceiling names itself, which {@link codeForThrown} reads before this table.
+ * A 402 is a product the agreement does not include and maps to "upgrade-required", and a 429 is
+ * a rate limit spent and maps to "rate-limited". The 429 is the fallback for its status: a
+ * refusal of a ceiling is a 429 too, and names itself by its entry's code, which
+ * {@link codeForThrown} reads before this table.
  *
  * A 412 is a write made conditional on a version the resource has since moved past: the same
  * recovery as a lost revision, so it maps to "conflict" with it, and the caller reads the
@@ -82,10 +83,9 @@ const statusOf = (error: unknown): number | undefined => {
 };
 
 /**
- * LIMIT_REACHED_CODE is the per-entry code the API stamps on a refusal of a ceiling, on the
- * status the refusal travels with: a 402 for the seats, the published itineraries or the published
- * zones an agreement allows, a 403 for the itineraries a personal space keeps or the invitations an
- * organization may hold waiting.
+ * LIMIT_REACHED_CODE is the per-entry code the API stamps on a refusal of a ceiling, a 429 naming
+ * no wait: the seats, the published itineraries or the published zones an agreement allows, the
+ * itineraries a personal space keeps, or the invitations an organization may hold waiting.
  */
 const LIMIT_REACHED_CODE = "LIMIT_REACHED";
 
@@ -123,10 +123,10 @@ const LONGEST_CLIENT_WAIT_SECONDS = 60;
  * `retryAfter` (the whole seconds of its `Retry-After`, which `MountayaRateLimitError` carries):
  * more than {@link LONGEST_CLIENT_WAIT_SECONDS}.
  *
- * Only the 429 refusing a spent monthly allowance names one, the seconds until the next month
- * begins in UTC. A spent per-minute quota names none, and a wait of a minute or less is a rate
- * whatever sent it: a proxy's short 429, or the last minute of a month, which a client waits out
- * as it waits out any other.
+ * Only the 429 refusing a spent daily bound or monthly allowance names one: the seconds until the
+ * next day begins in UTC, or until the organization's next billing period begins. A wait of a
+ * minute or less is a rate whatever sent it: a spent per-minute quota, a proxy's short 429, or the
+ * last minute of a billing period, which a client waits out as it waits out any other.
  */
 const namesALongWait = (error: unknown): boolean => {
   if (statusOf(error) !== 429) {
@@ -140,8 +140,8 @@ const namesALongWait = (error: unknown): boolean => {
 
 /**
  * isLimitReached reports whether an API failure refuses a ceiling rather than a product not held,
- * a role or a moment's rate: an entry carrying `LIMIT_REACHED`, whatever the status, or a 429
- * naming a wait longer than a minute (see {@link namesALongWait}).
+ * a role or a moment's rate: an entry carrying `LIMIT_REACHED`, read before the status as the
+ * contract reads it, or a 429 naming a wait longer than a minute (see {@link namesALongWait}).
  */
 const isLimitReached = (error: unknown): boolean =>
   carriesEntryCode(error, LIMIT_REACHED_CODE) || namesALongWait(error);
@@ -269,17 +269,16 @@ const recognizedCode = (
  * A refusal of a ceiling answers `"limit-reached"`, read off what the API answers and never off
  * where it answers it:
  *
- * - an entry carrying the code `LIMIT_REACHED`, whatever its status: the seats, the published
- *   itineraries or the published zones an agreement allows (a 402, otherwise
- *   `"upgrade-required"`), or the itineraries a personal space keeps and the invitations an
- *   organization may hold waiting (a 403, otherwise `"forbidden"`);
- * - a 429 whose `retryAfter` is longer than a minute: a monthly allowance spent, which names when
- *   it lifts. A 429 naming no wait, or a wait of a minute or less, is a rate, `"rate-limited"`,
- *   which a moment's wait clears: a per-minute quota, a proxy's short 429, or the last minute of
- *   a month.
+ * - an entry carrying the code `LIMIT_REACHED`, read before the status: the seats, the published
+ *   itineraries or the published zones an agreement allows, the itineraries a personal space
+ *   keeps and the invitations an organization may hold waiting, each a 429 naming no wait;
+ * - a 429 whose `retryAfter` is longer than a minute: a daily bound or a monthly allowance spent,
+ *   which names when it lifts. A 429 not coded `LIMIT_REACHED` naming no wait, or a wait of a
+ *   minute or less, is a rate, `"rate-limited"`, which a moment's wait clears: a per-minute quota,
+ *   a proxy's short 429, or the last minute of a billing period.
  *
- * So a plain 402 stays `"upgrade-required"`: a product the organization's agreement does not
- * include.
+ * So a 402 stays `"upgrade-required"`, a product the organization's agreement does not include,
+ * and a 403 `"forbidden"`.
  */
 export const codeForThrown = (
   error: unknown,
@@ -294,9 +293,9 @@ export const codeForThrown = (
     return "collab-locked";
   }
 
-  // The API names a ceiling on the refusal itself, so telling it from a product not held, a role
-  // or a moment's rate is the contract's to state and this module's to read, for every host
-  // alike. Asked before the status table, whose 402, 403 and 429 are the fallbacks.
+  // The API names a ceiling on the refusal itself, so telling it from a moment's rate, which shares
+  // its 429, is the contract's to state and this module's to read, for every host alike. Asked
+  // before the status table, whose 429 is the fallback.
   if (isLimitReached(error)) {
     return "limit-reached";
   }

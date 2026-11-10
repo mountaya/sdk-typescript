@@ -12,7 +12,7 @@ import type {
 } from "@mountaya/client";
 import type { MapClient } from "@mountaya/elements/editor";
 import { MountayaElementsError } from "@mountaya/elements/errors";
-import { createMapClientStub } from "@mountaya/elements/testing";
+import { activityCatalog, createMapClientStub } from "@mountaya/elements/testing";
 
 import { fakeStudioClient } from "../../../test/clientTestHelpers.js";
 import { restStudioPersistence } from "../../data/rules/persistence.js";
@@ -161,8 +161,20 @@ const makeItinerary = (segments: ItinerarySegment[]): ItineraryWithDetails => ({
 });
 
 /**
- * makeCtx wires a ctx with the api seam (for the manifest fetch), a given map,
- * and an active itinerary. options.noApi drops the api seam (the embed / no-data
+ * servedActivities is the activity catalog a suite's api seam holds: what the platform serves,
+ * which is not every member of the contract's `ActivitySlug`. Gravel and mountain biking are
+ * members the platform has switched off, so a catalog of hiking and road cycling is the shape a
+ * snapshot must read its activities from.
+ */
+const servedActivities = () =>
+  activityCatalog([
+    { id: "act-hike", slug: "hiking-and-trail" },
+    { id: "act-road", slug: "road-cycling" },
+  ]);
+
+/**
+ * makeCtx wires a ctx with the api seam (for the manifest fetch and the activity catalog), a
+ * given map, and an active itinerary. options.noApi drops the api seam (the embed / no-data
  * path).
  */
 const makeCtx = (
@@ -183,7 +195,12 @@ const makeCtx = (
     api: options.noApi
       ? undefined
       : {
-          cache: fakeStudioCache(),
+          cache: (() => {
+            const cache = fakeStudioCache();
+            cache.seed({ kind: "activities" }, servedActivities());
+
+            return cache;
+          })(),
           client: fakeStudioClient(),
           persistence: restStudioPersistence(fakeStudioClient()),
         },
@@ -487,11 +504,32 @@ test("buildStudioSnapshot captures itinerary, overlays, view, and catalog, and r
   expect(snapshot.view?.zoom).toBe(12);
   expect(snapshot.view?.bearing).toBe(45);
 
-  // The catalog carries the classified overlays + the full activity vocabulary.
+  // The catalog carries the classified overlays + the activities the catalog serves.
   const kinds = new Map(snapshot.catalog.overlays.map((entry) => [entry.slug, entry.kind]));
   expect(kinds.get("temperature-actual")).toBe("vector");
   expect(kinds.get("steepness")).toBe("dem-surface");
   expect(snapshot.catalog.activities).toContain("HIKING_AND_TRAIL");
+});
+
+test("buildStudioSnapshot offers the model the activities the catalog serves, not every contract member", async () => {
+  layersData.value = layersWith([]);
+  const ctx = makeCtx(makeItinerary([]), createMapClientStub());
+
+  const snapshot = await buildStudioSnapshot(ctx);
+
+  // Gravel and mountain biking stay in the contract's ActivitySlug while the platform has them
+  // switched off: the catalog leaves them out, and so must the vocabulary the model plans with.
+  expect(snapshot.catalog.activities).toEqual(["HIKING_AND_TRAIL", "ROAD_CYCLING"]);
+  expect(snapshot.catalog.activities).not.toContain("GRAVEL_BIKE");
+  expect(snapshot.catalog.activities).not.toContain("MOUNTAIN_BIKE");
+});
+
+test("buildStudioSnapshot offers no activity when the context holds no api", async () => {
+  const ctx = makeCtx(makeItinerary([]), createMapClientStub(), { noApi: true });
+
+  const snapshot = await buildStudioSnapshot(ctx);
+
+  expect(snapshot.catalog.activities).toEqual([]);
 });
 
 test("buildStudioSnapshot surfaces each segment's stored elevation profile", async () => {

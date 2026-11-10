@@ -170,7 +170,7 @@ describe("what the studio's own classification leaves to the status table", () =
   it("reads a ceiling off the code the API names it by, and never off where the API answers it", () => {
     // A branching handler converts with no host's recognizer, so the ceiling has to be the
     // classifier's to read: the code the refusal carries, not the field it was answered at.
-    const seatLimit = Object.assign(new Error("payment required"), {
+    const seatLimit = Object.assign(new Error("limit reached"), {
       errors: [
         {
           extensions: { code: "LIMIT_REACHED" },
@@ -178,7 +178,7 @@ describe("what the studio's own classification leaves to the status table", () =
           path: ["request", "body", "invitations"],
         },
       ],
-      status: 402,
+      status: 429,
     });
     const notHeld = Object.assign(new Error("payment required"), {
       errors: [

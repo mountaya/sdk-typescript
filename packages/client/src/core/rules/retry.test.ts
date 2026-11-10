@@ -3,7 +3,7 @@ import { getEventListeners } from "node:events";
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 
-import { KEY_IN_USE_CODE, MountayaConfigurationError } from "./errors.js";
+import { CEILING_CODE, KEY_IN_USE_CODE, MountayaConfigurationError } from "./errors.js";
 import {
   backoffDelay,
   defaultRetry,
@@ -22,6 +22,32 @@ describe("shouldRetry", () => {
     // A 429 is the API stating it did nothing, so repeating a write is safe. This
     // is the one case where a non-idempotent request may be sent again.
     expect(shouldRetry({ ...base, idempotent: false, status: 429 })).toBe(true);
+  });
+
+  it("never retries a 429 coded LIMIT_REACHED, a ceiling, whatever the operation declares", () => {
+    // A ceiling lifts when something is freed or the agreement changes, never by waiting, so a
+    // repeat is refused the same way. Idempotent, keyed or neither, the answer settles at once.
+    for (const [idempotent, keyed] of [
+      [true, false],
+      [false, true],
+      [false, false],
+      [true, true],
+    ] as const) {
+      expect(
+        shouldRetry({ ...base, code: CEILING_CODE, idempotent, keyed, status: 429 }),
+        `idempotent: ${idempotent}, keyed: ${keyed}`,
+      ).toBe(false);
+    }
+  });
+
+  it("reads LIMIT_REACHED on a 429 alone: any other 429 is a limit, and the code elsewhere decides nothing", () => {
+    // A rate limit's 429 carries another code, or none, and is repeated as every 429 is.
+    expect(
+      shouldRetry({ ...base, code: "TOO_MANY_REQUESTS", idempotent: false, status: 429 }),
+    ).toBe(true);
+    expect(shouldRetry({ ...base, code: undefined, idempotent: false, status: 429 })).toBe(true);
+    // A 503 is repeated by its own rule, whatever code it carries.
+    expect(shouldRetry({ ...base, code: CEILING_CODE, idempotent: true, status: 503 })).toBe(true);
   });
 
   it("retries transient 5xx only when idempotent or keyed", () => {

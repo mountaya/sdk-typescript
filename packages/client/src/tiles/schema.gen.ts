@@ -74,9 +74,11 @@ export interface paths {
          *     for, as on the overlay routes. Under a publishable key or a share token it
          *     may name only the credential's own organization and changes nothing. From
          *     Mountaya's web application it chooses between the person's own space and an
-         *     organization they are a member of: the points of interest alone in the
-         *     person's own space and in an organization that does not hold Map Studio,
-         *     and every overlay in one that does. When it is sent, the tile URL template
+         *     organization they are a member of, and `overlays` lists every overlay in
+         *     either, so the studio can show the ones the scope does not draw, locked.
+         *     This API draws the points of interest alone in the person's own space and
+         *     in an organization that does not hold Map Studio, and every overlay in one
+         *     that does. When it is sent, the tile URL template
          *     of every overlay carries it on, so the overlay tiles a map fetches are drawn
          *     in the scope the catalog was served for.
          *
@@ -147,7 +149,8 @@ export interface paths {
          *     carries a credential of Mountaya's. Every source of the style that fetches
          *     tiles carries its `tiles` template on `getTerrainSourceTile` rather than a
          *     `url` of its own, its `sprite` names `getTerrainSprite` and its `glyphs`
-         *     names `getGlyph`. A source that names no address, such as the provider's
+         *     names `getTerrainGlyph`, each under the same terrain and rendition as the
+         *     style. A source that names no address, such as the provider's
          *     attribution-only source, reaches a client as the provider wrote it.
          *
          *     The answer is the style document itself, not wrapped in this API's envelope,
@@ -309,20 +312,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -453,7 +454,7 @@ export interface paths {
         patch?: undefined;
         trace?: undefined;
     };
-    "/v1/terrain-sources/{terrain_source}/{z}/{x}/{y}": {
+    "/v1/terrains/{terrain}/{variant}/sources/{terrain_source}/{z}/{x}/{y}": {
         parameters: {
             query?: undefined;
             header?: {
@@ -471,10 +472,28 @@ export interface paths {
             } | undefined;
             path: {
                 /**
-                 * @description The identifier of one of the tile sources a terrain's style draws from, as
-                 *     the `tiles` URL template of that source in the style names it. The set
+                 * @description Terrain slug, such as `topo` or `winter`. It is the `slug` this API's
+                 *     `getTileLayers`, and the Map Studio API's `getLayers`, report for each
+                 *     terrain, and it carries that field's shape exactly: lowercase letters,
+                 *     digits and single hyphens. A slug the catalog does not list is a `404`.
+                 *     Every terrain the catalog lists is served to every credential this API
+                 *     takes: a base map carries no organization's data, so no safety rule
+                 *     narrows which terrain is drawn.
+                 * @example topo
+                 */
+                terrain: components["parameters"]["TerrainPath"];
+                /**
+                 * @description The rendition of the terrain: `light` for a light color scheme, `dark` for a
+                 *     dark one. Every terrain the catalog lists publishes both.
+                 * @example light
+                 */
+                variant: components["parameters"]["TerrainVariantPath"];
+                /**
+                 * @description The identifier of one of the tile sources the rendition's style draws from,
+                 *     as the `tiles` URL template of that source in the style names it. The set
                  *     follows the terrains and changes with them, so read it from the style
-                 *     rather than writing it. An identifier no terrain's style names is a `404`.
+                 *     rather than writing it. An identifier the rendition's style does not name is
+                 *     a `404`, even when another terrain's style names it.
                  * @example topo-planet
                  */
                 terrain_source: components["parameters"]["TerrainSourcePath"];
@@ -492,20 +511,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -513,17 +530,18 @@ export interface paths {
             cookie?: undefined;
         };
         /**
-         * Retrieve a tile of a source a terrain's style draws.
-         * @description Returns one tile of one of the sources a terrain's style draws from, vector
-         *     or raster, at the given zoom level, x and y coordinates. It is the `tiles`
-         *     template every source of `getTerrainStyle` that fetches tiles carries, with
-         *     the `{z}`, `{x}` and `{y}` placeholders intact, and a map renderer expands
-         *     and fetches it on its own schedule, so the generated SDKs bind no method
-         *     for it.
+         * Retrieve a tile of a source a terrain rendition's style draws.
+         * @description Returns one tile of one of the sources a terrain rendition's style draws
+         *     from, vector or raster, at the given zoom level, x and y coordinates. It is
+         *     the `tiles` template every source of `getTerrainStyle` that fetches tiles
+         *     carries, under the same terrain and rendition as the style, with the `{z}`,
+         *     `{x}` and `{y}` placeholders intact, and a map renderer expands and fetches
+         *     it on its own schedule, so the generated SDKs bind no method for it.
          *
          *     A vector source answers a Mapbox Vector Tile (`application/x-protobuf`), and
          *     a raster one an image, as the `Content-Type` header says. A zero-length
-         *     vector tile is a valid empty one.
+         *     vector tile is a valid empty one, and is the answer for a square inside the
+         *     source's range that the source holds nothing on.
          *
          *     Mountaya fetches it from its base-map provider and answers it with every
          *     address it holds rewritten to point at this API, so a map renderer reaches
@@ -555,7 +573,7 @@ export interface paths {
         patch?: undefined;
         trace?: undefined;
     };
-    "/v1/glyphs/{fontstack}/{glyph_range}": {
+    "/v1/terrains/{terrain}/{variant}/glyphs/{fontstack}/{glyph_range}": {
         parameters: {
             query?: undefined;
             header?: {
@@ -573,12 +591,30 @@ export interface paths {
             } | undefined;
             path: {
                 /**
+                 * @description Terrain slug, such as `topo` or `winter`. It is the `slug` this API's
+                 *     `getTileLayers`, and the Map Studio API's `getLayers`, report for each
+                 *     terrain, and it carries that field's shape exactly: lowercase letters,
+                 *     digits and single hyphens. A slug the catalog does not list is a `404`.
+                 *     Every terrain the catalog lists is served to every credential this API
+                 *     takes: a base map carries no organization's data, so no safety rule
+                 *     narrows which terrain is drawn.
+                 * @example topo
+                 */
+                terrain: components["parameters"]["TerrainPath"];
+                /**
+                 * @description The rendition of the terrain: `light` for a light color scheme, `dark` for a
+                 *     dark one. Every terrain the catalog lists publishes both.
+                 * @example light
+                 */
+                variant: components["parameters"]["TerrainVariantPath"];
+                /**
                  * @description The font stack a style's text layer names under `text-font`, its fonts
                  *     joined by commas, as a map renderer puts it in the `glyphs` URL template of
-                 *     the terrain's style. The base map publishes a stack when each of its fonts
-                 *     is one a terrain's style names under `text-font`, or one of the fonts a map
+                 *     the terrain's style. A rendition publishes a stack when each of its fonts is
+                 *     one the rendition's style names under `text-font`, or one of the fonts a map
                  *     renderer asks for a text layer that names none (`Open Sans Regular` and
-                 *     `Arial Unicode MS Regular`). A stack naming any other font is a `404`.
+                 *     `Arial Unicode MS Regular`). A stack naming any other font is a `404`, even
+                 *     when another terrain's style names it.
                  * @example Noto Sans Regular,Noto Sans Bold
                  */
                 fontstack: components["parameters"]["GlyphFontstackPath"];
@@ -598,10 +634,10 @@ export interface paths {
          * Retrieve a range of glyphs for a terrain style's labels.
          * @description Returns the glyphs of one font stack for a block of 256 Unicode code points,
          *     as the protocol-buffer glyph format a map renderer draws text with. It is
-         *     the `glyphs` template every terrain style, `getTerrainStyle`, carries, and a
-         *     renderer expands it with the font stack and the code-point range each label
-         *     needs and fetches it on its own, so the generated SDKs bind no method for
-         *     it.
+         *     the `glyphs` template every terrain style, `getTerrainStyle`, carries, under
+         *     the same terrain and rendition as the style, and a renderer expands it with
+         *     the font stack and the code-point range each label needs and fetches it on
+         *     its own, so the generated SDKs bind no method for it.
          *
          *     Mountaya fetches it from its base-map provider and answers it with every
          *     address it holds rewritten to point at this API, so a map renderer reaches
@@ -624,7 +660,7 @@ export interface paths {
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
-        get: operations["getGlyph"];
+        get: operations["getTerrainGlyph"];
         put?: undefined;
         post?: undefined;
         delete?: undefined;
@@ -727,20 +763,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -975,20 +1009,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -1148,20 +1180,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -1332,20 +1362,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -1644,20 +1672,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -1834,20 +1860,18 @@ export interface paths {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -2007,7 +2031,7 @@ export interface components {
          */
         MethodNotAllowedResponse: components["schemas"]["Errors"];
         /**
-         * @description A limit on the organization's requests is spent. The answer carries `Retry-After`, the whole seconds until it lifts: the end of the minute for a per-minute limit, and the next calendar month in UTC for a spent monthly allowance, until which every request is refused.
+         * @description A limit on the organization's requests is spent. The answer carries `Retry-After`, the whole seconds until it lifts: the end of the minute for a per-minute limit, and the start of the organization's next billing period for a spent monthly allowance, until which every request is refused.
          * @example {
          *       "errors": [
          *         {
@@ -2661,6 +2685,7 @@ export interface components {
          *     offers a terrain offers the heights that terrain is drawn against.
          * @example {
          *       "elevation": {
+         *         "id": "55763749-32b4-42d5-9f62-b6c51ef54d99",
          *         "tile_size": 512,
          *         "url": "https://tiles.mountaya.com/v1/elevation/tiles.json"
          *       },
@@ -2913,11 +2938,11 @@ export interface components {
              *     Tile API holds every overlay tile to it. The Tile API's own catalog,
              *     `getTileLayers`, lists only those, dropping a group left with none; the
              *     Map Studio API's `getLayers` lists every overlay whatever the allowlist
-             *     says. From Mountaya's web application the groups follow the studio scope
-             *     `organization_id` names: the points of interest alone in the person's own
-             *     space and in an organization that does not hold Map Studio, and every
-             *     overlay in one that does. The Tile API draws the same set for the same
-             *     scope.
+             *     says. From Mountaya's web application both list every overlay, in the
+             *     person's own space and in each organization they are a member of, while
+             *     the Tile API draws in the studio scope `organization_id` names: the points
+             *     of interest alone in the person's own space and in an organization that
+             *     does not hold Map Studio, and every overlay in one that does.
              */
             overlays: components["schemas"]["CategoryOverlays"][];
             /** @description The terrain base maps a caller can draw itineraries and zones on. */
@@ -3044,11 +3069,18 @@ export interface components {
          *     renderer needs the encoding, bounds and zoom range before it can decode a
          *     single pixel.
          * @example {
+         *       "id": "55763749-32b4-42d5-9f62-b6c51ef54d99",
          *       "tile_size": 512,
          *       "url": "https://tiles.mountaya.com/v1/elevation/tiles.json"
          *     }
          */
         Elevation: {
+            /**
+             * Format: uuid
+             * @description Identifier of the elevation raster. It belongs to no terrain, so it has an
+             *     identifier of its own, which stays the same across releases.
+             */
+            id: string;
             /**
              * @description The tile size to declare when this source is added to a map. Only one
              *     value is served, and declaring a different one offsets every zoom level.
@@ -3427,9 +3459,10 @@ export interface components {
          *     carries its `tiles` template on `getTerrainSourceTile` rather than a `url` of
          *     its own (a source naming no address, such as an attribution-only one, is left
          *     as the provider wrote it), `sprite` names `getTerrainSprite`, and `glyphs`
-         *     names `getGlyph`. So a renderer that loads it reaches the base map through
-         *     this API alone, under the credential it sends here, and no address in it
-         *     carries a credential of Mountaya's.
+         *     names `getTerrainGlyph`, each under the same terrain and rendition as the style. So
+         *     a renderer that loads it reaches the base map through this API alone, under
+         *     the credential it sends here, and no address in it carries a credential of
+         *     Mountaya's.
          *
          *     The document is the provider's format rather than this contract's, so its
          *     members are not declared here, and a member the style specification adds
@@ -3441,7 +3474,7 @@ export interface components {
          *         "topo-planet": {
          *           "type": "vector",
          *           "tiles": [
-         *             "https://tiles.mountaya.com/v1/terrain-sources/topo-planet/{z}/{x}/{y}"
+         *             "https://tiles.mountaya.com/v1/terrains/topo/light/sources/topo-planet/{z}/{x}/{y}"
          *           ],
          *           "minzoom": 0,
          *           "maxzoom": 14,
@@ -3449,7 +3482,7 @@ export interface components {
          *         }
          *       },
          *       "sprite": "https://tiles.mountaya.com/v1/terrains/topo/light/sprites/sprite",
-         *       "glyphs": "https://tiles.mountaya.com/v1/glyphs/{fontstack}/{range}.pbf",
+         *       "glyphs": "https://tiles.mountaya.com/v1/terrains/topo/light/glyphs/{fontstack}/{range}.pbf",
          *       "layers": [
          *         {
          *           "id": "background",
@@ -3656,15 +3689,15 @@ export interface components {
          *     organization's; for a share link, the calling address's bound or the bound
          *     of the organization that owns the link; for Mountaya's web application, the
          *     6,000 a minute of the person signed in to it, which carries no rate-limit
-         *     fields. Or the calling address has presented too many unknown share tokens,
-         *     or has had too many unknown publishable keys refused, 60 within the minute,
-         *     a key refused again within seconds counted once, and the key it sends was
-         *     not resolved moments earlier. Every one carries `Retry-After`: for a
+         *     fields. Or the calling address has had 60 unknown share tokens refused
+         *     within the minute, or 60 unknown publishable keys, a key refused again
+         *     within seconds counted once, and the token or the key it sends was not
+         *     resolved moments earlier. Every one carries `Retry-After`: for a
          *     per-minute bound, the seconds left in the minute; for a spent monthly
-         *     allowance, the whole seconds until the next calendar month begins in UTC,
-         *     until which every request of the organization's own clients and of its
-         *     hosted embed, specifications included, is refused; for a share token or a
-         *     publishable key refused because its address presented too many unknown ones,
+         *     allowance, the whole seconds until the organization's next billing period
+         *     begins, until which every request of the organization's own clients and of
+         *     its hosted embed, specifications included, is refused; for a share token or a
+         *     publishable key refused because its address had 60 unknown ones refused,
          *     the seconds left in that minute. A share token or a publishable key resolved
          *     moments earlier is never refused that last way. `RateLimit-Policy` and
          *     `RateLimit` say which bound was spent, except on the refusal of an unknown
@@ -3727,20 +3760,18 @@ export interface components {
          */
         ZPath: number;
         /**
-         * @description Tile column index at the given zoom level. The addressable range is 0 to
-         *     2^z - 1 inclusive, but an index above it is not rejected (only a
-         *     negative or non-integer one is), so it addresses no tile rather than
-         *     returning an error. Do not rely on a 400 to catch an index computed
-         *     wrongly.
+         * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+         *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+         *     as a negative or non-integer one is, so an index computed wrongly is
+         *     refused before anything is drawn or fetched for it.
          * @example 2126
          */
         XPath: number;
         /**
-         * @description Tile row index at the given zoom level. The addressable range is 0 to
-         *     2^z - 1 inclusive, but an index above it is not rejected (only a
-         *     negative or non-integer one is), so it addresses no tile rather than
-         *     returning an error. Do not rely on a 400 to catch an index computed
-         *     wrongly.
+         * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+         *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+         *     as a negative or non-integer one is, so an index computed wrongly is
+         *     refused before anything is drawn or fetched for it.
          * @example 1458
          */
         YPath: number;
@@ -3808,20 +3839,22 @@ export interface components {
          */
         TerrainSpriteFilePath: string;
         /**
-         * @description The identifier of one of the tile sources a terrain's style draws from, as
-         *     the `tiles` URL template of that source in the style names it. The set
+         * @description The identifier of one of the tile sources the rendition's style draws from,
+         *     as the `tiles` URL template of that source in the style names it. The set
          *     follows the terrains and changes with them, so read it from the style
-         *     rather than writing it. An identifier no terrain's style names is a `404`.
+         *     rather than writing it. An identifier the rendition's style does not name is
+         *     a `404`, even when another terrain's style names it.
          * @example topo-planet
          */
         TerrainSourcePath: string;
         /**
          * @description The font stack a style's text layer names under `text-font`, its fonts
          *     joined by commas, as a map renderer puts it in the `glyphs` URL template of
-         *     the terrain's style. The base map publishes a stack when each of its fonts
-         *     is one a terrain's style names under `text-font`, or one of the fonts a map
+         *     the terrain's style. A rendition publishes a stack when each of its fonts is
+         *     one the rendition's style names under `text-font`, or one of the fonts a map
          *     renderer asks for a text layer that names none (`Open Sans Regular` and
-         *     `Arial Unicode MS Regular`). A stack naming any other font is a `404`.
+         *     `Arial Unicode MS Regular`). A stack naming any other font is a `404`, even
+         *     when another terrain's style names it.
          * @example Noto Sans Regular,Noto Sans Bold
          */
         GlyphFontstackPath: string;
@@ -3908,9 +3941,13 @@ export interface components {
          *     counted in, so it is at most 60; for a daily bound, such as the
          *     organizations one user creates or the invitations one organization sends,
          *     to the next day in UTC, so it is at most 86400; for a spent monthly
-         *     allowance, to the next calendar month in UTC. Send the request again once
-         *     it has passed, with a little jitter of your own; a request sent before then
-         *     is refused again and counts toward the same window.
+         *     allowance, to the start of the organization's next billing period, the
+         *     first day after the days its Data API subscription's current invoice
+         *     bills, the next occurrence of the day of the month its agreement names, or
+         *     else the first day of the next calendar month, each at midnight in UTC.
+         *     Send the request again once it has passed, with a little jitter of your
+         *     own; a request sent before then is refused again and counts toward the
+         *     same window.
          * @example 17
          */
         RetryAfter: number;
@@ -3919,7 +3956,8 @@ export interface components {
          *     list: one entry per limit. A request of the organization's own clients,
          *     and on the Tile API one of its hosted embed, is counted against
          *     `"minute"`, the per-minute limit, and `"month"`, a monthly allowance,
-         *     which is listed only where the organization's agreement sets one, and, on
+         *     which is listed only where the organization's agreement sets one and whose
+         *     window is the organization's current billing period, 28 to 31 days, and, on
          *     the Tile API alone, `"address"`, the per-minute bound of one calling
          *     address, which a request under a key sent without a session token, or with
          *     one naming nobody, is held to. A request of a surface that is never counted is held to bounds of its
@@ -4432,20 +4470,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -4524,8 +4560,10 @@ export interface operations {
              * @description No terrain is published under that slug, or the rendition holds no tile at
              *     those coordinates: a square past the zoom range or outside the bounds its
              *     TileJSON document declares, which a renderer that follows that document
-             *     never asks for. The tile coordinates are checked before the slug, so a
-             *     request failing them is a `400` even when the slug names no terrain.
+             *     never asks for, or a square inside them that the provider holds no tile
+             *     on, in whose place a renderer draws the parent tile. The tile
+             *     coordinates are checked before the slug, so a request failing them is a
+             *     `400` even when the slug names no terrain.
              */
             404: {
                 headers: {
@@ -4672,7 +4710,10 @@ export interface operations {
                     "application/json": components["schemas"]["ForbiddenResponse"];
                 };
             };
-            /** @description No terrain is published under that slug. */
+            /**
+             * @description No terrain is published under that slug, or the rendition's style
+             *     names no sprite.
+             */
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["XRequestId"];
@@ -4723,10 +4764,28 @@ export interface operations {
             } | undefined;
             path: {
                 /**
-                 * @description The identifier of one of the tile sources a terrain's style draws from, as
-                 *     the `tiles` URL template of that source in the style names it. The set
+                 * @description Terrain slug, such as `topo` or `winter`. It is the `slug` this API's
+                 *     `getTileLayers`, and the Map Studio API's `getLayers`, report for each
+                 *     terrain, and it carries that field's shape exactly: lowercase letters,
+                 *     digits and single hyphens. A slug the catalog does not list is a `404`.
+                 *     Every terrain the catalog lists is served to every credential this API
+                 *     takes: a base map carries no organization's data, so no safety rule
+                 *     narrows which terrain is drawn.
+                 * @example topo
+                 */
+                terrain: components["parameters"]["TerrainPath"];
+                /**
+                 * @description The rendition of the terrain: `light` for a light color scheme, `dark` for a
+                 *     dark one. Every terrain the catalog lists publishes both.
+                 * @example light
+                 */
+                variant: components["parameters"]["TerrainVariantPath"];
+                /**
+                 * @description The identifier of one of the tile sources the rendition's style draws from,
+                 *     as the `tiles` URL template of that source in the style names it. The set
                  *     follows the terrains and changes with them, so read it from the style
-                 *     rather than writing it. An identifier no terrain's style names is a `404`.
+                 *     rather than writing it. An identifier the rendition's style does not name is
+                 *     a `404`, even when another terrain's style names it.
                  * @example topo-planet
                  */
                 terrain_source: components["parameters"]["TerrainSourcePath"];
@@ -4744,20 +4803,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -4769,7 +4826,9 @@ export interface operations {
             /**
              * @description The tile: a Mapbox Vector Tile (`application/x-protobuf`) for a vector
              *     source, or a PNG (`image/png`), JPEG (`image/jpeg`) or WebP (`image/webp`)
-             *     image for a raster one, as the `Content-Type` header says.
+             *     image for a raster one, as the `Content-Type` header says. A square
+             *     inside the vector source's range that it holds nothing on, open sea or
+             *     past the poles, is a zero-length vector tile.
              */
             200: {
                 headers: {
@@ -4835,11 +4894,15 @@ export interface operations {
                 };
             };
             /**
-             * @description No terrain's style names that source, or the source holds no tile at those
-             *     coordinates: a square past the zoom range or outside the bounds the style
-             *     declares for it, which a renderer that follows the style never asks for. The
-             *     tile coordinates are checked before the source, so a request failing them is
-             *     a `400` even when no style names it.
+             * @description No terrain is published under that slug, the rendition's style does not
+             *     name that source, or the source holds no tile at those coordinates: a
+             *     square past the zoom range or outside the bounds the style declares for
+             *     it, which a renderer that follows the style never asks for, or, for a
+             *     raster or raster-dem source, a square inside them that the provider holds
+             *     no tile on, in whose place a renderer draws the parent tile. A vector
+             *     source's square of that kind is a zero-length tile instead. The tile
+             *     coordinates are checked before the terrain and the source, so a request
+             *     failing them is a `400` even when neither is published.
              */
             404: {
                 headers: {
@@ -4873,7 +4936,7 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
-    getGlyph: {
+    getTerrainGlyph: {
         parameters: {
             query?: undefined;
             header?: {
@@ -4891,12 +4954,30 @@ export interface operations {
             } | undefined;
             path: {
                 /**
+                 * @description Terrain slug, such as `topo` or `winter`. It is the `slug` this API's
+                 *     `getTileLayers`, and the Map Studio API's `getLayers`, report for each
+                 *     terrain, and it carries that field's shape exactly: lowercase letters,
+                 *     digits and single hyphens. A slug the catalog does not list is a `404`.
+                 *     Every terrain the catalog lists is served to every credential this API
+                 *     takes: a base map carries no organization's data, so no safety rule
+                 *     narrows which terrain is drawn.
+                 * @example topo
+                 */
+                terrain: components["parameters"]["TerrainPath"];
+                /**
+                 * @description The rendition of the terrain: `light` for a light color scheme, `dark` for a
+                 *     dark one. Every terrain the catalog lists publishes both.
+                 * @example light
+                 */
+                variant: components["parameters"]["TerrainVariantPath"];
+                /**
                  * @description The font stack a style's text layer names under `text-font`, its fonts
                  *     joined by commas, as a map renderer puts it in the `glyphs` URL template of
-                 *     the terrain's style. The base map publishes a stack when each of its fonts
-                 *     is one a terrain's style names under `text-font`, or one of the fonts a map
+                 *     the terrain's style. A rendition publishes a stack when each of its fonts is
+                 *     one the rendition's style names under `text-font`, or one of the fonts a map
                  *     renderer asks for a text layer that names none (`Open Sans Regular` and
-                 *     `Arial Unicode MS Regular`). A stack naming any other font is a `404`.
+                 *     `Arial Unicode MS Regular`). A stack naming any other font is a `404`, even
+                 *     when another terrain's style names it.
                  * @example Noto Sans Regular,Noto Sans Bold
                  */
                 fontstack: components["parameters"]["GlyphFontstackPath"];
@@ -4976,9 +5057,10 @@ export interface operations {
                 };
             };
             /**
-             * @description The stack names a font the base map does not publish: one no terrain's
-             *     style names under `text-font`, and not one of the fonts a map renderer
-             *     asks for a text layer that names none.
+             * @description No terrain is published under that slug, or the stack names a font the
+             *     rendition does not publish: one its style does not name under
+             *     `text-font`, and not one of the fonts a map renderer asks for a text
+             *     layer that names none.
              */
             404: {
                 headers: {
@@ -5148,20 +5230,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -5238,7 +5318,9 @@ export interface operations {
             /**
              * @description The raster holds no tile at those coordinates: a square past the zoom
              *     range or outside the bounds its TileJSON document declares, which a
-             *     renderer that follows that document never asks for.
+             *     renderer that follows that document never asks for, or a square inside
+             *     them that the provider holds no tile on, in whose place a renderer draws
+             *     the parent tile.
              */
             404: {
                 headers: {
@@ -5782,20 +5864,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -5810,7 +5890,9 @@ export interface operations {
              *     (`application/x-protobuf`); raster overlays (hillshade, slope steepness
              *     and aspect/slope) return an image, WebP (`image/webp`) or PNG
              *     (`image/png`) as the `Content-Type` header says. Which kind an overlay
-             *     serves is given by its source `type` in the specification.
+             *     serves is given by its source `type` in the specification. A square its
+             *     upstream holds no tile on is a zero-length vector tile for a vector
+             *     overlay, which is a valid empty one, and a `404` for a raster one.
              */
             200: {
                 headers: {
@@ -5888,7 +5970,9 @@ export interface operations {
                 };
             };
             /**
-             * @description No overlay is published under that slug. An overlay that exists but is
+             * @description No overlay is published under that slug, or the slug names a raster
+             *     overlay whose upstream holds no tile on that square, in whose place a
+             *     renderer draws the parent tile. An overlay that exists but is
              *     not on the organization's allowlist is a 403 rather than this, so the
              *     two questions stay apart. From Mountaya's web application, an
              *     `organization_id` naming an organization the person is not a member
@@ -6285,20 +6369,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -6799,20 +6881,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -7485,20 +7565,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];
@@ -7833,20 +7911,18 @@ export interface operations {
                  */
                 z: components["parameters"]["ZPath"];
                 /**
-                 * @description Tile column index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile column index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `x`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 2126
                  */
                 x: components["parameters"]["XPath"];
                 /**
-                 * @description Tile row index at the given zoom level. The addressable range is 0 to
-                 *     2^z - 1 inclusive, but an index above it is not rejected (only a
-                 *     negative or non-integer one is), so it addresses no tile rather than
-                 *     returning an error. Do not rely on a 400 to catch an index computed
-                 *     wrongly.
+                 * @description Tile row index at the given zoom level, from 0 to 2^z - 1 inclusive.
+                 *     An index at or past 2^z addresses no tile and is a `400` naming `y`,
+                 *     as a negative or non-integer one is, so an index computed wrongly is
+                 *     refused before anything is drawn or fetched for it.
                  * @example 1458
                  */
                 y: components["parameters"]["YPath"];

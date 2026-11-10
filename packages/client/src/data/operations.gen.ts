@@ -73,6 +73,7 @@ import {
 
 /**
  * Analyze surface and way type of an existing geometry.
+ * An analysis the routing engine failed on in part is answered as `analysis` states.
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const analyzeGeometry = <
@@ -99,9 +100,8 @@ export const analyzeGeometry = <
 /**
  * Compute directions between waypoints for a given activity.
  * Returns one or more routes with distance, duration, geometry, and analysis.
- * A waypoint that no routable way reaches for the activity is refused with VALIDATION_FAILED at ["input", "waypoints"].
- * A request the routing engine itself refuses is VALIDATION_FAILED at ["input"], and its message is the engine's own, in English whatever the Accept-Language header asks for.
- * BACKCOUNTRY_SKIING, GRAVEL_BIKE and MOUNTAIN_BIKE have no routing at all and are VALIDATION_FAILED at ["input", "activity"].
+ * A waypoint the routing engine cannot route is refused as `waypoints` states, and every other failure of the engine is INTERNAL_ERROR.
+ * BACKCOUNTRY_SKIING has no routing at all, and GRAVEL_BIKE and MOUNTAIN_BIKE are unavailable: all three are VALIDATION_FAILED at ["input", "activity"].
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const directions = <S extends Selection<typeof directionsFields> | undefined = undefined>(
@@ -137,7 +137,7 @@ export const directions = <S extends Selection<typeof directionsFields> | undefi
  * Every download checks again that the itinerary is still served to the organization the URL was minted for, so a link to another organization's itinerary stops working once that itinerary is made private or taken down, or its organization's agreement stops including Map Publishing.
  * The URL also names the key that minted it, and every download checks again that this key is still active and still of that organization: revoking the key ends every URL it minted.
  * A URL minted under a session token naming a member is downloaded as that member only while they remain one: once they are removed from the organization, the download is served what a URL minted under a session token naming nobody is, the itinerary as it was last published, and 404 when it has no publication.
- * Downloads beyond 60 a minute from one address, an IPv6 address counted by its /64 prefix, answer 429, and so do downloads beyond 6,000 a minute of the URLs one organization's keys minted, counted once a link is known to be genuine and before the file is rendered.
+ * Downloads beyond 60 a minute from one address, an IPv6 address counted by its /64 prefix, answer 429, and so do downloads beyond 6,000 a minute of the URLs one organization's keys minted, or beyond 3,000 a minute of the URLs one person signed in to Mountaya's web application minted, counted once a link is known to be genuine and before the file is rendered.
  * An expired or altered link, or one whose key has been revoked, answers 404.
  * The refusal a mint gives for the itinerary itself is given again by the download when it has come to apply since, as it is rather than as that 404: a plain 402 PAYMENT_REQUIRED for a draft whose organization does not hold Map Publishing.
  * Nothing is stored: this creates no share and leaves no state behind.
@@ -171,7 +171,7 @@ export const exportItinerary = <
 /**
  * Forward geocode a free-text query into a list of named places.
  * Returns cities, regions, natural features, and addresses ranked by relevance.
- * A query the geocoder itself refuses is VALIDATION_FAILED at ["input"], and its message is the geocoder's own, in English whatever the Accept-Language header asks for.
+ * Every parameter the geocoder is asked with is checked or built by this API, so a failure of the geocoder, its refusal of a request included, is INTERNAL_ERROR, never the caller's to fix.
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const geocode = <S extends Selection<typeof geocodeFields> | undefined = undefined>(
@@ -196,8 +196,8 @@ export const geocode = <S extends Selection<typeof geocodeFields> | undefined = 
 /**
  * Compute isochrones (reachability polygons) from one or more locations for a given activity.
  * Returns polygons representing areas reachable within the specified range.
- * The input's own bounds (one to five locations, one to six ranges, each range at most 7,200 seconds or 25,000 meters, and a speed that stretches no time range past 7,200 seconds) are checked first, each refusal at the field it names.
- * A request within them that the routing engine still refuses, its own ceilings having moved below these, is VALIDATION_FAILED at ["input"], and its message is the engine's own, in English whatever the Accept-Language header asks for.
+ * The input's own bounds (one or two locations, one to six ranges, each range at most 7,200 seconds or 25,000 meters, and a speed that stretches no time range past 7,200 seconds) are checked first, each refusal at the field it names, and then each location is placed on the activity's network, as `locations` states.
+ * Any failure of the routing engine after that is INTERNAL_ERROR, a ceiling of its own set below these bounds included.
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const isochrones = <S extends Selection<typeof isochronesFields> | undefined = undefined>(
@@ -258,6 +258,9 @@ export const itinerary = <S extends Selection<typeof itineraryFields> | undefine
 /**
  * Compute a time-distance matrix between locations for a given activity.
  * Returns duration and/or distance grids between all source-destination pairs.
+ * The costs are the routing engine's over its whole network: unlike `directions`, they do not leave out the ways an activity avoids, so a cost may cross a ferry, a ford or steps the activity's own route would not take.
+ * Use `directions` for a route exact to the activity.
+ * A matrix whose search the routing engine cannot hold at once, many locations over a dense network, is computed one source at a time and answered exactly as the whole matrix, recorded as one request, in a few seconds more (see `locations`).
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const matrix = <S extends Selection<typeof matrixFields> | undefined = undefined>(
@@ -283,8 +286,8 @@ export const matrix = <S extends Selection<typeof matrixFields> | undefined = un
  * List points-of-interest matching one or more categories inside a bounding box or a buffered geometry.
  * Returns POIs ranked by relevance and, when a buffered area is provided, annotated with their distance to the geometry.
  * Neither area is required: with neither, the categories are looked up with no geographic filter.
- * `limit` caps what the geocoder is asked for, and a POI outside the buffered area, or a feature that maps to no POI category, is dropped after that, so fewer than `limit` POIs can come back.
- * A query the geocoder itself refuses is VALIDATION_FAILED at ["input"], and its message is the geocoder's own, in English whatever the Accept-Language header asks for.
+ * `limit` caps what the geocoder is asked for, and a POI outside the buffered area, or a feature that maps to no POI category, is dropped after that, so fewer than `limit` POIs can come back (see `buffered`).
+ * Every parameter the geocoder is asked with is checked or built by this API, so a failure of the geocoder, its refusal of a request included, is INTERNAL_ERROR, never the caller's to fix.
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const pois = <S extends Selection<typeof poisFields> | undefined = undefined>(
@@ -309,7 +312,7 @@ export const pois = <S extends Selection<typeof poisFields> | undefined = undefi
 /**
  * Reverse geocode a [longitude, latitude] point into a list of named places.
  * Returns the place closest to the point, optionally constrained by layer or radius.
- * A lookup the geocoder itself refuses is VALIDATION_FAILED at ["input"], with the geocoder's own English message.
+ * A failure of the geocoder, its refusal of a lookup included, is INTERNAL_ERROR, never the caller's to fix.
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const reverseGeocode = <
@@ -335,8 +338,8 @@ export const reverseGeocode = <
 
 /**
  * Unified full-text search across geocoded places, POIs, ways, and Mountaya entities (itineraries, collections, zones).
- * Each enabled target runs on its own: a failed target leaves its section null and adds an entry to `errors`.
- * A malformed `focus` or `bbox` fails the request, as does one whose every enabled target failed, which counts toward neither the monthly allowance nor an invoice (see `SearchResult`).
+ * Each enabled target runs on its own: a failed target leaves its section null and adds an entry to `errors`, and `SearchResult` says how a failure is answered and counted.
+ * A malformed `focus` or `bbox` fails the request.
  * A feature found by more than one of places, pois and ways is returned once, in `ways` first, then `pois`.
  * The entity targets list your key's own organization's entities only, never another organization's or a personal one.
  * A session token naming a member lists them public and private, an itinerary or a zone as its draft.
@@ -370,10 +373,7 @@ export const search = <S extends Selection<typeof searchFields> | undefined = un
  * There is no opt-out: proposing somewhere to go is a different act from a user deliberately routing across such a way, which `directions` still allows.
  * Every candidate's `analysis.
  * advisories` therefore reports no hazard.
- * When no hazard-free candidate can be generated from the given points, this fails with VALIDATION_FAILED at ["input", "start"] rather than returning one that crosses something, and so does a request for which no candidate can be routed at all.
- * BACKCOUNTRY_SKIING, GRAVEL_BIKE and MOUNTAIN_BIKE have no routing and are VALIDATION_FAILED at ["input", "activity"].
- * For SKI_TOURING, CROSS_COUNTRY_SKIING and SNOWSHOE_WALKING the hazard check reads the routing engine's route-level warning, as there is no per-stretch data for those three (see RouteAdvisories).
- * That warning is raised by any access tag, so a candidate crossing a PERMISSIVE, AGRICULTURAL or FORESTRY way is dropped as well.
+ * A request no candidate survives fails as `start` states, and `routes` says when fewer come back than were asked for.
  * Requires a publishable key with the DATA scope, or with the MCP scope when the call arrives through Mountaya's MCP server, and a session token.
  */
 export const suggestions = <S extends Selection<typeof suggestionsFields> | undefined = undefined>(

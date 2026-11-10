@@ -64,7 +64,11 @@ const overlay = (slug: string): RestSchema.Overlay => ({
 });
 
 const manifest = (): RestSchema.Layers => ({
-  elevation: { tile_size: 512, url: "https://tiles.test/terrain-rgb.json" },
+  elevation: {
+    id: "55763749-32b4-42d5-9f62-b6c51ef54d99",
+    tile_size: 512,
+    url: "https://tiles.test/terrain-rgb.json",
+  },
   itineraries: overlay("itineraries"),
   overlays: [],
   terrains: [],

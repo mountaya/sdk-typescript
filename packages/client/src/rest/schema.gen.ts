@@ -28,8 +28,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it, or a share token: a share view
@@ -63,8 +63,8 @@ export interface paths {
          *     allowlist admits, to which the Tile API holds every overlay tile. From
          *     Mountaya's web application it
          *     chooses between the person's own space and an organization they are a
-         *     member of, as its description states, and the catalog lists the overlays
-         *     the Tile API draws in that scope.
+         *     member of, as its description states, and the catalog lists every overlay
+         *     in either, the ones the Tile API does not draw in that scope included.
          *
          *     Reads are limited per minute. A publishable key sent without a session
          *     token, or with one naming nobody, is held to 600 per calling address and
@@ -73,8 +73,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it, or a share token: a share view
@@ -206,13 +206,13 @@ export interface paths {
          *     the same body sent without one is a second signal, a second message
          *     among them.
          *
-         *     A **502** means the run already ended because the provider rate-limited it,
-         *     so the signal could never be acted on. The run is over; after a short wait
-         *     start a new run. A **409** (`CONFLICT`) means the run ended any other way:
+         *     A **409** (`CONFLICT`) means the run has already ended, however it ended:
          *     it went quiet and completed, was closed, exhausted its budget, was stopped
-         *     for looping, or failed. It takes no more input, so start a new run. Both
-         *     are returned only for `user-message` and `close`, which are the caller's
-         *     own instructions. A `tool-result`, a `confirm` and a `manifest-update`
+         *     for looping, failed, or was ended by the rate limit of the organization's
+         *     AI provider. It takes no more input, so start a new run, after a short
+         *     wait when the provider's rate limit ended it. It is returned only for
+         *     `user-message` and `close`, which are the caller's own instructions. A
+         *     `tool-result`, a `confirm` and a `manifest-update`
          *     answer something the run asked for, so if the run is gone the pending call
          *     is already orphaned and they are accepted with 202 rather than paying for
          *     the check. So is a `tool-result` or a `confirm` sent more than two minutes
@@ -322,9 +322,10 @@ export interface paths {
          *     client discards it. It keeps the connection, and any proxy in between,
          *     from closing a quiet stream as idle.
          *
-         *     A run that ended because the provider rate-limited it answers **502** here
-         *     rather than opening a stream, so its closing frames are not replayed. The
-         *     run is over; after a short wait start a new run with `postAgentRun`.
+         *     A run that the rate limit of the organization's AI provider ended answers
+         *     **409** (`CONFLICT`) here rather than opening a stream, so its closing
+         *     frames are not replayed. The run is over; after a short wait start a new
+         *     run with `postAgentRun`.
          *
          *     The `event:` type and the shape of the matching `data:` payload are the
          *     AgentRunEvent schema: it is a union discriminated on `type`, so every frame
@@ -546,7 +547,9 @@ export interface paths {
          *     `402`. An organization keeps any number of itineraries. A personal
          *     itinerary, owned by no organization, is created only from Mountaya's web
          *     application, and a person keeps at most three: a fourth is refused with a
-         *     `403` coded `LIMIT_REACHED`.
+         *     `429` coded `LIMIT_REACHED`, whose `extensions.metadata` names the
+         *     ceiling, `personal-itineraries`, with what it allows and what is held, and
+         *     which carries no `Retry-After`, since no wait lifts it.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, a member with a write
@@ -596,7 +599,12 @@ export interface paths {
          *
          *     Previewing routes, so it passes the gates a confirm does: the itinerary
          *     would be created in the key's organization, which must hold Map Studio, and
-         *     the activity must be one `getActivities` lists. A source is split into at
+         *     the activity must be one `getActivities` lists. A preview into the personal
+         *     space, which only Mountaya's web application makes, is refused as the
+         *     confirm would be when its person already keeps three personal itineraries:
+         *     a `429` coded `LIMIT_REACHED`, whose `extensions.metadata` names the
+         *     ceiling, `personal-itineraries`, and which carries no `Retry-After`, since
+         *     no wait lifts it. A source is split into at
          *     most 60 proposed segments, a bound on the routing one upload can spend
          *     rather than on what an itinerary may hold. It proposes at most 5,000
          *     waypoints, the most a confirm takes in one request: a source carrying more
@@ -654,7 +662,9 @@ export interface paths {
          *     confirm is refused with a `402` before any segment is routed. An import into
          *     the personal space, owned by no organization, is made only from Mountaya's
          *     web application, and a person keeps at most three personal itineraries, so
-         *     a fourth is refused with a `403` coded `LIMIT_REACHED`. Nothing else counts
+         *     a fourth is refused with a `429` coded `LIMIT_REACHED`, whose
+         *     `extensions.metadata` names the ceiling, `personal-itineraries`, and which
+         *     carries no `Retry-After`, since no wait lifts it. Nothing else counts
          *     against an import: an organization keeps any number of itineraries, and an
          *     itinerary takes any number of segments and waypoints. The bounds on
          *     `segments` and `waypoints` in the body are on the size of one request,
@@ -748,8 +758,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -1578,8 +1588,10 @@ export interface paths {
          *     organization it is created in must hold Map Studio, or the copy is refused
          *     with a `402`. A copy into the personal space, owned by no organization,
          *     is made only from Mountaya's web application, and a person keeps at most
-         *     three personal itineraries, so a fourth is refused with a `403` coded
-         *     `LIMIT_REACHED`. Nothing else counts against a copy: an itinerary takes
+         *     three personal itineraries, so a fourth is refused with a `429` coded
+         *     `LIMIT_REACHED`, whose `extensions.metadata` names the ceiling,
+         *     `personal-itineraries`, and which carries no `Retry-After`, since no wait
+         *     lifts it. Nothing else counts against a copy: an itinerary takes
          *     any number of segments and waypoints, and an organization keeps any
          *     number of itineraries.
          *
@@ -1649,23 +1661,31 @@ export interface paths {
          *     raises no invoice: how many itineraries an organization may have published
          *     at once is set by its agreement with Mountaya.
          *
-         *     Refused with 402 for one of four reasons. The first is the one every
+         *     Refused with 402 for one of three reasons. The first is the one every
          *     `studio-embedded` operation shares: the organization does not hold
          *     Embedded Studio. The second is the one every change to an organization's
          *     itineraries shares: the organization does not hold Map Studio. The third
          *     is publishing's own: the organization does not hold Map Publishing, the
          *     product every published output of an itinerary belongs to. All three are
-         *     a plain `PAYMENT_REQUIRED`. The fourth is the organization's limit, coded
-         *     `LIMIT_REACHED` at `published-itineraries`: it already has as many
-         *     itineraries published as its agreement allows, which is none until the
-         *     agreement names a number, and a higher one is agreed rather than bought.
-         *     It refuses a FIRST publish only: republishing an itinerary that is already
-         *     live is never refused by it. It holds for publishes sent at the same moment
-         *     too: two requests cannot both take the last place. Taking an itinerary down
-         *     is never refused for any of the last three, so the one 402
-         *     `deleteItineraryPublication` declares is the first. A personal itinerary,
-         *     owned by no organization, is never published, and is refused with a
-         *     `403`.
+         *     a plain `PAYMENT_REQUIRED`. Taking an itinerary down is never refused for
+         *     the last two, so the one 402 `deleteItineraryPublication` declares is the
+         *     first. A personal itinerary, owned by no organization, is never published,
+         *     and is refused with a `403`.
+         *
+         *     Refused with a `429` coded `LIMIT_REACHED` for the organization's limit:
+         *     it already has as many itineraries published as its agreement allows,
+         *     which is none until the agreement names a number, and a higher one is
+         *     agreed rather than bought. The entry carries a `path`,
+         *     `["request", "params", "itinerary_id"]`, naming the itinerary that could
+         *     not take a place, and `extensions.metadata` names the ceiling,
+         *     `published-itineraries`, with how many it allows and how many are
+         *     published, so a client says what is full without a second read. It
+         *     carries no `Retry-After`, since no wait lifts it: it clears by
+         *     unpublishing something or by agreeing a higher limit. It refuses a FIRST
+         *     publish only: republishing an itinerary that is already live is never
+         *     refused by it. It holds for publishes sent at the same moment too: two
+         *     requests cannot both take the last place. Taking an itinerary down is
+         *     never refused by it.
          *
          *     Refused with 409 when the itinerary has no segments: there would be
          *     nothing to serve, so the itinerary's state forbids the publish until a
@@ -1680,7 +1700,7 @@ export interface paths {
          *     answered first (`402`), then the missing Map Studio product (`402`), then
          *     the missing Map Publishing product (`402`), then an itinerary with no
          *     segments (`409`), then the held lock (`409`), then the published-itinerary
-         *     limit (`402`), and last a stale `If-Match` (`412`). An itinerary with
+         *     limit (`429`), and last a stale `If-Match` (`412`). An itinerary with
          *     nothing to publish is told so before the limit is asked, and a stale tag is
          *     answered only for a publish that would otherwise go through.
          *
@@ -1834,8 +1854,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -1904,8 +1924,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -2470,8 +2490,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -2605,22 +2625,30 @@ export interface paths {
          *     no invoice: how many zones an organization may have published at once is
          *     set by its agreement with Mountaya.
          *
-         *     Refused with 402 for one of four reasons. The first is the one every
+         *     Refused with 402 for one of three reasons. The first is the one every
          *     `studio-embedded` operation shares: the organization does not hold
          *     Embedded Studio. The second is the one every change to an organization's
          *     zones shares: the organization does not hold Map Studio. The third is
          *     publishing's own: the organization does not hold Map Publishing, the
          *     product every published output of a zone belongs to. All three are a
-         *     plain `PAYMENT_REQUIRED`. The fourth is the organization's limit, coded
-         *     `LIMIT_REACHED` at `published-zones`: it already has as many zones
-         *     published as its agreement allows, which is none until the agreement
-         *     names a number, and a higher one is agreed rather than bought. It refuses
-         *     a FIRST publish only: republishing a zone that is already live is never
-         *     refused by it. It holds for publishes sent at the same moment too: two
-         *     requests cannot both take the last place. Taking a zone down is never
-         *     refused for any of the last three, so the one 402
-         *     `deleteZonePublication` declares is the first. A personal zone, owned by
-         *     no organization, is never published, and is refused with a `403`.
+         *     plain `PAYMENT_REQUIRED`. Taking a zone down is never refused for the last
+         *     two, so the one 402 `deleteZonePublication` declares is the first. A
+         *     personal zone, owned by no organization, is never published, and is
+         *     refused with a `403`.
+         *
+         *     Refused with a `429` coded `LIMIT_REACHED` for the organization's limit:
+         *     it already has as many zones published as its agreement allows, which is
+         *     none until the agreement names a number, and a higher one is agreed rather
+         *     than bought. The entry carries a `path`,
+         *     `["request", "params", "zone_id"]`, naming the zone that could not take a
+         *     place, and `extensions.metadata` names the ceiling, `published-zones`,
+         *     with how many it allows and how many are published, so a client says what
+         *     is full without a second read. It carries no `Retry-After`, since no wait
+         *     lifts it: it clears by unpublishing something or by agreeing a higher
+         *     limit. It refuses a FIRST publish only: republishing a zone that is
+         *     already live is never refused by it. It holds for publishes sent at the
+         *     same moment too: two requests cannot both take the last place. Taking a
+         *     zone down is never refused by it.
          *
          *     Refused with 409 when the zone is locked in the collaboration session,
          *     including by the user the session token names: a held lock means an
@@ -2628,7 +2656,7 @@ export interface paths {
          *     a half-finished state. When more than one refusal applies, the missing
          *     Embedded Studio product is answered first (`402`), then the missing Map
          *     Studio product (`402`), then the missing Map Publishing product (`402`),
-         *     then the held lock (`409`), then the published-zone limit (`402`), and
+         *     then the held lock (`409`), then the published-zone limit (`429`), and
          *     last a stale `If-Match` (`412`), so a stale tag is answered only for a
          *     publish that would otherwise go through.
          *
@@ -2827,8 +2855,8 @@ export interface paths {
          *     because it is the live editing session an embedded studio opens on behalf
          *     of a member, not a change feed on a resource.
          *
-         *     Opening the stream is limited to 60 opens per user and 1200 per organization
-         *     per minute, and each open is also a read made with a session token, held to
+         *     Opening the stream is limited to 60 opens a minute per user and 1,200 per
+         *     organization, and each open is also a read made with a session token, held to
          *     the 1200 reads per user and the 6000 per organization per minute every such
          *     read shares; over any of them, the open is a `429` carrying `Retry-After`,
          *     and no stream starts.
@@ -3044,8 +3072,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3165,8 +3193,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3342,8 +3370,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3625,6 +3653,12 @@ export interface paths {
          *       Map Publishing, the Tile API, Embedded Studio and White label are only
          *       ever granted this way. Until then `awaiting_agreement` reads true and
          *       the organization is not asked for a card.
+         *     - Creating it also opens its billing account, whichever of the two ways
+         *       it takes, normally within seconds of the answer and otherwise by the
+         *       next weekly check at the latest: nothing is charged and no subscription
+         *       is opened. Until the account is open, the billing
+         *       operations that need one answer as they do for an organization without
+         *       one, and `postOrganizationBillingProvision` opens it at once.
          *     - The optional `website` seeds the embed domain allowlist from its host, so
          *       a new organization starts restricted to its own site. Omit it and the
          *       allowlist starts empty, which allows every origin to call the API with
@@ -3698,9 +3732,11 @@ export interface paths {
          *     answer the plain `402` `PAYMENT_REQUIRED` while it does not. So a `200`
          *     says the key can open an embed, not that the embed will draw.
          *
-         *     It is rate limited per calling IP address rather than per organization,
-         *     since there is no organization until it answers, an IPv6 address counted
-         *     by its `/64` prefix. The limit is best effort.
+         *     It is limited to 60 requests a minute per calling address rather than per
+         *     organization, since there is no organization until it answers, an IPv6
+         *     address counted by its `/64` prefix. Every request counts, a `404`
+         *     included, and one past the limit is a `429` carrying `Retry-After`, the
+         *     seconds left in the minute. The limit is best effort.
          */
         post: operations["postOrganizationLookup"];
         delete?: undefined;
@@ -3757,8 +3793,8 @@ export interface paths {
          *     the reads made under the key alone; and a share token to 600 per calling
          *     address and then 6000 per organization that owns the link. Past any of them
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has
-         *     presented too many unknown share tokens within the minute.
+         *     moments earlier is refused the same way when its calling address has had
+         *     60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -4141,11 +4177,21 @@ export interface paths {
          *     - Every invitation holds a seat from the moment it is made, and seats count
          *       the organization's members and its unexpired invitations together. One
          *       that would take that count past the seats the organization's agreement
-         *       allows is a 402 coded `LIMIT_REACHED`, whose `extensions.metadata.limit`
+         *       allows is a 429 coded `LIMIT_REACHED`, whose `extensions.metadata.limit`
          *       reads `seats`; an agreement that names no seat limit allows any number.
+         *       Invitations sent at the same moment cannot both take the last seat. It
+         *       clears when a member is removed or leaves, an invitation is declined,
+         *       withdrawn or lapses, or the organization's agreement allows more seats.
          *     - At most 500 invitations wait at once in an organization: one more is a
-         *       403 coded `LIMIT_REACHED`, whose `extensions.metadata.limit` reads
-         *       `pending-invitations`, and which no agreement raises.
+         *       429 coded `LIMIT_REACHED`, whose `extensions.metadata.limit` reads
+         *       `pending-invitations`, and which no agreement raises, so it clears only
+         *       as invitations are answered, withdrawn or lapse.
+         *     - Neither ceiling carries `Retry-After`, since no wait lifts it, and
+         *       `extensions.metadata` carries how many it allows, `allowed`, and how
+         *       many are held, `used`. Nothing is invited. The seats are asked before
+         *       the invitations waiting, and both after every other refusal, so a request
+         *       refused with a `400`, a `409`, or a `403` for the caller's role is
+         *       answered that way whatever is left of either.
          *     - An invitation lapses thirty days after it is made if nobody answers it,
          *       which frees its seat and lets the address be invited again.
          *     - Invitations are limited to 30 per minute for the user the session token
@@ -4352,8 +4398,8 @@ export interface paths {
          *     discards it. It keeps the connection, and any proxy in between, from
          *     closing a quiet stream as idle.
          *
-         *     Opening the stream is limited to 60 opens per user and 1200 per organization
-         *     per minute, and each open is also a read made with a session token, held to
+         *     Opening the stream is limited to 60 opens a minute per user and 1,200 per
+         *     organization, and each open is also a read made with a session token, held to
          *     the 1200 reads per user and the 6000 per organization per minute every such
          *     read shares; over any of them, the open is a `429` carrying `Retry-After`,
          *     and no stream starts.
@@ -5061,8 +5107,15 @@ export interface paths {
          *     them for a headline number, take the `2xx` ones of the `api` and
          *     `embedding` surfaces, `terrain` aside, for what the monthly allowance
          *     counts, or
-         *     compare `2xx` against `5xx` for availability. A combination with usage anywhere in the range carries a
-         *     figure for every day of it, `0` on the days it had none.
+         *     compare `2xx` against `5xx` for availability. A request whose caller went
+         *     away before the server began to answer it, as a map does with the tiles it
+         *     stops waiting for when it moves, is counted nowhere, however long it had
+         *     waited. A caller that leaves once its tile has begun does not change how
+         *     it is counted. A request the server could not finish checking once it
+         *     knew the organization, its own or the one a share link belongs to, is
+         *     answered `500` and counted as a `5xx`. A combination with usage anywhere
+         *     in the range carries a figure for every day of it, `0` on the days it had
+         *     none.
          *     - A session token minted for `api` without a user is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
          *       `studio-embedded` without a user is the `401` a key alone gets. One that
@@ -5138,8 +5191,24 @@ export interface paths {
          *     check; the other metrics count the work one kind of call did, so each
          *     appears only beside the operation that can emit it. A refused request
          *     records `requests` alone, because the work the other metrics count never
-         *     happened, and one refused before it named an operation is counted under
-         *     `unknown`, whose description says which refusals are counted nowhere.
+         *     happened, and one refused before any operation ran is counted under each
+         *     operation its document names. `UsageDataResourceType` says which refusals
+         *     are counted nowhere. A request whose caller went away before the server
+         *     began to answer it, by closing its connection or cancelling the request,
+         *     is counted nowhere, however long it had waited, since its answer reached
+         *     nobody. A caller that leaves once its answer has begun does not change how
+         *     it is counted. A request too slow is the server's to fail: one answered
+         *     `504` because its time budget ran out is counted as a `5xx`. So is one the
+         *     server could not finish checking once it knew the organization, answered
+         *     `500`, on the surface its session token was minted for, and a root field
+         *     that fails once its operation has run, its answer included, is counted as
+         *     the failure it was answered with, never as the success its work reached
+         *     first. A call through Mountaya's MCP server is counted as the same call
+         *     made to this API directly, its refusals included. One the MCP server could
+         *     not deliver to this API once it held a session for it, this API
+         *     unreachable or what stands in front of it answering in its place, is
+         *     counted as a `5xx` on the `mcp` surface; one it could get no session for
+         *     names no organization, and is counted nowhere.
          *     - A session token minted for `api` without a user is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
          *       `studio-embedded` without a user is the `401` a key alone gets. One that
@@ -5578,7 +5647,8 @@ export interface paths {
          *     - Owner or admin only (403 otherwise), and refused for an organization whose
          *       billing is settled by its agreement with Mountaya (403).
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers
          *       409, and nothing is written.
          *     - A tax identifier the payment provider refuses is a 400 at `tax_id.value`,
          *       or at `tax_id.type` when the type is at fault, and nothing is changed: the
@@ -5632,8 +5702,7 @@ export interface paths {
          * @description Returns the organization's invoices, most recent first, each with its
          *     number, date, total, what is still owed, and the links a payer follows to
          *     view or download it. Amounts are in the currency's minor unit and are
-         *     reported as the payment provider holds them: nothing here is recomputed,
-         *     except that a void invoice reports nothing owed.
+         *     reported as the payment provider holds them: nothing here is recomputed.
          *     - A session token minted for `api` without a user is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
          *       `studio-embedded` without a user is the `401` a key alone gets. One that
@@ -5641,13 +5710,21 @@ export interface paths {
          *       role in the organization, and is a 403 otherwise. The path names the key's
          *       own organization: another is a 403, whether or not it exists.
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers 404.
-         *     - The history is empty until the organization's first card opens its
-         *       Data API subscription. From then it grows by one invoice for each billing
-         *       period the subscription is in force, a period running from the day of
-         *       the month it opened to the same day of the next, each billing the Data
-         *       API requests of the period that has just closed, and by the closing
-         *       invoice of a subscription that ends. It never shrinks.
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers 404.
+         *     - For a self-serve organization, the history is empty until its first
+         *       card opens its Data API subscription. From then it grows by one invoice
+         *       for each billing period the subscription is in force, a period running
+         *       from the day of the month it opened to the same day of the next, each
+         *       billing the Data API requests of the period that has just closed, and by
+         *       the closing invoice of a subscription that ends. It never shrinks.
+         *     - For an organization billed by its agreement with Mountaya, or awaiting
+         *       one, the history holds the invoices issued to it and never a draft, so
+         *       `status=draft` lists none for it. Its invoices carry no
+         *       `hosted_invoice_url`: it settles them as its agreement says, never through
+         *       the payment provider's page, and downloads each one as a PDF.
+         *     - A void invoice is never listed: it was withdrawn and nobody owes it, so
+         *       `status=void` lists none.
          *     - `status` keeps the invoices that stand at it, so `status=open` lists
          *       what is still to be paid.
          *     - The listing is paged, 50 invoices to a page unless `limit` says
@@ -5710,7 +5787,8 @@ export interface paths {
          *       role in the organization, and is a 403 otherwise. The path names the key's
          *       own organization: another is a 403, whether or not it exists.
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers 404.
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers 404.
          *     - The listing is paged, 50 methods to a page unless `limit` says
          *       otherwise, the most recently saved first; the order is not the
          *       caller's to choose, so the listing takes no `sort`. Send the page's
@@ -5838,7 +5916,8 @@ export interface paths {
          *       `postOrganizationBillingPaymentMethodSetup`; sending the same intent
          *       again is answered the same way until it succeeds.
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers 409.
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers 409.
          *     - A method that settles slowly, such as a SEPA Direct Debit mandate, is
          *       accepted while it is still confirming: it is saved and returned with
          *       `is_default` false, and the subscription is left as it was. It becomes
@@ -5907,7 +5986,8 @@ export interface paths {
          *     - Owner or admin only (403 otherwise), and refused for an organization whose
          *       billing is settled by its agreement with Mountaya (403).
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers 409.
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers 409.
          *
          *     The payment provider is asked as the call is made, so it is limited,
          *     together with the six other billing writes this document's introduction
@@ -5981,7 +6061,8 @@ export interface paths {
          *       while its Data API subscription is in force, a key's Data API request
          *       then answers 402 until another is saved.
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers 404.
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers 404.
          *
          *     The payment provider is asked as the call is made, so it is limited,
          *     together with the six other billing writes this document's introduction
@@ -6046,7 +6127,8 @@ export interface paths {
          *       its methods is a 404, whether it names another organization's method or
          *       nothing at all, and the two answer alike.
          *     - The organization must already have a billing account, which
-         *       `postOrganizationBillingProvision` opens. One that does not answers 404.
+         *       creating the organization opens, or `postOrganizationBillingProvision` when
+         *       it comes first. One that does not answers 404.
          *     - Every subscription that is charged automatically and has not ended moves
          *       onto this method, and the invoices such a subscription still has
          *       outstanding are charged to it at once. A charge the issuer refuses does
@@ -6244,7 +6326,13 @@ export interface paths {
          *     - Each calling address, an IPv6 address counted by its `/64` prefix, may
          *       fail 60 times a minute. Only a request that fails counts toward it, so a
          *       backend minting tokens for many users from one address is never held to
-         *       it while its requests succeed.
+         *       it while its requests succeed. A request Mountaya's MCP server forwards
+         *       is counted against the address of the person it acts for, which the
+         *       server forwards, rather than against the server's own, and that address
+         *       may fail 6,000 times a minute there: an assistant reaches the MCP server
+         *       from a few addresses its provider shares among all its users, so one
+         *       organization's failing key would otherwise lock out every other
+         *       organization's sessions behind the same address.
          *     - Each secret key may fail 10 times a minute with a `401`, `403` or `404`.
          *       Past that it is refused for the rest of the minute, even on a request
          *       that is otherwise correct: a deployment pairing its secret key with a
@@ -6344,7 +6432,7 @@ export interface components {
          */
         UnauthorizedResponse: components["schemas"]["Errors"];
         /**
-         * @description The organization's account does not cover this call: it does not hold a product the call needs, the call would go past a limit its agreement sets, or the call would open the Data API subscription with no payment method to bill it on. Not a permissions failure and not retryable: it clears when the account changes, not when the request does.
+         * @description The organization's account does not cover this call: it does not hold a product the call needs, or the call would open the Data API subscription with no payment method to bill it on or while an earlier invoice is still owed. Not a permissions failure and not retryable: it clears when the account changes, not when the request does. A ceiling is never this: it is the `429` coded `LIMIT_REACHED`.
          * @example {
          *       "errors": [
          *         {
@@ -6414,7 +6502,7 @@ export interface components {
          */
         PayloadTooLargeResponse: components["schemas"]["Errors"];
         /**
-         * @description A limit on the requests this operation is held to is spent. The answer carries `Retry-After`, the whole seconds until the limit lifts: wait that long and send the request again.
+         * @description A limit on the requests this operation is held to is spent. The answer carries `Retry-After`, the whole seconds until the limit lifts: wait that long and send the request again. On an operation whose description names a ceiling, an entry coded `LIMIT_REACHED` refuses that ceiling instead, named at `extensions.metadata`, and the answer carries no `Retry-After`, since no wait lifts a ceiling.
          * @example {
          *       "errors": [
          *         {
@@ -7447,10 +7535,10 @@ export interface components {
          *       "provider": "anthropic",
          *       "label": "Anthropic",
          *       "models": [
-         *         "claude-opus-5",
-         *         "claude-sonnet-5"
+         *         "claude-opus-5-5",
+         *         "claude-sonnet-5-5"
          *       ],
-         *       "default_model": "claude-sonnet-5",
+         *       "default_model": "claude-sonnet-5-5",
          *       "credential_fields": [
          *         {
          *           "key": "api_key",
@@ -7489,7 +7577,7 @@ export interface components {
          *     object, and cannot start an agent run.
          * @example {
          *       "provider": "anthropic",
-         *       "model": "claude-sonnet-5",
+         *       "model": "claude-sonnet-5-5",
          *       "base_url": null,
          *       "credential_hint": "IjkL",
          *       "etag": "\"d2\""
@@ -7533,7 +7621,7 @@ export interface components {
          *     submit it.
          * @example {
          *       "provider": "anthropic",
-         *       "model": "claude-sonnet-5",
+         *       "model": "claude-sonnet-5-5",
          *       "credential": {
          *         "api_key": "sk-ant-api03-REPLACE_ME"
          *       }
@@ -7586,7 +7674,7 @@ export interface components {
          *     fields: delete the configuration and create one to switch providers. Only
          *     owners and admins may submit it.
          * @example {
-         *       "model": "claude-opus-5"
+         *       "model": "claude-opus-5-5"
          *     }
          */
         AiProviderConfigUpdateParams: {
@@ -9437,9 +9525,10 @@ export interface components {
             etag?: string | undefined;
         };
         /**
-         * @description Which ceiling a refusal coded `LIMIT_REACHED` met, at `extensions.metadata`,
-         *     with the figures it was read against, so a client can say what is full
-         *     without a second read.
+         * @description Which ceiling a refusal coded `LIMIT_REACHED` met, at `extensions.metadata`
+         *     of its `429`, with the figures it was read against, so a client can say what
+         *     is full without a second read. That `429` carries no `Retry-After`: no wait
+         *     lifts a ceiling.
          * @example {
          *       "limit": "seats",
          *       "allowed": 10,
@@ -10008,11 +10097,14 @@ export interface components {
          *     it and is never counted: not toward the Data API's per-minute limit, not
          *     toward its monthly allowance, and not among the requests its subscription
          *     invoices. The writes that run it are limited on their own, as this
-         *     document's introduction lists. The routing engine can still
-         *     refuse inputs that pass the checks below, and its `400` then names
-         *     the isochrone input rather than a `source` path: `locations` for an origin
-         *     it cannot place on its network, `activity` for an activity it cannot route,
-         *     and no field at all for a limit of its own.
+         *     document's introduction lists. An origin no way of the activity lies near,
+         *     placed as a waypoint of the activity is, on the ways it routes on, is refused
+         *     with a `400` that names the isochrone input rather than a `source` path,
+         *     `locations` and the origin's index, `0`, and so is an activity that has no
+         *     routing, `activity`. Any other failure of the computation is a `500`, recorded as a
+         *     failed `requests` with no `polygons`: the routing engine failing or refusing
+         *     a request within these checks, a limit of its own included, and a polygon it
+         *     answers malformed.
          * @example {
          *       "kind": "isochrones",
          *       "activity": "hiking-and-trail",
@@ -10792,11 +10884,18 @@ export interface components {
          *     renderer needs the encoding, bounds and zoom range before it can decode a
          *     single pixel.
          * @example {
+         *       "id": "55763749-32b4-42d5-9f62-b6c51ef54d99",
          *       "tile_size": 512,
          *       "url": "https://tiles.mountaya.com/v1/elevation/tiles.json"
          *     }
          */
         Elevation: {
+            /**
+             * Format: uuid
+             * @description Identifier of the elevation raster. It belongs to no terrain, so it has an
+             *     identifier of its own, which stays the same across releases.
+             */
+            id: string;
             /**
              * @description The tile size to declare when this source is added to a map. Only one
              *     value is served, and declaring a different one offsets every zoom level.
@@ -13050,6 +13149,7 @@ export interface components {
          *     offers a terrain offers the heights that terrain is drawn against.
          * @example {
          *       "elevation": {
+         *         "id": "55763749-32b4-42d5-9f62-b6c51ef54d99",
          *         "tile_size": 512,
          *         "url": "https://tiles.mountaya.com/v1/elevation/tiles.json"
          *       },
@@ -13302,11 +13402,11 @@ export interface components {
              *     Tile API holds every overlay tile to it. The Tile API's own catalog,
              *     `getTileLayers`, lists only those, dropping a group left with none; the
              *     Map Studio API's `getLayers` lists every overlay whatever the allowlist
-             *     says. From Mountaya's web application the groups follow the studio scope
-             *     `organization_id` names: the points of interest alone in the person's own
-             *     space and in an organization that does not hold Map Studio, and every
-             *     overlay in one that does. The Tile API draws the same set for the same
-             *     scope.
+             *     says. From Mountaya's web application both list every overlay, in the
+             *     person's own space and in each organization they are a member of, while
+             *     the Tile API draws in the studio scope `organization_id` names: the points
+             *     of interest alone in the person's own space and in an organization that
+             *     does not hold Map Studio, and every overlay in one that does.
              */
             overlays: components["schemas"]["CategoryOverlays"][];
             /** @description The terrain base maps a caller can draw itineraries and zones on. */
@@ -14158,8 +14258,9 @@ export interface components {
         /**
          * @description A ceiling a write can meet, as `limit` names it on the
          *     `ResponseMetadataLimitReached` of every refusal coded `LIMIT_REACHED`. Each
-         *     is a count of something the organization or the person holds, never a rate:
-         *     a rate is a `429`.
+         *     is a count of something the organization or the person holds, never a rate,
+         *     and each is refused with a `429` that carries no `Retry-After`, since no wait
+         *     lifts it: something is freed, or the organization's agreement changes.
          * @example seats
          * @enum {string}
          */
@@ -14666,7 +14767,8 @@ export interface components {
          * @description An invoice on the organization's billing account, open or already settled.
          *     Amounts are in the currency's minor unit, for example cents. The two links
          *     are where the payer views and downloads the document, and neither is present
-         *     while an invoice is still a draft.
+         *     while an invoice is still a draft. An organization billed by its agreement
+         *     with Mountaya, or awaiting one, is given the PDF alone.
          * @example {
          *       "id": "in_1QeChamonix",
          *       "number": "MTYA-0042",
@@ -14718,8 +14820,10 @@ export interface components {
             status: components["schemas"]["InvoiceStatus"];
             /**
              * Format: uri
-             * @description A link the payer follows to view and settle the invoice. Absent while the
-             *     invoice is a draft.
+             * @description A link the payer follows to view and settle the invoice online. Absent
+             *     while the invoice is a draft, and on every invoice of an organization
+             *     billed by its agreement with Mountaya, or awaiting one, which settles its
+             *     invoices as the agreement says rather than online.
              */
             hosted_invoice_url?: string | undefined;
             /**
@@ -14739,8 +14843,10 @@ export interface components {
          *     status, which is not something this contract gets to refuse on its behalf.
          *
          *     `hosted_invoice_url` and `invoice_pdf` are absent while the status is `draft`
-         *     and carry a link from `open` onwards, so a client that renders a pay button
-         *     reads this field before it reads either of those.
+         *     and carry a link from `open` onwards (`hosted_invoice_url` never does for an
+         *     organization billed by its agreement with Mountaya, or awaiting one), so a
+         *     client that renders a pay button reads this field and offers the button only
+         *     when `hosted_invoice_url` is present.
          * @example paid
          * @enum {string}
          */
@@ -15312,10 +15418,41 @@ export interface components {
          *     case as every enum published here is: lowercase, with a hyphen before each
          *     capital, so the field `reverseGeocode` is reported as `reverse-geocode` and
          *     `terrainProfile` as `terrain-profile`.
+         *
+         *     Every figure names the operation its request asked for, a request refused
+         *     or failed before any operation ran included: such a request is counted once
+         *     under each root field its document names, at most four, the most one
+         *     operation can carry, as a `requests` figure. A root field its document
+         *     leaves out with `@skip(if: true)` or `@include(if: false)` written as a
+         *     literal names nothing; one whose condition is a variable is counted. The
+         *     refusals so counted are three. A refusal in the checks that run before any
+         *     operation, on the products the organization holds, the key's scope, a
+         *     missing payment method or the rate limit, and a refusal of a document that
+         *     does not validate against the schema are named from the body as it was
+         *     sent, when it is at most 16 KiB and its document at most 1,000 tokens: a
+         *     longer one is not cut short and named, it names nothing. A refusal by the
+         *     GraphQL protocol of an operation the server parsed and validated is named
+         *     from that operation, whatever its size: variables that do not match what
+         *     the operation declares, an operation over the complexity ceiling or nested
+         *     deeper than the server admits, and an enum value spelled in another case.
+         *     The variables refusal is a `422`, or a `400` under
+         *     `application/graphql-response+json`; the others arrive in a `200` and are
+         *     counted as a `4xx`, since nothing was served. A request that names no
+         *     operation is counted nowhere: a body over 32 MiB, the `413`; a request
+         *     asking to upgrade its connection, a body not sent as `application/json` or
+         *     one that does not decode as a JSON object, the `400`; and, for the first two
+         *     refusals above, a body over 16 KiB, a document that does not parse or holds
+         *     more than 1,000 tokens, one sent as a hash that is not a SHA-256 or that the
+         *     server does not hold, one whose operation cannot be selected (an
+         *     `operationName` it does not hold, or several operations and none named), or
+         *     one whose root fields are no Data API operation. A persisted-query miss,
+         *     `PERSISTED_QUERY_NOT_FOUND`, is not counted either: the client sends the
+         *     document straight after it, and that request is the one counted. Nor is a
+         *     request refused for its key, its session token or its calling page.
          * @example directions
          * @enum {string}
          */
-        UsageDataResourceType: "search" | "geocode" | "reverse-geocode" | "pois" | "directions" | "suggestions" | "matrix" | "isochrones" | "analyze-geometry" | "terrain-samples" | "terrain-profile" | "terrain-grid" | "itinerary" | "export-itinerary" | "unknown";
+        UsageDataResourceType: "search" | "geocode" | "reverse-geocode" | "pois" | "directions" | "suggestions" | "matrix" | "isochrones" | "analyze-geometry" | "terrain-samples" | "terrain-profile" | "terrain-grid" | "itinerary" | "export-itinerary";
         /**
          * @description Where a day's data usage was made. Only `api` and `mcp`, the organization's
          *     own clients, count toward the Data API's per-minute limit, its monthly
@@ -15348,7 +15485,10 @@ export interface components {
          *     as `200` with an `errors` array, and it is classified here from that entry's
          *     `extensions.code`, so a failure upstream of the answer reads `5xx` on both
          *     surfaces. Availability is `2xx / (2xx + 5xx)`; `4xx` is excluded, because a
-         *     malformed request is not an outage.
+         *     malformed request is not an outage. A request whose caller went away before
+         *     its answer began is counted under no class, however long it had waited: a
+         *     request too slow is the server's to fail, at its own time budget, as the
+         *     `504` counted `5xx`.
          * @example 2xx
          * @enum {string}
          */
@@ -15358,10 +15498,18 @@ export interface components {
          *     follow the tile routes, which is why two of them are plural: `itineraries` is
          *     the aggregate layer covering every itinerary, where `itinerary` is one
          *     itinerary's own geometry.
+         *
+         *     Every figure names the resource its request asked for, a request refused or
+         *     failed in the checks before its route ran included, on the products the
+         *     organization's agreement grants, the key's scope or the rate limit: it is
+         *     recorded under the resource its address names. A request that names none is
+         *     counted nowhere: an address no route serves, an identifier that does not
+         *     parse, and an overlay or a terrain the catalog does not list. Nor is a
+         *     request refused for its key, its session token or its calling page.
          * @example itinerary
          * @enum {string}
          */
-        UsageTileResourceType: "itinerary" | "itineraries" | "zones" | "overlay" | "collection" | "terrain" | "unknown";
+        UsageTileResourceType: "itinerary" | "itineraries" | "zones" | "overlay" | "collection" | "terrain";
         /**
          * @description Which surface a tile request arrived from. `api`, the organization's own
          *     clients, and `embedding`, the Mountaya-hosted embed drawing under one of its
@@ -18144,6 +18292,45 @@ export interface components {
             };
         };
         /**
+         * @description A limit or a ceiling refused the request, and nothing was done. Its entry
+         *     says which.
+         *
+         *     `TOO_MANY_REQUESTS`: a limit counted over a window is spent, one this
+         *     document's introduction lists or the operation's description names.
+         *     `Retry-After` says how long until it lifts; wait that long, with a little
+         *     jitter of your own, and send the request again. Where the operation takes
+         *     an `Idempotency-Key`, a write sent again with the same key runs once.
+         *
+         *     `LIMIT_REACHED`: a ceiling the operation's description names is reached, a
+         *     count of something the organization or the person holds rather than a
+         *     rate. `extensions.metadata` names the ceiling, with how many it allows and
+         *     how many are held, and no `Retry-After` is sent, since no wait lifts it:
+         *     the same request is refused the same way until something is freed or the
+         *     organization's agreement allows more, so it is not sent again as it is. The
+         *     refusal is not kept for the request's `Idempotency-Key`, so the same request
+         *     sent with that key once a place is free runs then.
+         */
+        TooManyRequestsOrLimitReached: {
+            headers: {
+                "Retry-After": components["headers"]["LimitReachedRetryAfter"];
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TooManyRequestsResponse"] & {
+                    /**
+                     * @description The envelope's second half, everything the answer carries that
+                     *     is not the answer itself. Here that is `metadata`, the ceiling
+                     *     the request met with its figures, on the refusal coded
+                     *     `LIMIT_REACHED` alone.
+                     */
+                    extensions?: {
+                        metadata?: components["schemas"]["ResponseMetadataLimitReached"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        /**
          * @description `If-Match` named a version the resource has moved on from: somebody changed
          *     it after the caller read it. Nothing was changed. The one entry is coded
          *     `PRECONDITION_FAILED`, and `ETag` carries the current version, so read the
@@ -18445,7 +18632,10 @@ export interface components {
          *     value. It is spelled `used_publishable_key` rather than `publishable_key`
          *     because the shorter name is how a credential is presented on a query string,
          *     and a filter that collided with it would change who the request is
-         *     authenticated as.
+         *     authenticated as. The `studio-online` and `share` figures are drawn by pages
+         *     of Mountaya's web application, under a key of its own rather than one of the
+         *     organization's, so a filter on one of the organization's keys leaves them
+         *     out.
          * @example pk_9f3c2a71b845d0e4c7a6b3f180d92e5a
          */
         UsagePublishableKeyQuery: string;
@@ -18576,9 +18766,13 @@ export interface components {
          *     counted in, so it is at most 60; for a daily bound, such as the
          *     organizations one user creates or the invitations one organization sends,
          *     to the next day in UTC, so it is at most 86400; for a spent monthly
-         *     allowance, to the next calendar month in UTC. Send the request again once
-         *     it has passed, with a little jitter of your own; a request sent before then
-         *     is refused again and counts toward the same window.
+         *     allowance, to the start of the organization's next billing period, the
+         *     first day after the days its Data API subscription's current invoice
+         *     bills, the next occurrence of the day of the month its agreement names, or
+         *     else the first day of the next calendar month, each at midnight in UTC.
+         *     Send the request again once it has passed, with a little jitter of your
+         *     own; a request sent before then is refused again and counts toward the
+         *     same window.
          * @example 17
          */
         RetryAfter: number;
@@ -18589,6 +18783,16 @@ export interface components {
          * @example 1
          */
         IdempotencyRetryAfter: number;
+        /**
+         * @description Present when the entry is coded `TOO_MANY_REQUESTS`, a limit counted over a
+         *     window: the whole seconds until it lifts, rounded up, so it is at least 1,
+         *     counted as on every other `429`, to the end of the minute for a per-minute
+         *     limit and to the next day in UTC for a daily bound. Absent when the entry is
+         *     coded `LIMIT_REACHED`, a ceiling, which lifts when something is freed or the
+         *     organization's agreement changes and never by waiting.
+         * @example 17
+         */
+        LimitReachedRetryAfter: number;
         /**
          * @description `true` when this answer is the stored answer to an earlier request carrying
          *     the same `Idempotency-Key`, replayed rather than run again. Absent on an
@@ -19284,13 +19488,14 @@ export interface operations {
                 };
             };
             /**
-             * @description The run has already ended, for a reason other than the provider's rate
-             *     limit (that one is the **502**): it went quiet and completed, was closed,
-             *     exhausted its budget, was stopped for looping, or failed. Only a
-             *     `user-message` or a `close` is refused this way, with the code
-             *     `CONFLICT`; a `tool-result`, a `confirm` or a `manifest-update` to an
-             *     ended run is accepted with 202. The conversation takes no more input,
-             *     so start a new run with `postAgentRun`.
+             * @description The run has already ended: it went quiet and completed, was closed,
+             *     exhausted its budget, was stopped for looping, failed, or was ended by
+             *     the rate limit of the organization's AI provider, after which a new run
+             *     is best started after a short wait. Only a `user-message` or a `close`
+             *     is refused this way, with the code `CONFLICT`; a `tool-result`, a
+             *     `confirm` or a `manifest-update` to an ended run is accepted with 202.
+             *     The conversation takes no more input, so start a new run with
+             *     `postAgentRun`.
              *
              *     A request carrying the same `Idempotency-Key` as one still running is
              *     refused here too: its entry is coded `IDEMPOTENCY_KEY_IN_USE` and it
@@ -19354,7 +19559,6 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
             504: components["responses"]["GatewayTimeout"];
         };
     };
@@ -19507,9 +19711,24 @@ export interface operations {
                     "application/json": components["schemas"]["NotFoundResponse"];
                 };
             };
+            /**
+             * @description The run has already ended, by the rate limit of the organization's AI
+             *     provider, so no stream is opened and its closing frames are not
+             *     replayed. The run takes no more input: after a short wait, start a new
+             *     run with `postAgentRun`. A run that ended any other way opens its
+             *     stream, which replays what it still holds and closes.
+             */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictResponse"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
         };
     };
     postAgentRunFeedback: {
@@ -20123,14 +20342,9 @@ export interface operations {
              *     token names is not a member of the key's organization, or holds a role
              *     there that reads only, or `organization_id` names an organization other
              *     than the key's own, whether or not it exists. A user outside the
-             *     organization and a member without the role answer alike. A personal
-             *     itinerary, which only Mountaya's web application creates, is refused
-             *     here as well when its person already keeps three, and that entry alone
-             *     carries the code `LIMIT_REACHED`, so a client tells the ceiling from a
-             *     refused credential by its code: `extensions.metadata` names the
-             *     ceiling, `personal-itineraries`, with what it allows and what is held.
-             *     The blanket refusal in this document's introduction, an `Origin` or
-             *     `Referer` the organization does not allow, answers here as well.
+             *     organization and a member without the role answer alike. The blanket
+             *     refusal in this document's introduction, an `Origin` or `Referer` the
+             *     organization does not allow, answers here as well.
              */
             403: {
                 headers: {
@@ -20139,17 +20353,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ForbiddenResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries
-                         *     that is not the answer itself. Here that is `metadata`, the
-                         *     ceiling the refusal met with its figures, present only on
-                         *     the entry coded `LIMIT_REACHED`.
-                         */
-                        extensions?: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["ForbiddenResponse"];
                 };
             };
             /**
@@ -20217,7 +20421,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["PayloadTooLarge"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -20404,14 +20608,9 @@ export interface operations {
              *     token names is not a member of the key's organization, or holds a role
              *     there that reads only, or `organization_id` names an organization other
              *     than the key's own, whether or not it exists. A user outside the
-             *     organization and a member without the role answer alike. A preview into
-             *     the personal space, which only Mountaya's web application makes, is
-             *     refused here as well when its person already keeps three personal
-             *     itineraries, as the confirm would be, and that entry alone carries the
-             *     code `LIMIT_REACHED`: `extensions.metadata` names the ceiling,
-             *     `personal-itineraries`, with what it allows and what is held. The
-             *     blanket refusal in this document's introduction, an `Origin` or
-             *     `Referer` the organization does not allow, answers here as well.
+             *     organization and a member without the role answer alike. The blanket
+             *     refusal in this document's introduction, an `Origin` or `Referer` the
+             *     organization does not allow, answers here as well.
              */
             403: {
                 headers: {
@@ -20420,17 +20619,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ForbiddenResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries
-                         *     that is not the answer itself. Here that is `metadata`, the
-                         *     ceiling the refusal met with its figures, present only on
-                         *     the entry coded `LIMIT_REACHED`.
-                         */
-                        extensions?: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["ForbiddenResponse"];
                 };
             };
             /**
@@ -20463,7 +20652,7 @@ export interface operations {
                     "application/json": components["schemas"]["PayloadTooLargeResponse"];
                 };
             };
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -20612,15 +20801,9 @@ export interface operations {
              *     token names is not a member of the key's organization, or holds a role
              *     there that reads only, or `organization_id` names an organization other
              *     than the key's own, whether or not it exists. A user outside the
-             *     organization and a member without the role answer alike. An import into
-             *     the personal space, which only Mountaya's web application makes, is
-             *     refused here as well when its person already keeps three personal
-             *     itineraries, and that entry alone carries the code `LIMIT_REACHED`, so a
-             *     client tells the ceiling from a refused credential by its code:
-             *     `extensions.metadata` names the ceiling, `personal-itineraries`, with
-             *     what it allows and what is held. The blanket refusal in this document's
-             *     introduction, an `Origin` or `Referer` the organization does not allow,
-             *     answers here as well.
+             *     organization and a member without the role answer alike. The blanket
+             *     refusal in this document's introduction, an `Origin` or `Referer` the
+             *     organization does not allow, answers here as well.
              */
             403: {
                 headers: {
@@ -20629,17 +20812,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ForbiddenResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries
-                         *     that is not the answer itself. Here that is `metadata`, the
-                         *     ceiling the refusal met with its figures, present only on
-                         *     the entry coded `LIMIT_REACHED`.
-                         */
-                        extensions?: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["ForbiddenResponse"];
                 };
             };
             /**
@@ -20705,7 +20878,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["PayloadTooLarge"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -24600,15 +24773,9 @@ export interface operations {
              *     token names is not a member of the key's organization, or holds a role
              *     there that reads only, or `organization_id` names an organization other
              *     than the key's own, whether or not it exists. A user outside the
-             *     organization and a member without the role answer alike. A copy into the
-             *     personal space, which only Mountaya's web application makes, is refused
-             *     here as well when its person already keeps three personal itineraries,
-             *     and that entry alone carries the code `LIMIT_REACHED`, so a client tells
-             *     the ceiling from a refused credential by its code: `extensions.metadata`
-             *     names the ceiling, `personal-itineraries`, with what it allows and what
-             *     is held. The blanket refusal in this document's introduction, an
-             *     `Origin` or `Referer` the organization does not allow, answers here as
-             *     well.
+             *     organization and a member without the role answer alike. The blanket
+             *     refusal in this document's introduction, an `Origin` or `Referer` the
+             *     organization does not allow, answers here as well.
              */
             403: {
                 headers: {
@@ -24617,17 +24784,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ForbiddenResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries
-                         *     that is not the answer itself. Here that is `metadata`, the
-                         *     ceiling the refusal met with its figures, present only on
-                         *     the entry coded `LIMIT_REACHED`.
-                         */
-                        extensions?: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["ForbiddenResponse"];
                 };
             };
             /**
@@ -24696,7 +24853,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["PayloadTooLarge"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -24827,7 +24984,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /**
-             * @description A `402`, for one of four reasons. The first is the one every
+             * @description A `402`, for one of three reasons. The first is the one every
              *     `studio-embedded` operation shares: the organization does not hold
              *     Embedded Studio, the product the scope belongs to, checked before
              *     the key's scopes and before every refusal below. The second is the one
@@ -24836,24 +24993,11 @@ export interface operations {
              *     organization does not hold Map Publishing, the product every published
              *     output of an itinerary belongs to, its share links, its hosted embed
              *     and its downloads. All three are plain, with no per-entry refinement
-             *     and no `extensions`.
-             *
-             *     The fourth is the organization's limit: it already has as many
-             *     itineraries published as its agreement allows, which is none until the
-             *     agreement names a number. That limit refuses only a FIRST publish, so
-             *     republishing an itinerary that is already live is never refused by it.
-             *     Its entry carries the code `LIMIT_REACHED` and a `path`,
-             *     `["request", "params", "itinerary_id"]`, naming the itinerary that
-             *     could not take a place, and `extensions.metadata` names the ceiling,
-             *     `published-itineraries`, with how many it allows and how many are
-             *     published, so a client tells the limit from a missing product by its
-             *     code and says what is full without a second read.
-             *
-             *     The first three clear when the organization's agreement includes the
-             *     product, and the last by unpublishing something or by agreeing a higher
-             *     limit. Taking an itinerary down is never refused for any of the last
-             *     three, so the one 402 `deleteItineraryPublication` declares is the
-             *     first.
+             *     and no `extensions`, and each clears when the organization's agreement
+             *     includes the product. Taking an itinerary down is never refused for the
+             *     last two, so the one 402 `deleteItineraryPublication` declares is the
+             *     first. The organization's published-itineraries limit is not a `402`:
+             *     it is the `429` coded `LIMIT_REACHED`.
              */
             402: {
                 headers: {
@@ -24862,17 +25006,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaymentRequiredResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries
-                         *     that is not the answer itself. Here that is `metadata`, the
-                         *     ceiling the publish met with its figures, present only on
-                         *     the entry coded `LIMIT_REACHED`.
-                         */
-                        extensions?: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["PaymentRequiredResponse"];
                 };
             };
             /**
@@ -24974,7 +25108,7 @@ export interface operations {
                 };
             };
             412: components["responses"]["PreconditionFailed"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -27872,7 +28006,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /**
-             * @description A `402`, for one of four reasons. The first is the one every
+             * @description A `402`, for one of three reasons. The first is the one every
              *     `studio-embedded` operation shares: the organization does not hold
              *     Embedded Studio, the product the scope belongs to, checked before
              *     the key's scopes and before every refusal below. The second is the one
@@ -27881,23 +28015,11 @@ export interface operations {
              *     does not hold Map Publishing, the product every published output of a
              *     zone belongs to, its published reads and tiles and Mountaya's hosted
              *     embed. All three are plain, with no per-entry refinement and no
-             *     `extensions`.
-             *
-             *     The fourth is the organization's limit: it already has as many zones
-             *     published as its agreement allows, which is none until the agreement
-             *     names a number. That limit refuses only a FIRST publish, so
-             *     republishing a zone that is already live is never refused by it. Its
-             *     entry carries the code `LIMIT_REACHED` and a `path`,
-             *     `["request", "params", "zone_id"]`, naming the zone that could not
-             *     take a place, and `extensions.metadata` names the ceiling,
-             *     `published-zones`, with how many it allows and how many are published,
-             *     so a client tells the limit from a missing product by its code and says
-             *     what is full without a second read.
-             *
-             *     The first three clear when the organization's agreement includes the
-             *     product, and the last by unpublishing something or by agreeing a higher
-             *     limit. Taking a zone down is never refused for any of the last three,
-             *     so the one 402 `deleteZonePublication` declares is the first.
+             *     `extensions`, and each clears when the organization's agreement
+             *     includes the product. Taking a zone down is never refused for the last
+             *     two, so the one 402 `deleteZonePublication` declares is the first. The
+             *     organization's published-zones limit is not a `402`: it is the `429`
+             *     coded `LIMIT_REACHED`.
              */
             402: {
                 headers: {
@@ -27906,17 +28028,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaymentRequiredResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries
-                         *     that is not the answer itself. Here that is `metadata`, the
-                         *     ceiling the publish met with its figures, present only on
-                         *     the entry coded `LIMIT_REACHED`.
-                         */
-                        extensions?: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["PaymentRequiredResponse"];
                 };
             };
             /**
@@ -28011,7 +28123,7 @@ export interface operations {
                 };
             };
             412: components["responses"]["PreconditionFailed"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -33168,39 +33280,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /**
-             * @description A `402` whose entry carries the code `LIMIT_REACHED`, with
-             *     `extensions.metadata.limit` reading `seats`: the invitation would take
-             *     the organization past the seats its agreement allows, a ceiling rather
-             *     than a product the organization does not hold. Seats count the members
-             *     and the unexpired invitations together, and `extensions.metadata`
-             *     carries how many are `allowed` and how many are `used`. Invitations
-             *     sent at the same moment cannot both take the last seat. Nothing is
-             *     invited. It clears when a member is removed or leaves, an invitation is
-             *     declined, withdrawn or lapses, or the organization's agreement allows
-             *     more seats. The other refusals are checked first, so a request refused
-             *     with a `400`, a `409`, or a `403` for the caller's role is answered
-             *     that way whatever the seats left.
-             */
-            402: {
-                headers: {
-                    "X-Request-Id": components["headers"]["XRequestId"];
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentRequiredResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries that is
-                         *     not the answer itself. Here that is `metadata`, the ceiling met
-                         *     and the figures it was read against.
-                         */
-                        extensions: {
-                            metadata: components["schemas"]["ResponseMetadataLimitReached"];
-                        };
-                    };
-                };
-            };
-            /**
              * @description The credential is valid and this operation is not open to it: the key
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the user the
@@ -33212,12 +33291,6 @@ export interface operations {
              *     member without the role answer alike. The blanket refusal in this
              *     document's introduction, an `Origin` or `Referer` the organization does
              *     not allow, answers here as well.
-             *
-             *     It is also a `403` whose entry carries the code `LIMIT_REACHED`, with
-             *     `extensions.metadata.limit` reading `pending-invitations`, when 500
-             *     invitations are already waiting in the organization. No agreement
-             *     raises that ceiling, so it clears only as invitations are answered,
-             *     withdrawn or lapse. Nothing is invited.
              */
             403: {
                 headers: {
@@ -33226,17 +33299,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ForbiddenResponse"] & {
-                        /**
-                         * @description The envelope's second half, everything the answer carries that is
-                         *     not the answer itself. On the refusal coded `LIMIT_REACHED` that is
-                         *     `metadata`, the ceiling met and the figures it was read against;
-                         *     the other refusals carry none.
-                         */
-                        extensions?: {
-                            metadata?: components["schemas"]["ResponseMetadataLimitReached"] | undefined;
-                        } | undefined;
-                    };
+                    "application/json": components["schemas"]["ForbiddenResponse"];
                 };
             };
             /**
@@ -33302,7 +33365,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["PayloadTooLarge"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -34525,9 +34588,7 @@ export interface operations {
              *     scope as well is answered this rather than a `403`. The reads that take
              *     `publishing` are unaffected.
              *
-             *     It asks for Embedded Studio alone and never for Map Studio. It is never
-             *     coded `LIMIT_REACHED` for the organization's seats: the invitation has
-             *     held its seat since it was made, so accepting it takes none.
+             *     It asks for Embedded Studio alone and never for Map Studio.
              */
             402: {
                 headers: {
@@ -34631,7 +34692,7 @@ export interface operations {
                         /**
                          * @example {
                          *       "provider": "anthropic",
-                         *       "model": "claude-sonnet-5",
+                         *       "model": "claude-sonnet-5-5",
                          *       "base_url": null,
                          *       "credential_hint": "IjkL",
                          *       "etag": "\"d2\""
@@ -36190,7 +36251,10 @@ export interface operations {
                  *     value. It is spelled `used_publishable_key` rather than `publishable_key`
                  *     because the shorter name is how a credential is presented on a query string,
                  *     and a filter that collided with it would change who the request is
-                 *     authenticated as.
+                 *     authenticated as. The `studio-online` and `share` figures are drawn by pages
+                 *     of Mountaya's web application, under a key of its own rather than one of the
+                 *     organization's, so a filter on one of the organization's keys leaves them
+                 *     out.
                  * @example pk_9f3c2a71b845d0e4c7a6b3f180d92e5a
                  */
                 used_publishable_key?: components["parameters"]["UsagePublishableKeyQuery"] | undefined;
@@ -36199,12 +36263,13 @@ export interface operations {
                  *     rather than the resources themselves, which is why `itinerary` and
                  *     `itineraries` are both here: the first counts one itinerary's own tiles
                  *     and the second the aggregate layer covering every itinerary the caller
-                 *     reaches. `unknown` names no resource at all; it groups the requests
-                 *     refused, or failed, before any tile route ran, on the products the
-                 *     organization's agreement grants, the key's scope or the rate limit, so
-                 *     filtering on it reports refusals rather than traffic. A request for the
-                 *     base map is recorded under `terrain` whether it is served or refused, so
-                 *     none of its refusals are in `unknown`. No Tile API request asks for a
+                 *     reaches. A request refused, or failed, before any tile route ran, on the
+                 *     products the organization's agreement grants, the key's scope or the
+                 *     rate limit, is recorded under the resource its address names, so each
+                 *     kind reports its refusals beside its traffic; one for the base map under
+                 *     `terrain`. A request that names no resource, an address no route serves,
+                 *     an identifier that does not parse, or an overlay or a terrain the catalog
+                 *     does not list, is counted nowhere. No Tile API request asks for a
                  *     payment method, so none is refused for one. A request refused for its
                  *     key, its session token or its calling page is counted nowhere.
                  *
@@ -36215,7 +36280,9 @@ export interface operations {
                  */
                 resource_type?: (string & components["schemas"]["UsageTileResourceType"]) | undefined;
                 /**
-                 * @description Report only one resource, by its identifier.
+                 * @description Report only one resource, by its identifier. A `terrain` figure is
+                 *     recorded under the `id` the layer catalog gives the terrain its address
+                 *     names, or the elevation raster's own `id`.
                  * @example 9c2a7f60-1d4b-4e83-a5c7-6f0b8e91d245
                  */
                 resource_id?: string | undefined;
@@ -36335,7 +36402,10 @@ export interface operations {
                  *     value. It is spelled `used_publishable_key` rather than `publishable_key`
                  *     because the shorter name is how a credential is presented on a query string,
                  *     and a filter that collided with it would change who the request is
-                 *     authenticated as.
+                 *     authenticated as. The `studio-online` and `share` figures are drawn by pages
+                 *     of Mountaya's web application, under a key of its own rather than one of the
+                 *     organization's, so a filter on one of the organization's keys leaves them
+                 *     out.
                  * @example pk_9f3c2a71b845d0e4c7a6b3f180d92e5a
                  */
                 used_publishable_key?: components["parameters"]["UsagePublishableKeyQuery"] | undefined;

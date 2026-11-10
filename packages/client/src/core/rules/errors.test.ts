@@ -85,8 +85,8 @@ describe("errorFromResponse", () => {
   });
 
   it("answers every 402 with one class, whatever its code", async () => {
-    // A 402 is one fact about the agreement on every surface: a product not held, a call past
-    // what the agreement covers, or a Data API organization with no payment method on file.
+    // A 402 is one fact about the agreement on every surface: a product not held, or a Data API
+    // organization with no payment method on file.
     // Each is answered by changing the agreement or the billing details, so there is one class.
     for (const code of ["PAYMENT_REQUIRED", undefined, "A_CODE_FROM_A_NEWER_API"]) {
       const error = await errorFromResponse(envelope(402, [{ code, message: "refused" }]), "op");
@@ -113,24 +113,44 @@ describe("errorFromResponse", () => {
     );
   });
 
-  it("keeps a ceiling coded LIMIT_REACHED in its status's class, and reads the code", async () => {
-    // A ceiling names itself by its entry's code and keeps its status: the seats and the
-    // published itineraries of an agreement are a 402, the itineraries of a personal space a 403.
-    const published = await errorFromResponse(
-      envelope(402, [{ code: "LIMIT_REACHED", message: "published limit reached" }]),
-      "postItineraryPublish",
-    );
+  it("raises a ceiling, a 429 coded LIMIT_REACHED, as a rate-limit error carrying its figures and no wait", async () => {
+    // Every ceiling is a 429 whose entry names it by its code, with the ceiling, what it allows
+    // and what is held at the top-level metadata. It sends no Retry-After, since no wait lifts it.
+    const ceiling = { allowed: 3, limit: "personal-itineraries", used: 3 };
     const personal = await errorFromResponse(
-      envelope(403, [{ code: "LIMIT_REACHED", message: "personal space full" }]),
+      new Response(
+        JSON.stringify({
+          errors: [{ extensions: { code: "LIMIT_REACHED" }, message: "personal space full" }],
+          extensions: { metadata: ceiling },
+        }),
+        { headers: { "content-type": "application/json" }, status: 429 },
+      ),
       "postItinerary",
     );
 
-    expect(published).toBeInstanceOf(MountayaBillingError);
-    expect(published.code).toBe("LIMIT_REACHED");
-    expect(published.hasCode("LIMIT_REACHED")).toBe(true);
-    expect(published.hasCode("PAYMENT_REQUIRED")).toBe(false);
-    expect(personal).toBeInstanceOf(MountayaForbiddenError);
+    expect(personal).toBeInstanceOf(MountayaRateLimitError);
+    expect(personal.code).toBe("LIMIT_REACHED");
     expect(personal.hasCode("LIMIT_REACHED")).toBe(true);
+    expect(personal.metadata).toEqual(ceiling);
+    expect(personal.retryAfter).toBeUndefined();
+  });
+
+  it("tells a ceiling from a spent limit by its code, never by the wait it lacks", async () => {
+    const limit = await errorFromResponse(
+      envelope(429, [{ code: "TOO_MANY_REQUESTS", message: "slow down" }]),
+      "getItineraries",
+    );
+    const ceiling = await errorFromResponse(
+      envelope(429, [{ code: "LIMIT_REACHED", message: "no seat left" }]),
+      "postOrganizationInvitation",
+    );
+
+    expect(limit).toBeInstanceOf(MountayaRateLimitError);
+    expect(ceiling).toBeInstanceOf(MountayaRateLimitError);
+    expect(limit.retryAfter).toBeUndefined();
+    expect(ceiling.retryAfter).toBeUndefined();
+    expect(limit.hasCode("LIMIT_REACHED")).toBe(false);
+    expect(ceiling.hasCode("LIMIT_REACHED")).toBe(true);
   });
 
   it("keeps a 403 apart from billing, whatever its message", async () => {
@@ -237,13 +257,15 @@ describe("errorFromResponse", () => {
     // A 402 defers to the API's message for which fact applies, and names where each remedy is
     // taken: the agreement with Mountaya, and a payment method or an invoice still owed in the
     // billing settings.
-    for (const code of ["PAYMENT_REQUIRED", "LIMIT_REACHED", undefined]) {
+    for (const code of ["PAYMENT_REQUIRED", undefined]) {
       const message = await messageFor(402, code);
 
       expect(message).toContain("The API's message says which applies");
       expect(message).toMatch(
-        /a product or a ceiling of the organization's agreement is changed with Mountaya \(https:\/\/mountaya\.com\/en\/contact\/\)/,
+        /a product of the organization's agreement is changed with Mountaya \(https:\/\/mountaya\.com\/en\/contact\/\)/,
       );
+      // A ceiling is a 429 now, so a 402 never sends its reader after one.
+      expect(message).not.toMatch(/ceiling/);
       expect(message).toMatch(
         /a missing payment method is added, or an invoice still owed paid, in the organization's billing settings/,
       );
@@ -252,8 +274,8 @@ describe("errorFromResponse", () => {
     expect(await messageFor(403, "FORBIDDEN")).toMatch(
       /the page calling is one the organization allows/,
     );
-    // A product not held and a ceiling the agreement sets are 402s, so a 403 never sends its
-    // reader to the agreement.
+    // A product not held is a 402 and a ceiling a 429, so a 403 never sends its reader to the
+    // agreement.
     expect(await messageFor(403, "FORBIDDEN")).not.toMatch(/agreement/);
     expect(await messageFor(412, "PRECONDITION_FAILED")).toMatch(
       /changed since the etag this write names was read: read it again/,
@@ -262,6 +284,19 @@ describe("errorFromResponse", () => {
     expect(await messageFor(429, "TOO_MANY_REQUESTS", { "Retry-After": "120" })).toMatch(
       /Wait 120 seconds/,
     );
+  });
+
+  it("names a ceiling's remedies on a 429 coded LIMIT_REACHED, never a wait", async () => {
+    // No wait lifts a ceiling: something is freed, or the agreement changes.
+    const error = await errorFromResponse(
+      envelope(429, [{ code: "LIMIT_REACHED", message: "No seat left." }]),
+      "postOrganizationInvitation",
+    );
+
+    expect(error.message).toBe(
+      "postOrganizationInvitation: 429 LIMIT_REACHED No seat left. No wait lifts a ceiling, so this call is not repeated: free a place in what the error's metadata names, or change the organization's agreement with Mountaya (https://mountaya.com/en/contact/) where it sets that ceiling.",
+    );
+    expect(error.message).not.toMatch(/Wait/);
   });
 
   it("spells a wait of one second in the singular, and a wait of none without a number", async () => {
@@ -721,8 +756,8 @@ describe("ErrorCode", () => {
   it("declares LIMIT_REACHED, the code a refusal of a ceiling carries, on the Map Studio API", () => {
     // Declared rather than reaching a caller through the open tail: an editor offers it beside
     // the other codes, and `hasCode` takes it as a code the contract names. The Map Studio API is
-    // the surface that answers a ceiling, the seats and the published itineraries an agreement
-    // allows and the itineraries a personal space keeps.
+    // the surface that answers a ceiling with a 429, the seats and the published itineraries an
+    // agreement allows and the itineraries a personal space keeps.
     confirmed<"LIMIT_REACHED" extends DeclaredCodes<ErrorCode> ? true : false>(true);
     confirmed<"LIMIT_REACHED" extends RestSchema.HTTPError["extensions"]["code"] ? true : false>(
       true,
@@ -1136,7 +1171,7 @@ describe("the wording of a refusal about the agreement", () => {
     );
 
     expect(billing.message).toBe(
-      "search: 402 PAYMENT_REQUIRED No payment method is on file for this organization. The API's message says which applies: a product or a ceiling of the organization's agreement is changed with Mountaya (https://mountaya.com/en/contact/), and a missing payment method is added, or an invoice still owed paid, in the organization's billing settings.",
+      "search: 402 PAYMENT_REQUIRED No payment method is on file for this organization. The API's message says which applies: a product of the organization's agreement is changed with Mountaya (https://mountaya.com/en/contact/), and a missing payment method is added, or an invoice still owed paid, in the organization's billing settings.",
     );
     expect(forbidden.message).not.toMatch(/payment method/i);
   });

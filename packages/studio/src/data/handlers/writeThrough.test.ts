@@ -440,7 +440,7 @@ describe("writeThrough", () => {
     // The published classifier reads the code the refusal carries, so a re-thrown ceiling is told
     // apart from a product not held on every bus, a licensee's included.
     const result = await dispatchFailedWrite(
-      new MountayaApiError("postItineraryPublish: 402", 402, [
+      new MountayaApiError("postItineraryPublication: 429", 429, [
         {
           extensions: { code: "LIMIT_REACHED" },
           message: "The organization has published as many itineraries as its agreement allows.",

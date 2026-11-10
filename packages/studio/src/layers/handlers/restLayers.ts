@@ -36,9 +36,10 @@ const layersRef = (organizationId: string | undefined): StudioCacheRef<"layers">
  * would prove what the contract already guarantees. A non-ok response throws so a caller drives
  * its own error state.
  *
- * `organizationId` names the studio scope the manifest is read for, sent as `organization_id`:
- * the API lists the overlays that scope draws, and every tile URL of one names the scope. Null or
- * omitted, the read names none.
+ * `organizationId` names the studio scope the manifest is read for, sent as `organization_id`,
+ * and every tile URL of an overlay it lists names the scope. Under a publishable key or a share
+ * token the API lists the overlays the scope draws; to Mountaya's own pages it lists every
+ * overlay. Null or omitted, the read names none.
  *
  * The manifest it answers is remembered for its client and its scope, which is what
  * {@link loadedLayers} reads. A read that throws leaves the one already remembered. Handed the

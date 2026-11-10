@@ -393,9 +393,9 @@ Every failure is a typed class. A `402` says something about the organization's 
 
 ```ts
 import {
-  MountayaBillingError,   // 402: a product the organization does not hold, a call past what its agreement covers, or billing details to complete.
+  MountayaBillingError,   // 402: a product the organization does not hold, or billing details to complete.
   MountayaForbiddenError, // 403: a missing scope, another organization, a calling page or a role not allowed.
-  MountayaRateLimitError, // 429: a limit or a monthly allowance is spent.
+  MountayaRateLimitError, // 429: a limit or a monthly allowance is spent, or a ceiling (LIMIT_REACHED) is reached.
 } from "@mountaya/client";
 
 try {
@@ -411,21 +411,25 @@ try {
 ```
 
 A 402 is answered by changing the agreement or its billing details, not in code: its message names
-the fact in the API's words, and where each remedy is taken. A product or a ceiling of the
-agreement is changed with Mountaya ([talk to us](https://mountaya.com/en/contact/)), and a missing
-payment method is added, or an invoice still owed paid, in the organization's billing settings.
-Its entry carries `PAYMENT_REQUIRED`, which `PAYMENT_REQUIRED_CODE` names, or `LIMIT_REACHED` where
-the call is past a ceiling the agreement sets (its seats, its published itineraries, its published
-zones), which
-`error.hasCode` tells apart. On the Data API it is also how a self-serve organization is refused
-that has no payment method on file, or that still owes invoices its payment method could not pay,
-which keep its subscription from opening.
+the fact in the API's words, and where each remedy is taken. A product of the agreement is changed
+with Mountaya ([talk to us](https://mountaya.com/en/contact/)), and a missing payment method is
+added, or an invoice still owed paid, in the organization's billing settings. Its entry carries
+`PAYMENT_REQUIRED`, which `PAYMENT_REQUIRED_CODE` names. On the Data API it is also how a
+self-serve organization is refused that has no payment method on file, or that still owes invoices
+its payment method could not pay, which keep its subscription from opening.
 
-Every `429` names its wait in `Retry-After`. A per-minute limit names the seconds left in its
+A `429` names its wait in `Retry-After`. A per-minute limit names the seconds left in its
 minute, which the client waits out within the call's budget before it asks again
-([Retries](#retries)). A spent daily bound or monthly allowance names the seconds until the next UTC day or month,
-which no budget waits for: the error arrives at once, and retrying it yourself before then is
-refused again. Read `error.retryAfter` and stop calling the surface until it has passed.
+([Retries](#retries)). A spent daily bound names the seconds until the next UTC day, and a spent
+monthly allowance the seconds until the organization's next billing period begins. No budget waits
+for either: the error arrives at once, and retrying it yourself before then is refused again. Read
+`error.retryAfter` and stop calling the surface until it has passed.
+
+A ceiling is a `429` too, told apart by its code: `error.hasCode("LIMIT_REACHED")`. It is the seats,
+the published itineraries or the published zones the agreement allows, the invitations an
+organization may have waiting at once, or the itineraries a personal space keeps, and
+`error.metadata` names it as `{ limit, allowed, used }`. It names no wait, so `error.retryAfter` is
+undefined, and the client never repeats it: free a place, or change the agreement with Mountaya.
 
 A `412` is a `MountayaPreconditionFailedError`: a conditional write whose `ifMatch` names a tag
 the resource no longer carries ([Concurrency](#concurrency)). Two `409`s answer a write's
@@ -493,7 +497,8 @@ extends the same base.
 
 On by default: two retries with exponential backoff and full jitter, on `429`, `502`, `503`,
 `504` and network failures, an attempt that timed out among them, and on a `409` whose
-`Idempotency-Key` is still in use. A `429` is repeated whatever the operation; the others where
+`Idempotency-Key` is still in use. A `429` is repeated whatever the operation, but one coded
+`LIMIT_REACHED`, a ceiling no wait lifts, is never repeated; the others where
 the operation declares itself idempotent or the request carried a key, which every write does
 ([Idempotency](#idempotency)). A `4xx` that is a statement about your request is never repeated,
 a `412` least of all.
@@ -966,8 +971,8 @@ resolves to the operation's own field, so `result.routes` is the routes and `res
 
 `MountayaForbiddenError` is a scope the key does not carry, a resource outside the key's
 organization, a calling page the organization does not allow, or a member without the role the call
-asks. A product the organization does not hold, and a ceiling its agreement sets, are a
-`MountayaBillingError` instead. The scope an operation needs is named in its doc comment, which an
+asks. A product the organization does not hold is a `MountayaBillingError` instead, and a ceiling a
+`MountayaRateLimitError` coded `LIMIT_REACHED`. The scope an operation needs is named in its doc comment, which an
 editor shows on hover: `mountaya.studio.itineraries.getItinerary` and
 `rest.getItinerary` both name the `publishing` scope, and the `studio-embedded` scope that includes
 it. Enable that scope on the key: `tiles`, `data` and

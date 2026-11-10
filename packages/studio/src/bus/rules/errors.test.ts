@@ -4,8 +4,6 @@ import {
   type ErrorEntry,
   errorForStatus,
   MountayaApiError,
-  MountayaBillingError,
-  MountayaForbiddenError,
   MountayaPreconditionFailedError,
   MountayaRateLimitError,
   type RestSchema,
@@ -260,38 +258,54 @@ const rateEntry: ErrorEntry = {
   message: "Too many requests.",
 };
 
-/** The seconds a spent monthly allowance names, from the 20th of a month to the next month. */
-const UNTIL_NEXT_MONTH = 11 * 24 * 60 * 60;
+/** The seconds a spent monthly allowance names: eleven days until the next billing period. */
+const UNTIL_NEXT_PERIOD = 11 * 24 * 60 * 60;
 
 describe("a refusal of a ceiling", () => {
-  test("a 402 whose entry carries LIMIT_REACHED answers limit-reached, with the API's sentence", () => {
-    // The seats and the published itineraries an agreement allows: the class stays the 402's.
-    const refused = errorForStatus("postItineraryPublish: 402", 402, [limitEntry]);
+  test("a 429 whose entry carries LIMIT_REACHED and names no wait answers limit-reached, with the API's sentence", () => {
+    // Every ceiling is a 429 naming no wait: the seats and the published itineraries an agreement
+    // allows, the itineraries a personal space keeps. The class is the 429's.
+    const refused = errorForStatus("postItineraryPublication: 429", 429, [limitEntry]);
 
-    expect(refused).toBeInstanceOf(MountayaBillingError);
+    expect(refused).toBeInstanceOf(MountayaRateLimitError);
     expect(codeForThrown(refused)).toBe("limit-reached");
     expect(failureFromThrown(refused)).toEqual({
       code: "limit-reached",
       detail: limitEntry.message,
-      error: "postItineraryPublish: 402",
+      error: "postItineraryPublication: 429",
       ok: false,
     });
   });
 
-  test("a 403 whose entry carries LIMIT_REACHED answers limit-reached rather than forbidden", () => {
-    // The itineraries a personal space keeps travel as a 403, the status a role refusal has.
-    const refused = errorForStatus("postItinerary: 403", 403, [
+  test("a ceiling is told from a rate by its code, never by the wait it lacks", () => {
+    // A 429 naming no wait is a per-minute rate unless its entry names a ceiling.
+    const personal = errorForStatus("postItinerary: 429", 429, [
       { extensions: { code: "LIMIT_REACHED" }, message: "Your personal space is full." },
     ]);
+    const rate = errorForStatus("postItinerary: 429", 429, [rateEntry]);
 
-    expect(refused).toBeInstanceOf(MountayaForbiddenError);
-    expect(codeForThrown(refused)).toBe("limit-reached");
+    expect(codeForThrown(personal)).toBe("limit-reached");
+    expect(codeForThrown(rate)).toBe("rate-limited");
   });
 
   test("the code is read on any entry of the envelope, not on the first alone", () => {
-    const refused = errorForStatus("postOrganizationMembers: 402", 402, [productEntry, limitEntry]);
+    const refused = errorForStatus("postOrganizationInvitation: 429", 429, [rateEntry, limitEntry]);
 
     expect(codeForThrown(refused)).toBe("limit-reached");
+  });
+
+  test("a 402 and a 403 each keep their status's own code", () => {
+    // A ceiling is never a 402 or a 403: the first is a product not held, the second a role.
+    expect(codeForThrown(errorForStatus("postItinerary: 402", 402, [productEntry]))).toBe(
+      "upgrade-required",
+    );
+    expect(
+      codeForThrown(
+        errorForStatus("postItinerary: 403", 403, [
+          { extensions: { code: "FORBIDDEN" }, message: "Your role reads only." },
+        ]),
+      ),
+    ).toBe("forbidden");
   });
 
   test("a plain 402 stays upgrade-required, wherever the API answered it", () => {
@@ -309,17 +323,17 @@ describe("a refusal of a ceiling", () => {
   });
 
   test("LIMIT_REACHED written anywhere but an entry's code is not read", () => {
-    const refused = errorForStatus("postItinerary: 402 LIMIT_REACHED", 402, [
+    const refused = errorForStatus("postItinerary: 429 LIMIT_REACHED", 429, [
       { message: "LIMIT_REACHED", path: ["request", "body", "LIMIT_REACHED"] },
       { extensions: { code: "limit_reached" }, message: "A code of another spelling." },
     ]);
 
-    expect(codeForThrown(refused)).toBe("upgrade-required");
+    expect(codeForThrown(refused)).toBe("rate-limited");
   });
 
-  test("a 429 naming a wait longer than a minute answers limit-reached: the monthly allowance, which names when it lifts", () => {
+  test("a 429 naming a wait longer than a minute answers limit-reached: the daily bound or monthly allowance, which names when it lifts", () => {
     const refused = errorForStatus("getItineraries: 429", 429, [rateEntry], {
-      retryAfter: UNTIL_NEXT_MONTH,
+      retryAfter: UNTIL_NEXT_PERIOD,
     });
 
     expect(refused).toBeInstanceOf(MountayaRateLimitError);
@@ -335,7 +349,7 @@ describe("a refusal of a ceiling", () => {
     expect(codeForThrown(errorForStatus("getItineraries: 429", 429, [rateEntry]))).toBe(
       "rate-limited",
     );
-    // A wait of zero is a month already over, and a wait that is no number is no wait at all.
+    // A wait of zero is a period already over, and a wait that is no number is no wait at all.
     expect(
       codeForThrown(errorForStatus("getItineraries: 429", 429, [rateEntry], { retryAfter: 0 })),
     ).toBe("rate-limited");
@@ -350,7 +364,7 @@ describe("a refusal of a ceiling", () => {
   });
 
   test("a 429 naming a wait of a minute or less stays rate-limited: a client waits it out itself", () => {
-    // A proxy's short 429, and the last minute of a month, are both a moment's wait.
+    // A proxy's short 429, and the last minute of a billing period, are both a moment's wait.
     expect(
       codeForThrown(errorForStatus("getItineraries: 429", 429, [rateEntry], { retryAfter: 5 })),
     ).toBe("rate-limited");
@@ -366,7 +380,7 @@ describe("a refusal of a ceiling", () => {
   test("a wait on any status but a 429 is not read as an allowance", () => {
     const paymentWithWait = Object.assign(new Error("402"), {
       errors: [productEntry],
-      retryAfter: UNTIL_NEXT_MONTH,
+      retryAfter: UNTIL_NEXT_PERIOD,
       status: 402,
     });
 
@@ -375,15 +389,15 @@ describe("a refusal of a ceiling", () => {
 
   test("a ceiling from a second copy of the client classifies the same", () => {
     // Read structurally: a peer resolved twice gives two constructors for one shape.
-    const foreignLimit = Object.assign(new Error("postItineraryPublish: 402"), {
+    const foreignLimit = Object.assign(new Error("postItineraryPublication: 429"), {
       errors: [limitEntry],
-      name: "MountayaBillingError",
-      status: 402,
+      name: "MountayaRateLimitError",
+      status: 429,
     });
     const foreignAllowance = Object.assign(new Error("getItineraries: 429"), {
       errors: [rateEntry],
       name: "MountayaRateLimitError",
-      retryAfter: UNTIL_NEXT_MONTH,
+      retryAfter: UNTIL_NEXT_PERIOD,
       status: 429,
     });
 
@@ -398,7 +412,7 @@ describe("a refusal of a ceiling", () => {
   });
 
   test("a host recognizer is still asked before the ceiling is read", () => {
-    const refused = errorForStatus("postItineraryPublish: 402", 402, [limitEntry]);
+    const refused = errorForStatus("postItineraryPublication: 429", 429, [limitEntry]);
 
     expect(codeForThrown(refused, [() => "forbidden"])).toBe("forbidden");
   });
@@ -413,9 +427,9 @@ describe("a refusal of a ceiling", () => {
         return Reflect.get(target, member, receiver);
       },
     });
-    const refused = Object.assign(new Error("402"), { errors: unreadable, status: 402 });
+    const refused = Object.assign(new Error("429"), { errors: unreadable, status: 429 });
 
-    expect(codeForThrown(refused)).toBe("upgrade-required");
+    expect(codeForThrown(refused)).toBe("rate-limited");
   });
 });
 

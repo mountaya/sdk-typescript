@@ -55,9 +55,9 @@ export interface LayerCatalogOptions {
  * derived lists are memoized on the manifest and the language, so a field that renders again
  * does not rebuild them.
  *
- * The catalog is the one of the studio scope `organizationId` names: the API lists the overlays
- * that scope draws, so a picker for an organization's allowlist reads that organization's, and
- * the read that names none lists the points of interest alone.
+ * The catalog is the one of the studio scope `organizationId` names, so a picker for an
+ * organization's allowlist reads that organization's. Under a publishable key or a share token
+ * the API lists the overlays the scope draws; to Mountaya's own pages it lists every overlay.
  *
  * @param language - The UI language the labels resolve in.
  * @param organizationId - The organization whose scope the catalog is read for, or nothing for
