@@ -317,7 +317,7 @@ const useAgentThreadsValue = (
  * AgentThreadsProvider binds the studio's concurrent chats to React. The machine is
  * {@link AgentThreadsEngine} in `@mountaya/studio/agent`, which holds the sessions, the
  * confirmations, the routing, the tab strip and the URL mirror; its docblock says what each
- * does. This binding does only what React must: hold the engine, hand it the host's seams on
+ * does. This binding does only what React must: hold the engine, hand it the host's answers on
  * every render, and keep it running while the provider is mounted and enabled. A provider whose
  * `enabled` is false binds no engine (see {@link AgentThreadsProviderProps.enabled}), and the
  * tree beneath it keeps its place as `enabled` changes.

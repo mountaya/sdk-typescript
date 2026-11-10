@@ -58,12 +58,13 @@ const proportionalGlyphSize = (size: string): string | undefined => {
  * the studio's dark scheme and a host's `tokens` reach every badge; only the two sizes are
  * written on the element. `size` defaults to `1.75rem`.
  *
- * The artwork comes from the MARKER seam rather than from an asset this package ships, which is
- * what lets it exist at all: the silhouettes are a vocabulary a consumer supplies for their own
- * activities, resolved through `activityMarkerIcon`, and it answers null for a slug the
- * installed set has no artwork for. A badge with nothing to draw renders NOTHING rather than a
- * bare tinted square: an empty chip in a row reads as a broken image, where an absent one reads
- * as a row whose activity simply has no mark.
+ * The artwork comes from the provider's marker glyph set (`markerIcons`) rather than from an
+ * asset this package ships, which is what lets it exist at all: the silhouettes are a
+ * vocabulary a consumer supplies for their own activities, resolved through
+ * `activityMarkerIcon`, and it answers null for a slug the installed set has no artwork for. A
+ * badge with nothing to draw renders NOTHING rather than a bare tinted square: an empty chip in
+ * a row reads as a broken image, where an absent one reads as a row whose activity simply has
+ * no mark.
  *
  * It is decorative unless `label` is given (the row's name already carries the itinerary's
  * identity), so the unlabelled badge is hidden from assistive technology. A LABELLED one is a

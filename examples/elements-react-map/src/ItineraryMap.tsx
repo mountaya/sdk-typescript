@@ -6,8 +6,8 @@ import { MapControls, MapView, useMountayaMap } from "@mountaya/elements-react";
 
 /**
  * Mints the session token. Minting takes the secret key, so your server does it: this endpoint
- * calls `POST /v1/sessions` with `{ publishable_key }` and returns the `{ token, expires_at }`
- * it receives. The hook asks again before the token expires, and after a mint that rejects.
+ * calls `POST /v1/sessions` with `{ publishable_key }` and returns the
+ * `{ token, expires_at, user_id }` it receives. The hook asks again before the token expires, and after a mint that rejects.
  */
 const mintSession = async () => {
   const response = await fetch("/api/mountaya-session");

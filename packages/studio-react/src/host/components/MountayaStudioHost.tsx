@@ -246,11 +246,22 @@ type StudioHostConfig = StudioAssetsConfig &
  * The group types are the ones `StudioProvider` takes, so a consumer moving between the
  * assembled studio and the headless path restates nothing.
  *
+ * A language other than English reads only the words it is handed: the French below is the two
+ * bundles beside `language`, one for the elements and one for the studio.
+ *
  * ```tsx
+ * import { frElementsStrings } from "@mountaya/elements/i18n/fr";
+ * import { frStudioStrings } from "@mountaya/studio/strings/fr";
+ *
  * <MountayaStudioHost
  *   appearance={{ colorScheme: "dark", tokens: { "--mtya-accent": "#e9501e" } }}
  *   client={client}
- *   i18n={{ language: "fr", locale: "fr-CH" }}
+ *   i18n={{
+ *     language: "fr",
+ *     locale: "fr-CH",
+ *     studioTranslations: { fr: frStudioStrings },
+ *     translations: { fr: frElementsStrings },
+ *   }}
  *   itineraryId={id}
  * >
  *   <MountayaStudio />
@@ -265,7 +276,10 @@ export interface MountayaStudioHostProps {
   readonly assets?: StudioAssetsConfig | undefined;
   /** What it looks like: the scheme, the density, the tokens, the theme, the canvas paint. */
   readonly appearance?: StudioHostAppearanceConfig | undefined;
-  /** What it does, and what you do instead: handlers, seams, confirm, notify, the routers. */
+  /**
+   * What it does, and what you do instead: `handlers`, `seams`, `confirm`, `notify`, the
+   * routers.
+   */
   readonly behavior?: StudioHostBehaviorConfig | undefined;
   /**
    * What the studio mounts inside every provider it wires: a `MountayaStudio`, a

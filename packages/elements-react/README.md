@@ -16,8 +16,8 @@ its types alone, and a map needs one all the same: `MapView` requires a `client`
 the credential every tile request is sent with. So it is on the line too.
 
 `maplibre-gl` is named at the release `@mountaya/elements` builds its map worker from, so the
-renderer and the worker agree. The peer range is wider, for an application that already holds a
-renderer; the elements warn on the first map where the two differ.
+renderer and the worker agree. The peer range is `^6.10.0`, for an application that already
+holds a renderer; the elements warn on the first map where the two differ.
 
 You never construct `maplibre-gl`: `@mountaya/elements` does, and authenticates every request it
 makes. Peer rather than dependency is what guarantees there is one copy of it on the page, since
@@ -126,8 +126,8 @@ import { MapControls, MapView, useMountayaMap } from "@mountaya/elements-react";
 
 /**
  * Mints the session token. Minting takes the secret key, so your server does it: this endpoint
- * calls `POST /v1/sessions` with `{ publishable_key }` and returns the `{ token, expires_at }`
- * it receives. The hook asks again before the token expires, and after a mint that rejects.
+ * calls `POST /v1/sessions` with `{ publishable_key }` and returns the
+ * `{ token, expires_at, user_id }` it receives. The hook asks again before the token expires, and after a mint that rejects.
  */
 const mintSession = async () => {
   const response = await fetch("/api/mountaya-session");
@@ -249,27 +249,27 @@ one only for the itinerary on screen.
 every refresh, and [What the map reports](#what-the-map-reports) what reaches `onError` and
 `onAccessRequired`.
 
-## Search and Street View sit outside the stack
+## Search and Street View compose into the stack
 
 `SearchControl` and `StreetViewControl` are published, and neither is a flag on
-`<MapControls>`. That is shape rather than omission: the stack is a column of square chips, and
-neither of these is one. Search is a panel-width bar with its results under it, and the pegman
-is dragged onto the map from wherever your own chrome puts it. Both mount as siblings of
-`<MapView>` inside the same provider, and read the map out of context like everything else.
+`<MapControls>`: the stack's flags are square chips, and neither of these is one. Search is a
+panel-width bar with its results under it, and the pegman is dragged onto the map. Compose each
+into the stack's children, as `MapControls.Search` and `MapControls.StreetView` (the same
+components under the stack's name): each takes the stack's corner, and reads the map out of
+context like everything else.
 
 ```tsx
 <MountayaElementsProvider map={map}>
   <MapView center={[6.86, 45.83]} client={client} onReady={setMap} zoom={12} />
-  <MapControls compass layers zoom />
-  <SearchControl />
-  <StreetViewControl googleMapsApiKey="AIza…" onOpen={setPanorama} />
+  <MapControls compass layers position="top-left" zoom>
+    <MapControls.Search />
+    <MapControls.StreetView googleMapsApiKey="AIza…" onOpen={setPanorama} />
+  </MapControls>
 </MountayaElementsProvider>;
 ```
 
-Neither positions itself. `<MapControls>` takes a `position` and pins itself to a corner; these
-two go where your layout puts them, which is most of why they are placed separately at all.
-`SearchControl` takes a `className` for that, and `StreetViewControl` is positioned by whatever
-wraps it.
+Outside a stack neither positions itself. `SearchControl` takes a `className` for your layout,
+and `StreetViewControl` is positioned by whatever wraps it.
 
 A control, a panel or a profile part mounted outside its element root declares the `--mtya-*`
 block itself, with the root's values, so it is sized and coloured wherever it is placed. Its own

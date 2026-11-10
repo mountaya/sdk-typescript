@@ -368,9 +368,11 @@ type ErroredSection = SearchSection & { state: { kind: "error"; message: string 
 /**
  * SearchControl is a search box over Mountaya's unified search, with the results under it.
  *
- * **Not** part of `<MapControls>`, on purpose. It is a panel-width bar, not a square chip, and a
- * stack of icon buttons is the wrong place for it: an application positions it where its own chrome
- * wants it, which in the assembled studio is the top-left of the map.
+ * Compose it into the stack's children, as `<MapControls.Search />` (the same component under the
+ * stack's name), and it takes the stack's corner. It is not a flag on `<MapControls>`: it is a
+ * panel-width bar rather than a square chip, and it takes handlers only the application holds.
+ * Outside a stack it positions nothing itself, so its `className` places it where the
+ * application's own chrome wants it, which in the assembled studio is the top-left of the map.
  *
  * Everything under the box comes from `useSearch`, which is exported beside this component: an
  * application with its own component library renders its own list from the same snapshot and gets

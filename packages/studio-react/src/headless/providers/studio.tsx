@@ -677,9 +677,9 @@ interface StudioProviderConfig<TCtx extends ToolBusContext = ToolBusContext> {
 export interface StudioProviderProps<TCtx extends ToolBusContext = ToolBusContext> {
   /** What it looks like: the scheme, the density, the tokens, the canvas paint. */
   readonly appearance?: StudioAppearanceConfig | undefined;
-  /** Where the pictures come from: the glyph tables, the relief raster, the artwork seams. */
+  /** Where the pictures come from: the glyph tables, the relief raster, the activity artwork. */
   readonly assets?: StudioAssetsConfig | undefined;
-  /** What the studio does, and what you do instead: the seams, the router, the peer names. */
+  /** What the studio does, and what you do instead: `seams`, the router, the peer names. */
   readonly behavior?: StudioBehaviorConfig | undefined;
   /** The surfaces that read the studio. */
   readonly children: ReactNode;
@@ -749,7 +749,8 @@ const flatten = <TCtx extends ToolBusContext = ToolBusContext>({
 });
 
 /**
- * StudioProvider supplies the studio seams to everything under it.
+ * StudioProvider supplies the studio's bus, store, tool context and settings to everything under
+ * it.
  *
  * It composes WITH `MountayaElementsProvider` rather than replacing it: a studio needs a map,
  * glyphs and copy too, and duplicating those here would give a consumer two places to set an

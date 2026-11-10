@@ -267,9 +267,9 @@ export interface MountayaElementsProviderProps {
 }
 
 /**
- * MountayaElementsProvider supplies the seams every element reads: the map they drive, the
- * client they resolve an id through, the glyph sets, a language, a locale, the copy, the
- * design tokens and the paint overrides.
+ * MountayaElementsProvider supplies what every element reads: the map they drive, the client
+ * they resolve an id through, the glyph sets, a language, a locale, the copy, the design tokens
+ * and the paint overrides.
  *
  * **It INHERITS.** A field this provider does not state is the enclosing provider's, and
  * outside any provider it is the bundled default. That is what makes nesting one usable for

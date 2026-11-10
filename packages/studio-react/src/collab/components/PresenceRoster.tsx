@@ -50,7 +50,7 @@ export interface PresenceRosterProps {
  * given resource's session. The local user is never in the set (the slice holds only
  * peers), so no self-exclusion is needed here. Each avatar shows the collaborator's
  * initials in their deterministic palette color, with a tooltip carrying their
- * display name, resolved through the host's peer-name seam. Beyond MAX_VISIBLE_AVATARS
+ * display name, resolved through the host's `resolvePeerName`. Beyond MAX_VISIBLE_AVATARS
  * the group collapses into a "+N" overflow avatar. The roster is silent when no peer is
  * present and while names load: a presence nicety carries no skeleton chrome.
  *

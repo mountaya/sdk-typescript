@@ -60,7 +60,7 @@ const StudioLockup = ({
 );
 
 /**
- * StudioHeader is the brand lockup a studio's own chrome carries, and the seam a host replaces
+ * StudioHeader is the brand lockup a studio's own chrome carries, and the place a host replaces
  * it through.
  *
  * A component a host PLACES rather than a prop on `<MountayaStudio>`, because this package does

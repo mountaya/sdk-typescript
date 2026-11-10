@@ -36,7 +36,7 @@ its own. This package's root publishes the surfaces that render both.
 | You want | You install | You mount |
 |---|---|---|
 | A map with controls | `@mountaya/elements-react` | `MapView`, `MapControls` |
-| Our verbs, your design system | `@mountaya/studio-react` | `useSegmentList`, `useSegmentRow`, … |
+| Our verbs, your design system | `@mountaya/studio-react` | `MountayaStudioProvider` over `createStudioToolBus`, then `useSegmentList`, `useSegmentRow`, … |
 | A working studio | `@mountaya/studio-react` | `MountayaStudioHost` + `MountayaStudio` |
 | The same, read-only | `@mountaya/studio-react` | `MountayaStudioHost` + `MountayaStudioViewer` |
 | A studio you arrange yourself | `@mountaya/studio-react` | `SegmentList`, `PersistedSegmentRow`, … |
@@ -701,7 +701,7 @@ mount is `client` and `children` and nothing else.
 | --- | --- | --- |
 | `assets` | `StudioAssetsConfig` | Where the pictures come from: the glyph tables, the relief raster, the activity and layer thumbnails and the routing guide's pictures. |
 | `appearance` | `StudioHostAppearanceConfig` | What it looks like: the scheme, the density, the tokens, the theme, the canvas paint. |
-| `behavior` | `StudioHostBehaviorConfig` | What it does, and what you do instead: handlers, seams, confirm, notify, the routers. |
+| `behavior` | `StudioHostBehaviorConfig` | What it does, and what you do instead: `handlers`, `seams`, `confirm`, `notify`, the routers. |
 | `children` **(required)** | `ReactNode` | What the studio mounts inside every provider it wires: a `MountayaStudio`, a `MountayaStudioViewer`, or surfaces you have arranged yourself. |
 | `client` | `Mountaya` | The client every read and write beneath this host runs on. |
 | `data` | `StudioHostDataConfig` | What the studio is showing, and to whom: the catalog, the grants, the store, the viewer. |

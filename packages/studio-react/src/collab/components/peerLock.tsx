@@ -19,7 +19,7 @@ export interface PeerLockTooltipProps {
 /**
  * PeerLockTooltip wraps an inert control in the "{holder} is editing this…" tooltip a
  * peer-locked row surfaces, resolving the holder's display name through the host's
- * peer-name seam (falling back to the name-less "A collaborator is editing this…" until it
+ * `resolvePeerName` (falling back to the name-less "A collaborator is editing this…" until it
  * resolves). It mounts ONLY when a row is locked, so the name read it drives is deferred to
  * the rare locked row rather than issued once per row, the same defer-to-contested pattern
  * the peer-awareness badge uses. The tooltip doubles as the control's accessible
@@ -43,7 +43,7 @@ export interface LockedActionsButtonProps {
 
 /**
  * LockedActionsButton is the peer-lock specialization of {@link DisabledActionsButton}:
- * it resolves the "{holder} is editing this…" label through the host's peer-name seam and
+ * it resolves the "{holder} is editing this…" label through the host's `resolvePeerName` and
  * renders the shared disabled kebab with it, so a peer-locked row's actions trigger
  * names WHO holds the lock. The presentation (the greyed kebab, the focusable span
  * shim, the focus-revealing tooltip) lives in the shared component; this only supplies
