@@ -214,8 +214,14 @@ export { haversineMeters } from "../../geo/rules/geodesy.js";
  * reaches the itinerary's true end distance: a profile that stops 200 m short of the summit is
  * wrong in exactly the place a reader is looking.
  *
+ * Slot `k` of the others keeps the sample nearest `k × (count − 1) / (maxPoints − 1)`, and of two
+ * equally near, the later: a slot standing halfway between two samples keeps the second. The
+ * position is computed in whole numbers, so a half is a half: 504 samples thinned to 499 put slot
+ * 249 at exactly 251.5, and it keeps sample 252.
+ *
  * A cap under two keeps every sample, as `Infinity` does: a curve needs both its ends, so there is
- * no thinner series that still draws the itinerary.
+ * no thinner series that still draws the itinerary. A cap that is no whole number is read as the
+ * whole number under it, and one that is no number keeps every sample.
  *
  * @param points The series' samples, ascending by distance.
  * @param maxPoints The most samples to keep.
@@ -225,15 +231,22 @@ export const downsampleElevation = (
   points: readonly ElevationPoint[],
   maxPoints: number,
 ): ElevationPoint[] => {
-  if (maxPoints < 2 || points.length <= maxPoints) {
+  const ceiling = Math.floor(maxPoints);
+  if (!(ceiling >= 2) || points.length <= ceiling) {
     return points.map((point, index) => ({ ...point, index }));
   }
 
+  // The nearest whole index to `slot × last / slots`, a half up, is
+  // floor((2 × slot × last + slots) / (2 × slots)). Every term is a whole number well under
+  // 2^53, so the remainder is exact and the quotient is the floor itself: a stride in floating
+  // point reads 249 × 503 / 498, which is 251.5, as 251.49999999999997 and keeps the earlier one.
   const last = points.length - 1;
-  const stride = last / (maxPoints - 1);
+  const slots = ceiling - 1;
+  const denominator = 2 * slots;
   const sampled: ElevationPoint[] = [];
-  for (let slot = 0; slot < maxPoints - 1; slot += 1) {
-    const point = points[Math.round(slot * stride)];
+  for (let slot = 0; slot < slots; slot += 1) {
+    const numerator = 2 * slot * last + slots;
+    const point = points[(numerator - (numerator % denominator)) / denominator];
     if (point) {
       sampled.push({ ...point, index: sampled.length });
     }

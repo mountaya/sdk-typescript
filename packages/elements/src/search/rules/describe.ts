@@ -18,6 +18,7 @@ import {
   type UnitFormatOptions,
 } from "../../profile/rules/units.js";
 import { convertLength, METERS_PER_KILOMETER } from "../../units/rules/conversions.js";
+import { roundHalfAwayFromZero } from "../../units/rules/rounding.js";
 import type { PlaceRow, PoiRow, SearchLabel, SearchWording, WayRow, ZoneRow } from "./types.js";
 
 /** SEPARATOR joins secondary tokens, so every kind reads with the same rhythm. */
@@ -249,25 +250,30 @@ export const describePlace = (place: PlaceRow, wording?: SearchWording): string 
  * rounds to zero in the small unit is not stated, and the token is empty: "0 m" claims a
  * measurement of a hit the reader is standing on.
  *
+ * Every figure rounds half away from zero on the decimal it reads as, so 1,150 m is "1.2 km" in
+ * every SDK, where rounding the binary value 1.15 is held as, 1.1499999…, would write "1.1 km".
+ *
  * With `units` the same rule runs in the reader's system and digits: meters and kilometers, or
  * feet and miles, written by the locale's number format. With none it writes metric in Latin
  * digits.
  */
 const formatDistanceToken = (meters: number, units: UnitFormatOptions | undefined): string => {
   if (units === undefined) {
-    const tens = Math.round(meters / 10) * 10;
+    const tens = roundHalfAwayFromZero(meters / 10, 0) * 10;
     if (tens === 0) {
       return "";
     }
 
+    // The tenth is rounded on its decimal value first, and `toFixed` then writes that double
+    // exactly, with no rounding of its own left to do.
     return tens >= DISTANCE_FIGURE_CEILING
-      ? `${(meters / METERS_PER_KILOMETER).toFixed(1)} km`
+      ? `${roundHalfAwayFromZero(meters / METERS_PER_KILOMETER, 1).toFixed(1)} km`
       : `${tens} m`;
   }
 
   const small = elevationUnitFor(units.length);
   const large = distanceUnitFor(units.length);
-  const tens = Math.round(convertLength(meters, "meter", small) / 10) * 10;
+  const tens = roundHalfAwayFromZero(convertLength(meters, "meter", small) / 10, 0) * 10;
   if (tens === 0) {
     return "";
   }

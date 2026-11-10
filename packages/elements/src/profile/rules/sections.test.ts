@@ -179,6 +179,40 @@ describe("resolveWaypoints", () => {
     expect(placed[0]?.distance).toBe(1234);
   });
 
+  it("places nothing at a distance that is not a number", () => {
+    expect(resolveWaypoints(line(OVER), [{ distance: Number.NaN, id: "km", name: "KM" }])).toEqual(
+      [],
+    );
+  });
+
+  it("takes two waypoints given one id as two, their keys counting that id's passes", () => {
+    // A waypoint is the one at its place in the list, never the one its id names, so the second
+    // neither replaces the first nor is drawn at its distance.
+    const first = { distance: 1000, id: "km", name: "KM 1" };
+    const second = { distance: 2000, id: "km", name: "KM 2" };
+    const placed = resolveWaypoints(line(OVER), [first, second]);
+
+    expect(placed.map(({ distance, key, waypoint }) => [key, distance, waypoint])).toEqual([
+      ["km#0", 1000, first],
+      ["km#1", 2000, second],
+    ]);
+  });
+
+  it("places two coordinates given one id each where it stands", () => {
+    const total = seriesOf(OVER).totalDistance;
+    const placed = resolveWaypoints(line(OVER), [
+      { id: "pin", lngLat: [6, 45.0], name: "Bottom" },
+      { id: "pin", lngLat: [6, 45.006], name: "Top" },
+    ]);
+
+    expect(placed.map((entry) => [entry.key, entry.waypoint.name])).toEqual([
+      ["pin#0", "Bottom"],
+      ["pin#1", "Top"],
+    ]);
+    expect(placed[0]?.distance).toBe(0);
+    expect(placed[1]?.distance).toBeCloseTo(total, 6);
+  });
+
   /**
    * North up one side of a valley, across its head, and south down the other side.
    *

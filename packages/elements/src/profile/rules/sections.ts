@@ -33,6 +33,7 @@ import {
   MARKER_BELONGING_METERS,
   MARKER_PROXIMITY_METERS,
   type MarkerPass,
+  type MarkerToProject,
   markerPasses,
   type ProfileInput,
   type ProfileTotals,
@@ -277,7 +278,10 @@ export type Waypoint = WaypointAt | WaypointOn;
 
 /** A waypoint resolved to one pass along the itinerary. */
 export interface PlacedWaypoint {
-  /** Unique per row: `id#pass`, counting this waypoint's passes from zero. */
+  /**
+   * Unique per row: `id#pass`, counting the passes of the waypoint's id from zero, across every
+   * waypoint given that id.
+   */
   readonly key: string;
   readonly waypoint: Waypoint;
   /** Meters from the start of the itinerary. */
@@ -343,6 +347,10 @@ export const dividesRoute = (waypoint: Waypoint): boolean =>
  * A waypoint whose every pass lies behind the sweep falls back to its last one rather than
  * vanishing, and the sweep never moves backwards.
  *
+ * Each waypoint is the one at its place in the list: two given the same id are two waypoints,
+ * each placed on its own, and their keys count that id's passes across both, so no two keys are
+ * alike. A distance that is not a number places nothing.
+ *
  * @param input The itinerary's geometry, which a coordinate is projected onto.
  * @param waypoints The waypoints, in the order their author listed them.
  * @param proximityMeters How near the itinerary must pass a place for the approach to count.
@@ -382,19 +390,29 @@ const placeWaypointPasses = (
   waypoints: readonly Waypoint[],
   proximityMeters: number,
 ): PlacedWaypointPass[] => {
-  // Every distance each waypoint could sit at, in itinerary order. A stated distance is already
-  // on the axis and admits exactly one; a coordinate admits one per close approach.
-  const candidates = new Map<string, number[]>();
-  for (const waypoint of waypoints) {
-    const distance = distanceOf(waypoint);
-    candidates.set(waypoint.id, distance === null ? [] : [distance]);
-  }
+  // A waypoint is the one at its place in the list, never the one its id names: two given one id
+  // are two waypoints, each placed by its own arm, and only their keys count passes of the id
+  // across both, so every key stays unique. A marker is projected under its place in the list,
+  // written as a string because that is what a marker's id is.
+  const markerOf = (waypoint: WaypointAt, index: number): MarkerToProject => ({
+    id: String(index),
+    lngLat: waypoint.lngLat,
+  });
 
-  const toProject = waypoints.flatMap((waypoint) =>
-    "lngLat" in waypoint ? [{ id: waypoint.id, lngLat: waypoint.lngLat }] : [],
+  // Every distance each waypoint could sit at, in itinerary order. A stated distance is already
+  // on the axis and admits exactly one, and one that is no number admits none; a coordinate
+  // admits one per close approach.
+  const candidates: number[][] = waypoints.map((waypoint) => {
+    const distance = distanceOf(waypoint);
+
+    return distance === null || Number.isNaN(distance) ? [] : [distance];
+  });
+
+  const toProject = waypoints.flatMap((waypoint, index) =>
+    "lngLat" in waypoint ? [markerOf(waypoint, index)] : [],
   );
   for (const projection of projectMarkers(input, toProject, proximityMeters)) {
-    candidates.get(projection.id)?.push(projection.distance);
+    candidates[Number(projection.id)]?.push(projection.distance);
   }
 
   // A place the tight radius found no pass for, placed at the single nearest point on the line.
@@ -406,10 +424,8 @@ const placeWaypointPasses = (
   // pass runs only for the ones that came back empty, so every other place keeps its passes,
   // and it takes the nearest approach ALONE: a place this far off the line has one sensible
   // position, not two.
-  const orphans = waypoints.flatMap((waypoint) =>
-    "lngLat" in waypoint && (candidates.get(waypoint.id)?.length ?? 0) === 0
-      ? [{ id: waypoint.id, lngLat: waypoint.lngLat }]
-      : [],
+  const orphans = waypoints.flatMap((waypoint, index) =>
+    "lngLat" in waypoint && candidates[index]?.length === 0 ? [markerOf(waypoint, index)] : [],
   );
   // Every wide pass is weighed by how near it came, and the nearest one is the candidate. The
   // first one the route reaches may run kilometers earlier, along the far side of a valley.
@@ -421,62 +437,50 @@ const placeWaypointPasses = (
     }
   }
   for (const pass of nearest.values()) {
-    candidates.get(pass.id)?.push(pass.distance);
+    candidates[Number(pass.id)]?.push(pass.distance);
   }
 
-  for (const list of candidates.values()) {
+  for (const list of candidates) {
     list.sort((a, b) => a - b);
   }
 
   // Step 1: the forward sweep. `reached` is how far the itinerary has been read to, so a place
   // listed after another cannot be placed before it while it has a later pass to take.
-  const primaries = new Map<string, number>();
+  const primaries: (number | undefined)[] = [];
   let reached = Number.NEGATIVE_INFINITY;
-  for (const waypoint of waypoints) {
-    const list = candidates.get(waypoint.id) ?? [];
-    if (list.length === 0) {
-      continue;
-    }
-
+  for (const list of candidates) {
     const primary = list.find((distance) => distance >= reached) ?? list[list.length - 1];
-    if (primary === undefined) {
-      continue;
+    primaries.push(primary);
+    if (primary !== undefined) {
+      reached = Math.max(reached, primary);
     }
-
-    primaries.set(waypoint.id, primary);
-    reached = Math.max(reached, primary);
   }
 
-  const claimed = [...primaries.values()];
+  const claimed = primaries.filter((primary) => primary !== undefined);
   const isClaimed = (distance: number): boolean =>
     claimed.some((primary) => Math.abs(primary - distance) <= proximityMeters);
 
   // Step 2: primaries, plus any pass no waypoint claimed. Both go through one list so the sort
-  // below orders them together.
-  const placed: Omit<PlacedWaypointPass, "key">[] = [];
-  for (const waypoint of waypoints) {
-    const primary = primaries.get(waypoint.id);
+  // below orders them together, each placement carrying its waypoint's place in the list.
+  const placed: (Omit<PlacedWaypointPass, "key"> & { readonly listed: number })[] = [];
+  for (const [listed, waypoint] of waypoints.entries()) {
+    const primary = primaries[listed];
     if (primary === undefined) {
       continue;
     }
 
-    placed.push({ distance: primary, primary: true, waypoint });
+    placed.push({ distance: primary, listed, primary: true, waypoint });
 
     // A place the wide pass placed holds one candidate, its nearest approach, so it takes one
     // row here by construction.
-    for (const distance of candidates.get(waypoint.id) ?? []) {
+    for (const distance of candidates[listed] ?? []) {
       if (distance !== primary && !isClaimed(distance)) {
-        placed.push({ distance, primary: false, waypoint });
+        placed.push({ distance, listed, primary: false, waypoint });
       }
     }
   }
 
-  const authoredAt = new Map(waypoints.map((waypoint, index) => [waypoint.id, index]));
-  placed.sort(
-    (a, b) =>
-      a.distance - b.distance ||
-      (authoredAt.get(a.waypoint.id) ?? 0) - (authoredAt.get(b.waypoint.id) ?? 0),
-  );
+  placed.sort((a, b) => a.distance - b.distance || a.listed - b.listed);
 
   const passes = new Map<string, number>();
 

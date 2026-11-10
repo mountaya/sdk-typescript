@@ -15,6 +15,7 @@ import type {
   PoiRow,
   SearchLabel,
   SearchLabelResolver,
+  SearchWording,
   WayRow,
   ZoneRow,
 } from "./types.js";
@@ -294,6 +295,19 @@ test("describePoi states a distance that rounds to a thousand meters as the kilo
   expect(describePoi(poi({ category: "PARKING", distanceMeters: 994, name: "P1" }))).toBe(
     "Parking · 990 m",
   );
+});
+
+test("describePoi rounds a kilometer's tenth half away from zero on the decimal it reads as", () => {
+  // 1,150 m is 1.15 km, which a double holds as 1.1499999…: rounding that binary value writes
+  // "1.1 km", where the reader, the units path and every other SDK read "1.2 km".
+  const parkingAt = (distanceMeters: number, wording?: SearchWording): string =>
+    describePoi(poi({ category: "PARKING", distanceMeters, name: "P1" }), wording);
+
+  expect(parkingAt(1150)).toBe("Parking · 1.2 km");
+  expect(parkingAt(1450)).toBe("Parking · 1.5 km");
+  expect(parkingAt(2650)).toBe("Parking · 2.7 km");
+  expect(parkingAt(1149)).toBe("Parking · 1.1 km");
+  expect(parkingAt(1150, { units: defaultUnits }).replace(/\s/gu, " ")).toBe("Parking · 1.2 km");
 });
 
 /** A line as a reader sees it: a locale's no-break spaces read as spaces. */

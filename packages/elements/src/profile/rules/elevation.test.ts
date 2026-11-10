@@ -343,6 +343,31 @@ describe("thinning the series", () => {
 
     expect(downsampleElevation(points, 1)).toHaveLength(3);
   });
+
+  it("keeps the nearest sample in each slot, and the later of two equally near", () => {
+    const kept = (count: number, maxPoints: number): number[] =>
+      downsampleElevation(
+        Array.from({ length: count }, (_, index) => point(index)),
+        maxPoints,
+      ).map((sample) => sample.elevation);
+
+    expect(kept(7, 4)).toEqual([0, 2, 4, 6]);
+    expect(kept(7, 6)).toEqual([0, 1, 2, 4, 5, 6]);
+    expect(kept(6, 5)).toEqual([0, 1, 3, 4, 5]);
+    // 249 × 503 / 498 is 251.5 exactly, which a stride in floating point reads as
+    // 251.49999999999997: the slot is halfway, and keeps the later sample.
+    expect(kept(504, 499)[249]).toBe(252);
+  });
+
+  it("reads a cap that is no whole number as the whole number under it, and none as no cap", () => {
+    const points = Array.from({ length: 7 }, (_, index) => point(index));
+
+    expect(downsampleElevation(points, 4.5).map((sample) => sample.elevation)).toEqual([
+      0, 2, 4, 6,
+    ]);
+    expect(downsampleElevation(points, Number.NaN)).toHaveLength(7);
+    expect(downsampleElevation(points, Number.POSITIVE_INFINITY)).toHaveLength(7);
+  });
 });
 
 describe("finding the sample at a distance", () => {
