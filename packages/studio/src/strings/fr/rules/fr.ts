@@ -399,6 +399,9 @@ Réessayez une fois la modification terminée.`,
     allowlist: {
       all: "Tous",
       overlaysPlaceholder: "Sélectionner des calques…",
+      // French counts zero and one as singular.
+      selectedCount: (count: number): string =>
+        count <= 1 ? `${count} sélectionné` : `${count} sélectionnés`,
       specific: "Spécifique",
       terrainsPlaceholder: "Sélectionner des terrains…",
     },
@@ -860,6 +863,8 @@ Réessayez une fois la modification terminée.`,
     baseMapLocked: "Terminez l'édition du segment pour changer de terrain.",
     hillshade: "Ombrage du relief",
     none: "Aucun",
+    overlaysWithheld:
+      "Les surcouches, les enrichissements et l'heure font partie de Map Studio. Passez à une organisation dont le contrat l'inclut pour les utiliser.",
     pois: "Points d'intérêt",
     sections: {
       enrichment: "Enrichissement",

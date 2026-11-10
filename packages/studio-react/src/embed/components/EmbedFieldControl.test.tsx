@@ -32,8 +32,8 @@ const { EmbedFieldControl } = await import("./EmbedFieldControl.js");
  * EmbedFieldControl renders one embed configuration field as the control its kind
  * calls for. These tests cover the controls that are not plain Selects: the base
  * map renders the terrain card grid, the map tint renders the light/dark card grid,
- * and the overlay allowlist renders an AllowlistField whose All / Specific segment
- * gates a grouped MultiSelect that reports the slug. They render a single field
+ * and the overlay allowlist renders an AllowlistField whose All / Specific select
+ * adds a grouped MultiSelect that reports the slug. They render a single field
  * directly (no accordion Collapse) so the MultiSelect dropdown is reachable in
  * happy-dom.
  */
@@ -176,16 +176,39 @@ test("the map tint renders the light/dark card grid and selecting a card emits t
   expect(onPatch).toHaveBeenCalledWith({ terrainVariant: "dark" });
 });
 
-test("the overlay allowlist renders grouped options and selecting one emits the slug", () => {
+/** allowlistModeSelect is the allowlist's select of its mode, the first of its comboboxes. */
+const allowlistModeSelect = (): HTMLInputElement =>
+  screen.getAllByRole("combobox")[0] as HTMLInputElement;
+
+/**
+ * allowlistPicker is the allowlist's picker of a specific set, the combobox beside the mode
+ * select, there only while the mode is Specific.
+ */
+const allowlistPicker = (): HTMLInputElement => {
+  const picker = screen.getAllByRole("combobox")[1];
+  if (!(picker instanceof HTMLInputElement)) {
+    throw new Error("expected the picker of a specific set");
+  }
+
+  return picker;
+};
+
+/** chooseSpecific opens the allowlist's mode select and picks Specific. */
+const chooseSpecific = async () => {
+  fireEvent.click(allowlistModeSelect());
+  fireEvent.click(await screen.findByRole("option", { name: "Specific" }));
+};
+
+test("the overlay allowlist renders grouped options and selecting one emits the slug", async () => {
   const onPatch = vi.fn();
   // The default withOverlays is empty, which the display-variant AllowlistField reads as All
-  // (show every overlay), so the picker starts gated off: choose Specific to enable and open it.
+  // (show every overlay), so the picker starts away: choose Specific to show and open it.
   renderField("withOverlays", defaults, onPatch);
-  fireEvent.click(screen.getByText("Specific"));
+  await chooseSpecific();
 
-  // Open the grouped overlay MultiSelect by clicking its combobox input (the only one
-  // in this single-field render).
-  fireEvent.click(screen.getByRole("combobox"));
+  // Open the grouped overlay MultiSelect by clicking its combobox input, the one beside the
+  // mode select in this single-field render.
+  fireEvent.click(allowlistPicker());
 
   // Both overlays render as options, organized under their category group label.
   const options = screen.getAllByRole("option");
@@ -212,14 +235,7 @@ test("the terrain and overlay allowlists stay live whatever the time slider says
   for (const withOverlaysControl of [false, true]) {
     for (const key of ["withOverlays", "withTerrains"] as const) {
       renderField(key, { ...defaults, withOverlaysControl }, () => {});
-      const segments = screen.getAllByRole("radio");
-      expect(segments.length).toBeGreaterThan(0);
-      for (const segment of segments) {
-        expect(
-          (segment as HTMLInputElement).disabled,
-          `${key}, slider ${withOverlaysControl}`,
-        ).toBe(false);
-      }
+      expect(allowlistModeSelect().disabled, `${key}, slider ${withOverlaysControl}`).toBe(false);
       cleanup();
     }
   }
@@ -238,22 +254,22 @@ test("the terrain allowlist stays live under a cap that admits no overlay", () =
     </Providers>,
   );
 
-  for (const segment of screen.getAllByRole("radio")) {
-    expect((segment as HTMLInputElement).disabled).toBe(false);
-  }
+  expect(allowlistModeSelect().disabled).toBe(false);
 });
 
-test("each allowlist prompts for its own layer kind rather than a shared terrains-or-overlays hint", () => {
+test("each allowlist prompts for its own layer kind rather than a shared terrains-or-overlays hint", async () => {
   // The overlay and terrain allowlists carry single-kind placeholders, so a publisher
   // configuring one reads the matching prompt rather than one "terrains or overlays"
   // prompt naming both.
   renderField("withOverlays", defaults, () => {});
-  expect((screen.getByRole("combobox") as HTMLInputElement).placeholder).toBe("Select overlays…");
+  await chooseSpecific();
+  expect(allowlistPicker().placeholder).toBe("Select overlays…");
 
   cleanup();
 
   renderField("withTerrains", defaults, () => {});
-  expect((screen.getByRole("combobox") as HTMLInputElement).placeholder).toBe("Select terrains…");
+  await chooseSpecific();
+  expect(allowlistPicker().placeholder).toBe("Select terrains…");
 });
 
 test("a selected-but-dropped overlay slug stays selectable via the uncategorized group", () => {
@@ -286,13 +302,9 @@ test("a selected-but-dropped overlay slug stays selectable via the uncategorized
     </Providers>,
   );
 
-  // The dropped slug is selected and rendered as a readable pill rather than dropped,
-  // so the publisher can still see and remove it. (The slug text also appears in the
-  // hidden value span, so assert the visible pill label specifically.)
-  const pillLabel = screen
-    .getAllByText("ghost-overlay")
-    .find((node) => node.classList.contains("mantine-Pill-label"));
-  expect(pillLabel).toBeTruthy();
+  // The dropped slug is selected and named in the picker's summary under its own spelling
+  // rather than dropped, so the publisher can still see and remove it.
+  expect(screen.getByTitle("ghost-overlay")).toBeTruthy();
 });
 
 /** The words a safety-restricted control explains itself with, in the default copy. */
@@ -330,24 +342,19 @@ test("the overlay allowlist disables and says why when the org's cap permits no 
   renderOverlays(rulesPermittingNoOverlay, [], []);
 
   expect(screen.getByText(SAFETY_RESTRICTED)).toBeTruthy();
-  expect((screen.getByRole("combobox") as HTMLInputElement).disabled).toBe(true);
-  for (const segment of screen.getAllByRole("radio")) {
-    expect((segment as HTMLInputElement).disabled).toBe(true);
-  }
+  expect(allowlistModeSelect().disabled).toBe(true);
 
   cleanup();
 
   // The control: a cap holding the wildcard permits every overlay, so the same field
-  // carries no note and its segment is live.
+  // carries no note and its mode select is live.
   renderOverlays({ with_overlays: ["*"] }, defaultLayerOptions.overlayGroups, []);
 
   expect(screen.queryByText(SAFETY_RESTRICTED)).toBeNull();
-  for (const segment of screen.getAllByRole("radio")) {
-    expect((segment as HTMLInputElement).disabled).toBe(false);
-  }
+  expect(allowlistModeSelect().disabled).toBe(false);
 });
 
-test("the overlay allowlist stays live under an empty cap while an overlay is left to clear", () => {
+test("the overlay allowlist stays live under an empty cap while an overlay is left to clear", async () => {
   const onPatch = vi.fn();
   // The config still selects an overlay the cap now excludes, which the hook keeps in the
   // trailing group. The field says why nothing else is offered, and stays live so the
@@ -360,15 +367,12 @@ test("the overlay allowlist stays live under an empty cap while an overlay is le
   );
 
   expect(screen.getByText(SAFETY_RESTRICTED)).toBeTruthy();
-  expect((screen.getByRole("combobox") as HTMLInputElement).disabled).toBe(false);
+  expect(allowlistModeSelect().disabled).toBe(false);
+  expect(allowlistPicker().disabled).toBe(false);
 
-  // The pill's remove control is an aria-hidden button, so it is reached by its class.
-  const removePill = document.querySelector<HTMLButtonElement>(".mantine-Pill-remove");
-  if (!removePill) {
-    throw new Error("expected a pill remove button");
-  }
-
-  fireEvent.click(removePill);
+  // The overlay is taken out by unchecking it in the picker's dropdown.
+  fireEvent.click(allowlistPicker());
+  fireEvent.click(await screen.findByRole("option", { name: "slopes" }));
   expect(onPatch).toHaveBeenCalledWith({ withOverlays: [] });
 });
 

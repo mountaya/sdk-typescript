@@ -59,6 +59,9 @@
       "./map-client": {
         "gz": 1
       },
+      "./navigation": {
+        "gz": 9
+      },
       "./profile": {
         "gz": 22
       },
@@ -141,7 +144,7 @@
     },
     "@mountaya/studio-react": {
       ".": {
-        "gz": 137,
+        "gz": 142,
         "lazy": 36
       },
       "./copilot": {
@@ -149,7 +152,7 @@
         "lazy": 3
       },
       "./embed": {
-        "gz": 23,
+        "gz": 25,
         "lazy": 2
       },
       "./headless": {
@@ -160,7 +163,7 @@
         "lazy": 1
       },
       "./map": {
-        "gz": 21
+        "gz": 22
       },
       "./styles.css": {
         "gz": 69

@@ -313,7 +313,6 @@ const TerrainSection = ({ cards, lockLabel, onSelect, selected }: TerrainSection
 /** EnrichmentSectionProps carry the enrichment switches, which are on, and what holds them. */
 interface EnrichmentSectionProps {
   readonly active: readonly string[];
-  readonly agentDriving: boolean;
   /** The sentence of what holds the section, or null while every switch is live. */
   readonly lockLabel: string | null;
   readonly onToggle: (slug: string, enabled: boolean) => void;
@@ -324,13 +323,7 @@ interface EnrichmentSectionProps {
  * EnrichmentSection is the list of enrichment switches, one shared `StudioToggleRow` per
  * overlay the manifest lists under its enrichment category.
  */
-const EnrichmentSection = ({
-  active,
-  agentDriving,
-  lockLabel,
-  onToggle,
-  toggles,
-}: EnrichmentSectionProps) => {
+const EnrichmentSection = ({ active, lockLabel, onToggle, toggles }: EnrichmentSectionProps) => {
   const words = useStudioScopedStrings(SECTIONS);
 
   // One stable handler per enrichment row, rebuilt only when the row set is.
@@ -359,7 +352,7 @@ const EnrichmentSection = ({
       {toggles.map((toggle) => (
         <StudioToggleRow
           checked={active.includes(toggle.value)}
-          disabled={agentDriving}
+          disabled={lockLabel !== null}
           key={toggle.value}
           label={toggle.label}
           onToggle={handlers.get(toggle.value) ?? inertToggle}
@@ -441,7 +434,7 @@ const OverlaySection = ({
               key={card.value}
               kind="overlay"
               label={card.label}
-              locked={agentDriving}
+              locked={lockLabel !== null}
               onToggle={onSelect}
               slug={card.value}
             />
@@ -452,9 +445,11 @@ const OverlaySection = ({
   );
 };
 
-/** TimestampScrubberProps say whether a run holds the scrubber. */
+/** TimestampScrubberProps say what holds the scrubber. */
 interface TimestampScrubberProps {
   readonly agentDriving: boolean;
+  /** Whether the viewer does not hold `map-overlays`, for whom the time drives nothing. */
+  readonly withheld: boolean;
 }
 
 /**
@@ -466,13 +461,14 @@ interface TimestampScrubberProps {
  * pin, so everything that reads the instant follows the clock again. Under a clock that reads
  * no instant the slider sits on now, inert, with the relative offset alone in its tooltip.
  *
- * It is drawn only for a viewer who holds `map-overlays`: everything it drives (the overlay
- * tiles, the hillshade and the zones an organization draws) is withheld from any other. And only
- * where the configuration offers the time slider (`withOverlaysControl`), which an embed holds to
- * its organization's time control: without it the tile API refuses every tile asked for more
- * than 15 minutes from now, so a slider would offer instants that draw nothing.
+ * It is drawn where the configuration offers the time slider (`withOverlaysControl`), which an
+ * embed holds to its organization's time control: without it the tile API refuses every tile
+ * asked for more than 15 minutes from now, so a slider would offer instants that draw nothing.
+ * For a viewer who does not hold `map-overlays` it is drawn held, under a padlock that says why:
+ * everything it drives (the overlay tiles, the hillshade and the zones an organization draws) is
+ * withheld from them.
  */
-const TimestampScrubber = ({ agentDriving }: TimestampScrubberProps) => {
+const TimestampScrubber = ({ agentDriving, withheld }: TimestampScrubberProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const { dispatch } = useStudioDispatch();
   const formatters = useStudioFormatters();
@@ -532,12 +528,15 @@ const TimestampScrubber = ({ agentDriving }: TimestampScrubberProps) => {
     ]);
   };
 
-  // What holds the slider, said once: a run first, then a clock that reads no instant.
+  // What holds the slider, said once: a run first, then a viewer it drives nothing for, then a
+  // clock that reads no instant.
   const lockSentence = agentDriving
     ? words.agentLock.layersLocked
-    : timestampUnreadable
-      ? words.layers.timestampUnavailable
-      : null;
+    : withheld
+      ? words.layers.overlaysWithheld
+      : timestampUnreadable
+        ? words.layers.timestampUnavailable
+        : null;
 
   return (
     <Stack gap="xxs">
@@ -567,7 +566,7 @@ const TimestampScrubber = ({ agentDriving }: TimestampScrubberProps) => {
           five pixels of nothing, on a panel whose content otherwise fits exactly. */}
       <Slider
         color={sliderColor}
-        disabled={agentDriving || timestampUnreadable}
+        disabled={lockSentence !== null}
         label={renderTimestampLabel}
         marks={timestampMarks}
         max={timestampMax}
@@ -614,18 +613,14 @@ interface LayerChoices {
 }
 
 /**
- * useLayerChoices derives what each section of the layers panel offers from the manifest the map
- * holds, the surface's `config`, the overlay drawn and whether the viewer holds `map-overlays`:
- * a viewer who does not is offered no overlay and no enrichment.
+ * useLayerChoices derives what each section of the layers panel lists from the manifest the map
+ * holds, the surface's `config` and the overlay drawn. It lists them as for a viewer who holds
+ * `map-overlays`: one who does not is shown the same cards and switches, held, by the panel.
  *
  * Each list is held while the manifest, the config's lists and the language stand, so a write of
  * the store the panel reads rebuilds none of them and the cards compare equal.
  */
-const useLayerChoices = (
-  config: StudioConfig,
-  activeOverlay: string | null,
-  overlaysEntitled: boolean,
-): LayerChoices => {
+const useLayerChoices = (config: StudioConfig, activeOverlay: string | null): LayerChoices => {
   // The catalogue the MAP already holds, rather than a second read of the same endpoint.
   // Two caches over one manifest can answer differently across a credential change or a
   // refetch, and the symptom is an overlay this surface offers and the map refuses, which
@@ -664,10 +659,13 @@ const useLayerChoices = (
       return [];
     }
 
+    // Listed as for a viewer who holds the overlays. The rule answers none to one who does not,
+    // which is what a picker may switch to; the panel shows them that viewer held instead, so
+    // the reader in a space without them knows they exist.
     const categories = filterOverlayCategories(
       layers.overlays ?? [],
       config.withOverlays,
-      overlaysEntitled,
+      true,
     ).filter((category) => !isEnrichmentCategory(category));
 
     return categories.map((category) => ({
@@ -678,7 +676,7 @@ const useLayerChoices = (
       label: localizedName(category, language),
       slug: category.slug,
     }));
-  }, [layers, config.withOverlays, overlaysEntitled, language]);
+  }, [layers, config.withOverlays, language]);
 
   /**
    * categoryOfOverlay maps an overlay slug to its category slug so the panel
@@ -736,15 +734,14 @@ const useLayerChoices = (
 
     const enrichment = (layers.overlays ?? []).find(isEnrichmentCategory);
 
-    return filterEnrichmentOverlays(
-      enrichment?.children ?? [],
-      config.withOverlays,
-      overlaysEntitled,
-    ).map((overlay) => ({
-      label: localizedName(overlay, language),
-      value: overlay.slug,
-    }));
-  }, [layers, config.withOverlays, overlaysEntitled, language]);
+    // Listed as for a viewer who holds the overlays, as the categories above are.
+    return filterEnrichmentOverlays(enrichment?.children ?? [], config.withOverlays, true).map(
+      (overlay) => ({
+        label: localizedName(overlay, language),
+        value: overlay.slug,
+      }),
+    );
+  }, [layers, config.withOverlays, language]);
 
   return {
     activeCategory: activeCategory ?? null,
@@ -757,8 +754,8 @@ const useLayerChoices = (
 /**
  * StudioLayersPanelProps carry the resolved config. The org's allowlists FILTER the terrain
  * and overlay lists (an empty allowlist shows all): an overlay the org withheld is not on
- * offer and does not appear. Overlays are an organization member's, so a viewer who does not
- * hold `map-overlays` is offered no overlay, no enrichment and no time section.
+ * offer and does not appear. A viewer who does not hold `map-overlays` sees the overlays,
+ * enrichments and time section the config offers, held.
  */
 export interface StudioLayersPanelProps {
   config: StudioConfig;
@@ -779,9 +776,12 @@ export interface StudioLayersPanelProps {
  * and flips the cursor to `not-allowed`.
  *
  * A viewer who does not hold `map-overlays` in the scope in view, an answer that follows the
- * organization's agreement and, under a publishable key, its safety rules, is offered no overlay,
- * the points of interest aside (`map-pois`): the overlay, enrichment and time sections are
- * omitted, since the time drives nothing such a viewer has. Enforcement is not the panel's:
+ * organization's agreement and, under a publishable key, its safety rules, may switch to no
+ * overlay, the points of interest aside (`map-pois`). The overlay, enrichment and time sections
+ * are drawn for them held: each under a padlock that says why, every card, switch and the slider
+ * inert, so a reader in a space without them knows what such a space offers. The category switch
+ * stays live, since it only browses. The sections list what the manifest lists, which for a key
+ * or a share token is only what its credential draws. Enforcement is not the panel's:
  * `useStudioOverlay` and `useStudioEnrichment` draw nothing for that viewer through the same
  * rules of `@mountaya/studio`, so a slug that arrives from a link or a tool call fires no tile
  * request either.
@@ -803,7 +803,7 @@ export interface StudioLayersPanelProps {
  * displayed category falls back to the category that owns the active overlay,
  * then to the first manifest category, when no explicit pick is in the store.
  *
- * Below the grids, for a viewer who holds `map-overlays`, a timestamp `Slider` (the overlay tiles,
+ * Below the grids, where the config offers it, a timestamp `Slider` (the overlay tiles,
  * time-bound zones and the hillshade enrichment read it). It carries a tick every 24 hours so the
  * rail reads as a coarse calendar, with the days `LABELED_DAYS` names carrying text as fixed
  * anchors while the in-between days stay bare, and its filled bar is anchored at "now"
@@ -841,7 +841,6 @@ export const StudioLayersPanel = ({ config }: StudioLayersPanelProps) => {
   const { activeCategory, enrichmentToggles, overlayCategories, terrainCards } = useLayerChoices(
     config,
     activeOverlay,
-    overlaysEntitled,
   );
 
   // The writes the sections ask for, each stable: the enrichment rows are memoised on the
@@ -858,9 +857,11 @@ export const StudioLayersPanel = ({ config }: StudioLayersPanelProps) => {
   );
 
   // Each section's lock as the sentence it speaks, or null while the section is live. A run
-  // holds all of them, and a segment edit holds the base map.
+  // holds all of them, a segment edit holds the base map, and a viewer who does not hold the
+  // overlays sees the overlay and enrichment sections held.
   const runLock = agentDriving ? words.agentLock.layersLocked : null;
   const terrainLock = runLock ?? (baseMapLocked ? words.layers.baseMapLocked : null);
+  const overlayLock = runLock ?? (overlaysEntitled ? null : words.layers.overlaysWithheld);
 
   // The control button that toggled the panel sits on the top-right cluster; the
   // outside-click handler must ignore it so a click on the toggle does not race
@@ -893,8 +894,7 @@ export const StudioLayersPanel = ({ config }: StudioLayersPanelProps) => {
         {enrichmentToggles.length > 0 ? (
           <EnrichmentSection
             active={activeEnrichments}
-            agentDriving={agentDriving}
-            lockLabel={runLock}
+            lockLabel={overlayLock}
             onToggle={verbs.enrichment}
             toggles={enrichmentToggles}
           />
@@ -906,14 +906,14 @@ export const StudioLayersPanel = ({ config }: StudioLayersPanelProps) => {
             activeOverlay={activeOverlay}
             agentDriving={agentDriving}
             categories={overlayCategories}
-            lockLabel={runLock}
+            lockLabel={overlayLock}
             onCategoryChange={verbs.category}
             onSelect={verbs.overlay}
           />
         ) : null}
 
-        {overlaysEntitled && config.withOverlaysControl ? (
-          <TimestampScrubber agentDriving={agentDriving} />
+        {config.withOverlaysControl ? (
+          <TimestampScrubber agentDriving={agentDriving} withheld={!overlaysEntitled} />
         ) : null}
       </Stack>
     </FloatingOverlay>

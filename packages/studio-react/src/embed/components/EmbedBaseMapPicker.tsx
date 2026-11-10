@@ -1,4 +1,4 @@
-import { Image, Input, Radio, SimpleGrid } from "@mantine/core";
+import { Box, Image, Input, Radio, SimpleGrid } from "@mantine/core";
 
 import { useStudioLayerThumbnail } from "../../headless/providers/studio.js";
 import { PickerCard } from "../../panels/components/PickerCard.js";
@@ -23,13 +23,18 @@ export interface BaseMapOption {
 
 /**
  * EmbedBaseMapPickerProps drive the base-map card grid: the localized terrain
- * options to render as cards, the currently selected terrain slug, the field label
- * the Input.Wrapper shows, and the change callback the caller patches the config
- * through. Selection is single-choice and cannot be cleared (the embed always
- * carries a base map), so onChange only ever fires a concrete slug.
+ * options to render as cards, the currently selected terrain slug, the field label and
+ * optional description the Input.Wrapper shows, the change callback the caller patches the
+ * config through, and whether the choice is shown read-only. Selection is single-choice and
+ * cannot be cleared (the embed always carries a base map), so onChange only ever fires a
+ * concrete slug.
  */
 export interface EmbedBaseMapPickerProps {
+  /** The help text under the label, as every other labelled picker carries it. */
+  description?: string | undefined;
   label: string;
+  /** Shows the choice without letting it change: every card is greyed and inert. */
+  locked?: boolean | undefined;
   onChange: (slug: string) => void;
   options: readonly BaseMapOption[];
   value: string;
@@ -46,7 +51,9 @@ export interface EmbedBaseMapPickerProps {
  * that slug.
  */
 export const EmbedBaseMapPicker = ({
+  description,
   label,
+  locked,
   onChange,
   options,
   value,
@@ -54,37 +61,40 @@ export const EmbedBaseMapPicker = ({
   const layerThumbnail = useStudioLayerThumbnail();
 
   return (
-    <Input.Wrapper label={label}>
-      <Radio.Group
-        onChange={(slug) => {
-          if (slug) {
-            onChange(slug);
-          }
-        }}
-        value={value}
-      >
-        <SimpleGrid cols={3} spacing="xs">
-          {options.map((option) => {
-            // A host with no picture for this terrain gets a named card with no media, rather than
-            // an <Image> pointed at nothing, which draws a broken tile inside the card.
-            const thumbnail = layerThumbnail("terrain", option.value);
+    <Input.Wrapper description={description} label={label}>
+      <Box mt={description ? "xs" : 0}>
+        <Radio.Group
+          onChange={(slug) => {
+            if (slug) {
+              onChange(slug);
+            }
+          }}
+          value={value}
+        >
+          <SimpleGrid cols={3} spacing="xs">
+            {options.map((option) => {
+              // A host with no picture for this terrain gets a named card with no media, rather
+              // than an <Image> pointed at nothing, which draws a broken tile inside the card.
+              const thumbnail = layerThumbnail("terrain", option.value);
 
-            return (
-              <PickerCard
-                imageMedia={thumbnail !== undefined}
-                key={option.value}
-                kindSlug="embed-terrain"
-                name={option.label}
-                value={option.value}
-              >
-                {thumbnail === undefined ? null : (
-                  <Image alt={option.label} h={CARD_THUMB_PX} src={thumbnail} w="100%" />
-                )}
-              </PickerCard>
-            );
-          })}
-        </SimpleGrid>
-      </Radio.Group>
+              return (
+                <PickerCard
+                  imageMedia={thumbnail !== undefined}
+                  key={option.value}
+                  kindSlug="embed-terrain"
+                  locked={locked}
+                  name={option.label}
+                  value={option.value}
+                >
+                  {thumbnail === undefined ? null : (
+                    <Image alt={option.label} h={CARD_THUMB_PX} src={thumbnail} w="100%" />
+                  )}
+                </PickerCard>
+              );
+            })}
+          </SimpleGrid>
+        </Radio.Group>
+      </Box>
     </Input.Wrapper>
   );
 };

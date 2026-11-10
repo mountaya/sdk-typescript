@@ -39,6 +39,8 @@ export interface LanguageSelectProps {
   label?: string | undefined;
   onChange: (language: MapLanguage) => void;
   options: readonly { label: string; value: MapLanguage }[];
+  /** Shows the language without letting it change, still legible and focusable. */
+  readOnly?: boolean | undefined;
   renderMark?: ((language: MapLanguage) => ReactNode) | undefined;
   value: MapLanguage;
 }
@@ -83,6 +85,7 @@ export const LanguageSelect = ({
   label,
   onChange,
   options,
+  readOnly,
   renderMark,
   value,
 }: LanguageSelectProps) => (
@@ -115,6 +118,7 @@ export const LanguageSelect = ({
         onChange(language);
       }
     }}
+    readOnly={readOnly}
     renderOption={({ option, checked }) => (
       <Group justify="space-between" w="100%">
         <Group gap="xs">

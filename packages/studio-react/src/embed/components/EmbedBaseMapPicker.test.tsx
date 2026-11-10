@@ -75,3 +75,20 @@ test("a host with no picture leaves the card named and medialess", () => {
   expect(screen.queryByAltText("Topographic")).toBeNull();
   expect(screen.getByTestId("picker-card-embed-terrain-topo").textContent).toContain("Topographic");
 });
+
+test("the description reads under the label, as every other labelled picker's does", () => {
+  renderPicker({ description: "The terrain your embedded maps open on." });
+
+  expect(screen.getByText("The terrain your embedded maps open on.")).toBeTruthy();
+});
+
+test("a locked picker shows the chosen terrain and lets no card change it", () => {
+  const onChange = vi.fn();
+  renderPicker({ locked: true, onChange });
+
+  const satellite = screen.getByTestId("picker-card-embed-terrain-satellite");
+  fireEvent.click(satellite);
+
+  expect(satellite.getAttribute("data-locked")).toBe("true");
+  expect(onChange).not.toHaveBeenCalled();
+});

@@ -378,6 +378,11 @@ Try again when they're done.`,
     allowlist: {
       all: "All",
       overlaysPlaceholder: "Select overlays…",
+      /**
+       * How a picker counts what it holds when not even one name fits whole on its line, in
+       * place of a name cut short.
+       */
+      selectedCount: (count: number): string => `${count} selected`,
       specific: "Specific",
       terrainsPlaceholder: "Select terrains…",
     },
@@ -879,6 +884,13 @@ Try again when they're done.`,
     baseMapLocked: "Finish editing the segment to switch the terrain.",
     hillshade: "Hillshade",
     none: "None",
+    /**
+     * Shown beside the overlay, enrichment and time sections a viewer who does not hold the
+     * overlays sees locked: their personal space, or an organization whose agreement does not
+     * include Map Studio.
+     */
+    overlaysWithheld:
+      "Overlays, enrichments and the time come with Map Studio. Switch to an organization whose agreement includes it to use them.",
     pois: "Points of interest",
     sections: {
       enrichment: "Enrichment",

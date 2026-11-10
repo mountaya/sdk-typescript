@@ -18,13 +18,15 @@ const tintGlyph: Record<string, UiGlyph> = {
 /**
  * EmbedTintPickerProps drive the map-tint card grid: the localized Day/Night options
  * to render (value/label pairs), the currently selected tint value, the field label
- * the Input.Wrapper shows, and the change callback the caller patches the config
- * through. Selection is single-choice and cannot be cleared, so onChange only ever
- * fires a concrete tint value.
+ * the Input.Wrapper shows, the change callback the caller patches the config through, and
+ * whether the choice is shown read-only. Selection is single-choice and cannot be cleared, so
+ * onChange only ever fires a concrete tint value.
  */
 export interface EmbedTintPickerProps {
   description?: string | undefined;
   label: string;
+  /** Shows the choice without letting it change: every card is greyed and inert. */
+  locked?: boolean | undefined;
   onChange: (value: string) => void;
   options: readonly { label: string; value: string }[];
   value: string;
@@ -42,6 +44,7 @@ export interface EmbedTintPickerProps {
 export const EmbedTintPicker = ({
   description,
   label,
+  locked,
   onChange,
   options,
   value,
@@ -62,6 +65,7 @@ export const EmbedTintPicker = ({
           aria-labelledby={labelId}
           cols={2}
           kindSlug="embed-tint"
+          locked={locked}
           onChange={onChange}
           options={cards}
           value={value}

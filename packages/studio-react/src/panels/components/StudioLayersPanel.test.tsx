@@ -123,7 +123,11 @@ const category = (slug: string, name: string, children: Overlay[]): CategoryOver
 // enrichments (the points of interest among them) it offers as switches. Every overlay is an
 // organization member's, so a viewer outside one is offered neither section.
 const layersFixture: Layers = {
-  elevation: { tile_size: 512, url: "https://tiles.test/terrain-rgb.json" },
+  elevation: {
+    id: "55763749-32b4-42d5-9f62-b6c51ef54d99",
+    tile_size: 512,
+    url: "https://tiles.test/terrain-rgb.json",
+  },
   itineraries: overlay("itineraries", "Itineraries"),
   overlays: [
     category("conditions", "Conditions", [
@@ -903,27 +907,42 @@ test("an organization member gets the overlay grid, the enrichment switches, and
   expect(screen.getByRole("slider")).toBeTruthy();
 });
 
-test("a viewer outside an organization is offered no overlay, no enrichment and no time", () => {
+test("a viewer who does not hold the overlays sees them locked, rather than not at all", async () => {
+  // The reader's own space and an organization without Map Studio: the catalog lists every
+  // overlay there, and the panel shows the ones the space does not draw, so the reader knows they
+  // exist and where they come from.
   mountPanel({ viewer: soloViewer() });
 
   // Terrain carries no membership gate, so every base map stays switchable.
-  expect(screen.getByText("Terrain")).toBeTruthy();
   expect(screen.getByText("Topographic")).toBeTruthy();
   expect(screen.queryByTestId("layers-terrain-lock")).toBeNull();
 
-  // Overlays are an organization member's: neither section is drawn, so no card or switch
-  // can fire a tile request the API refuses.
-  expect(screen.queryByText("Overlays")).toBeNull();
-  expect(screen.queryByText("Slopes")).toBeNull();
-  expect(screen.queryByTestId("picker-card-overlay-slopes")).toBeNull();
-  expect(screen.queryByText("Enrichment")).toBeNull();
-  expect(screen.queryByRole("switch", { name: /Hillshade/i })).toBeNull();
+  // Each of the three sections is drawn under a padlock that says why, and nothing in it fires:
+  // no card, switch or slider can ask for a tile the API refuses.
+  const reason =
+    "Overlays, enrichments and the time come with Map Studio. Switch to an organization whose agreement includes it to use them.";
+  for (const testId of [
+    "layers-overlays-lock",
+    "layers-enrichment-lock",
+    "layers-timestamp-lock",
+  ]) {
+    expect(screen.getByTestId(testId)).toBeTruthy();
+  }
+  expect((await screen.findAllByRole("img", { name: reason })).length).toBe(3);
 
-  // The scrubber drives the overlays, the hillshade and the zones an organization draws, none of
-  // which this viewer has, so the time section is not drawn either.
-  expect(screen.queryByText("Time")).toBeNull();
-  expect(screen.queryByRole("slider")).toBeNull();
-  expect(screen.queryByTestId("layers-timestamp-lock")).toBeNull();
+  expect((screen.getByTestId("picker-card-overlay-slopes") as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  const hillshade = screen.getByRole("switch", { name: /Hillshade/i }) as HTMLInputElement;
+  expect(hillshade.disabled).toBe(true);
+  expect(screen.getByRole("slider").closest("[data-disabled]")).not.toBeNull();
+
+  // A click on a locked card or switch changes nothing.
+  fireEvent.click(screen.getByTestId("picker-card-overlay-slopes"));
+  fireEvent.click(hillshade);
+  await act(async () => {});
+  expect(screen.getByTestId("overlay").textContent).toBe("none");
+  expect(userEnrichments()).toEqual([]);
 });
 
 test("the co-pilot's lock keeps the scrubber's calendar, because it clears on its own", () => {

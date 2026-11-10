@@ -121,7 +121,7 @@ export type AllowlistMode = "all" | "none" | "specific";
  * list is `"none"` for a cap, a real refusal of everything, and `"all"` for a display list,
  * which narrows nothing. Any other list is `"specific"`.
  *
- * It is the reading an allowlist control shows its segment from, so the wildcard is never a
+ * It is the reading an allowlist control shows its mode from, so the wildcard is never a
  * value a publisher types, and the one statement of how the two variants differ.
  *
  * @param allowed The list as stored: slugs, with or without the wildcard.

@@ -12,7 +12,7 @@ import { LanguageSelect } from "./LanguageSelect.js";
 /**
  * The picker's two halves and the seam between them: the current language's mark on the closed
  * input, a mark beside every option, the check on the selected row alone, a typed onChange, and
- * the disabled state, plus the case a consumer who draws no mark at all gets.
+ * the disabled and read-only states, plus the case a consumer who draws no mark at all gets.
  *
  * Mantine's Select reads matchMedia and ResizeObserver, both of which happy-dom omits.
  */
@@ -175,5 +175,18 @@ describe("LanguageSelect disabled", () => {
     );
 
     expect(container.querySelector("input[disabled]")).not.toBeNull();
+  });
+});
+
+describe("LanguageSelect readOnly", () => {
+  it("shows the language read-only, legible and not disabled", () => {
+    const { container } = renderSelect(
+      <LanguageSelect onChange={vi.fn()} options={OPTIONS} readOnly value="fr" />,
+    );
+
+    const input = container.querySelector("input[readonly]");
+    expect(input).not.toBeNull();
+    expect(input?.hasAttribute("disabled")).toBe(false);
+    expect((input as HTMLInputElement | null)?.value).toBe("Français");
   });
 });

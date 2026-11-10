@@ -19,13 +19,15 @@ const themeGlyph: Record<string, UiGlyph> = {
 /**
  * EmbedThemePickerProps drive the embed theme card grid: the localized light/dark
  * options to render (value/label pairs), the currently selected theme, the field label
- * the Input.Wrapper shows, and the change callback the caller patches through.
- * Selection is single-choice with no deselect, so onChange only ever fires a concrete
- * theme value.
+ * the Input.Wrapper shows, the change callback the caller patches through, and whether the
+ * choice is shown read-only. Selection is single-choice with no deselect, so onChange only ever
+ * fires a concrete theme value.
  */
 export interface EmbedThemePickerProps {
   description?: string | undefined;
   label: string;
+  /** Shows the choice without letting it change: every card is greyed and inert. */
+  locked?: boolean | undefined;
   onChange: (value: string) => void;
   options: readonly { label: string; value: string }[];
   value: string;
@@ -40,6 +42,7 @@ export interface EmbedThemePickerProps {
 export const EmbedThemePicker = ({
   description,
   label,
+  locked,
   onChange,
   options,
   value,
@@ -60,6 +63,7 @@ export const EmbedThemePicker = ({
           aria-labelledby={labelId}
           cols={2}
           kindSlug="embed-theme"
+          locked={locked}
           onChange={onChange}
           options={cards}
           value={value}

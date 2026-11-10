@@ -72,3 +72,14 @@ test("the cards are one group named by the picker's label", () => {
 
   expect(screen.getByRole("radiogroup", { name: "Map tint" })).toBeTruthy();
 });
+
+test("a locked picker shows the chosen tint and lets no card change it", () => {
+  const onChange = vi.fn();
+  renderPicker({ locked: true, onChange });
+
+  const dark = screen.getByTestId("picker-card-embed-tint-dark");
+  fireEvent.click(dark);
+
+  expect(dark.getAttribute("data-locked")).toBe("true");
+  expect(onChange).not.toHaveBeenCalled();
+});

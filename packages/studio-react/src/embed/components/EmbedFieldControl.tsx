@@ -399,7 +399,7 @@ const EmbedFieldControlBase = ({
   }
 
   // stringArray: the overlay or terrain allowlist, an AllowlistField whose All /
-  // Specific segment gates a searchable MultiSelect. The overlays descriptor reads
+  // Specific select adds a searchable MultiSelect beside it. The overlays descriptor reads
   // the grouped overlay catalog (Mantine renders each category as a labelled group);
   // the terrains allowlist reads the flat terrain catalog. Both are display-variant:
   // an empty list means show-all (the same as the wildcard), so All emits an empty
@@ -434,6 +434,7 @@ const EmbedFieldControlBase = ({
         nothingFoundMessage={words.controls.layers}
         onChange={(value) => onPatch({ withOverlays: value })}
         placeholder={words.embed.allowlist.overlaysPlaceholder}
+        selectionCountLabel={words.embed.allowlist.selectedCount}
         value={config.withOverlays}
         variant="display"
       />
@@ -448,6 +449,7 @@ const EmbedFieldControlBase = ({
       nothingFoundMessage={words.controls.layers}
       onChange={(value) => onPatch({ [field.key]: value })}
       placeholder={words.embed.allowlist.terrainsPlaceholder}
+      selectionCountLabel={words.embed.allowlist.selectedCount}
       value={listOf(config, field.key)}
       variant="display"
     />
