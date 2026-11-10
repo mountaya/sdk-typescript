@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, test } from "vitest";
+
+import { createUiStore, type StudioUrlSeam } from "@mountaya/studio";
+import { fakeStudioUrlSeam } from "@mountaya/studio/testing";
 
 import {
   type StudioOrganizations,
@@ -10,6 +13,7 @@ import {
   useStudioOrganizations,
   useStudioWritableOrganizations,
 } from "./organizations.js";
+import { StudioProvider } from "./studio.js";
 
 /**
  * The roster is DATA the host hands down rather than a read of its own, so what these hold is
@@ -177,4 +181,101 @@ test("a roster that states no write refusal answers its writable half as it stan
       roster?.writable.defaultOrganizationId ?? null,
     );
   }
+});
+
+/** A roster with two organizations beside the personal space, defaulting to the personal space. */
+const twoTeams = (writeRefusal?: StudioOrganizations["writeRefusal"]): StudioOrganizations => ({
+  ...hostRoster(writeRefusal),
+  writable: {
+    defaultOrganizationId: "root",
+    options: [
+      { id: "root", label: "Personal space", role: null },
+      { id: "org-1", label: "Trail Team", role: "owner" },
+      { id: "org-2", label: "Ski Club", role: "contributor" },
+    ],
+    writableOrgIds: new Set(["org-1", "org-2"]),
+  },
+});
+
+/** withScope renders under `organizations` and a studio whose URL is `url`. */
+const withScope = (organizations: StudioOrganizations, url: StudioUrlSeam) => {
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <StudioOrganizationsProvider organizations={organizations}>
+      <StudioProvider
+        data={{ context: { capabilities: new Set<string>(), url }, store: createUiStore() }}
+      >
+        {children}
+      </StudioProvider>
+    </StudioOrganizationsProvider>
+  );
+
+  return Wrapper;
+};
+
+test("a create preselects the organization the reader is browsing", () => {
+  // The reader picked the Ski Club in the sidenav: the itinerary they create, import or have
+  // suggested from there lands in the Ski Club unless they pick another, as a collection does.
+  const { result } = renderHook(() => useStudioWritableOrganizations("itinerary"), {
+    wrapper: withScope(twoTeams(), fakeStudioUrlSeam({ organization_id: "org-2" })),
+  });
+
+  expect(result.current.defaultOrganizationId).toBe("org-2");
+});
+
+test("a create preselects the personal space the reader is browsing", () => {
+  // A roster whose own default is the one organization the reader belongs to, as a host
+  // preselects for a member of a single team: browsing the personal space still wins.
+  const oneTeam: StudioOrganizations = {
+    ...hostRoster(),
+    writable: { ...hostRoster().writable, defaultOrganizationId: "org-1" },
+  };
+
+  for (const url of [fakeStudioUrlSeam(), fakeStudioUrlSeam({ organization_id: "root" })]) {
+    const { result } = renderHook(() => useStudioWritableOrganizations("itinerary"), {
+      wrapper: withScope(oneTeam, url),
+    });
+
+    expect(result.current.defaultOrganizationId).toBe("root");
+  }
+});
+
+test("the preselection follows the reader to another scope", () => {
+  const url = fakeStudioUrlSeam({ organization_id: "org-1" });
+  const { result } = renderHook(() => useStudioWritableOrganizations("itinerary"), {
+    wrapper: withScope(twoTeams(), url),
+  });
+
+  act(() => {
+    url.write({ organization_id: "org-2" });
+  });
+
+  expect(result.current.defaultOrganizationId).toBe("org-2");
+});
+
+test("a scope the resource cannot be created in leaves the roster's own default", () => {
+  // The personal space holds no zone, and a scope the reader only reads in is no target: a
+  // create from either preselects as the roster says rather than an option the picker lacks.
+  const zone = renderHook(() => useStudioWritableOrganizations("zone"), {
+    wrapper: withScope(twoTeams(zoneRefused), fakeStudioUrlSeam()),
+  });
+  expect(zone.result.current.defaultOrganizationId).toBe("org-1");
+
+  const readOnly = renderHook(() => useStudioWritableOrganizations("itinerary"), {
+    wrapper: withScope(twoTeams(), fakeStudioUrlSeam({ organization_id: "org-viewer" })),
+  });
+  expect(readOnly.result.current.defaultOrganizationId).toBe("root");
+});
+
+test("a studio whose host mirrors no URL keeps the roster's own default", () => {
+  // No URL is no scope being browsed, rather than the personal space chosen: the host's
+  // preselection is the only answer there is.
+  const oneTeam: StudioOrganizations = {
+    ...hostRoster(),
+    writable: { ...hostRoster().writable, defaultOrganizationId: "org-1" },
+  };
+  const { result } = renderHook(() => useStudioWritableOrganizations("itinerary"), {
+    wrapper: withRoster(oneTeam),
+  });
+
+  expect(result.current.defaultOrganizationId).toBe("org-1");
 });

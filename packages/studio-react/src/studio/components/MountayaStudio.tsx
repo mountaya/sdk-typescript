@@ -346,6 +346,11 @@ export interface MountayaStudioProps {
    * `data.surface: "embedding"` (Mountaya's hosted embed) a key with any session, or none, is
    * accepted. While its session's first token is on its way, the map is not built, so none of its
    * requests goes out without the token; the host waits the same way for its own client only.
+   *
+   * Its credential also decides the map's credit line. A client carrying a publishable key draws
+   * the tile credits, always: the page it is mounted on answers for the licences of the tiles it
+   * shows. A client riding the browser's own session, which only Mountaya's own pages hold,
+   * draws none.
    */
   readonly mapClient?: MountayaMapOptions["client"] | undefined;
   /**
@@ -738,6 +743,11 @@ const StudioWorkspace = ({
   transformRequest,
 }: StudioWorkspaceProps): ReactElement => {
   const words = useStudioScopedStrings(SECTIONS);
+  // The tile credits ride an Embedded Studio's map, the one whose client carries a publishable
+  // key: the integrator's page answers for the licences of the tiles it shows by drawing them,
+  // and the studio offers no way to drop them there. A map riding the browser's own session is
+  // Mountaya's own application, which credits the tiles itself.
+  const drawsCredits = mapClient.transport.mapCredential.publishableKey !== undefined;
   const contextMenuOpen = useUiStore((state) => state.contextMenu !== null);
   // The open floating panel (layers/preferences), or null. It keys the panel's error boundary,
   // and the docked profile reads whether one is open (see StudioProfileDock).
@@ -801,6 +811,7 @@ const StudioWorkspace = ({
           onMapReady={onMapReady}
           preserveDrawingBuffer={preserveDrawingBuffer}
           transformRequest={transformRequest}
+          withAttribution={drawsCredits}
           withUrlHash
         />
       )}

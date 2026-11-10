@@ -1,11 +1,14 @@
-import { createContext, type ReactNode, use, useMemo } from "react";
+import { createContext, type ReactNode, use, useMemo, useSyncExternalStore } from "react";
 
-import type {
-  OrganizationRole,
-  StudioScopeSeam,
-  StudioWriteRefusal,
-  StudioWriteResource,
+import {
+  inertStudioUrlSeam,
+  type OrganizationRole,
+  type StudioScopeSeam,
+  type StudioWriteRefusal,
+  type StudioWriteResource,
 } from "@mountaya/studio";
+
+import { useStudioUrl } from "../hooks/useStudioUrl.js";
 
 /**
  * OrganizationScopeOption is one selectable scope in the sidenav's collections switcher: the
@@ -197,8 +200,9 @@ export interface StudioWritableOrganizations {
    */
   readonly available: boolean;
   /**
-   * The organization a create preselects, or null for the viewer's own space: the roster's own
-   * default where it takes the resource, and otherwise the first option that does.
+   * The organization a create preselects, or null for the viewer's own space: the scope the
+   * reader is browsing where the resource can be created there, then the roster's own default
+   * where it takes the resource, and otherwise the first option that does.
    */
   readonly defaultOrganizationId: string | null;
   /** The organizations a write of the resource may target, as a picker offers them. */
@@ -210,6 +214,13 @@ export interface StudioWritableOrganizations {
  * write of `resource` may target, each one the host's {@link StudioOrganizations.writeRefusal}
  * takes it in, and the default a form preselects among them.
  *
+ * The default is the scope the reader is browsing, as the studio's URL names it
+ * (`organization_id`, the personal space where it names none), wherever the picker offers it:
+ * a reader who switched to an organization creates there unless they pick another, as a
+ * collection created from the sidenav lands in the scope it lists. A scope the picker does not
+ * offer (one the reader only reads in, or the personal space for a resource it does not keep),
+ * and a studio whose host mirrors no URL, preselect the roster's own default.
+ *
  * A roster whose host states no `writeRefusal` answers its writable half as it stands, and the
  * viewer's own space as a target, which is the reading for a consumer whose every scope writes.
  *
@@ -219,7 +230,15 @@ export interface StudioWritableOrganizations {
 export const useStudioWritableOrganizations = (
   resource: StudioWriteResource,
 ): StudioWritableOrganizations => {
-  const { writable, writeRefusal } = useStudioOrganizations();
+  const { isPersonalScope, writable, writeRefusal } = useStudioOrganizations();
+
+  // The scope alone is read from the URL, so the camera mirrored beside it renders nothing here.
+  // An inert seam is a host that mirrors no URL: it names no scope, which is not the reader
+  // choosing the personal space.
+  const url = useStudioUrl();
+  const readScope = (): string | null | undefined =>
+    url === inertStudioUrlSeam ? null : (url.read().organization_id ?? undefined);
+  const scope = useSyncExternalStore(url.subscribe, readScope, readScope);
 
   return useMemo(() => {
     const takes = (organizationId: string | null): boolean =>
@@ -229,11 +248,20 @@ export const useStudioWritableOrganizations = (
     // No option at all is the viewer's own space as the target, which a picker shows as no
     // picker: the write names no organization.
     const available = options.length > 0 || takes(null);
+    // The scope browsed, as the option the picker offers for it. The personal space is offered
+    // under whichever id the roster spells it with, so it is found by the roster's own rule.
+    const browsed =
+      scope === null
+        ? undefined
+        : options.find((option) =>
+            isPersonalScope(scope) ? isPersonalScope(option.id) : option.id === scope,
+          );
     // The roster's own default stands wherever it takes the resource, a null default (the
     // viewer's own space) included: a personal default the resource is kept in is honoured
     // rather than traded for the first organization.
-    const defaultOrganizationId = takes(stated) ? stated : (options[0]?.id ?? null);
+    const defaultOrganizationId =
+      browsed?.id ?? (takes(stated) ? stated : (options[0]?.id ?? null));
 
     return { available, defaultOrganizationId, options };
-  }, [resource, writable, writeRefusal]);
+  }, [isPersonalScope, resource, scope, writable, writeRefusal]);
 };

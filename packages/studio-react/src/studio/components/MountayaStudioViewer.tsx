@@ -238,7 +238,7 @@ export interface MountayaStudioViewerProps {
    *
    * A NODE rather than a flag, because whose mark it is and what it says are the host's, and
    * a package shipping a brand would be shipping the wrong one. It is not the tile credits:
-   * those are a licence obligation the map draws itself, on every surface, always.
+   * those are a licence obligation this surface's map draws itself, always.
    */
   readonly watermark?: ReactNode;
   /**

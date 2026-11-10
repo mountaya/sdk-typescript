@@ -38,6 +38,8 @@ import { moduleAt } from "../../../test/moduleReader.js";
 const mapSeam = vi.hoisted(() => ({
   client: null as MapClient | null,
   map: null as MountayaMap | null,
+  /** Whether each canvas built was asked to draw the tile credits. */
+  attributionAtBuild: [] as Array<boolean | undefined>,
   /** The session token the map's client held each time a canvas was built. */
   tokensAtBuild: [] as Array<string | undefined>,
 }));
@@ -55,15 +57,18 @@ vi.mock("@mountaya/elements-react/editor", async (importOriginal) => ({
     client,
     onClientReady,
     onMapReady,
+    withAttribution,
   }: {
     client?: { readonly transport: { readonly mapCredential: { sessionToken?: string } } };
     onClientReady?: (client: MapClient) => void;
     onMapReady?: (map: MountayaMap | null) => void;
+    withAttribution?: boolean;
   }) => {
-    // A map reads its credential when it is built, so the token it is built under is recorded.
+    // A map reads its credential and its credit line when it is built, so both are recorded.
     useEffect(() => {
       mapSeam.tokensAtBuild.push(client?.transport.mapCredential.sessionToken);
-    }, [client]);
+      mapSeam.attributionAtBuild.push(withAttribution);
+    }, [client, withAttribution]);
 
     useEffect(() => {
       if (mapSeam.client) {
@@ -462,6 +467,36 @@ test("a map client of its own holding its token builds the map at once", async (
 
   await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
   expect(mapSeam.tokensAtBuild).toEqual([studioToken]);
+});
+
+test("an Embedded Studio's map draws the tile credits", async () => {
+  // A map client carrying a publishable key is an integrator's page, which answers for the
+  // licences of the tiles it shows by drawing their credits: the studio does not offer to drop
+  // them there.
+  mapSeam.attributionAtBuild.length = 0;
+  render(
+    hostedStudio(
+      {},
+      {
+        mapClient: new Mountaya({
+          credential: { publishableKey: "pk_test_studio_map", sessionToken: studioToken },
+        }),
+      },
+    ),
+  );
+
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+  expect(mapSeam.attributionAtBuild).toEqual([true]);
+});
+
+test("a map riding the browser's own session draws no credit line", async () => {
+  // No key rides with it: the map is drawn on Mountaya's own application, which credits the
+  // tiles it shows itself.
+  mapSeam.attributionAtBuild.length = 0;
+  render(hostedStudio({}, { mapClient: new Mountaya({ credential: { cookie: true } }) }));
+
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+  expect(mapSeam.attributionAtBuild).toEqual([false]);
 });
 
 test("an open edit survives a new tool context, and ends when the studio unmounts", async () => {
