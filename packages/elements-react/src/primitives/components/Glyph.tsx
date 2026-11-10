@@ -6,14 +6,15 @@ import { useMountayaControlIcons } from "../../headless/providers/MountayaElemen
 import type { ElementStyle } from "../../rules/elementStyle.js";
 
 /**
- * The two allowlisted attributes React spells differently from SVG.
+ * The allowlisted attributes React spells differently from SVG.
  *
  * React passes an unrecognised hyphenated attribute straight through to the DOM, so the glyph
  * DOES render correctly either way, measured and not assumed. What it also does is warn, once
  * per attribute per render path: "Invalid DOM property `fill-rule`. Did you mean `fillRule`?"
- * Nucleo's markup is fill-rule based, so mounting the licensed marker set would turn that into
- * a steady stream of console noise in every suite and in every consumer's devtools, which is
- * the kind of noise a real warning then hides in.
+ * Nucleo's markup is fill-rule based, and its outline sets state a cap and a join on every
+ * stroked shape, so mounting the licensed sets would turn that into a steady stream of console
+ * noise in every suite and in every consumer's devtools, which is the kind of noise a real
+ * warning then hides in.
  *
  * The mapping lives here rather than in `parseGlyph` because the parser serves two renderers
  * with opposite requirements: `appendGlyph` writes through `setAttribute`, where the
@@ -22,6 +23,9 @@ import type { ElementStyle } from "../../rules/elementStyle.js";
 export const reactAttributeNames: Readonly<Record<string, string>> = {
   "clip-rule": "clipRule",
   "fill-rule": "fillRule",
+  "stroke-linecap": "strokeLinecap",
+  "stroke-linejoin": "strokeLinejoin",
+  "stroke-miterlimit": "strokeMiterlimit",
 };
 
 /** reactAttributes renames the hyphenated attributes React would otherwise discard. */
@@ -90,8 +94,8 @@ export interface GlyphProps extends Omit<ComponentPropsWithRef<"svg">, DerivedAt
   readonly label?: string | undefined;
   readonly size?: number | undefined;
   /**
-   * Widened past `CSSProperties` deliberately: `ElementStyle` admits the `--mtya-*` custom
-   * properties that ARE the theming seam, and the DOM typing does not.
+   * Inline style on the glyph. Typed `ElementStyle` rather than `CSSProperties`, so it admits the
+   * `--mtya-*` custom properties every element is themed through, which the DOM typing does not.
    */
   readonly style?: ElementStyle | undefined;
   /**

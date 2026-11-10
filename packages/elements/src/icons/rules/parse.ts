@@ -51,7 +51,8 @@ const DOCUMENT_TAG = "svg";
 
 /**
  * The attributes a glyph may carry, in the order the allowlists below are built from: geometry,
- * fill rules, and a fill that names no colour of its own ({@link GLYPH_FILLS}), nothing else.
+ * fill rules, a fill and a stroke that name no colour of their own ({@link GLYPH_PAINTS}), and
+ * how a stroked line ends and turns ({@link attributeKeywords}), nothing else.
  */
 const GLYPH_ATTRIBUTES = [
   "clip-rule",
@@ -65,6 +66,10 @@ const GLYPH_ATTRIBUTES = [
   "r",
   "rx",
   "ry",
+  "stroke",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
   "transform",
   "width",
   "x",
@@ -76,29 +81,63 @@ const GLYPH_ATTRIBUTES = [
 ] as const;
 
 /**
- * GLYPH_FILLS is every value a glyph's `fill` may state, lowercase: the current colour and none.
+ * GLYPH_PAINTS is every value a glyph's `fill` or `stroke` may state, lowercase: the current
+ * colour and none.
  *
  * Both say how a shape is painted and neither says in what colour. A stroke set draws a dot as
  * a shape filled with the colour its strokes are drawn in (`fill="currentColor"`), and a fill
- * set draws an open shape with `fill="none"`. A colour, a paint server (`url(...)`) and any
- * other value are dropped with the attribute: the colour is the provider's paint mode and the
- * control's own.
+ * set draws an open shape with `fill="none"`. A stroke set whose dot must not be stroked as
+ * well states `stroke="none"` on it: without it the dot inherits the provider's stroke and
+ * draws a ring as wide as the stroke around it, a smudge where the set draws a dot. A colour, a
+ * paint server (`url(...)`) and any other value are dropped with the attribute: the colour is
+ * the provider's paint mode and the control's own.
  */
-const GLYPH_FILLS: readonly string[] = ["currentcolor", "none"];
+const GLYPH_PAINTS: readonly string[] = ["currentcolor", "none"];
+
+/**
+ * attributeKeywords is every value an attribute read as a keyword may state, lowercase, keyed by
+ * the attribute: the two paints, and how a stroked line ends and turns.
+ *
+ * A cap and a join are the artwork's own drawing rather than the caller's choice, as a path's
+ * geometry is. A renderer draws a set's lines round by default, and a shape whose artwork ends
+ * a line square or turns a corner sharp states so on itself; without it the shape draws with
+ * round ends and corners its artwork does not have. They are read by value all the same: SVG
+ * spells each with a short list of keywords, and anything else is no cap and no join.
+ */
+const attributeKeywords: ReadonlyMap<string, readonly string[]> = new Map([
+  ["fill", GLYPH_PAINTS],
+  ["stroke", GLYPH_PAINTS],
+  ["stroke-linecap", ["butt", "round", "square"]],
+  ["stroke-linejoin", ["arcs", "bevel", "miter", "miter-clip", "round"]],
+]);
+
+/**
+ * A miter limit as SVG writes one: a plain number, with no unit and no sign. One below 1 is an
+ * error SVG ignores, so {@link keptValueOf} drops it as well.
+ */
+const miterLimitPattern = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 /**
  * keptValueOf answers the value an allowed attribute is kept with, or `undefined` for a value
- * the glyph may not carry. A `fill` is kept, trimmed, when it is a member of {@link GLYPH_FILLS}
- * in any case, and every other attribute is kept as written.
+ * the glyph may not carry. An attribute read as a keyword is kept, trimmed, when its value is one
+ * of its {@link attributeKeywords} in any case; a `stroke-miterlimit` when it is a number of at
+ * least 1; and every other attribute as written.
  */
 const keptValueOf = (name: string, value: string): string | undefined => {
-  if (name !== "fill") {
-    return value;
+  const keywords = attributeKeywords.get(name);
+  if (keywords !== undefined) {
+    const keyword = value.trim();
+
+    return keywords.includes(keyword.toLowerCase()) ? keyword : undefined;
   }
 
-  const fill = value.trim();
+  if (name === "stroke-miterlimit") {
+    const limit = value.trim();
 
-  return GLYPH_FILLS.includes(fill.toLowerCase()) ? fill : undefined;
+    return miterLimitPattern.test(limit) && Number(limit) >= 1 ? limit : undefined;
+  }
+
+  return value;
 };
 
 /**
@@ -109,18 +148,21 @@ const keptValueOf = (name: string, value: string): string | undefined => {
 const readAttributes: ReadonlySet<string> = new Set(GLYPH_ATTRIBUTES);
 
 /**
- * allowedAttributes is every attribute a glyph may carry: geometry, fill rules and `fill`,
- * nothing else.
+ * allowedAttributes is every attribute a glyph may carry: geometry, fill rules, `fill` and
+ * `stroke`, and a line's cap, join and miter limit, nothing else.
  *
  * No `style`, no `on*`, no `href`, no `xlink:*`. Presentation comes from the provider's
  * paint mode and the CSS around it, so a glyph carrying its own colours would fight the
- * control it sits in anyway. `fill` is the one attribute read by its value: it is kept as
+ * control it sits in anyway. `fill` and `stroke` are read by their value: each is kept as
  * `currentColor` or `none`, in any case, and dropped for a colour, a paint server or anything
- * else. A renderer that draws a parsed glyph outside a page, where no colour is inherited,
- * states the colour `currentColor` resolves to on the element that holds the shapes.
+ * else. `stroke-linecap` and `stroke-linejoin` are kept as one of the keywords SVG spells them
+ * with, and `stroke-miterlimit` as a number of at least 1. `stroke-width` is not on the list: the
+ * weight is the provider's, so one glyph cannot draw heavier than the set it belongs to. A
+ * renderer that draws a parsed glyph outside a page, where no colour is inherited, states the
+ * colour `currentColor` resolves to on the element that holds the shapes.
  *
  * Published for a renderer that maps these names onto its own (a React renderer spells
- * `fill-rule` as `fillRule`) and has to cover every one. It is read-only, and it is a copy:
+ * `fill-rule` as `fillRule` and `stroke-linecap` as `strokeLinecap`) and has to cover every one. It is read-only, and it is a copy:
  * {@link parseGlyph} reads a set of its own, so writing to this one changes no glyph.
  */
 export const allowedAttributes: ReadonlySet<string> = new Set(GLYPH_ATTRIBUTES);
@@ -341,8 +383,8 @@ const isClosedWithin = (group: OpenGroup | undefined, from: number, to: number):
  * parseGlyph reads markup into the shapes a renderer builds elements from, in document order.
  *
  * A shape is read at the top level, inside a group and inside an `svg` wrapper. Each keeps the
- * attributes on {@link allowedAttributes}, quoted either way, a `fill` only as `currentColor` or
- * `none`, and carries the transform of every group around it, outermost first. Everything else is
+ * attributes on {@link allowedAttributes}, quoted either way, a `fill` or a `stroke` only as
+ * `currentColor` or `none` and a cap, a join or a miter limit only as SVG spells one, and carries the transform of every group around it, outermost first. Everything else is
  * dropped: an attribute off the list, and an element that is neither a shape nor a group **with all
  * it holds**, up to the tag that closes it. SVG draws nothing inside a `defs`, a `clipPath` or a
  * `mask`, so a shape there is a clip or a pattern and never artwork. What a shape holds is dropped

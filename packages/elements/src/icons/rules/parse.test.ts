@@ -125,6 +125,119 @@ describe("parseGlyph", () => {
     });
   });
 
+  describe("keeps a stroke that names no colour of its own", () => {
+    test("none, which a stroke set states on a detail it draws filled and unstroked", () => {
+      // The regression this exists for: an outline set draws the dot of an "i" as a filled
+      // shape that must NOT take the set's stroke. Without `stroke="none"` the dot inherits
+      // the provider's stroke and draws a ring as wide as that stroke around it, a smudge
+      // nearly twice the size of the dot, and every gate counting shapes still passes.
+      const dot =
+        '<path d="M9 6.75a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" fill="currentColor" stroke="none" />';
+
+      expect(parseGlyph(dot)).toEqual([
+        {
+          attributes: {
+            d: "M9 6.75a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
+            fill: "currentColor",
+            stroke: "none",
+          },
+          tag: "path",
+        },
+      ]);
+      expect(parseGlyph(`<circle r="1" STROKE=' NONE ' />`)).toEqual([
+        { attributes: { r: "1", stroke: "NONE" }, tag: "circle" },
+      ]);
+    });
+
+    test("the current colour, which a fill set states on a shape it draws open", () => {
+      expect(parseGlyph('<path d="M0 0" fill="none" stroke="currentColor" />')).toEqual([
+        { attributes: { d: "M0 0", fill: "none", stroke: "currentColor" }, tag: "path" },
+      ]);
+    });
+
+    test.each([
+      ["a colour", "red"],
+      ["a colour in hex", "#e9501e"],
+      ["a paint server", "url(#gradient)"],
+      ["a paint server elsewhere", "url(https://example.invalid/paint.svg#a)"],
+      ["a keyword followed by a fallback", "currentColor url(#a)"],
+      ["nothing", ""],
+    ])("never %s", (_label, stroke) => {
+      // The colour is the provider's paint mode and the control's own, never the glyph's.
+      expect(parseGlyph(`<circle r="1" stroke="${stroke}" />`)).toEqual([
+        { attributes: { r: "1" }, tag: "circle" },
+      ]);
+    });
+
+    test.each([
+      ["a weight of its own", 'stroke-width="4"'],
+      ["a stroke inside a style attribute", 'style="stroke:none"'],
+    ])("never %s", (_label, attribute) => {
+      // The weight is the provider's, so one glyph cannot draw heavier than its set.
+      expect(parseGlyph(`<circle r="1" ${attribute} />`)).toEqual([
+        { attributes: { r: "1" }, tag: "circle" },
+      ]);
+    });
+  });
+
+  describe("keeps how a line ends and turns, as SVG spells it", () => {
+    test("a square end and a mitred corner, which a set draws on the shape that has them", () => {
+      // The regression this exists for: a gauge drawn with square ends and sharp corners lost
+      // both here, and the renderer's round default drew it with soft ends its artwork does not
+      // have. Nothing failed, and the glyph still parsed to the same shapes.
+      expect(
+        parseGlyph(
+          '<path d="M3 3h12" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10" />',
+        ),
+      ).toEqual([
+        {
+          attributes: {
+            d: "M3 3h12",
+            "stroke-linecap": "square",
+            "stroke-linejoin": "miter",
+            "stroke-miterlimit": "10",
+          },
+          tag: "path",
+        },
+      ]);
+    });
+
+    test.each([
+      ["stroke-linecap", ["butt", "round", "square"]],
+      ["stroke-linejoin", ["arcs", "bevel", "miter", "miter-clip", "round"]],
+      ["stroke-miterlimit", ["1", "1.0", "4", "10", "12.5"]],
+    ] as const)("every value SVG spells a %s with", (attribute, values) => {
+      for (const value of values) {
+        expect(parseGlyph(`<line ${attribute}="${value}" />`), value).toEqual([
+          { attributes: { [attribute]: value }, tag: "line" },
+        ]);
+      }
+    });
+
+    test("trimmed, in any case", () => {
+      expect(parseGlyph(`<line STROKE-LINECAP=' Square ' stroke-linejoin=" MITER " />`)).toEqual([
+        { attributes: { "stroke-linecap": "Square", "stroke-linejoin": "MITER" }, tag: "line" },
+      ]);
+    });
+
+    test.each([
+      ["a cap SVG has no name for", "stroke-linecap", "flat"],
+      ["a join SVG has no name for", "stroke-linejoin", "sharp"],
+      ["a cap given as a number", "stroke-linecap", "1"],
+      ["a CSS-wide keyword", "stroke-linejoin", "inherit"],
+      ["a paint server where a cap belongs", "stroke-linecap", "url(#a)"],
+      ["a miter limit below 1", "stroke-miterlimit", "0.5"],
+      ["a negative miter limit", "stroke-miterlimit", "-4"],
+      ["a miter limit with a unit", "stroke-miterlimit", "10px"],
+      ["a miter limit that is no number", "stroke-miterlimit", "ten"],
+      ["nothing", "stroke-linecap", ""],
+    ])("never %s", (_label, attribute, value) => {
+      expect(parseGlyph(`<line x1="1" ${attribute}="${value}" />`)).toEqual([
+        { attributes: { x1: "1" }, tag: "line" },
+      ]);
+    });
+  });
+
   describe("folds a group's transform onto its children", () => {
     // The regression this exists for: an icon set fits 78-unit artwork into a 24-unit box with
     // a scaling <g>, and a parser that drops the group draws the top-left corner of the drawing
@@ -479,6 +592,15 @@ describe("allowedAttributes", () => {
     expectTrue<Equals<typeof allowedAttributes, ReadonlySet<string>>>();
     expect(allowedAttributes.has("d")).toBe(true);
     expect(allowedAttributes.has("style")).toBe(false);
+  });
+
+  test("names both paints, a line's cap, join and miter limit, and no stroke weight", () => {
+    expect(allowedAttributes.has("fill")).toBe(true);
+    expect(allowedAttributes.has("stroke")).toBe(true);
+    expect(allowedAttributes.has("stroke-linecap")).toBe(true);
+    expect(allowedAttributes.has("stroke-linejoin")).toBe(true);
+    expect(allowedAttributes.has("stroke-miterlimit")).toBe(true);
+    expect(allowedAttributes.has("stroke-width")).toBe(false);
   });
 
   test("is not the set the parser reads, so no caller widens what a glyph may carry", () => {

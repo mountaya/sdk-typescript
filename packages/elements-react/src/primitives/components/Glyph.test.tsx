@@ -164,3 +164,75 @@ test("renames every hyphenated attribute the parser admits", () => {
   expect(hyphenated.length).toBeGreaterThan(0);
   expect(hyphenated.filter((attribute) => !(attribute in reactAttributeNames))).toEqual([]);
 });
+
+/**
+ * An outline set draws a few details filled, and those must not take the set's stroke too.
+ *
+ * The root paints a stroke set `fill="none" stroke="currentColor"`, and a child inherits both. A
+ * dot that states only its fill still inherits the stroke and draws a ring as wide as the stroke
+ * around it: the info glyph's "i" then wears a smudge nearly twice the size of its dot, and the
+ * glyph still renders, so nothing but the eye catches it. The child's own `stroke="none"` is
+ * what stops the inheritance, so this pins that it reaches the DOM.
+ */
+test("draws a filled detail of a stroke set filled and unstroked", () => {
+  const outline: IconProvider = {
+    has: (glyph) => glyph === "info",
+    markup: () =>
+      '<path d="M9 16.25a7.25 7.25 0 1 0 0-14.5 7.25 7.25 0 0 0 0 14.5Z"></path>' +
+      '<path d="M9 6.75a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" fill="currentColor" stroke="none"></path>',
+    name: "outline",
+    names: () => ["info"],
+    paint: "stroke",
+    strokeWidth: 1.5,
+    viewBox: 18,
+  };
+
+  render(<Glyph data-testid="info" icons={outline} name="info" />);
+
+  const svg = screen.getByTestId("info");
+  const [ring, dot] = svg.querySelectorAll("path");
+
+  expect(svg.getAttribute("fill")).toBe("none");
+  expect(svg.getAttribute("stroke")).toBe("currentColor");
+  expect(ring?.hasAttribute("fill")).toBe(false);
+  expect(ring?.hasAttribute("stroke")).toBe(false);
+  expect(dot?.getAttribute("fill")).toBe("currentColor");
+  expect(dot?.getAttribute("stroke")).toBe("none");
+});
+
+/**
+ * The root draws every line of a stroke set round, and a shape whose artwork ends a line square
+ * or turns a corner sharp says so on itself. Its own attributes win over the root's, so this
+ * pins that they reach the DOM under the names SVG reads, without a React spelling warning.
+ */
+test("draws a shape's own line ends and corners over the root's round default", () => {
+  const gauges: IconProvider = {
+    has: (glyph) => glyph === "gauge",
+    markup: () =>
+      '<path d="M3 3h12" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10"></path>',
+    name: "gauges",
+    names: () => ["gauge"],
+    paint: "stroke",
+    strokeWidth: 1.5,
+    viewBox: 18,
+  };
+
+  const complaints: unknown[] = [];
+  const spy = vi.spyOn(console, "error").mockImplementation((...args) => {
+    complaints.push(args[0]);
+  });
+
+  render(<Glyph data-testid="gauge" icons={gauges} name="gauge" />);
+
+  const svg = screen.getByTestId("gauge");
+  const path = svg.querySelector("path");
+
+  spy.mockRestore();
+
+  expect(svg.getAttribute("stroke-linecap")).toBe("round");
+  expect(svg.getAttribute("stroke-linejoin")).toBe("round");
+  expect(path?.getAttribute("stroke-linecap")).toBe("square");
+  expect(path?.getAttribute("stroke-linejoin")).toBe("miter");
+  expect(path?.getAttribute("stroke-miterlimit")).toBe("10");
+  expect(complaints.filter((line) => String(line).includes("Invalid DOM property"))).toEqual([]);
+});
