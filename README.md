@@ -26,10 +26,11 @@ by family rather than by layer.
 `studio` belongs to neither family, and that is the point of it: the rules a segment chain
 obeys, the contracts a tool call is validated against, the stores a surface reads, the words
 it puts on screen. No renderer, no framework, no `fetch`. Everything a studio DOES lives
-there, which makes it the package a Flutter or Swift port reimplements MOST of, and everything
-a studio LOOKS LIKE lives one level up. Most of, not first: it peer-depends on both the client
-and the elements, so a port starting here is a port writing three at once. The order those edges
-name is the transport, then the renderer-free maths, then this.
+there, and everything a studio LOOKS LIKE lives one level up. It peer-depends on both the client
+and the elements, so it is written third: the transport, then the renderer-free maths, then this.
+The studio is TypeScript-only. The contract has the Swift, Kotlin and Dart SDKs report every
+`studio.*` capability as scoped rather than port it, and a rule one of them needs from the studio
+moves down into the geo layer of every SDK at once.
 
 `studio-react` sits on top of all of them and is divided from them by a different question:
 who brings a design system. It is the assembled studio, so it brings Mantine as a DEPENDENCY

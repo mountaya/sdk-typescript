@@ -161,8 +161,9 @@ never installs a transport. Each family has one React binding.
 
 `@mountaya/studio` belongs to neither family: what a studio DOES (a tool's contract, its handler,
 the store it writes, the words it shows, the capability it is gated on), with no framework and no
-renderer. A port reimplements most of it, and writes it third, after the transport and the
-renderer-free maths it peer-depends on.
+renderer. It is TypeScript-only: the contract (`sdk/SPEC.md` §8 in `mountayaapp/schemas`) has
+every other SDK report each `studio.*` capability as scoped, and a rule a native surface needs
+from it moves down into the geo layer of every SDK at once.
 
 `@mountaya/studio-react` is divided from the rest by a second question: **who brings a design
 system.** It depends on Mantine rather than peer-depending on it, because installing a design
@@ -420,7 +421,7 @@ Ask Entire Graph before searching by hand: `entire graph query --profile full "<
 ### Review and CI
 
 - CI runs on Depot for every push to Entire (`.depot/workflows/ci.yml`): the gate, `mise run ci` (tests and the build), each job a check on the commit. Pre-commit runs formatting and linting (`mise run ci:quick`). Run the gate yourself before you report a change done. `depot ci run list` and `depot ci logs <run>` read CI's runs, and `depot ci run --workflow .depot/workflows/ci.yml` runs CI's own gate on your uncommitted changes.
-- CI builds against the sibling commits `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. `sh .agents/siblings pin` moves a pin, and only once that sibling is pushed.
+- CI builds against the sibling commits `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. Pre-commit stops while any sibling checked out beside this one has uncommitted or untracked files or a HEAD no remote branch holds, naming each one and what to do. It then pins each sibling whose HEAD moved forward and stages the lock, so a commit pins the sibling commits it was tested against: it stops on a HEAD behind or diverged from its pin, it keeps the pins of a commit that changes the lock itself or concludes a merge, and `SIBLINGS_ALLOW_DRIFT=<name>` leaves a pin where it is, never past uncommitted or unpushed work. Pre-push stops a push whose pin no remote branch holds, or whose sibling's CI never ran on it, so no bundle of it exists. `sh .agents/siblings status` shows each pin beside its sibling's HEAD and CI run, and `sh .agents/siblings pin` moves pins by hand.
 - Every push publishes its commit as a git bundle, which the repositories that read this one fetch in CI (`sh .agents/siblings publish`, in CI only).
 - Review happens on Entire trails. Read one with `entire trail show <number>` and answer its findings with `entire trail finding` (the `address-findings` skill). Creating, approving and merging a trail is the person's.
 - Entire's repository, trail, login and setup commands are the person's too: suggest them, never run them.
