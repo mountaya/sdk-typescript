@@ -852,9 +852,23 @@ export class OverlayRenderer {
    * style, so a category hidden before its overlay arrived mounts hidden, and stays hidden
    * across a base-map switch. Keeping a second copy here would mean two answers to "is this
    * layer meant to be visible", and the one the replay reads decides.
+   *
+   * What this adds is the order. A slot write runs on the queue, after the call that asked for
+   * it, and a removal forgets the visibility of every layer it takes off. A value written while
+   * one is still queued therefore waits behind it: written at once, it would be forgotten by a
+   * removal the caller asked for first, and an overlay drawn again in the same step would come
+   * back with every layer shown. With nothing queued it is written at once.
    */
   setTileLayerVisibility(layerId: string, visible: boolean): void {
-    this.mountayaMap.setLayerVisibility(layerId, visible);
+    if (this.pendingSlotWrites === 0) {
+      this.mountayaMap.setLayerVisibility(layerId, visible);
+
+      return;
+    }
+
+    this.queueSlotWrite(async () => {
+      this.mountayaMap.setLayerVisibility(layerId, visible);
+    });
   }
 
   /**

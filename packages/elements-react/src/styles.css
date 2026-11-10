@@ -2034,6 +2034,26 @@
 }
 
 /*
+ * Below the zoom a drop can be aimed from, the handle is `aria-disabled` rather than `disabled`,
+ * so it stays focusable and its tooltip can say why, and the `:disabled` rule above never reaches
+ * it. It reads as disabled all the same: grayed, with a cursor that refuses the grab and no hover.
+ * The fade is on what the handle holds rather than on its colour, which artwork an application
+ * slots in does not take.
+ */
+.mtya-pegman[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.mtya-pegman[aria-disabled="true"]:hover {
+  background: var(--mtya-control-bg);
+}
+
+.mtya-pegman[aria-disabled="true"] > * {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+/*
  * A refused drop lifts the handle and drops it back.
  *
  * The bounce is the answer to "did that do anything?". The notice beside it says why, but it

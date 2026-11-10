@@ -122,13 +122,13 @@ export const POI_GROUPS: readonly PoiGroup[] = poiGroupEntries.map((group) => {
 
 /**
  * DEFAULT_ENABLED_POI_GROUP_IDS are the groups enabled on a fresh studio load:
- * the critical-info subset (water, toilets, parking) a hiker most often wants on
- * the map without opting in. The remaining groups (health, lodging, food,
+ * the critical-info subset (water, toilets) a hiker most often wants on the map
+ * without opting in. The remaining groups (parking, health, lodging, food,
  * viewpoints) start hidden so the default map is not crowded. Held as a fixed
  * array so the store seed reads one source of truth rather than re-listing the
  * ids.
  */
-export const DEFAULT_ENABLED_POI_GROUP_IDS: readonly PoiGroupId[] = ["water", "toilets", "parking"];
+export const DEFAULT_ENABLED_POI_GROUP_IDS: readonly PoiGroupId[] = ["water", "toilets"];
 
 /**
  * POI_GROUP_COUNT is the total number of POI groups, derived from POI_GROUPS so

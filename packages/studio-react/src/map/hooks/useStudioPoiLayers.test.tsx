@@ -16,7 +16,12 @@ import type {
 import type { MapClient } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
-import { createUiStore, type UiStoreApi } from "@mountaya/studio";
+import {
+  createStaticViewer,
+  createUiStore,
+  type StudioViewer,
+  type UiStoreApi,
+} from "@mountaya/studio";
 
 import { StudioProvider } from "../../headless/providers/studio.js";
 
@@ -279,4 +284,159 @@ test("writes every layer again for a second client, which knows nothing yet", ()
   view.rerender({ client: secondClient });
 
   expect(second).toEqual(first);
+});
+
+/**
+ * A map double whose catalogue a case replaces, telling the hook as a map whose studio scope moved
+ * tells it: `layerschange`, then the new manifest on the next read.
+ */
+const switchableMap = () => {
+  const changes = new Set<() => void>();
+  const map = {
+    getLayers: () => layersData.value,
+    loadLayers: () => Promise.resolve(layersData.value),
+    on: (_event: string, listener: () => void) => {
+      changes.add(listener);
+
+      return () => {
+        changes.delete(listener);
+      };
+    },
+  } as unknown as MountayaMap;
+
+  return {
+    map,
+    replace: (layers: Layers) => {
+      layersData.value = layers;
+      for (const listener of changes) {
+        listener();
+      }
+    },
+  };
+};
+
+/**
+ * switchableViewer is a viewer whose `map-pois` grant a case turns on and off, telling the studio
+ * as a host's viewer does when the scope in view moves to one that holds it or not.
+ */
+const switchableViewer = (granted: boolean) => {
+  let held = granted;
+  const listeners = new Set<() => void>();
+  const viewer = createStaticViewer({
+    hasEntitlement: (entitlement) => held && entitlement === "map-pois",
+    subscribe: (listener) => {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  });
+
+  return {
+    grant: (next: boolean) => {
+      held = next;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    viewer,
+  };
+};
+
+/** wrapDrawn renders the hook for a viewer who holds the points of interest, over `map`. */
+const wrapDrawn = (
+  store: UiStoreApi,
+  map: MountayaMap = mapWithLayers(),
+  viewer: StudioViewer = createStaticViewer({
+    hasEntitlement: (entitlement) => entitlement === "map-pois",
+  }),
+) => {
+  const context = { capabilities: new Set<string>(), viewer };
+
+  return ({ children }: { children: ReactNode }) => (
+    <MountayaElementsProvider map={map}>
+      <StudioProvider data={{ context, store }}>{children}</StudioProvider>
+    </MountayaElementsProvider>
+  );
+};
+
+/** Every layer of {@link mixedOverlay} as the map has to be told it with water alone on. */
+const waterAlone = new Map([
+  ["water-layer", true],
+  ["toilets-layer", false],
+  ["viewpoints-layer", false],
+  ["parking-fill", false],
+  ["parking-symbol", false],
+  ["food-layer", false],
+  ["mystery-layer", true],
+]);
+
+test("an overlay switched off and back on is told every layer again", () => {
+  // Switching the last group off takes the overlay off the map, and a map forgets the
+  // visibility of every layer it takes off. Switching one group back on draws the overlay
+  // again, and a hook that wrote only the group that moved would leave every other layer at its
+  // default: shown, whatever the menu says.
+  layersData.value = layersWith([mixedOverlay()]);
+  const store = createUiStore();
+  store.getState().setPoiGroups(["water", "toilets"]);
+  const calls: VisibilityCall[] = [];
+  const client = spyClient(calls);
+
+  renderHook(() => useStudioPoiLayers(client), { wrapper: wrapDrawn(store) });
+
+  act(() => {
+    store.getState().setPoiGroups([]);
+  });
+  calls.length = 0;
+
+  act(() => {
+    store.getState().setPoiGroup("water", true);
+  });
+
+  expect(new Map(calls.map((call) => [call.id, call.visible]))).toEqual(waterAlone);
+  expect(calls).toHaveLength(waterAlone.size);
+});
+
+test("another manifest draws the overlay again, and is told every layer again", () => {
+  // A scope switch hands the map that scope's manifest, and so does opening an itinerary of
+  // another organization, which moves the scope. The overlay is drawn again from it with every
+  // layer at its default, even where the new manifest names the layers as the old one did.
+  layersData.value = layersWith([mixedOverlay()]);
+  const store = createUiStore();
+  store.getState().setPoiGroups(["water"]);
+  const calls: VisibilityCall[] = [];
+  const client = spyClient(calls);
+  const { map, replace } = switchableMap();
+
+  renderHook(() => useStudioPoiLayers(client), { wrapper: wrapDrawn(store, map) });
+  calls.length = 0;
+
+  act(() => {
+    replace(layersWith([mixedOverlay()]));
+  });
+
+  expect(new Map(calls.map((call) => [call.id, call.visible]))).toEqual(waterAlone);
+});
+
+test("an overlay drawn again for a viewer who holds it again is told every layer again", () => {
+  // A viewer who stops holding `map-pois` has the overlay removed, and one who holds it again has
+  // it drawn again: the same forgetting as a switch of the groups, from the other gate.
+  layersData.value = layersWith([mixedOverlay()]);
+  const store = createUiStore();
+  store.getState().setPoiGroups(["water"]);
+  const calls: VisibilityCall[] = [];
+  const client = spyClient(calls);
+  const { grant, viewer } = switchableViewer(true);
+
+  renderHook(() => useStudioPoiLayers(client), {
+    wrapper: wrapDrawn(store, mapWithLayers(), viewer),
+  });
+
+  act(() => grant(false));
+  calls.length = 0;
+
+  act(() => grant(true));
+
+  expect(new Map(calls.map((call) => [call.id, call.visible]))).toEqual(waterAlone);
 });

@@ -24,6 +24,12 @@ test("POI_GROUP_COUNT is the number of groups", () => {
   expect(POI_GROUP_COUNT).toBe(POI_GROUPS.length);
 });
 
+test("a fresh studio shows the water and the toilets, and no other group", () => {
+  // The two a hiker plans a day around. Parking is a trailhead question, asked once and on
+  // purpose, so it waits for the reader to switch it on rather than crowd every map.
+  expect(DEFAULT_ENABLED_POI_GROUP_IDS).toEqual(["water", "toilets"]);
+});
+
 test("the default-enabled group ids are all real groups", () => {
   const ids = new Set<string>(POI_GROUP_IDS);
   for (const id of DEFAULT_ENABLED_POI_GROUP_IDS) {

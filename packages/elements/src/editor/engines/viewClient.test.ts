@@ -9164,6 +9164,39 @@ test("setTileLayerVisibility bakes into a slot's layers on mount and across a te
   expect(fake.layers.get("pois-points")).toMatchObject({ layout: { visibility: "none" } });
 });
 
+test("setTileLayerVisibility lands after an enrichment removal queued before it", async () => {
+  // A binding that draws an enrichment again (the studio does, for another scope's manifest)
+  // removes it and adds it back in one step, then states each layer's visibility. The removal
+  // runs later, on the slot queue, and forgets the visibility of every layer it takes off: a
+  // value recorded before it ran is forgotten with them, and the overlay comes back with every
+  // category shown whatever the reader switched off.
+  client.setTileLayerVisibility("pois-points", false);
+  client.addEnrichmentOverlay(asOverlay("pois", [overlaySource("pois-src", "pois-points")]));
+  await settle();
+
+  client.removeEnrichmentOverlay("pois");
+  client.addEnrichmentOverlay(asOverlay("pois", [overlaySource("pois-src", "pois-points")]));
+  client.setTileLayerVisibility("pois-points", false);
+  // The fake keeps a layer's layout past its removal, which MapLibre does not: cleared, so what
+  // is read below is what reached the layer drawn again.
+  fake.layoutProps.delete("pois-points");
+  await settle();
+
+  expect(fake.layers.has("pois-points")).toBe(true);
+  expect(fake.layoutProps.get("pois-points")).toMatchObject({ visibility: "none" });
+});
+
+test("setTileLayerVisibility writes at once while no slot write is queued", async () => {
+  // The order above costs nothing at rest: a caller reading the layer back in the same step
+  // still reads the value it wrote.
+  client.addEnrichmentOverlay(asOverlay("pois", [overlaySource("pois-src", "pois-points")]));
+  await settle();
+
+  client.setTileLayerVisibility("pois-points", false);
+
+  expect(fake.layoutProps.get("pois-points")).toMatchObject({ visibility: "none" });
+});
+
 test("a slot's hillshade is lit, and stays lit across a base-terrain switch", async () => {
   // Hillshade ships as an enrichment, so its layers are the slot's rather than the
   // renderer's own, and the time-of-day shading has to reach them on the mount, on a

@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LineString } from "geojson";
 import { type ReactNode, useState } from "react";
@@ -182,6 +185,30 @@ describe("StreetViewControl", () => {
 
     expect(handle().getAttribute("data-dragging")).toBeNull();
     expect(coverage).toEqual([]);
+  });
+
+  test("looks inert and refuses the grab in its cursor below that zoom", () => {
+    // A CSS assertion: happy-dom applies no stylesheet. The handle stays focusable so its
+    // tooltip can say why, which is why it is `aria-disabled` rather than `disabled`, and the
+    // sheet's `:disabled` rule never reaches it. Unstyled, it keeps its colours and its grab
+    // cursor, and reads as a control that should work until the drag fails. The fade is on
+    // what the handle holds rather than on its colour, which artwork an application slots in
+    // does not take.
+    const sheet = readFileSync(join(import.meta.dirname, "..", "..", "styles.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const declarationsFor = (selector: string): string =>
+      [...sheet.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .filter(([, rule = ""]) => rule.split(",").some((part) => part.trim() === selector))
+        .map(([, , declarations = ""]) => declarations)
+        .join("\n");
+
+    expect(declarationsFor('.mtya-pegman[aria-disabled="true"]')).toMatch(/cursor:\s*not-allowed/);
+
+    const held = declarationsFor('.mtya-pegman[aria-disabled="true"] > *');
+    expect(held).toMatch(/filter:\s*grayscale\(1\)/);
+    expect(held).toMatch(/opacity:\s*0?\.\d+/);
   });
 
   test("says why it is inert, rather than only looking dim", () => {
