@@ -10,9 +10,14 @@
  * useful rather than decorative: clicking a band answers `{ value: 1800, area, … }` instead
  * of an anonymous polygon, and an application never has to index back into the result it
  * was handed to find out what was clicked.
+ *
+ * Every member a converter names is written, `null` where the datum states none, so a feature's
+ * properties have one shape whatever the answer held, and every SDK writes the same object. A
+ * place, a POI or a matrix location whose point names no place is a feature all the same, with no
+ * geometry, as RFC 7946 allows: every datum keeps its feature, and a renderer draws nothing for it.
  */
 
-import type { Feature, FeatureCollection, Point } from "geojson";
+import type { Feature, FeatureCollection, Geometry, LineString, Point, Position } from "geojson";
 
 import type {
   DataSchema,
@@ -24,6 +29,7 @@ import type {
   SuggestionsResult,
 } from "@mountaya/client";
 
+import { namesPlace } from "../../geo/rules/lineWalk.js";
 import {
   isochroneColor,
   matrixLineWidth,
@@ -41,15 +47,17 @@ export const analysisProps = {
   WIDTH: "mtyaWidth",
 } as const;
 
-const collection = (features: Feature[]): FeatureCollection => ({
+const collection = <G extends Geometry | null>(features: Feature<G>[]): FeatureCollection<G> => ({
   features,
   type: "FeatureCollection",
 });
 
-const point = (coordinates: readonly number[]): Point => ({
-  coordinates: [...coordinates],
-  type: "Point",
-});
+/**
+ * pointOrNull is a point at a position, copied rather than aliased, or no geometry where the
+ * position names no place: absent, written short, or not finite in its longitude or latitude.
+ */
+const pointOrNull = (position: Position | null | undefined): Point | null =>
+  position === null || !namesPlace(position) ? null : { coordinates: [...position], type: "Point" };
 
 /**
  * isochronesToGeoJson draws each band as a polygon, palest nearest.
@@ -59,14 +67,14 @@ const point = (coordinates: readonly number[]): Point => ({
  * Reversing or sorting here would put the largest band on top and hide every one inside it.
  */
 export const isochronesToGeoJson = (result: IsochronesResult): FeatureCollection =>
-  collection(
+  collection<Geometry>(
     result.isochrones.map((band, index) => ({
       geometry: band.geometry,
       properties: {
         area: band.area ?? null,
         center: band.center ?? null,
         reachFactor: band.reachFactor ?? null,
-        value: band.value,
+        value: band.value ?? null,
         [analysisProps.COLOR]: isochroneColor(index),
         [analysisProps.INDEX]: index,
         [analysisProps.KIND]: "isochrone",
@@ -77,13 +85,13 @@ export const isochronesToGeoJson = (result: IsochronesResult): FeatureCollection
 
 /** directionsToGeoJson draws each returned route, with its metrics on the feature. */
 export const directionsToGeoJson = (result: DirectionsResult): FeatureCollection =>
-  collection(
+  collection<Geometry>(
     result.routes.map((route, index) => ({
       geometry: route.geometry,
       properties: {
-        distance: route.distance,
-        duration: route.duration,
-        summary: route.summary,
+        distance: route.distance ?? null,
+        duration: route.duration ?? null,
+        summary: route.summary ?? null,
         [analysisProps.INDEX]: index,
         [analysisProps.KIND]: "directions",
       },
@@ -102,15 +110,15 @@ export const directionsToGeoJson = (result: DirectionsResult): FeatureCollection
  * @param chosen The index of the chosen itinerary. Defaults to 0, the API's best.
  */
 export const suggestionsToGeoJson = (result: SuggestionsResult, chosen = 0): FeatureCollection =>
-  collection(
+  collection<Geometry>(
     result.routes.map((route, index) => ({
       geometry: route.geometry,
       properties: {
         chosen: index === chosen,
-        distance: route.distance,
-        duration: route.duration,
-        seed: route.seed,
-        summary: route.summary,
+        distance: route.distance ?? null,
+        duration: route.duration ?? null,
+        seed: route.seed ?? null,
+        summary: route.summary ?? null,
         [analysisProps.COLOR]:
           index === chosen ? SUGGESTION_CHOSEN_COLOR : SUGGESTION_ALTERNATIVE_COLOR,
         [analysisProps.INDEX]: index,
@@ -120,17 +128,22 @@ export const suggestionsToGeoJson = (result: SuggestionsResult, chosen = 0): Fea
     })),
   );
 
-/** placesToGeoJson draws geocode hits as points, labelled. */
-export const placesToGeoJson = (result: GeocodeResult): FeatureCollection =>
-  collection(
+/**
+ * placesToGeoJson draws geocode hits as points, labelled.
+ *
+ * A place whose point names no place is still a feature, with no geometry, so every place keeps
+ * its feature and its `mtyaIndex`. A renderer draws nothing for it.
+ */
+export const placesToGeoJson = (result: GeocodeResult): FeatureCollection<Point | null> =>
+  collection<Point | null>(
     result.places.map((place, index) => ({
-      geometry: point(place.point),
+      geometry: pointOrNull(place.point),
       properties: {
         bounds: place.bounds ?? null,
-        category: place.category,
-        label: place.label,
-        layer: place.layer,
-        name: place.name,
+        category: place.category ?? null,
+        label: place.label ?? null,
+        layer: place.layer ?? null,
+        name: place.name ?? null,
         [analysisProps.COLOR]: PLACE_POINT_COLOR,
         [analysisProps.INDEX]: index,
         [analysisProps.KIND]: "place",
@@ -139,16 +152,21 @@ export const placesToGeoJson = (result: GeocodeResult): FeatureCollection =>
     })),
   );
 
-/** poisToGeoJson draws POI query hits as points. */
-export const poisToGeoJson = (result: PoisResult): FeatureCollection =>
-  collection(
+/**
+ * poisToGeoJson draws POI query hits as points.
+ *
+ * A POI whose point names no place is still a feature, with no geometry, as
+ * {@link placesToGeoJson} draws a place.
+ */
+export const poisToGeoJson = (result: PoisResult): FeatureCollection<Point | null> =>
+  collection<Point | null>(
     result.pois.map((poi, index) => ({
-      geometry: point(poi.point),
+      geometry: pointOrNull(poi.point),
       properties: {
-        category: poi.category,
+        category: poi.category ?? null,
         distanceMeters: poi.distanceMeters ?? null,
         elevation: poi.elevation ?? null,
-        name: poi.name,
+        name: poi.name ?? null,
         [analysisProps.COLOR]: POI_RESULT_POINT_COLOR,
         [analysisProps.INDEX]: index,
         [analysisProps.KIND]: "poi",
@@ -169,20 +187,25 @@ export const poisToGeoJson = (result: PoisResult): FeatureCollection =>
  * Three cases are handled because all three are ordinary:
  *
  * - A cell the router could not solve arrives as `null` and is skipped, rather than drawn
- *   at width NaN, which MapLibre renders as nothing while logging nothing.
+ *   at width NaN, which MapLibre renders as nothing while logging nothing. A cell that is no
+ *   finite number is unsolved the same way.
  * - The diagonal (a location to itself) is skipped; it is always zero and draws as a dot.
  * - `sources` and `destinations` subset the grid, so row `i` is `locations[sources[i]]`
  *   rather than `locations[i]`. Ignoring that draws every connector from the wrong place,
  *   plausibly enough that it survives review.
+ *
+ * A metric this release does not know names no grid, so it draws no connector and the locations
+ * still draw. A location that names no place is a feature with no geometry, keeping its index.
  */
 export const matrixToGeoJson = (
   input: Pick<DataSchema.MatrixInput, "locations" | "metrics" | "sources" | "destinations">,
   result: MatrixResult,
-): FeatureCollection => {
+): FeatureCollection<LineString | Point | null> => {
   // The grid the caller asked for first is the one drawn; a second metric is returned in
   // the result and left to the application, since one connector cannot carry two widths.
   const metric = input.metrics[0] ?? "DURATION";
-  const grid = metric === "DISTANCE" ? result.distances : result.durations;
+  const grid =
+    metric === "DISTANCE" ? result.distances : metric === "DURATION" ? result.durations : undefined;
 
   const sources = input.sources ?? input.locations.map((_, index) => index);
   const destinations = input.destinations ?? input.locations.map((_, index) => index);
@@ -196,7 +219,12 @@ export const matrixToGeoJson = (
   for (const [row, fromIndex] of sources.entries()) {
     for (const [column, toIndex] of destinations.entries()) {
       const value = grid?.[row]?.[column];
-      if (value === null || value === undefined || fromIndex === toIndex) {
+      if (
+        value === null ||
+        value === undefined ||
+        !Number.isFinite(value) ||
+        fromIndex === toIndex
+      ) {
         continue;
       }
 
@@ -206,7 +234,7 @@ export const matrixToGeoJson = (
     }
   }
 
-  const connectors: Feature[] = solved.flatMap((cell) => {
+  const connectors: Feature<LineString>[] = solved.flatMap((cell) => {
     const from = input.locations[cell.from];
     const to = input.locations[cell.to];
     if (from === undefined || to === undefined) {
@@ -225,12 +253,12 @@ export const matrixToGeoJson = (
           [analysisProps.WIDTH]: matrixLineWidth(cell.value, min, max),
         },
         type: "Feature",
-      } satisfies Feature,
+      } satisfies Feature<LineString>,
     ];
   });
 
-  const points: Feature[] = input.locations.map((location, index) => ({
-    geometry: point(location),
+  const points: Feature<Point | null>[] = input.locations.map((location, index) => ({
+    geometry: pointOrNull(location),
     properties: {
       [analysisProps.INDEX]: index,
       [analysisProps.KIND]: "matrix-location",
@@ -238,5 +266,5 @@ export const matrixToGeoJson = (
     type: "Feature",
   }));
 
-  return collection([...connectors, ...points]);
+  return collection<LineString | Point | null>([...connectors, ...points]);
 };

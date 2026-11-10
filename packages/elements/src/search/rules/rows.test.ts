@@ -49,6 +49,35 @@ test("placeRow drops a result whose centroid is malformed", () => {
   expect(placeRow(place, "")).toBeNull();
 });
 
+test("a point that states an altitude still names a place, so it is a row", () => {
+  // Only a point that names no position is no row. The altitude is no part of the place, so the
+  // payload moves the camera to the longitude and the latitude it names.
+  const place: PlaceRow = {
+    category: "POPULATED_PLACE",
+    label: "",
+    layer: "CITY",
+    name: "Annecy",
+    osm,
+    point: [6.13, 45.9, 448],
+  };
+  const poi: PoiRow = { category: "HUT", name: "Refuge", osm, point: [6.5, 45.8, 3835], tags: [] };
+  const way: WayRow = {
+    activityCompatible: [],
+    highway: "path",
+    name: "GR 5",
+    osm,
+    point: [6.5, 45.5, 1200],
+  };
+
+  expect(placeRow(place, "")?.payload).toEqual({
+    bounds: undefined,
+    kind: "place",
+    point: [6.13, 45.9],
+  });
+  expect(poiRow(poi, "")?.payload).toEqual({ category: "HUT", kind: "poi", point: [6.5, 45.8] });
+  expect(wayRow(way, "")?.payload).toMatchObject({ anchor: [6.5, 45.5], kind: "way" });
+});
+
 test("placeRow omits the matched ranges when the query does not hit the title", () => {
   const place: PlaceRow = {
     category: "POPULATED_PLACE",
@@ -148,6 +177,32 @@ test("itineraryRow keys on the itinerary id, carries its metric, and lists the a
     start: [6.1, 45.1],
   });
   expect(row.matched).toEqual([[0, 5]]);
+});
+
+test("an itinerary's start and a zone's anchor that state an altitude are kept as the place", () => {
+  const itinerary: ItineraryRow = {
+    id: "it-3",
+    isPrivate: false,
+    matchedField: "NAME",
+    name: "Haute Itinerary",
+    organizationId: null,
+    score: 1,
+    start: [6.1, 45.1, 1035],
+  };
+  const zone: ZoneRow = {
+    id: "zone-1",
+    isPrivate: true,
+    level: "WARNING",
+    matchedField: "NAME",
+    mode: "POLYGON",
+    name: "Couloir closure",
+    organizationId: "org-1",
+    point: [6.5, 45.5, 2400],
+    score: 1,
+  };
+
+  expect(itineraryRow(itinerary, "").payload).toMatchObject({ start: [6.1, 45.1] });
+  expect(zoneRow(zone, "").payload).toMatchObject({ point: [6.5, 45.5] });
 });
 
 test("itineraryRow defaults an absent distance and ascent to null rather than dropping them", () => {

@@ -7,7 +7,7 @@
  * of every kind are one code path, and a kind is added as one row of each table.
  */
 
-import type { FeatureCollection } from "geojson";
+import type { Feature, FeatureCollection, Geometry } from "geojson";
 import type { AddLayerObject } from "maplibre-gl";
 
 import {
@@ -129,6 +129,22 @@ export const analysisOperations: {
   suggestions: (client, input, signal) => client.data.suggestions(input, { signal }),
 };
 
+/**
+ * drawnFeatures keeps the features of a collection that have a geometry to draw.
+ *
+ * A place, a POI or a matrix location whose point names no place is a feature with no geometry,
+ * which a renderer draws nothing for; the source a map is handed holds what it draws, and each
+ * feature it keeps carries its own `mtyaIndex`, so a click still names its datum.
+ */
+const drawnFeatures = <G extends Geometry>(
+  collection: FeatureCollection<G | null>,
+): FeatureCollection<G> => ({
+  features: collection.features.filter(
+    (feature): feature is Feature<G> => feature.geometry !== null,
+  ),
+  type: "FeatureCollection",
+});
+
 /** How each kind converts to GeoJSON, which layers draw it, and where it bands. */
 export const analysisSpecs: {
   [K in AnalysisKind]: {
@@ -159,17 +175,18 @@ export const analysisSpecs: {
     rank: LayerRank.ZONE,
     // A matrix is always held with its input, which addMatrix takes and never a bare result.
     // The fallback is for the type the kinds share, and draws no connector.
-    toGeoJson: (result, input) => matrixToGeoJson(input ?? { locations: [], metrics: [] }, result),
+    toGeoJson: (result, input) =>
+      drawnFeatures(matrixToGeoJson(input ?? { locations: [], metrics: [] }, result)),
   },
   places: {
     layers: pointLayers,
     rank: LayerRank.POI,
-    toGeoJson: (result) => placesToGeoJson(result),
+    toGeoJson: (result) => drawnFeatures(placesToGeoJson(result)),
   },
   pois: {
     layers: pointLayers,
     rank: LayerRank.POI,
-    toGeoJson: (result) => poisToGeoJson(result),
+    toGeoJson: (result) => drawnFeatures(poisToGeoJson(result)),
   },
   suggestions: {
     layers: suggestionLayers,

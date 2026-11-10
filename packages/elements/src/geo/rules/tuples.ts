@@ -6,7 +6,8 @@
  * `number[]` destructured into two names type-checks against an empty array and produces
  * `undefined` at runtime, where a camera call then flies to NaN and the map goes blank with
  * nothing raised. These narrow at the boundary instead, answering `undefined` for anything
- * that is not the exact shape.
+ * that is not the shape: a box is exactly four finite numbers, and a point is the place a
+ * position names, its first two.
  *
  * Pure arithmetic. Nothing here touches a renderer.
  */
@@ -26,13 +27,17 @@ const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), max);
 
 /**
- * pointTuple narrows a coordinate list to a `[lng, lat]` pair, or `undefined` when the
- * upstream omitted it, sent the wrong length, or smuggled a null or NaN entry.
+ * pointTuple narrows a coordinate list to the `[lng, lat]` pair it names, or `undefined` where it
+ * names no place: the upstream omitted it, sent fewer than two values, or smuggled a null or a
+ * non-finite number into either.
+ *
+ * A position is a place where its first two values are, so one that states an altitude after
+ * them is still that place, and the pair is the longitude and the latitude alone.
  */
 export const pointTuple = (
   input: readonly number[] | null | undefined,
 ): [number, number] | undefined => {
-  if (input?.length !== 2) {
+  if (input === null || input === undefined || input.length < 2) {
     return undefined;
   }
 
@@ -51,8 +56,9 @@ export const pointTuple = (
 };
 
 /**
- * boundsTuple narrows a coordinate list to a `[west, south, east, north]` box, or
- * `undefined` on the same three failures {@link pointTuple} rejects.
+ * boundsTuple narrows a coordinate list to a `[west, south, east, north]` box, or `undefined`
+ * where the upstream omitted it, sent any length but four, or smuggled a null or a non-finite
+ * number into it.
  */
 export const boundsTuple = (
   input: readonly number[] | null | undefined,

@@ -1,10 +1,13 @@
 import type { LngLat } from "../../geo/rules/types.js";
 
+export { cumulativeMeters, routeLengthMeters } from "../../geo/rules/geodesy.js";
 export type { LngLat } from "../../geo/rules/types.js";
 
 import type { ItineraryWithDetails } from "../../data/rules/itinerary.js";
 import { segmentsForSelection } from "../../data/rules/selectors.js";
-import { haversineMeters } from "../../geo/rules/geodesy.js";
+// The length of a line is declared beside the sphere it is measured on, and published here as
+// well, beside the fraction lookups that read it.
+import { cumulativeMeters } from "../../geo/rules/geodesy.js";
 // The rules module rather than the `./geo` barrel: a barrel import inside one package reaches
 // every module it names, and the bundler chunks by which entries reach what.
 import { extractLines } from "../../geo/rules/geometry.js";
@@ -76,42 +79,6 @@ export const continuousLine = (line: readonly (readonly [number, number])[]): Ln
   }
 
   return out;
-};
-
-/**
- * cumulativeMeters returns the running arc-length in meters at each vertex of a
- * line: index 0 is 0, and each later entry adds the great-circle distance from
- * the previous vertex. The result has one entry per input vertex, so the total
- * itinerary length is its last element. A line of fewer than two vertices yields a
- * single 0 (or an empty array for an empty line). This is the one length pass
- * the fraction lookups share, so the itinerary is measured identically everywhere.
- */
-export const cumulativeMeters = (line: readonly LngLat[]): number[] => {
-  const out = new Array<number>(line.length);
-  let running = 0;
-  for (let index = 0; index < line.length; index += 1) {
-    if (index > 0) {
-      const previous = line[index - 1];
-      const current = line[index];
-      if (previous && current) {
-        running += haversineMeters(previous, current);
-      }
-    }
-
-    out[index] = running;
-  }
-
-  return out;
-};
-
-/**
- * routeLengthMeters is the total great-circle length of a line in meters: the
- * last cumulative-distance entry, or 0 for a line that cannot describe a length.
- */
-export const routeLengthMeters = (line: readonly LngLat[]): number => {
-  const cumulative = cumulativeMeters(line);
-
-  return cumulative[cumulative.length - 1] ?? 0;
 };
 
 /**

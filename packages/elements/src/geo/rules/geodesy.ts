@@ -1,6 +1,7 @@
 import type { Position } from "geojson";
 
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
+import { walkLine } from "./lineWalk.js";
 
 /**
  * The mean Earth sphere, the one formula that measures a great-circle distance on it, and the
@@ -85,4 +86,36 @@ export const haversineMeters = (a: Position, b: Position): number => {
   // one for two antipodes, and under zero for one place written on both sides of a pole, where
   // the two cosines differ in sign. The root and the arcsine have no answer out there.
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
+};
+
+/**
+ * cumulativeMeters returns the running arc-length in meters at each vertex of a
+ * line: index 0 is 0, and each later entry adds the great-circle distance from
+ * the previous vertex. The result has one entry per input vertex, so the total
+ * itinerary length is its last element. A line of fewer than two vertices yields a
+ * single 0 (or an empty array for an empty line). This is the one length pass
+ * the fraction lookups share, so the itinerary is measured identically everywhere.
+ *
+ * A vertex that names no place (a hole, a position written short, or a longitude or latitude
+ * that is not finite) keeps its index and stands at the distance of the last vertex that did, 0
+ * before any, and the vertex after it is measured from that one, as every walk of a line reads
+ * it. One such vertex never turns the distances after it into `NaN`.
+ */
+export const cumulativeMeters = (line: readonly Position[]): number[] => {
+  const out = new Array<number>(line.length);
+  walkLine(line, 0, haversineMeters, (distance, _vertex, index) => {
+    out[index] = distance;
+  });
+
+  return out;
+};
+
+/**
+ * routeLengthMeters is the total great-circle length of a line in meters: the
+ * last cumulative-distance entry, or 0 for a line that cannot describe a length.
+ */
+export const routeLengthMeters = (line: readonly Position[]): number => {
+  const cumulative = cumulativeMeters(line);
+
+  return cumulative[cumulative.length - 1] ?? 0;
 };

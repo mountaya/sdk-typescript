@@ -182,6 +182,90 @@ describe("placesToGeoJson and poisToGeoJson", () => {
 
     expect((geometry as Point).coordinates).not.toBe(pois.pois[0]?.point);
   });
+
+  test("draw a datum whose point names no place as a feature with no geometry", () => {
+    // RFC 7946 lets a feature carry no geometry, so every datum keeps its feature and its index:
+    // a point the answer leaves out, writes short, or writes as no number is no `TypeError`.
+    const places = {
+      count: 3,
+      places: [
+        { category: "POPULATED_PLACE", label: "", layer: "CITY", name: "Annecy" },
+        { category: "POPULATED_PLACE", label: "", layer: "CITY", name: "Broken", point: [6.13] },
+        {
+          category: "POPULATED_PLACE",
+          label: "",
+          layer: "CITY",
+          name: "Thônes",
+          point: [6.3, 45.9],
+        },
+      ],
+    } as unknown as GeocodeResult;
+    const pois = {
+      count: 1,
+      pois: [{ category: "HUT", name: "Refuge", point: [Number.NaN, 45.85], tags: [] }],
+    } as unknown as PoisResult;
+    const features = placesToGeoJson(places).features;
+
+    expect(features.map((feature) => feature.geometry)).toEqual([
+      null,
+      null,
+      { coordinates: [6.3, 45.9], type: "Point" },
+    ]);
+    expect(features.map((feature) => feature.properties?.[analysisProps.INDEX])).toEqual([0, 1, 2]);
+    expect(poisToGeoJson(pois).features[0]?.geometry).toBeNull();
+  });
+
+  test("write every member they name, null where the datum states none", () => {
+    // One shape of properties whatever the answer held, which every SDK writes alike.
+    const places = { count: 1, places: [{ point: [6.13, 45.9] }] } as unknown as GeocodeResult;
+    const pois = { count: 1, pois: [{ point: [6.85, 45.85] }] } as unknown as PoisResult;
+
+    expect(placesToGeoJson(places).features[0]?.properties).toStrictEqual({
+      bounds: null,
+      category: null,
+      label: null,
+      layer: null,
+      name: null,
+      [analysisProps.COLOR]: "#f59f00",
+      [analysisProps.INDEX]: 0,
+      [analysisProps.KIND]: "place",
+    });
+    expect(poisToGeoJson(pois).features[0]?.properties).toStrictEqual({
+      category: null,
+      distanceMeters: null,
+      elevation: null,
+      name: null,
+      [analysisProps.COLOR]: "#1c7ed6",
+      [analysisProps.INDEX]: 0,
+      [analysisProps.KIND]: "poi",
+    });
+  });
+});
+
+describe("every named member of a route or a band", () => {
+  test("is written, null where the datum states none", () => {
+    const routes = { routes: [{ geometry: line(0) }] } as unknown as DirectionsResult;
+    const suggestions = { routes: [{ geometry: line(0) }] } as unknown as SuggestionsResult;
+    const bands = { isochrones: [{ geometry: polygon(0) }] } as unknown as IsochronesResult;
+
+    expect(directionsToGeoJson(routes).features[0]?.properties).toMatchObject({
+      distance: null,
+      duration: null,
+      summary: null,
+    });
+    expect(suggestionsToGeoJson(suggestions).features[0]?.properties).toMatchObject({
+      distance: null,
+      duration: null,
+      seed: null,
+      summary: null,
+    });
+    expect(isochronesToGeoJson(bands).features[0]?.properties).toMatchObject({
+      area: null,
+      center: null,
+      reachFactor: null,
+      value: null,
+    });
+  });
 });
 
 describe("matrixToGeoJson", () => {
@@ -314,7 +398,7 @@ describe("matrixToGeoJson", () => {
     ).features.find((f) => f.properties?.[analysisProps.KIND] === "matrix-connector");
 
     expect(connector?.properties).toMatchObject({ from: 2, to: 0 });
-    expect(connector?.geometry.type).toBe("LineString");
+    expect(connector?.geometry?.type).toBe("LineString");
     expect((connector?.geometry as LineString | undefined)?.coordinates).toEqual([
       [6.79, 45.91],
       [6.86, 45.83],
@@ -333,6 +417,48 @@ describe("matrixToGeoJson", () => {
       true,
     );
     expect(features).toHaveLength(3);
+  });
+
+  test("draws no connector for a metric it does not know, nor for a cell that is no number", () => {
+    const kinds = (input: Parameters<typeof matrixToGeoJson>[0], result: MatrixResult): unknown[] =>
+      matrixToGeoJson(input, result).features.map((f) => f.properties?.[analysisProps.KIND]);
+    const solved = {
+      durations: [
+        [0, 100],
+        [100, 0],
+      ],
+    } as unknown as MatrixResult;
+    const unsolved = {
+      durations: [
+        [0, Number.NaN],
+        [Number.POSITIVE_INFINITY, 0],
+      ],
+    } as unknown as MatrixResult;
+    // A metric a later contract adds, which this release's types cannot name.
+    const unknownMetric = {
+      locations: locations.slice(0, 2),
+      metrics: ["TIME"],
+    } as unknown as Parameters<typeof matrixToGeoJson>[0];
+
+    // A metric this release does not know names no grid, and the locations still draw.
+    expect(kinds(unknownMetric, solved)).toEqual(["matrix-location", "matrix-location"]);
+    expect(kinds({ locations: locations.slice(0, 2), metrics: ["DURATION"] }, unsolved)).toEqual([
+      "matrix-location",
+      "matrix-location",
+    ]);
+  });
+
+  test("draws a location that names no place as a feature with no geometry", () => {
+    const features = matrixToGeoJson(
+      { locations: [[6.86, 45.83], [6.92]], metrics: ["DURATION"] },
+      {} as MatrixResult,
+    ).features;
+
+    expect(features.map((f) => f.geometry)).toEqual([
+      { coordinates: [6.86, 45.83], type: "Point" },
+      null,
+    ]);
+    expect(features.map((f) => f.properties?.[analysisProps.INDEX])).toEqual([0, 1]);
   });
 
   test("scales a grid of two hundred thousand solved pairs without overflowing the stack", () => {

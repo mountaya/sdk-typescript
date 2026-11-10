@@ -2,7 +2,13 @@ import { fc, test } from "@fast-check/vitest";
 import { expect } from "vitest";
 
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
-import { EARTH_RADIUS_METERS, haversineMeters, METERS_PER_DEGREE_MEAN_SPHERE } from "./geodesy.js";
+import {
+  cumulativeMeters,
+  EARTH_RADIUS_METERS,
+  haversineMeters,
+  METERS_PER_DEGREE_MEAN_SPHERE,
+  routeLengthMeters,
+} from "./geodesy.js";
 
 test("a degree of latitude is the mean sphere's degree, anywhere", () => {
   expect(METERS_PER_DEGREE_MEAN_SPHERE).toBeCloseTo(111_194.926_644_558_73, 6);
@@ -141,4 +147,33 @@ test("a small span measured along a meridian and a parallel matches the planar d
     0.001 * METERS_PER_DEGREE_MEAN_SPHERE * Math.cos(latitude * DEGREES_TO_RADIANS),
     4,
   );
+});
+
+test("a vertex that names no place is measured across, standing where the last one did", () => {
+  // As every walk of a line reads it: the vertex keeps its index, and the one after it is
+  // measured from the last vertex that named a place, so no distance after it is NaN.
+  const across = haversineMeters([6, 45], [7, 46]);
+
+  expect(
+    cumulativeMeters([
+      [6, 45],
+      [Number.NaN, 45],
+      [7, 46],
+    ]),
+  ).toEqual([0, 0, across]);
+  expect(cumulativeMeters([[6, 45], [6.5], [7, 46]])).toEqual([0, 0, across]);
+  expect(
+    cumulativeMeters([
+      [Number.NaN, 45],
+      [6, 45],
+      [7, 46],
+    ]),
+  ).toEqual([0, 0, across]);
+  expect(
+    routeLengthMeters([
+      [6, 45],
+      [7, Number.POSITIVE_INFINITY],
+      [7, 46],
+    ]),
+  ).toBe(across);
 });

@@ -13,13 +13,54 @@
  * Pure planar maths over GeoJSON. Nothing here touches a renderer.
  */
 
-import type { Geometry, LineString } from "geojson";
+import type { Geometry, LineString, Position } from "geojson";
 
 import { DEGREES_PER_TURN, DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
 import { METERS_PER_DEGREE_MEAN_SPHERE } from "./geodesy.js";
 import { extractLines } from "./geometry.js";
 import { namesPlace, type PlacedPosition } from "./lineWalk.js";
 import { LONGITUDE_LIMIT, longitudeDelta } from "./longitude.js";
+
+/**
+ * SegmentFoot is where a point's projection lands on a segment: how far along the segment it
+ * stands, and how far the point is from it.
+ */
+interface SegmentFoot {
+  /** The distance from the point to its foot, in meters. */
+  readonly distance: number;
+  /** Where the foot stands along the segment, from 0 at its first end to 1 at its second. */
+  readonly fraction: number;
+}
+
+/**
+ * footOnSegment projects `point` onto the segment between `start` and `end`, with all three
+ * already expressed in a meter plane, and answers the foot: the projection parameter clamped to
+ * [0, 1], and the distance from the point to it.
+ *
+ * The one statement of the projection {@link distanceToSegmentMeters} measures and a traveller's
+ * progress along a route stands on, so the two read one foot. A degenerate segment has its foot
+ * on its one coordinate, at fraction 0.
+ */
+const footOnSegment = (
+  point: readonly [number, number],
+  start: readonly [number, number],
+  end: readonly [number, number],
+): SegmentFoot => {
+  const dx = end[0] - start[0];
+  const dy = end[1] - start[1];
+  const lengthSquared = dx * dx + dy * dy;
+
+  if (lengthSquared === 0) {
+    return { distance: Math.hypot(point[0] - start[0], point[1] - start[1]), fraction: 0 };
+  }
+
+  const t = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / lengthSquared;
+  const clamped = Math.max(0, Math.min(1, t));
+  const footX = start[0] + clamped * dx;
+  const footY = start[1] + clamped * dy;
+
+  return { distance: Math.hypot(point[0] - footX, point[1] - footY), fraction: clamped };
+};
 
 /**
  * distanceToSegmentMeters returns the distance from `point` to the segment between `start`
@@ -42,21 +83,76 @@ export const distanceToSegmentMeters = (
   point: [number, number],
   start: [number, number],
   end: [number, number],
-): number => {
-  const dx = end[0] - start[0];
-  const dy = end[1] - start[1];
-  const lengthSquared = dx * dx + dy * dy;
+): number => footOnSegment(point, start, end).distance;
 
-  if (lengthSquared === 0) {
-    return Math.hypot(point[0] - start[0], point[1] - start[1]);
+/**
+ * metersPerDegreeLngAt is the ground length of one degree of longitude in the local plane placed
+ * around `point`: the mean sphere's degree times the cosine of the point's latitude.
+ */
+export const metersPerDegreeLngAt = (point: readonly [number, number]): number =>
+  METERS_PER_DEGREE_MEAN_SPHERE * Math.cos(point[1] * DEGREES_TO_RADIANS);
+
+/**
+ * footAround places the segment from `from` to `to` in the local plane around `point`, as
+ * {@link metersToRoute} places every segment it measures, and answers the point's foot on it.
+ *
+ * A longitude is read as an angle, and the segment is kept in one piece: its first end is placed
+ * the short way round from the point ({@link longitudeDelta}) and its second end the short way
+ * round from the first. Where the segment runs past the meridian half a turn from the point, the
+ * stretch beyond it is nearer the point written a whole turn that way, and the foot there is the
+ * one answered where it is the nearer.
+ *
+ * @param point The `[lng, lat]` point the plane is placed around, in degrees.
+ * @param metersPerDegreeLng The plane's degree of longitude, {@link metersPerDegreeLngAt} of the
+ * point, handed in so a walk over many segments reads the cosine once.
+ * @param from The segment's first end, `[lng, lat]` in degrees.
+ * @param to The segment's second end, `[lng, lat]` in degrees.
+ * @returns The foot: the fraction of the segment it stands at, from `from`, and its distance from
+ * the point in ground meters.
+ */
+export const footAround = (
+  point: readonly [number, number],
+  metersPerDegreeLng: number,
+  from: Position,
+  to: Position,
+): SegmentFoot => {
+  // A position written short names no place, and measures as no number.
+  const [fromLng = Number.NaN, fromLat = Number.NaN] = from;
+  const [toLng = Number.NaN, toLat = Number.NaN] = to;
+
+  // Both ends the short way round from the point, then the second moved by the whole turn
+  // that brings it within half a turn of the first, so the segment stays in one piece.
+  const startDegrees = longitudeDelta(point[0], fromLng);
+  const shortDegrees = longitudeDelta(point[0], toLng);
+  const step = shortDegrees - startDegrees;
+  const endDegrees =
+    Math.abs(step) <= LONGITUDE_LIMIT
+      ? shortDegrees
+      : shortDegrees - Math.sign(step) * DEGREES_PER_TURN;
+
+  const start: [number, number] = [
+    startDegrees * metersPerDegreeLng,
+    (fromLat - point[1]) * METERS_PER_DEGREE_MEAN_SPHERE,
+  ];
+  const end: [number, number] = [
+    endDegrees * metersPerDegreeLng,
+    (toLat - point[1]) * METERS_PER_DEGREE_MEAN_SPHERE,
+  ];
+
+  const foot = footOnSegment([0, 0], start, end);
+  // The segment runs past the meridian half a turn from the point: the stretch beyond it is
+  // nearer the point written a whole turn that way.
+  if (Math.abs(endDegrees) > LONGITUDE_LIMIT) {
+    const turned = footOnSegment(
+      [Math.sign(endDegrees) * DEGREES_PER_TURN * metersPerDegreeLng, 0],
+      start,
+      end,
+    );
+
+    return turned.distance < foot.distance ? turned : foot;
   }
 
-  const t = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / lengthSquared;
-  const clamped = Math.max(0, Math.min(1, t));
-  const footX = start[0] + clamped * dx;
-  const footY = start[1] + clamped * dy;
-
-  return Math.hypot(point[0] - footX, point[1] - footY);
+  return foot;
 };
 
 /**
@@ -94,10 +190,7 @@ export const distanceToSegmentMeters = (
  * @returns The distance in ground meters, or `POSITIVE_INFINITY` with no segment to measure to.
  */
 export const metersToRoute = (point: [number, number], lines: readonly LineString[]): number => {
-  const metersPerDegreeLng =
-    METERS_PER_DEGREE_MEAN_SPHERE * Math.cos(point[1] * DEGREES_TO_RADIANS);
-
-  const origin: [number, number] = [0, 0];
+  const metersPerDegreeLng = metersPerDegreeLngAt(point);
   let nearest = Number.POSITIVE_INFINITY;
 
   for (const line of lines) {
@@ -111,38 +204,8 @@ export const metersToRoute = (point: [number, number], lines: readonly LineStrin
       if (from === null) {
         continue;
       }
-      const [fromLng, fromLat] = from;
-      const [toLng, toLat] = vertex;
 
-      // Both ends the short way round from the point, then the second moved by the whole turn
-      // that brings it within half a turn of the first, so the segment stays in one piece.
-      const startDegrees = longitudeDelta(point[0], fromLng);
-      const shortDegrees = longitudeDelta(point[0], toLng);
-      const step = shortDegrees - startDegrees;
-      const endDegrees =
-        Math.abs(step) <= LONGITUDE_LIMIT
-          ? shortDegrees
-          : shortDegrees - Math.sign(step) * DEGREES_PER_TURN;
-
-      const start: [number, number] = [
-        startDegrees * metersPerDegreeLng,
-        (fromLat - point[1]) * METERS_PER_DEGREE_MEAN_SPHERE,
-      ];
-      const end: [number, number] = [
-        endDegrees * metersPerDegreeLng,
-        (toLat - point[1]) * METERS_PER_DEGREE_MEAN_SPHERE,
-      ];
-
-      let distance = distanceToSegmentMeters(origin, start, end);
-      // The segment runs past the meridian half a turn from the point: the stretch beyond it is
-      // nearer the point written a whole turn that way.
-      if (Math.abs(endDegrees) > LONGITUDE_LIMIT) {
-        const turned: [number, number] = [
-          Math.sign(endDegrees) * DEGREES_PER_TURN * metersPerDegreeLng,
-          0,
-        ];
-        distance = Math.min(distance, distanceToSegmentMeters(turned, start, end));
-      }
+      const { distance } = footAround(point, metersPerDegreeLng, from, vertex);
 
       if (distance < nearest) {
         nearest = distance;

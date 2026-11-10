@@ -54,9 +54,10 @@ const textSecondary = (text: string | undefined): SearchRow["secondary"] =>
 /**
  * placeRow maps a geocoded place.
  *
- * `null` for a place whose centroid did not survive narrowing, rather than a row with a
- * hole in it: the centroid is what picking the row moves the camera to, so a row without one
- * is a row that does nothing when clicked.
+ * `null` for a place whose centroid names no position, rather than a row with a hole in it:
+ * the centroid is what picking the row moves the camera to, so a row without one is a row that
+ * does nothing when clicked. A centroid that states an altitude still names its place, and the
+ * payload carries the longitude and the latitude.
  *
  * `wording` words the title's fallback and the second line alike, as {@link SearchWording}
  * states.

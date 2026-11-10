@@ -7,10 +7,15 @@ test("pointTuple narrows a two-element finite array to a fixed tuple", () => {
   expect(pointTuple([6.13, 45.9])).toEqual([6.13, 45.9]);
 });
 
-test("pointTuple rejects a wrong-length array", () => {
+test("pointTuple rejects an array too short to name a place", () => {
   expect(pointTuple([6.13])).toBeUndefined();
-  expect(pointTuple([6.13, 45.9, 1200])).toBeUndefined();
   expect(pointTuple([])).toBeUndefined();
+});
+
+test("pointTuple reads a position with an altitude as the place it names", () => {
+  // The altitude is no part of the place, so the pair is the longitude and the latitude alone.
+  expect(pointTuple([6.13, 45.9, 1200])).toEqual([6.13, 45.9]);
+  expect(pointTuple([6.13, Number.NaN, 1200])).toBeUndefined();
 });
 
 test("pointTuple rejects a null or undefined input", () => {

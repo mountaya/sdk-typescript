@@ -32,9 +32,10 @@ type LineVisitor = (distance: number, vertex: Position | null, index: number) =>
  * walkLine walks one line from `start` and answers the distance at its last vertex.
  *
  * The one statement of how a line's length is summed along a profile: the elevation series,
- * `profileLength` with the spans that read it, and a route's points and bands all read it. A
- * flight's route does not. `itineraryToRouteGeometry` leaves out the vertices
- * {@link namesPlace} refuses, and the route that is left is measured by `cumulativeMeters`.
+ * `profileLength` with the spans that read it, and a route's points and bands all read it, and
+ * so does `cumulativeMeters`, which measures a flight's route and a followed one. A flight's
+ * route holds no vertex to bridge: `itineraryToRouteGeometry` leaves out the vertices
+ * {@link namesPlace} refuses before it is measured.
  *
  * Distance accumulates from each vertex that names a place to the next one that does, so a
  * vertex that names none charges nothing and the line is measured across it. Nothing is
