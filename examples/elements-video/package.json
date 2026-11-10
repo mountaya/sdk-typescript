@@ -13,7 +13,7 @@
   "dependencies": {
     "@mountaya/client": "0.1.0",
     "@mountaya/elements": "0.1.0",
-    "maplibre-gl": "6.16.0",
+    "maplibre-gl": "6.17.0",
     "mediabunny": "~1.61.6"
   },
   "devDependencies": {
