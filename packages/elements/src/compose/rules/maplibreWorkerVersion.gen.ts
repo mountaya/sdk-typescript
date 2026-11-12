@@ -5,4 +5,4 @@
 // left to surface as a worker that answers nothing.
 
 /** The maplibre-gl version the published worker was built from. */
-export const MAPLIBRE_WORKER_VERSION = "6.17.0";
+export const MAPLIBRE_WORKER_VERSION = "6.18.0";

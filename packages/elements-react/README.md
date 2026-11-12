@@ -4,7 +4,7 @@ React elements for Mountaya: the map, its controls, and the surfaces that read M
 without one.
 
 ```bash
-npm install @mountaya/elements-react @mountaya/elements @mountaya/client maplibre-gl@6.17.0 react
+npm install @mountaya/elements-react @mountaya/elements @mountaya/client maplibre-gl@6.18.0 react
 ```
 
 `@mountaya/elements` and `react` are required peers of this package, so npm installs them whether

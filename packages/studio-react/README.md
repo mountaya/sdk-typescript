@@ -9,7 +9,7 @@ published on its own, so a product that wants a different arrangement assembles 
 npm install @mountaya/studio-react @mountaya/studio \
   @mountaya/elements-react @mountaya/elements \
   @mountaya/client-react @mountaya/client \
-  @tanstack/react-query maplibre-gl@6.17.0 react
+  @tanstack/react-query maplibre-gl@6.18.0 react
 ```
 
 Every name after the first is a peer, and every `@mountaya/*` name is installed at one version.

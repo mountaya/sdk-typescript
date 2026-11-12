@@ -27,7 +27,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-MapLibre GL JS (maplibre-gl v6.17.0), BSD-3-Clause
+MapLibre GL JS (maplibre-gl v6.18.0), BSD-3-Clause
 --------------------------------------------------
 dist/styles.css holds the stylesheet of maplibre-gl with its comments removed.
 

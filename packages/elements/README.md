@@ -4,7 +4,7 @@ Render Mountaya data on [MapLibre GL JS](https://maplibre.org/): the map, and th
 elements around it share. It never calls `fetch`: it reads through the client you hand it.
 
 ```bash
-npm install @mountaya/elements maplibre-gl@6.17.0 @mountaya/client
+npm install @mountaya/elements maplibre-gl@6.18.0 @mountaya/client
 ```
 
 `maplibre-gl` is named at the release `@mountaya/elements` builds its map worker from, so the
