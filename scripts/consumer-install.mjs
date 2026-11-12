@@ -323,20 +323,14 @@ export const LEGS = [
     strict: true,
   }),
   leg({
-    alone: [
-      "@mountaya/studio-react",
-      "@mountaya/studio",
-      "@mountaya/elements-react",
-      "@mountaya/elements",
-    ],
     bundleLacks: ["@mantine/", "maplibre-gl/"],
     commands: [["vite", "build", "--sourcemap"]],
     example: "studio-headless",
     name: "vite-headless",
     proves:
-      "A segment list over the studio's headless entry builds under Vite from the published " +
-      "packages, and no module of its bundle comes from Mantine or from the renderer.",
-    readmes: ["@mountaya/client-react"],
+      "A segment list over the studio's headless entry builds under Vite from the studio's " +
+      "install line, and no module of its bundle comes from Mantine or from the renderer.",
+    readmes: ["@mountaya/studio-react"],
     scaffold: "vite-react",
   }),
   leg({
