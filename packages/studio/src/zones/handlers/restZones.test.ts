@@ -7,10 +7,13 @@ import {
   MountayaConflictError,
   MountayaForbiddenError,
   MountayaNotFoundError,
+  type ZoneSource,
   type ZoneUpdateParams,
 } from "@mountaya/client";
 
 import { fakeStudioClient } from "../../../test/clientTestHelpers.js";
+import { failureFromThrown } from "../../bus/rules/errors.js";
+import { ZoneSourceRefusedError, zoneSourceRefused } from "../rules/zoneSourceRefusal.js";
 import {
   addZoneToCollection,
   createZone,
@@ -585,5 +588,135 @@ test.each([
 
   await expect(write()).resolves.toBeUndefined();
   expect(spy).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});
+
+// The refusals the API answers a zone whose outline it cannot store, as it writes them: the
+// first two at the geometry a reader drew, the last at the source an area is computed from.
+const OUTLINE_SENTENCE = "The zone's outline crosses itself or is invalid";
+const INTRICATE_SENTENCE = "The zone's outline is too intricate to be stored: simplify it";
+const SOURCE_SENTENCE =
+  "The area computed from this source cannot be stored as a zone: change its location or range, or draw the zone";
+
+/** refusalAt is the `400` the API answers a zone write with, one entry at `path`. */
+const refusalAt = (path: string[], message: string): Response =>
+  jsonResponse(
+    {
+      errors: [{ extensions: { code: "VALIDATION_FAILED" }, message, path: ["request", ...path] }],
+    },
+    400,
+  );
+
+const isochrones: ZoneSource = {
+  activity: "hiking-and-trail",
+  kind: "isochrones",
+  location: [6.86, 45.83],
+  range: 3600,
+  range_type: "time",
+};
+
+test.each(
+  (
+    [
+      ["an outline that crosses itself", OUTLINE_SENTENCE],
+      ["an outline too intricate to store", INTRICATE_SENTENCE],
+    ] as const
+  ).flatMap(
+    ([what, sentence]) =>
+      [
+        [
+          "createZone",
+          what,
+          sentence,
+          () =>
+            createZone(client, {
+              geojson: polygonFeature,
+              is_private: true,
+              level: "info",
+              mode: "polygon",
+              name: "Couloir",
+            }),
+        ],
+        [
+          "updateZone",
+          what,
+          sentence,
+          () => updateZone(client, "zone-9", { geojson: polygonFeature }),
+        ],
+      ] as const,
+  ),
+)(
+  "%s throws the API's own 400 for %s, its sentence the first entry's",
+  async (_name, _what, sentence, write) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => refusalAt(["body", "geojson", "geometry"], sentence)),
+    );
+
+    const thrown = await write().catch((error: unknown) => error);
+
+    // Each is the API's own error, with the sentence a failure carries as its detail, and
+    // neither is the refusal of a source.
+    expect(thrown).toBeInstanceOf(MountayaBadRequestError);
+    expect(thrown).toMatchObject({ errors: [{ message: sentence }], status: 400 });
+    expect(failureFromThrown(thrown)).toMatchObject({ code: "invalid-input", detail: sentence });
+    expect(zoneSourceRefused(failureFromThrown(thrown))).toBe(false);
+    vi.unstubAllGlobals();
+  },
+);
+
+test.each([
+  [
+    "createZone",
+    () =>
+      createZone(client, {
+        is_private: true,
+        level: "info",
+        mode: "polygon",
+        name: "An hour on foot",
+        source: isochrones,
+      }),
+  ],
+  ["updateZone", () => updateZone(client, "zone-9", { source: isochrones })],
+])(
+  "%s throws the refusal of a source the API cannot store the area of, under the source's own name",
+  async (_name, write) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => refusalAt(["body", "source"], SOURCE_SENTENCE)),
+    );
+
+    const thrown = await write().catch((error: unknown) => error);
+
+    // The API's sentence is the refusal's detail, and the API's own error its cause.
+    expect(thrown).toBeInstanceOf(ZoneSourceRefusedError);
+    expect(thrown).toMatchObject({ detail: SOURCE_SENTENCE, status: 400 });
+    expect((thrown as Error).cause).toBeInstanceOf(MountayaBadRequestError);
+
+    // Any bus reads it as an input the reader can change, with the sentence to show, and the form
+    // reads from it that the source is what was refused.
+    const failure = failureFromThrown(thrown);
+    expect(failure).toMatchObject({ code: "invalid-input", detail: SOURCE_SENTENCE, ok: false });
+    expect(zoneSourceRefused(failure)).toBe(true);
+    vi.unstubAllGlobals();
+  },
+);
+
+test("updateZone names the source for a refusal of one of its members, and no other field's", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => refusalAt(["body", "source", "range"], "Too far.")),
+  );
+  await expect(updateZone(client, "zone-9", { source: isochrones })).rejects.toThrow(
+    ZoneSourceRefusedError,
+  );
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => refusalAt(["body", "name"], "Too short.")),
+  );
+  await expect(updateZone(client, "zone-9", { name: "x" })).rejects.toThrow(
+    MountayaBadRequestError,
+  );
   vi.unstubAllGlobals();
 });

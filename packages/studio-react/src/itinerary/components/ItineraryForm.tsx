@@ -1,3 +1,4 @@
+import { Group, Loader, Text } from "@mantine/core";
 import {
   type FocusEvent,
   type KeyboardEvent,
@@ -49,6 +50,7 @@ import { SidenavFormActions } from "../../panels/components/SidenavFormActions.j
 import { StudioFormStack } from "../../panels/components/StudioFormStack.js";
 import { FormErrorAlert } from "../../primitives/components/FormErrorAlert.js";
 import { OrganizationSelect } from "../../primitives/components/OrganizationSelect.js";
+import { iconSizes } from "../../rules/sizing.js";
 import { useFriendlyNameBanks } from "../hooks/useFriendlyNameBanks.js";
 import { useItineraryEditable } from "../hooks/useItineraryEditable.js";
 import { useSeedDraftOrganization } from "../hooks/useSeedDraftOrganization.js";
@@ -106,12 +108,15 @@ interface StagingFormProps {
 
 /**
  * StagingForm is the metadata form the unified panel shows while an import/suggest
- * draft is staging: the activity (locked to the draft's), the name, the owning
- * organization, and the collections. It is the upper half of the staging panel; the
+ * draft is staging: the activity (live for an import, whose change previews the draft
+ * again, and locked to a suggestion's), the name, the owning organization, and the
+ * collections. It is the upper half of the staging panel; the
  * host's sidenav renders the content review (the editable rows, and for import the
  * granularity and snap callout), the Create action (`<StagingCreateFooter>`) and the
  * geometry-edit footer beneath it, so the one sticky Create footer seats at the very bottom of
- * the panel. While the draft's commit is out every field is held.
+ * the panel. While the draft's commit is out every field is held. While a change of the
+ * import's options waits for its preview, a status line above the rows says so and every field
+ * stays live.
  *
  * It reads the metadata fields off the active draft session through ONE shallow
  * selector (selectActiveDraftSession, the neutral "which flow's draft is live"
@@ -143,30 +148,35 @@ const StagingForm = ({ draftFlow }: StagingFormProps) => {
   // across changes it does not render (the draft's deep arrays mutate behind the
   // rows' own subscriptions).
   const {
+    chosenActivityId,
     collectionIds,
-    draftActivityId,
     errorMessage,
     hasDraft,
     name,
     organizationId,
-    previewing,
+    previewPending,
     previewName,
     sessionId,
   } = useUiStoreShallow((state) => {
     const session = selectActiveDraftSession(state);
     const status = session?.status;
+    const draftActivityId = session?.draft?.activityId ?? null;
+    // A changed option waits for its preview, settling or out. Only the import flow previews
+    // again, so only its session ever waits.
+    const pending = status?.kind === "settling" || status?.kind === "previewing";
 
     return {
+      // While a preview waits, the chooser shows the activity it was asked for, which the draft
+      // takes once it lands: a reader who picked one sees their pick, not the draft it replaces.
+      // Otherwise it shows the draft's own, the one Create commits, so a refused preview shows
+      // the activity of the draft that still stands.
+      chosenActivityId: pending ? (session?.activityId ?? draftActivityId) : draftActivityId,
       collectionIds: session?.collectionIds ?? EMPTY_STRINGS,
-      draftActivityId: session?.draft?.activityId ?? null,
       errorMessage: status?.kind === "error" ? status.message : null,
       hasDraft: session?.draft != null,
       name: session?.name ?? "",
       organizationId: session?.organizationId ?? null,
-      // Only the import flow re-previews, and only it can be mid-flight; the
-      // chooser locks while it is, so a second activity cannot be picked on top
-      // of a request already reshaping the draft.
-      previewing: status?.kind === "previewing",
+      previewPending: pending,
       // The import preview carries a source name (e.g. a GPX track name) the
       // name seed adopts; a suggest session has no preview, so read defensively.
       previewName: session && "preview" in session ? (session.preview?.name ?? "") : "",
@@ -265,8 +275,14 @@ const StagingForm = ({ draftFlow }: StagingFormProps) => {
   //
   // A suggest draft has no source to re-run (it was generated for one activity),
   // so its chooser stays locked, as does either flow's while the co-pilot drives or
-  // a re-preview is already in flight.
-  const activityLocked = draftFlow !== "import" || held || previewing;
+  // the draft's commit is out.
+  //
+  // A preview waiting on a change locks nothing. A second change made while the first settles
+  // joins it, so the two are one request. One made while the request is out stops it and
+  // settles again: that request was counted when it was sent, so holding the chooser until it
+  // lands would save no request, and would only make the reader wait for the answer to a
+  // question they no longer ask. Create is the one control held meanwhile (StagingCreateFooter).
+  const activityLocked = draftFlow !== "import" || held;
 
   return (
     // No flex: the staging form sizes to its content so the draft rows (and the
@@ -274,7 +290,7 @@ const StagingForm = ({ draftFlow }: StagingFormProps) => {
     // persisted editor, rather than a height-filling form pushing the rows down.
     <StudioFormStack>
       <ItineraryIdentityFields
-        activity={draftActivityId}
+        activity={chosenActivityId}
         activityLocked={activityLocked}
         categories={categories}
         language={language}
@@ -318,6 +334,16 @@ const StagingForm = ({ draftFlow }: StagingFormProps) => {
         value={collectionIds}
       />
 
+      {/* The wait sits where a refused preview is said, directly above the draft rows the
+          preview replaces, and leaves every field above it live. */}
+      {previewPending ? (
+        <Group gap="xs" role="status" wrap="nowrap">
+          <Loader size={iconSizes.xs} />
+          <Text c="dimmed" size="xs">
+            {words.itineraryForm.previewPending}
+          </Text>
+        </Group>
+      ) : null}
       <FormErrorAlert message={errorMessage} />
     </StudioFormStack>
   );

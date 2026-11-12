@@ -344,6 +344,20 @@ export interface ZoneEditOptions {
    */
   mode: ZoneEditMode;
   /**
+   * Told whether the edit's latest gesture was refused because the outline it would leave
+   * crosses itself, as it is stored or as the map draws it: `true` when a corner, a stretch of a
+   * freehand trace, a close or the removal of a corner is refused, and `false` when the next
+   * gesture is admitted or the edit ends. It is told only when that changes, so a pointer held
+   * where the outline would cross tells it once. A refused gesture changes nothing on the map,
+   * so this is how a host says why beside the pointer.
+   *
+   * A corner dragged where the outline would cross is held where it last stood and tells it
+   * nothing. Neither does a gesture on an outline too long to judge as it is drawn, which is
+   * left to the API to refuse when the zone is saved, nor a shape the host writes, which is drawn
+   * as written.
+   */
+  onOutlineRefusedChange?: ((refused: boolean) => void) | undefined;
+  /**
    * The shape the edit opens on. It is drawn with each position as its longitude and latitude
    * alone, at nine decimals. A zone astride the antimeridian is one continuous ring, its
    * longitudes running past 180 or below -180, and it is drawn and answered as that ring. The

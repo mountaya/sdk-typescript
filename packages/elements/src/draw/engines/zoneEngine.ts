@@ -1,4 +1,4 @@
-import type { Polygon } from "geojson";
+import type { Polygon, Position } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   type GeoJSONStoreFeatures,
@@ -42,6 +42,12 @@ import {
   TERRA_DRAW_MID_POINT_PROPERTY,
   updateDrawGeometry,
 } from "../rules/terraDrawShared.js";
+import {
+  drawnOutlineVerdict,
+  reshapedOutlineVerdict,
+  type ZoneOutlineValidation,
+  type ZoneOutlineValidations,
+} from "../rules/zoneOutline.js";
 import { FramedMapLibreAdapter } from "./framedAdapter.js";
 
 /**
@@ -144,17 +150,23 @@ export const zoneDrawModeNames: Record<ZoneEditMode, string> = {
  * while production passes the real construction. It receives the map, the id
  * prefix, and the active zone mode so the engine keeps a single source of truth
  * for those — distinct from the segment/waypoint `DrawFactory` because a zone
- * builds a different mode set per `mode` (no shared validation callback).
+ * builds a different mode set per `mode`.
  *
  * `frame` is the frame the engine holds the edit in ({@link DrawFrame}). A factory that builds a
  * TerraDraw of its own builds it over a {@link FramedMapLibreAdapter} on that frame, which is
  * what draws a zone astride the antimeridian where it is.
+ *
+ * `validation` is what keeps the outline from crossing itself under the pointer
+ * ({@link ZoneOutlineValidations}): `draw` goes on the draw mode and `reshape` on the select
+ * mode's flags, as {@link buildZoneDrawMode} and {@link buildZoneSelectFlags} place them. A
+ * factory that leaves either out draws an outline nothing judges until the API refuses it.
  */
 export type ZoneDrawFactory = (config: {
   frame: DrawFrame;
   map: MapLibreMap;
   mode: ZoneEditMode;
   prefixId: string;
+  validation: ZoneOutlineValidations;
 }) => TerraDraw;
 
 /**
@@ -167,9 +179,15 @@ export type ZoneDrawFactory = (config: {
  * engine arms alongside. Each mode is constructed with no styling here — the engine
  * pushes the level color through `updateModeOptions` after start so the first paint
  * and every mid-edit recolor flow through one styling path.
+ *
+ * `validation` goes on the two modes whose outline a hand places, the polygon and the freehand
+ * trace, so neither can be drawn or closed across itself. A circle, a sector and a sensor are
+ * sized by a drag and take none: the library builds their rings, and refuses one that crosses
+ * itself on its own account.
  */
 export const buildZoneDrawMode = (
   mode: ZoneEditMode,
+  validation: ZoneOutlineValidation,
 ):
   | TerraDrawCircleMode
   | TerraDrawPolygonMode
@@ -180,13 +198,13 @@ export const buildZoneDrawMode = (
     case "circle":
       return new TerraDrawCircleMode();
     case "polygon":
-      return new TerraDrawPolygonMode({ editable: true });
+      return new TerraDrawPolygonMode({ editable: true, validation });
     case "sector":
       return new TerraDrawSectorMode();
     case "sensor":
       return new TerraDrawSensorMode();
     case "freehand":
-      return new TerraDrawFreehandMode();
+      return new TerraDrawFreehandMode({ validation });
   }
 };
 
@@ -204,12 +222,17 @@ export const buildZoneDrawMode = (
  * TerraDraw (which needs a WebGL context). The grab/grabbing cursor over the
  * interior is layered by the engine's attachHoverCursor; TerraDraw performs the
  * translate itself.
+ *
+ * `validation` judges every step the select mode commits, which is what refuses the removal of a
+ * corner that would leave the outline crossing itself. `selfIntersectable` stays unset, so the
+ * select mode goes on refusing, frame by frame, a corner dragged across the outline.
  */
-export const buildZoneSelectFlags = (mode: ZoneEditMode) => ({
+export const buildZoneSelectFlags = (mode: ZoneEditMode, validation: ZoneOutlineValidation) => ({
   [zoneDrawModeNames[mode]]: {
     feature: {
       coordinates: { deletable: true, draggable: true, midpoints: true },
       draggable: true,
+      validation,
     },
   },
 });
@@ -224,13 +247,13 @@ export const buildZoneSelectFlags = (mode: ZoneEditMode) => ({
  * mirrors defaultSegmentDrawFactory's structure, but with the feature-level
  * `draggable` flipped on.
  */
-const defaultZoneDrawFactory: ZoneDrawFactory = ({ frame, map, mode, prefixId }) =>
+const defaultZoneDrawFactory: ZoneDrawFactory = ({ frame, map, mode, prefixId, validation }) =>
   new TerraDraw({
     adapter: new FramedMapLibreAdapter({ map, prefixId }, frame),
     idStrategy: drawIdStrategy,
     modes: [
-      buildZoneDrawMode(mode),
-      new TerraDrawSelectMode({ flags: buildZoneSelectFlags(mode) }),
+      buildZoneDrawMode(mode, validation.draw),
+      new TerraDrawSelectMode({ flags: buildZoneSelectFlags(mode, validation.reshape) }),
     ],
   });
 
@@ -340,6 +363,14 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
   // Detaches the map-level listener that moves the frame with the map while nothing is drawn.
   // Null on the factory-only unit-test path, and once the edit is over.
   private detachFrameFollow: (() => void) | null = null;
+  // Whether the engine is writing a shape into the store itself: a seed, or a draft its host
+  // applied. TerraDraw asks the draw mode's validation about a store write as it asks about a
+  // frame under the pointer, and a shape the host hands over is drawn as written.
+  private writing = false;
+  // Whether the latest gesture judged was refused for an outline that would cross itself, as
+  // the host was last told through `onOutlineRefusedChange`.
+  private refused = false;
+  private readonly onOutlineRefusedChange: ((refused: boolean) => void) | null;
 
   constructor(
     private readonly map: MapLibreMap,
@@ -361,6 +392,7 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
     this.mode = options.mode;
     this.drawModeName = zoneDrawModeNames[options.mode];
     this.color = readEditColor(options.color, zoneRefusal.engine);
+    this.onOutlineRefusedChange = options.onOutlineRefusedChange ?? null;
     this.events = events ?? null;
     this.cursor = cursor ?? null;
 
@@ -387,6 +419,18 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
       map: this.map,
       mode: options.mode,
       prefixId: ZONE_TERRADRAW_PREFIX,
+      validation: {
+        draw: (feature, { updateType }) =>
+          this.writing ? { valid: true } : this.heard(drawnOutlineVerdict(feature, updateType)),
+        reshape: (feature, { updateType }) => {
+          const verdict = reshapedOutlineVerdict(feature, this.standingRing(), updateType);
+
+          // A drag's frame refused here is not told: TerraDraw refuses most of the frames that
+          // would cross itself, and tells nobody, so a hint shown for these would show for some
+          // crossings and not others. One admitted is a gesture that stands, and is told.
+          return updateType === "provisional" && !verdict.valid ? verdict : this.heard(verdict);
+        },
+      },
     });
 
     this.draw.start();
@@ -513,11 +557,13 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
     const standingFrame = this.frame.longitude;
     this.frame.longitude = polygonFrameLongitude(geometry);
     try {
-      updateDrawGeometry(
-        this.draw,
-        this.activeFeatureId,
-        drawablePolygon(geometry, this.frame.longitude),
-        zoneRefusal,
+      this.write(() =>
+        updateDrawGeometry(
+          this.draw,
+          this.activeFeatureId,
+          drawablePolygon(geometry, this.frame.longitude),
+          zoneRefusal,
+        ),
       );
     } catch (error) {
       this.frame.longitude = standingFrame;
@@ -526,6 +572,10 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
   }
 
   dispose(): void {
+    // An edit that ends refuses nothing more, so a host showing why the last gesture was
+    // refused stops showing it.
+    this.tellRefused(false);
+
     // Drop the map-level cursor re-assert FIRST so a move landing during teardown
     // cannot re-pin a lock for an edit that has ended — the same listeners-before-
     // instance ordering every lock-holding engine uses.
@@ -541,24 +591,30 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
     this.detachHoverCursor = null;
     this.cursor?.popOverride();
 
+    // A dispose inside the detach window ends an edit whose replay never comes, so what the
+    // engine held for it goes with the edit and a late read answers no zone. The window's flag
+    // stays raised: a late write is dropped where the stopped library would refuse it. Set
+    // before the library is cleared and stopped, so the edit is over whatever they throw.
+    this.disposed = true;
+    this.heldDraft = undefined;
+    this.detachedGeometry = null;
+
     // Drop the listeners by reference, then clear the store (removing the rendered
     // features) and stop TerraDraw (removing its sources + layers from the style). The
     // clear is guarded on `enabled` because `TerraDraw.clear()` runs `checkEnabled()`
     // and throws on a stopped instance: a dispose landing inside the detach window —
     // an edit ended while a base-map switch is still waiting for its style — reaches
-    // an instance `detachBeforeStyleReload` already stopped.
+    // an instance `detachBeforeStyleReload` already stopped. The library is stopped
+    // even where its clear throws, so none of its listeners outlives the edit, and the
+    // fault reaches the caller once it has.
     this.detachDrawListeners();
-    if (this.draw.enabled) {
-      this.draw.clear();
+    try {
+      if (this.draw.enabled) {
+        this.draw.clear();
+      }
+    } finally {
+      this.draw.stop();
     }
-    this.draw.stop();
-
-    // A dispose inside the detach window ends an edit whose replay never comes, so what the
-    // engine held for it goes with the edit and a late read answers no zone. The window's flag
-    // stays raised: a late write is dropped where the stopped library would refuse it.
-    this.disposed = true;
-    this.heldDraft = undefined;
-    this.detachedGeometry = null;
   }
 
   /**
@@ -819,7 +875,7 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
     };
     // Read before anything follows it: a seed the library refuses is in no store to select.
     try {
-      addDrawFeature(this.draw, feature, zoneRefusal);
+      this.write(() => addDrawFeature(this.draw, feature, zoneRefusal));
     } catch (error) {
       this.frame.longitude = standingFrame;
       throw error;
@@ -924,6 +980,61 @@ export class TerraDrawZoneEngine implements ZoneEditEngine {
     const geometry = feature.geometry;
 
     return geometry.type === "Polygon" ? worldPolygon(geometry, this.frame.longitude) : null;
+  }
+
+  /**
+   * heard tells the host whether a verdict on a gesture refused it ({@link tellRefused}) and
+   * answers the verdict as it came.
+   */
+  private heard(verdict: ReturnType<ZoneOutlineValidation>): ReturnType<ZoneOutlineValidation> {
+    this.tellRefused(!verdict.valid);
+
+    return verdict;
+  }
+
+  /**
+   * tellRefused tells the host through `onOutlineRefusedChange` whether the latest gesture was
+   * refused, when that changed since it was last told. A listener that throws stops no gesture:
+   * its fault is handed to the runtime on a microtask.
+   */
+  private tellRefused(refused: boolean): void {
+    if (refused === this.refused) {
+      return;
+    }
+
+    this.refused = refused;
+    try {
+      this.onOutlineRefusedChange?.(refused);
+    } catch (fault) {
+      surfaceFault(fault);
+    }
+  }
+
+  /**
+   * write runs one write of the engine's own into the store, a seed or an applied draft, with
+   * the draw mode's validation stood down for as long as it runs: the shape is the host's, an
+   * undo, a redo or a proposal, and a saved outline that crosses itself has to open to be
+   * repaired. A write made from inside another, by a sink the first one told, leaves the outer
+   * one as it found it.
+   */
+  private write(store: () => void): void {
+    const outer = this.writing;
+    this.writing = true;
+    try {
+      store();
+    } finally {
+      this.writing = outer;
+    }
+  }
+
+  /**
+   * standingRing reads the outer ring the store holds for the edit, as the library holds it, or
+   * null while it holds none: what a reshape is judged against.
+   */
+  private standingRing(): Position[] | null {
+    const geometry = this.draw.getSnapshotFeature(this.activeFeatureId)?.geometry;
+
+    return geometry?.type === "Polygon" ? (geometry.coordinates[0] ?? null) : null;
   }
 
   /**

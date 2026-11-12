@@ -36,7 +36,7 @@
         "gz": 15
       },
       "./editor": {
-        "gz": 67
+        "gz": 78
       },
       "./errors": {
         "gz": 2
@@ -87,10 +87,10 @@
         "gz": 4
       },
       "./video": {
-        "gz": 70
+        "gz": 80
       },
       "./view": {
-        "gz": 47
+        "gz": 57
       }
     },
     "@mountaya/elements-react": {
@@ -115,7 +115,7 @@
         "gz": 114
       },
       "./agent": {
-        "gz": 84
+        "gz": 88
       },
       "./engines": {
         "gz": 33
@@ -133,7 +133,7 @@
         "gz": 27
       },
       "./strings/fr": {
-        "gz": 25
+        "gz": 26
       },
       "./testing": {
         "gz": 148

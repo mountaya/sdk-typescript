@@ -44,18 +44,27 @@ const shiftedBy = (feature: GeoJSONStoreFeatures, degrees: number): GeoJSONStore
 const inertSource = { setData: (): void => {} };
 
 /**
- * sourceGuarded answers the map handed to the library's adapter: the map itself, every member
- * read from it and every method called on it, except that a source the style does not hold reads
- * as {@link inertSource}.
+ * styleGuarded answers the map handed to the library's adapter: the map itself, every member read
+ * from it and every method called on it, except where the map's style does not hold what the
+ * adapter reaches for. A source it does not hold reads as {@link inertSource}, and a layer or a
+ * source it does not hold is not removed.
  *
- * While the renderer's WebGL context is lost it holds none of the edit's sources, and the adapter
- * writes into them unguarded, on the animation frame after a change and inside a clear. A write
- * meanwhile (an applied draft, an undo, a collaborator's change) would throw in the page. Nothing
- * written in that window needs drawing then: the client draws every live edit again as the
- * context returns.
+ * While the renderer's WebGL context is lost MapLibre holds no style at all, so none of the edit's
+ * sources or layers. The adapter writes into its sources unguarded, on the animation frame after
+ * a change and inside a clear, and removes its layers and sources unguarded as the library stops.
+ * A write meanwhile (an applied draft, an undo, a collaborator's change) would throw in the page,
+ * and so would the end of the edit, a client disposed then included, where MapLibre removes
+ * through the style it no longer holds. Nothing written in that window needs drawing then: the
+ * client draws every live edit again as the context returns, and the style kept aside for that
+ * return goes with the map when the map goes. A layer or a source a base-map switch has already
+ * taken off the map is not removed twice either.
  */
-const sourceGuarded = (map: MapLibreMap): MapLibreMap => {
+const styleGuarded = (map: MapLibreMap): MapLibreMap => {
   const getSource = (id: string): unknown => map.getSource(id) ?? inertSource;
+  const removeLayer = (id: string): MapLibreMap =>
+    map.getLayer(id) === undefined ? map : map.removeLayer(id);
+  const removeSource = (id: string): MapLibreMap =>
+    map.getSource(id) === undefined ? map : map.removeSource(id);
   // A method is bound to the map once, so a call made through the guard runs on the map itself
   // and a pointer move allocates nothing.
   const bound = new Map<PropertyKey, unknown>();
@@ -64,6 +73,14 @@ const sourceGuarded = (map: MapLibreMap): MapLibreMap => {
     get: (target, key) => {
       if (key === "getSource") {
         return getSource;
+      }
+
+      if (key === "removeLayer") {
+        return removeLayer;
+      }
+
+      if (key === "removeSource") {
+        return removeSource;
       }
 
       const value: unknown = Reflect.get(target, key, target);
@@ -95,7 +112,8 @@ const sourceGuarded = (map: MapLibreMap): MapLibreMap => {
  *
  * Every TerraDraw engine draws through it, the frame of an engine that holds no other at 0. A
  * source the map does not hold, as while the renderer's WebGL context is lost, takes a write as
- * a write to nothing ({@link sourceGuarded}).
+ * a write to nothing, and a layer or a source it does not hold is not removed as the library
+ * stops ({@link styleGuarded}).
  *
  * A map that renders copies of the world keeps its centre within one turn, so the same place
  * reads 180.3 with the centre at 179.9 and -179.7 with the centre at -179.9. The adapter measures
@@ -118,7 +136,7 @@ export class FramedMapLibreAdapter extends TerraDrawMapLibreGLAdapter<MapLibreMa
     config: { map: MapLibreMap; prefixId: string },
     private readonly frame: DrawFrame,
   ) {
-    super({ ...config, map: sourceGuarded(config.map) });
+    super({ ...config, map: styleGuarded(config.map) });
     this.framedMap = config.map;
   }
 

@@ -1,40 +1,47 @@
-LICENCE MOUNTAYA SDK
-Version 1.0 — 2 novembre 2026
+MOUNTAYA SDK LICENSE (TRADUCTION FRANÇAISE)
+Version 1.0 · 11 novembre 2026
 
 Copyright (c) 2026 Mountaya SAS. Tous droits réservés.
 
 Traduction de courtoisie. En cas de divergence, la version anglaise
 (LICENSE.txt) fait foi entre Mountaya et les tiers ; entre Mountaya et ses
 clients, les Conditions Générales de Service et la Convention en langue
-française prévalent, conformément à l'article 23.7 des CGS.
+française prévalent, conformément à l'article 25.7 des CGS.
 
 Ce logiciel est à SOURCE DISPONIBLE, ce n'est PAS un logiciel libre. Vous
 pouvez le lire, l'empaqueter et le distribuer au sein de votre propre
 application, mais uniquement tant que vous êtes lié à Mountaya par un contrat
-et en conjonction avec les Services Mountaya. L'affichage de calques tiers aux
-côtés des données Mountaya est autorisé — voir l'article 2. Veuillez lire la
+(convention signée, ou conditions générales acceptées à l'ouverture d'un
+compte en libre-service) et en conjonction avec les Services Mountaya. L'affichage de calques tiers aux
+côtés des données Mountaya est autorisé (voir l'article 2). Veuillez lire la
 présente licence avant toute installation.
 
 
 1. DÉFINITIONS
 
-« Logiciel » : la présente bibliothèque, son code source, ses artefacts de
-compilation et sa documentation, à l'exclusion des Composants Tiers.
+« Logiciel » : le SDK Mountaya avec lequel la présente licence est distribuée :
+pour TypeScript, les paquets @mountaya/client, @mountaya/client-react,
+@mountaya/elements, @mountaya/elements-react, @mountaya/studio et
+@mountaya/studio-react ; pour Swift et Kotlin, les bibliothèques du SDK Mountaya
+pour ce langage. Il comprend leur code source, leurs artefacts de compilation et
+leur documentation, à l'exclusion des Composants Tiers.
 
 « Services Mountaya » : les services hébergés et interfaces de programmation
-exploités par Mountaya SAS, notamment Outdoor Intelligence, Outdoor Tiles et
-Map Studio.
+exploités par Mountaya SAS, notamment Map Studio, la Publication de cartes, le
+Studio Embarqué, la Data API, le Serveur MCP et la Tile API.
 
-« Contrat » : selon votre situation, (i) tout contrat de services ou bon de
-commande écrit en vigueur entre vous et Mountaya SAS, ou (ii) les conditions
-générales de Mountaya que vous avez acceptées à l'ouverture de votre compte et
-lors de votre souscription en ligne. Dans les deux cas, l'existence d'un
-Contrat en vigueur conditionne l'effet de la présente licence.
+« Contrat » : soit (i) la convention de services signée en vigueur entre vous
+et Mountaya SAS, avec ses bons de commande et les conditions générales de
+service de Mountaya qu'elle incorpore, soit (ii) les conditions générales de
+service de Mountaya que vous avez acceptées en ligne en ouvrant un compte en
+libre-service pour la Data API et le Serveur MCP, tant que ce compte est
+ouvert. L'existence d'un Contrat en vigueur conditionne l'effet de la présente
+licence. L'usage du Studio Embarqué suppose en outre que votre Contrat
+l'accorde.
 
 « Votre Application » : l'application, le site ou le produit que vous
-développez et exploitez — identifié au Contrat lorsque celui-ci en désigne un,
-à défaut l'application au titre de laquelle vous avez enregistré vos clés
-d'API et vos domaines autorisés.
+développez et exploitez, identifié au Contrat ou, pour un compte en
+libre-service, déclaré dans votre organisation.
 
 « Composants Tiers » : les composants énumérés dans THIRD-PARTY-NOTICES.txt,
 régis par leurs propres licences.
@@ -100,8 +107,9 @@ Il vous est interdit :
       Logiciel. Cette interdiction ne porte ni sur les idées et principes qui
       en sont à la base, ni sur les spécifications fonctionnelles du protocole
       d'échange, dont la mise en œuvre indépendante demeure licite ; elle
-      s'applique sans préjudice de l'article L. 122-6-1 du Code de la propriété
-      intellectuelle, toute stipulation contraire étant nulle ;
+      s'applique sans préjudice des articles 5 et 6 de la directive 2009/24/CE
+      et de l'article L. 122-6-1 du Code de la propriété intellectuelle, toute
+      stipulation contraire étant nulle ;
 
   (g) d'utiliser le Logiciel pour concevoir ou exploiter un produit ou un
       service concurrent des Services Mountaya. Construire au moyen du Logiciel
@@ -127,8 +135,8 @@ agissant pour votre compte, dont vous répondez.
 Le Logiciel ne comporte aucun mécanisme de télémétrie, de mesure d'audience,
 de traçage ni de collecte de données à caractère personnel s'exécutant sur les
 terminaux de vos utilisateurs finaux. La consommation est mesurée exclusivement
-côté serveur, sur les appels effectivement reçus par l'API de données et l'API
-de tuiles Mountaya. Les seules informations transmises par le Logiciel au-delà
+côté serveur, sur les appels effectivement reçus par la Data API et la Tile
+API de Mountaya. Les seules informations transmises par le Logiciel au-delà
 des paramètres fonctionnels de la requête sont son numéro de version et un
 identifiant de client, portés par les en-têtes, aux fins de l'article 5.
 
@@ -148,8 +156,14 @@ ou une incompatibilité technique, Mountaya peut définir une version minimale
 en deçà de laquelle les Services Mountaya cessent de répondre. Mountaya vous en
 informe préalablement, ne l'oppose pas avant l'expiration des délais
 d'installation des versions de sécurité prévus au Contrat majorés de quinze
-(15) jours, et n'utilise pas ce mécanisme comme moyen de pression commerciale. Vous installez les versions de sécurité dans les délais prévus
+(15) jours, et n'utilise pas ce mécanisme comme moyen de pression
+commerciale. Vous installez les versions de sécurité dans les délais prévus
 au Contrat.
+
+À partir de la version 1.0 d'un SDK, Mountaya ne retire une opération
+qu'après l'avoir signalée comme obsolète pendant au moins cent quatre-vingts
+(180) jours et au moins deux versions mineures. Les versions antérieures à
+1.0 et les SDK en accès anticipé ne comportent pas cet engagement.
 
 
 6. COMPOSANTS TIERS
@@ -164,7 +178,10 @@ distribution de Votre Application.
 
 La présente licence produit effet aussi longtemps qu'un Contrat est en vigueur
 entre vous et Mountaya. Elle s'éteint de plein droit, sans mise en demeure ni
-formalité, à la cessation du Contrat ou en cas de manquement de votre part.
+formalité, à la cessation du Contrat. Un manquement à la présente licence est un
+manquement au Contrat, et Mountaya ne peut résilier pour ce motif que dans les
+conditions que le Contrat prévoit pour la résiliation pour manquement, y compris
+la mise en demeure et le délai pour y remédier qu'il fixe.
 
 À l'extinction, vous devez, dans un délai de trente (30) jours : (i) cesser
 d'utiliser le Logiciel dans vos environnements de développement et de
@@ -233,8 +250,8 @@ compétente.
 
 11. CONTRIBUTIONS
 
-Si vous soumettez à Mountaya une contribution — code, correctif, demande de
-tirage, documentation, traduction ou tout autre élément — relative au Logiciel,
+Si vous soumettez à Mountaya une contribution relative au Logiciel (code,
+correctif, demande de tirage, documentation, traduction ou tout autre élément),
 vous concédez à Mountaya SAS, sur cette contribution et au moment de sa
 soumission, une licence non exclusive, mondiale, libre de redevance,
 sous-licenciable et irrévocable, pour toute la durée légale de protection, de
@@ -246,16 +263,18 @@ seule contribution alors soumise ; aucun droit n'est concédé sur des œuvres n
 encore créées, conformément à l'article L. 131-1 du Code de la propriété
 intellectuelle. La concession est consentie à titre gratuit, ce que vous
 acceptez expressément. Vous conservez votre droit moral ; Mountaya tient un
-fichier AUTHORS nommant les contributeurs sur demande. Vous garantissez être l'auteur
-de la contribution ou être autrement habilité à la soumettre, qu'elle est libre
-de tout droit de tiers et qu'elle ne comporte aucun code soumis à une licence
+fichier AUTHORS nommant les contributeurs sur demande. Vous garantissez être
+l'auteur de la contribution ou être autrement habilité à la soumettre, qu'elle
+est libre de tout droit de tiers et qu'elle ne comporte aucun code soumis à une licence
 qui imposerait des obligations au Logiciel. Mountaya n'est tenue d'aucune
-obligation d'utiliser une contribution. Lorsque le droit applicable ne permet
-pas une telle cession, vous concédez à Mountaya une licence irrévocable,
-mondiale, libre de redevance, perpétuelle et sous-licenciable de même portée.
+obligation d'utiliser une contribution.
+
+Le présent article est accepté séparément lors de chaque contribution (par une
+attestation d'origine du développeur ou un accord de contributeur) ;
+l'installation du Logiciel ne vaut pas, à elle seule, soumission.
 
 
 12. CONTACT
 
-Mountaya SAS — 8 Allée le Bouchon, 74940 Annecy, France
+Mountaya SAS, 8 allée le Bouchon, 74940 Annecy, France
 legal@mountaya.com

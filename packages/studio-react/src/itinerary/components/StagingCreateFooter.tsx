@@ -65,6 +65,11 @@ export interface StagingCreateFooterProps {
  * While another create's request is out, Create is held with the one-edit rule as its reason:
  * the commit would be refused with `edit-in-progress`. The draft's own commit shows the loading
  * state instead. The itinerary a commit creates takes the editor as it lands.
+ *
+ * While a change of the import's options waits for its preview (the session `settling` or
+ * `previewing`), Create is held with that wait as its reason: the draft on screen is the one the
+ * preview replaces, and the commit would be refused with `conflict`. It is free again once the
+ * preview lands, or fails and leaves the draft standing.
  */
 export const StagingCreateFooter = ({ draftFlow, strings }: StagingCreateFooterProps) => {
   const words = useStudioScopedStrings(SECTIONS, strings);
@@ -92,8 +97,8 @@ export const StagingCreateFooter = ({ draftFlow, strings }: StagingCreateFooterP
   // gate, and the status drives the loading state. The owning org scopes the
   // itinerary limit and the billing gate (null defaults to the writable-default org).
   // useShallow keeps the footer stable across changes it does not render.
-  const { draftActivityId, hasDraft, name, organizationId, primaryLoading } = useUiStoreShallow(
-    (state) => {
+  const { draftActivityId, hasDraft, name, organizationId, previewPending, primaryLoading } =
+    useUiStoreShallow((state) => {
       const session = selectActiveDraftSession(state);
       const status = session?.status;
 
@@ -102,13 +107,15 @@ export const StagingCreateFooter = ({ draftFlow, strings }: StagingCreateFooterP
         hasDraft: session?.draft != null,
         name: session?.name ?? "",
         organizationId: session?.organizationId ?? null,
+        // A changed import option waits for its preview, settling or out: the draft on screen is
+        // the one it replaces. Only the import previews again, so a suggest draft never waits.
+        previewPending: status?.kind === "settling" || status?.kind === "previewing",
         // The commit request is in flight: import marks the session `confirming`,
         // suggest marks it `generating`; both mean "committing" in staging, so
         // the button shows loading for either.
         primaryLoading: status?.kind === "confirming" || status?.kind === "generating",
       };
-    },
-  );
+    });
 
   // Whether the itinerary limit of the scope the commit lands in is reached: the Create action
   // disables with the limit's reason, so the limit is stated before the commit. The server
@@ -145,12 +152,16 @@ export const StagingCreateFooter = ({ draftFlow, strings }: StagingCreateFooterP
         banner={atLimit ? billing.limitPrompt : undefined}
         onPrimary={() => void onCommit()}
         primaryDisabled={!hasDraft || !nameValid || draftActivityId === null}
+        // The holds that pass first, then the one that stands: a wait for another create or for
+        // a preview, then the itinerary limit, whose prompt the banner shows meanwhile.
         primaryDisabledReason={
           otherCreateOut
             ? words.failure["edit-in-progress"]
-            : atLimit && limit !== null
-              ? words.itineraryForm.limit.guard(limit)
-              : undefined
+            : previewPending
+              ? words.itineraryForm.previewPending
+              : atLimit && limit !== null
+                ? words.itineraryForm.limit.guard(limit)
+                : undefined
         }
         primaryLabel={words.itineraryForm[tools.commitLabel]}
         primaryLoading={primaryLoading}

@@ -72,7 +72,8 @@ export interface ImportSessionSliceActions {
    *
    * It writes an edit: a draft set over a standing one keeps the session's `draftId`, null
    * clears it, and a draft set over none mints one, so a standing draft always names a
-   * working copy. A draft projected from a preview goes through
+   * working copy. An edit keeps the granularity the draft was previewed under, and null clears
+   * it with the draft. A draft projected from a preview goes through
    * {@link ImportSessionSliceActions.stageImportDraft}.
    */
   setImportDraft: (draft: ItineraryDraft | null) => void;
@@ -128,9 +129,9 @@ export interface ImportSessionSliceActions {
    */
   setImportProvider: (provider: ImportProviderId) => void;
   /**
-   * setImportStatus sets the submission progress (idle / previewing / ready /
-   * confirming / error) on the open import session. A no-op when the shell is
-   * closed.
+   * setImportStatus sets the submission progress (idle / settling / previewing /
+   * ready / confirming / error) on the open import session. A no-op when the shell
+   * is closed.
    */
   setImportStatus: (status: ImportSubmissionStatus) => void;
   /**
@@ -138,8 +139,11 @@ export interface ImportSessionSliceActions {
    * new working copy: it replaces any standing draft and mints the session's `draftId`, so a
    * write begun against the draft it replaces can tell the two apart. A no-op when the shell
    * is closed.
+   *
+   * @param granularity - The granularity the draft was previewed under, recorded as the
+   *   session's `draftGranularity`. Left out, the draft answers for none.
    */
-  stageImportDraft: (draft: ItineraryDraft) => void;
+  stageImportDraft: (draft: ItineraryDraft, granularity?: ImportGranularity | undefined) => void;
 }
 
 /**
@@ -170,6 +174,7 @@ export const createImportSessionSlice: StateCreator<
         // attaches them after the create.
         collectionIds: [],
         draft: null,
+        draftGranularity: null,
         draftId: null,
         file: null,
         // Auto: the segmentation follows the recording's own structure (its stops,
@@ -229,7 +234,12 @@ export const createImportSessionSlice: StateCreator<
       }
 
       return {
-        importSession: { ...session, draft, draftId: editedDraftIdentity(session, draft) },
+        importSession: {
+          ...session,
+          draft,
+          draftGranularity: draft === null ? null : session.draftGranularity,
+          draftId: editedDraftIdentity(session, draft),
+        },
       };
     }),
 
@@ -293,10 +303,17 @@ export const createImportSessionSlice: StateCreator<
       state.importSession ? { importSession: { ...state.importSession, status } } : state,
     ),
 
-  stageImportDraft: (draft) =>
+  stageImportDraft: (draft, granularity) =>
     set((state) =>
       state.importSession
-        ? { importSession: { ...state.importSession, draft, draftId: mintSessionIdentity() } }
+        ? {
+            importSession: {
+              ...state.importSession,
+              draft,
+              draftGranularity: granularity ?? null,
+              draftId: mintSessionIdentity(),
+            },
+          }
         : state,
     ),
 });

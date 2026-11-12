@@ -55,6 +55,7 @@ describe("openImport", () => {
       activityId: null,
       collectionIds: [],
       draft: null,
+      draftGranularity: null,
       draftId: null,
       file: null,
       granularity: "auto",
@@ -293,4 +294,31 @@ test("the import session slice composed alone tells no listener of a setter whil
   release();
 
   expect(told).toBe(0);
+});
+
+describe("the granularity a staged draft was previewed under", () => {
+  test("stageImportDraft records it, an edit keeps it and a cleared draft clears it", () => {
+    const store = importStore();
+    store.getState().openImport("gpx");
+
+    store.getState().stageImportDraft(twoSegmentDraft(), "single");
+    expect(store.getState().importSession?.draftGranularity).toBe("single");
+
+    const draft = store.getState().importSession?.draft ?? twoSegmentDraft();
+    store.getState().setImportDraft({ ...draft, segments: draft.segments.slice(1) });
+    expect(store.getState().importSession?.draftGranularity).toBe("single");
+
+    store.getState().setImportDraft(null);
+    expect(store.getState().importSession?.draftGranularity).toBeNull();
+  });
+
+  test("a draft staged without one answers for none", () => {
+    const store = importStore();
+    store.getState().openImport("gpx");
+    store.getState().stageImportDraft(twoSegmentDraft(), "auto");
+
+    store.getState().stageImportDraft(twoSegmentDraft());
+
+    expect(store.getState().importSession?.draftGranularity).toBeNull();
+  });
 });

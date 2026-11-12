@@ -1,11 +1,12 @@
 import type { LineString } from "geojson";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import {
   type ItineraryImportConfirmParams,
   type ItineraryImportPreview,
   MountayaApiError,
   MountayaConflictError,
+  MountayaRateLimitError,
 } from "@mountaya/client";
 
 import { fakeStudioClient } from "../../../test/clientTestHelpers.js";
@@ -77,6 +78,10 @@ const previewBody = (): { data: ItineraryImportPreview } => ({
 });
 
 const sampleFile = (): File => new File(["<gpx/>"], "track.gpx", { type: "application/gpx+xml" });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 test("previewItineraryImport posts multipart WITHOUT a Content-Type header", async () => {
   // fetch sets multipart/form-data with the generated boundary itself when the body is a
@@ -451,6 +456,159 @@ const confirmParams = (): ItineraryImportConfirmParams => ({
   name: "Imported loop",
   segments: [{ geojson: routedLine, mode: "linestring", name: "Approach" }],
   waypoints: [],
+});
+
+test("previewItineraryImport does not sit out the wait a 429 names: the refusal comes back, carrying it", async () => {
+  // Left to the client's own policy, a preview refused for a spent rate is waited on for as
+  // long as its Retry-After names, up to a minute, then sent again, twice: a minute of
+  // "previewing" on the surface, and two more of the API's costliest request.
+  vi.useFakeTimers();
+  const spy = makeFetchSpy(
+    () =>
+      new Response(
+        JSON.stringify({
+          errors: [
+            {
+              extensions: { code: "RATE_LIMITED" },
+              message: "Rate limit exceeded. Please try again later.",
+            },
+          ],
+        }),
+        { headers: { "content-type": "application/json", "retry-after": "30" }, status: 429 },
+      ),
+  );
+
+  let outcome: unknown = "still waiting";
+  void previewItineraryImport(client, { file: sampleFile(), provider: "gpx" }).then(
+    () => {
+      outcome = "answered";
+    },
+    (error: unknown) => {
+      outcome = error;
+    },
+  );
+  // A second: far less than the wait the answer named.
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  expect(outcome).toBeInstanceOf(MountayaRateLimitError);
+  expect(outcome).toMatchObject({ retryAfter: 30, status: 429 });
+  expect(spy).toHaveBeenCalledTimes(1);
+});
+
+/**
+ * rateLimited answers the refusal of a spent per-minute rate, naming the wait in `Retry-After`.
+ */
+const rateLimited = (retryAfter: number) => (): Response =>
+  new Response(
+    JSON.stringify({
+      errors: [
+        {
+          extensions: { code: "RATE_LIMITED" },
+          message: "Rate limit exceeded. Please try again later.",
+        },
+      ],
+    }),
+    {
+      headers: { "content-type": "application/json", "retry-after": String(retryAfter) },
+      status: 429,
+    },
+  );
+
+/**
+ * settledAfter sends a preview, lets the fake clock run long past any wait a repeat would take,
+ * and answers how the call settled.
+ */
+const settledAfter = async (): Promise<unknown> => {
+  const outcome = previewItineraryImport(client, { file: sampleFile(), provider: "gpx" }).then(
+    () => "answered",
+    (error: unknown) => error,
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
+
+  return outcome;
+};
+
+test.each([
+  { draw: 0, retryAfter: 0 },
+  { draw: 0.999, retryAfter: 0 },
+  { draw: 0, retryAfter: 1 },
+  { draw: 0.999, retryAfter: 1 },
+  { draw: 0, retryAfter: 2 },
+  { draw: 0.999, retryAfter: 2 },
+])(
+  "previewItineraryImport sends a preview once whatever wait its 429 names: $retryAfter s, jitter drawn at $draw",
+  async ({ draw, retryAfter }) => {
+    // A repeat after a short wait was decided by the jitter the client draws: a wait of none was
+    // always sent again, one of a second about half the time. The refusal now comes back each
+    // time, carrying the wait, for the import to say.
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(draw);
+    onTestFinished(() => random.mockRestore());
+    const spy = makeFetchSpy(rateLimited(retryAfter));
+
+    const outcome = await settledAfter();
+
+    expect(outcome).toBeInstanceOf(MountayaRateLimitError);
+    expect(outcome).toMatchObject({ status: 429 });
+    expect(spy).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([
+  ["a 502", () => jsonResponse({ errors: [{ message: "Bad gateway." }] }, 502)],
+  ["a 503", () => jsonResponse({ errors: [{ message: "Service unavailable." }] }, 503)],
+  ["a 504", () => jsonResponse({ errors: [{ message: "Gateway timeout." }] }, 504)],
+])("previewItineraryImport sends a preview once after %s", async (_status, response) => {
+  // A preview is counted, and the one that timed out at the gateway ran the whole of its budget:
+  // sent again, it is another count and up to another minute of the same work.
+  vi.useFakeTimers();
+  const spy = makeFetchSpy(response);
+
+  const outcome = await settledAfter();
+
+  expect(outcome).toBeInstanceOf(MountayaApiError);
+  expect(spy).toHaveBeenCalledTimes(1);
+});
+
+test("previewItineraryImport sends a preview once after a dropped connection", async () => {
+  vi.useFakeTimers();
+  const spy = vi.fn(
+    (_url: string, _init: RequestInit): Promise<Response> =>
+      Promise.reject(new TypeError("fetch failed")),
+  );
+  vi.stubGlobal("fetch", spy);
+
+  const outcome = await settledAfter();
+
+  expect(outcome).not.toBe("answered");
+  expect(spy).toHaveBeenCalledTimes(1);
+});
+
+test("previewItineraryImport sends under the caller's signal, and an abort is the caller's: its reason, and no repeat", async () => {
+  const controller = new AbortController();
+  const spy = vi.fn(
+    (_url: string, init: RequestInit): Promise<Response> =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      }),
+  );
+  vi.stubGlobal("fetch", spy);
+
+  const settled = previewItineraryImport(client, {
+    file: sampleFile(),
+    provider: "gpx",
+    signal: controller.signal,
+  }).catch((error: unknown) => error);
+  await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  const reason = new DOMException("a later preview replaced this one", "AbortError");
+  controller.abort(reason);
+
+  const stillOut = new Promise((resolve) => {
+    setTimeout(() => resolve("still out"), 50);
+  });
+  // The signal's own reason, never rewrapped as a failure of the connection.
+  expect(await Promise.race([settled, stillOut])).toBe(reason);
+  expect(spy).toHaveBeenCalledTimes(1);
 });
 
 test("confirmItineraryImport posts the confirm params as JSON to the confirm path", async () => {

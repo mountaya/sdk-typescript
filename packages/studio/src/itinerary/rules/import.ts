@@ -334,11 +334,17 @@ export type ItineraryDraft = z.infer<typeof itineraryDraftSchema>;
 
 /**
  * importSubmissionStatusSchema is the import flow's progress, a discriminated
- * union on `kind`: `idle` (the shell is open, nothing submitted), `previewing`
- * (the preview request is in flight), `ready` (a preview resolved into a draft
- * the user is editing), `confirming` (the confirm request is in flight), and an
- * error carrying a human-readable `message`. Zod-first because the value drives
- * the shell's button + banner state and is shared with the status-set action.
+ * union on `kind`: `idle` (the shell is open, nothing submitted), `settling` (an
+ * option a preview depends on changed, and its preview waits for the options to
+ * stop changing before it is sent), `previewing` (the preview request is in
+ * flight), `ready` (a preview resolved into a draft the user is editing),
+ * `confirming` (the confirm request is in flight), and an error carrying a
+ * human-readable `message`. Zod-first because the value drives the shell's
+ * button + banner state and is shared with the status-set action.
+ *
+ * While the status is `settling` or `previewing` over a staged draft, that draft
+ * is the one the pending preview replaces: the options on the session are already
+ * the changed ones, and a confirm is refused until the preview lands or fails.
  *
  * An error may also name a `reason`, for the failure classes the panel answers
  * with advice rather than with the server's own sentence. `timeout` is the one
@@ -349,6 +355,7 @@ export type ItineraryDraft = z.infer<typeof itineraryDraftSchema>;
  */
 export const importSubmissionStatusSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("idle") }),
+  z.object({ kind: z.literal("settling") }),
   z.object({ kind: z.literal("previewing") }),
   z.object({ kind: z.literal("ready") }),
   z.object({ kind: z.literal("confirming") }),
@@ -390,6 +397,13 @@ export interface ImportSession {
    */
   collectionIds: string[];
   draft: ItineraryDraft | null;
+  /**
+   * draftGranularity is the granularity the staged `draft` was previewed under, or null while no
+   * draft is staged or where one was staged without naming it. With the activity the draft
+   * carries, it says which options the draft on screen answers for, so a change of option that
+   * brings the session back to them previews nothing.
+   */
+  draftGranularity: ImportGranularity | null;
   /**
    * draftId names the working copy `draft` is, or is null while no draft is staged. It is
    * minted when a draft is staged and kept while that draft is edited, so two readings of the

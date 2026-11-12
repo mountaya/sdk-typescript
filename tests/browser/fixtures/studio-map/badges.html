@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>studio map zone badge harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL host for the clock badges of out-of-window zones. The module entry mounts the
+      production MapLibreClient over zone tiles written on the page, each carrying its polygons
+      as far as a window around the tile, as the Tile API cuts them, and publishes
+      window.zoneBadgeHarness. The studio-map Playwright specs move the camera and read how many
+      badges each zone on the canvas drew, and where.
+    -->
+    <div id="map"></div>
+    <script src="./badges.ts" type="module"></script>
+  </body>
+</html>

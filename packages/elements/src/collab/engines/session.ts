@@ -14,7 +14,8 @@
  * paragraph in `agent/engines/session.ts`, which states both sides. In short: this one's ceiling
  * doubles to 15 seconds with no attempt limit and it reconnects a productive stream immediately,
  * because a collaboration feed is background; that one's doubles to 8 seconds and it stops after
- * six tries, because a run nobody can revive must not keep re-opening a stream.
+ * six tries, or two minutes of opens answered 503, because a run nobody can revive must not keep
+ * re-opening a stream.
  */
 
 import type { CollabChangeKind, CollabEntity, CollabSelectionRef } from "@mountaya/client";
@@ -79,8 +80,9 @@ export const LIVE_SEGMENT_THROTTLE_MS = 60;
 /**
  * COLLAB_RECONNECT_BASE_MS is the ceiling of the collaboration feed's wait after the first attempt
  * that made no progress: one that failed to connect, or connected and delivered nothing beyond
- * the snapshots every open begins with ({@link OPENING_SNAPSHOTS}). A stream that made progress
- * reconnects with no wait, so a healthy feed that the API or a proxy cycles resumes promptly.
+ * the frames an open begins with (the {@link OPENING_SNAPSHOTS}, then the member's own arrival
+ * where the stream is their first). A stream that made progress reconnects with no wait, so a
+ * healthy feed that the API or a proxy cycles resumes promptly.
  */
 const COLLAB_RECONNECT_BASE_MS = 500;
 
@@ -538,6 +540,14 @@ class Coalescer<T> {
  * transport subscribe they bind and how they route a frame.
  */
 interface StreamLoopConfig {
+  /**
+   * Whether a frame is the arrival of the session's own member: the `presence.join` the editor
+   * stream broadcasts as a member's first stream opens, which reaches that stream as it reaches
+   * every other. It follows the {@link OPENING_SNAPSHOTS} on such an open and shows what they
+   * show, that the stream opened, so the loop reads no progress in it. Omitted, no frame is one:
+   * the list stream carries no presence.
+   */
+  isOwnArrival?: ((event: CollabEvent) => boolean) | undefined;
   /** Told once, with the failure, when a terminal fault stops the loop. */
   onError?: ((error: unknown) => void) | undefined;
   onFrame: (event: CollabEvent, frameId?: string) => void;
@@ -551,12 +561,13 @@ interface StreamLoopConfig {
 
 /**
  * StreamAttempt is the outcome of one open of a collaboration stream: whether it
- * made progress, delivering a frame beyond the {@link OPENING_SNAPSHOTS} (so the loop
- * chooses a prompt reconnect over a backoff), whether it ended with the credential it was
- * opened with (`reconnect`, which the loop follows at once whatever the attempt delivered), and
- * whether it failed terminally (a fault a reconnect cannot recover, so the loop stops instead of
- * reconnecting). The transport decides which faults are terminal and which closes end with the
- * credential, and a terminal attempt carries the failure so the loop can surface it.
+ * made progress, delivering a frame beyond the {@link OPENING_SNAPSHOTS} and the member's own
+ * arrival (so the loop chooses a prompt reconnect over a backoff), whether it ended with the
+ * credential it was opened with (`reconnect`, which the loop follows at once whatever the attempt
+ * delivered), and whether it failed terminally (a fault a reconnect cannot recover, so the loop
+ * stops instead of reconnecting). The transport decides which faults are terminal and which
+ * closes end with the credential, and a terminal attempt carries the failure so the loop can
+ * surface it.
  */
 type StreamAttempt =
   | { progressed: boolean; reconnect: boolean; terminal: false; waitMs?: number | undefined }
@@ -577,10 +588,13 @@ type StreamAttempt =
  * `Retry-After`, and the next open waits it out in place of the schedule's draw, with up to a
  * second drawn above it ({@link retryAfterDelayMs}): the bound on the streams one member or one
  * address holds open answers the same until one of them ends, and answers every reader it refused
- * in one window the same seconds. A TERMINAL fault (one a reconnect cannot recover, as the
- * transport classifies it) is the exception: the loop disposes itself rather than retry forever. Every attempt's stream is released as the attempt ends,
- * before anything reopens. dispose() trips the abort that both closes the open stream and wakes
- * any pending backoff wait.
+ * in one window the same seconds. A 503 that names its wait is waited out the same way: the API
+ * answers one, naming a second, while a stream's events cannot be reached for a moment, and the
+ * reopen resumes from the last event id with nothing missed. A TERMINAL fault (one a reconnect
+ * cannot recover, as the transport classifies it) is the exception: the loop disposes itself
+ * rather than retry forever. Every attempt's stream is released as the attempt ends, before
+ * anything reopens. dispose() trips the abort that both closes the open stream and wakes any
+ * pending backoff wait.
  */
 class StreamLoop {
   private disposed = false;
@@ -654,9 +668,9 @@ class StreamLoop {
     // The consecutive attempts that made no progress, which sets the ceiling of the next wait.
     // An attempt that made progress resets it.
     let failures = 0;
-    // The wait the last refusal named (a 429's `Retry-After`), which the next open waits out in
-    // place of the schedule's draw: a reopen sooner is refused again, and counted against the
-    // same bound, and one later waits for nothing.
+    // The wait the last refusal named (the `Retry-After` of a 429 or a 503), which the next open
+    // waits out in place of the schedule's draw: a reopen sooner meets the same answer, a 429's
+    // counted against the same bound, and one later waits for nothing.
     let named = 0;
     while (!this.disposed) {
       if (failures > 0 || named > 0) {
@@ -696,8 +710,8 @@ class StreamLoop {
       // A stream that made progress reconnects with no wait (a healthy feed the API or a
       // proxy cycles), and so does one that ended with its credential, whatever it delivered:
       // the reopen carries the token the client holds now, and the count starts again. One that
-      // failed, or delivered only its opening snapshots, waits a jittered draw below a ceiling
-      // that doubles, so a dead endpoint is retried at a cadence.
+      // failed, or delivered only the frames an open begins with, waits a jittered draw below a
+      // ceiling that doubles, so a dead endpoint is retried at a cadence.
       failures = attempt.progressed || attempt.reconnect ? 0 : failures + 1;
       named = attempt.waitMs ?? 0;
     }
@@ -742,7 +756,7 @@ class StreamLoop {
 
       // `failure` is present exactly when the attempt failed terminally, carrying what failed;
       // `reconnect` says the stream ended with the credential it was opened with; `waitMs` is the
-      // wait a refusal named, a 429's `Retry-After`, which the next open waits out.
+      // wait a refusal named, the `Retry-After` of a 429 or a 503, which the next open waits out.
       const finish = (
         failure?: { readonly error: unknown },
         reconnect = false,
@@ -793,9 +807,10 @@ class StreamLoop {
             return;
           }
 
-          // The first of each opening snapshot is the one frame that says nothing about the
-          // stream staying up; any other frame, a second snapshot of a kind included, does.
-          if (!opening.delete(frame.event.type)) {
+          // The first of each opening snapshot says nothing about the stream staying up, and
+          // neither does the member's own arrival; any other frame, a second snapshot of a kind
+          // included, does.
+          if (!opening.delete(frame.event.type) && !this.isOwnArrival(frame.event)) {
             progressed = true;
           }
 
@@ -853,6 +868,21 @@ class StreamLoop {
 
       this.unsubscribe = release;
     });
+  }
+
+  /**
+   * isOwnArrival asks the session whether a frame is its own member's arrival
+   * ({@link StreamLoopConfig.isOwnArrival}), and reads an answer that throws as yes: a frame the
+   * session cannot attribute is no evidence that the stream stays up. Thrown on, the fault would
+   * reach the transport as the subscriber's own, which ends the stream for good, where the same
+   * fault met as the frame is applied loses that frame alone.
+   */
+  private isOwnArrival(event: CollabEvent): boolean {
+    try {
+      return this.config.isOwnArrival?.(event) === true;
+    } catch {
+      return true;
+    }
   }
 }
 
@@ -956,6 +986,7 @@ export class CollabEngine {
       this.postDraftUpdate({ draft: draft as CollabDraftPayload, entity, type: "draft.update" }),
     );
     this.loop = new StreamLoop({
+      isOwnArrival: (event) => event.type === "presence.join" && this.isSelf(event.user_id),
       onError: (error) => this.config.onError?.(error),
       onFrame: (event, frameId) => this.applyFrame(event, frameId),
       onOpen: () => this.beginOpen(),
@@ -1153,11 +1184,12 @@ export class CollabEngine {
    * No TTL frees a lock whose release failed: the editor stream keeps every lock its member holds
    * alive for as long as it stays open. So a release that finds no answer or meets a fault of the
    * server's (a 5xx, a 408, a 429, a dropped socket) is asked again in the background, after a wait
-   * that doubles from one second to thirty, or after the wait a 429 named, for as long as the
-   * session lives and the entity is not armed again by {@link acquireLock}. A caller that repeats a
-   * release that rejected asks for it twice: the session is already asking. A refusal no repeat
-   * changes (a 403, a 404) forgets it at once. A 409 never rejects: the client's transport answers
-   * it as a result, so the release resolves and the lock is kept until a snapshot settles it.
+   * that doubles from one second to thirty, or after the wait a 429 or a 503 named, for as long as
+   * the session lives and the entity is not armed again by {@link acquireLock}. A caller that
+   * repeats a release that rejected asks for it twice: the session is already asking. A refusal no
+   * repeat changes (a 403, a 404) forgets it at once. A 409 never rejects: the client's transport
+   * answers it as a result, so the release resolves and the lock is kept until a snapshot settles
+   * it.
    *
    * Each `lock.snapshot` reconciles the locks this session gave back. One it does not list is
    * forgotten, and a retry still waiting for it stops. One it still lists while a retry waits is
@@ -1219,10 +1251,10 @@ export class CollabEngine {
   /**
    * retryRelease asks again, in the background, for the release of a lock this session gave back,
    * one loop per lock: at once where `immediate` (a snapshot that still lists it), after the wait
-   * a 429 named where `namedMs` carries one, and after the release schedule's wait otherwise. The
-   * loop ends on an answer, which leaves the lock remembered for the next snapshot to settle, on a
-   * refusal no repeat can change, which forgets it, and as soon as {@link stillToRelease} answers
-   * false.
+   * a 429 or a 503 named where `namedMs` carries one, and after the release schedule's wait
+   * otherwise. The loop ends on an answer, which leaves the lock remembered for the next snapshot
+   * to settle, on a refusal no repeat can change, which forgets it, and as soon as
+   * {@link stillToRelease} answers false.
    */
   private retryRelease(
     key: string,
@@ -1250,7 +1282,7 @@ export class CollabEngine {
     let named = namedMs;
     while (this.stillToRelease(key)) {
       if (failures > 0) {
-        // A 429's own wait replaces the schedule, as it does before a stream reopens.
+        // The wait a 429 or a 503 named replaces the schedule, as it does before a stream reopens.
         const wait =
           named === undefined
             ? reconnectDelayMs(failures, releaseRetrySchedule)

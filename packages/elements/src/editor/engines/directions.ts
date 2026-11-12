@@ -143,6 +143,56 @@ const darkenColor = (hex: string, fraction: number): string => {
 };
 
 /**
+ * removalGuarded answers the map handed to the directions SDK: the map itself, every member read
+ * from it and every method called on it, except that a layer or a source its style does not hold
+ * is not removed.
+ *
+ * The SDK's `destroy()` ends with a `removeLayer` per configured layer and a `removeSource`, all
+ * unguarded, and that is the only way to have it let go of its waypoints and its listeners on
+ * the map. MapLibre holds no style while the renderer's WebGL context is lost, and removes
+ * through the style it no longer holds: an edit ended then, a mount torn down among them, would
+ * throw from its teardown. After a base-map switch the style holds none of the SDK's layers and
+ * no source, and MapLibre reports each missing layer as an error event and throws for the
+ * source. Guarded, a removal of what the style does not hold is no removal, and the rest of the
+ * teardown runs as it does on a style that holds them. It is the guard TerraDraw's adapter
+ * removes its layers through.
+ */
+const removalGuarded = (map: MapLibreMap): MapLibreMap => {
+  const removeLayer = (id: string): MapLibreMap =>
+    map.getLayer(id) === undefined ? map : map.removeLayer(id);
+  const removeSource = (id: string): MapLibreMap =>
+    map.getSource(id) === undefined ? map : map.removeSource(id);
+  // A method is bound to the map once, so a call made through the guard runs on the map itself
+  // and a pointer move allocates nothing.
+  const bound = new Map<PropertyKey, unknown>();
+
+  return new Proxy(map, {
+    get: (target, key) => {
+      if (key === "removeLayer") {
+        return removeLayer;
+      }
+
+      if (key === "removeSource") {
+        return removeSource;
+      }
+
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== "function") {
+        return value;
+      }
+
+      let method = bound.get(key);
+      if (method === undefined) {
+        method = value.bind(target);
+        bound.set(key, method);
+      }
+
+      return method;
+    },
+  });
+};
+
+/**
  * directionsLayers builds the SDK layer set colored with the segment color: the
  * routed line + alt routes in the color, their casings + the point casings in a
  * darkened shade, and the waypoint/snappoint/hoverpoint circles in the color.
@@ -639,10 +689,11 @@ export class DirectionsSegmentEngine implements SegmentEditEngine {
    * two things are specific to this engine.
    *
    * **The order is not a preference.** `destroy()` ends with a `removeLayer` per
-   * configured layer and one `removeSource`, all unguarded. Run before the swap every
-   * one of them is still on the style and it is silent; run after, MapLibre fires an
-   * `ErrorEvent` per missing layer (reaching any consumer who wired `onError`) and
-   * then throws on the missing source.
+   * configured layer and one `removeSource`, unguarded in the SDK. Run before the swap,
+   * every one of them is still on the style and is removed with the edit. Run after, the
+   * swap has already taken them off, and the map the SDK is handed through
+   * {@link removalGuarded} removes nothing that is gone: unguarded, MapLibre would fire an
+   * `ErrorEvent` per missing layer and throw on the missing source.
    *
    * **And the teardown wipes the vias it is about to be replayed from.** `destroy()`
    * calls `clear()`, which is `setWaypoints([])`, which fires `setwaypoints`, which the
@@ -736,7 +787,8 @@ export class DirectionsSegmentEngine implements SegmentEditEngine {
       profile: "route",
       requestOptions: { geometries: "geojson", overview: "full" },
     };
-    const directions = new MapLibreGlDirections(this.map, configuration);
+    // Through the guard, so the SDK's own teardown removes nothing the style does not hold.
+    const directions = new MapLibreGlDirections(removalGuarded(this.map), configuration);
     this.directions = directions;
 
     // Override the SDK's request to route through the injected routeFn instead of

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { TileSchema } from "@mountaya/client";
 
+import { MapEventEngine } from "../../compose/engines/events.js";
 import { ZOOM_EASE_MS } from "../../compose/engines/mountayaMap.js";
 import type { Overlay } from "../../compose/rules/types.js";
 import { TerraDrawZoneEngine } from "../../draw/engines/zoneEngine.js";
@@ -1634,22 +1635,53 @@ test("removeTileSources is a no-op for an unknown source id", async () => {
 test("a zone fill source paints the clock badge ABOVE its diagonal-stripe overlay", async () => {
   client.addTileSources([zoneFillSource()]);
   await settle();
+  // A second zone source, mounted after the badges are on the map: its fill and its stripes
+  // must land under them too.
+  const collection = zoneFillSource();
+  client.addTileSources([
+    {
+      ...collection,
+      id: "collection-src",
+      layers: collection.layers.map((layer) => ({
+        ...layer,
+        id: "collection-fills",
+        source: "collection-src",
+      })),
+    },
+  ]);
+  await settle();
 
-  // The renderer attaches a diagonal-stripe FILL overlay and a clock SYMBOL badge
-  // for the zone fill layer, both at the ZONE rank. Because same-rank layers do not
-  // anchor each other (beforeIdForRank only inserts beneath a STRICTLY-higher rank),
-  // the one added LAST lands on top, and the clock must be on top so the badge is
-  // not hidden under the filled stripe area. The renderer therefore adds the stripe
-  // first, then the clock.
+  // The renderer attaches a diagonal-stripe FILL overlay per zone fill layer, at the ZONE
+  // rank, and draws the clock badges of every zone source on ONE symbol layer a rank above
+  // it. An insert is anchored beneath the first layer ranked STRICTLY higher, so each
+  // stripe lands under the badges whichever was added first, and a badge is never hidden
+  // under a filled stripe area.
   const order = fake.getStyle().layers.map((layer) => layer.id);
-  const stripeIndex = order.indexOf("zones-fills__zone-stripe");
-  const clockIndex = order.indexOf("zones-fills__zone-clock");
+  const clockIndex = order.indexOf("zone-clock-badges-icon");
 
-  // Both synthetic layers are attached…
-  expect(stripeIndex).toBeGreaterThanOrEqual(0);
-  expect(clockIndex).toBeGreaterThanOrEqual(0);
-  // …and the clock badge sits ABOVE the stripe fill so it reads on top of the area.
-  expect(clockIndex).toBeGreaterThan(stripeIndex);
+  // The stripes of both sources are attached, and one badge layer…
+  expect(order.indexOf("zones-fills__zone-stripe")).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf("collection-fills__zone-stripe")).toBeGreaterThanOrEqual(0);
+  expect(order.filter((id) => id === "zone-clock-badges-icon")).toHaveLength(1);
+  // …which sits ABOVE every stripe fill so a badge reads on top of the area.
+  expect(clockIndex).toBeGreaterThan(order.indexOf("zones-fills__zone-stripe"));
+  expect(clockIndex).toBeGreaterThan(order.indexOf("collection-fills__zone-stripe"));
+  // No symbol is laid out on the zones' own tiles, which draws one per tile piece.
+  expect(order).not.toContain("zones-fills__zone-clock");
+});
+
+test("dispose takes the zone clock badges' layer and source off the map it hands back", async () => {
+  client.addTileSources([zoneFillSource()]);
+  await settle();
+  expect(fake.layers.has("zone-clock-badges-icon")).toBe(true);
+  expect(fake.sources.has("zone-clock-badges")).toBe(true);
+
+  client.dispose();
+
+  // The badges are the renderer's own drawing, not a slot of the map's: nothing would replay
+  // them, so a map that outlives its client keeps none.
+  expect(fake.layers.has("zone-clock-badges-icon")).toBe(false);
+  expect(fake.sources.has("zone-clock-badges")).toBe(false);
 });
 
 test("setBaseTerrain re-adds the tile sources and their layers onto the new style", async () => {
@@ -6047,6 +6079,49 @@ test("onFeatureClick leaves a click to the listener that took it, attached befor
 
   await clickAt(3, 0);
 
+  expect(hits).toEqual(["seg-1"]);
+});
+
+test.each(["split", "start"] as const)(
+  "a click a %s point pick captures is taken, so it reaches no feature-click subscriber",
+  async (target) => {
+    const hits: Array<string | number | null> = [];
+    const picks: [number, number][] = [];
+    hoverLayers("lines");
+    // The host subscribed to the line before the pick was armed, as the studio's selection
+    // does: the pick's click listener is attached after it.
+    client.onFeatureClick(["lines"], (hit) => hits.push(hit.id));
+    client.onPointPickChange(({ lngLat }) => picks.push(lngLat));
+    fake.queryFeatures = [rendered("lines", {}, "seg-1")];
+
+    client.beginPointPick({ target });
+    await clickAt(2, 1);
+
+    // The click is the pick's: aimed at the line because the cut goes there, it neither selects
+    // the segment nor opens it for editing.
+    expect(picks).toEqual([[2, 1]]);
+    expect(hits).toEqual([]);
+
+    // Once the pick ends, the line answers a click again.
+    client.endPointPick();
+    await clickAt(3, 1);
+
+    expect(picks).toEqual([[2, 1]]);
+    expect(hits).toEqual(["seg-1"]);
+  },
+);
+
+test("onMapClick leaves the click untaken, so a feature-click subscriber still hears it", async () => {
+  const hits: Array<string | number | null> = [];
+  const clicks: [number, number][] = [];
+  hoverLayers("lines");
+  client.onFeatureClick(["lines"], (hit) => hits.push(hit.id));
+  client.onMapClick((lngLat) => clicks.push(lngLat));
+  fake.queryFeatures = [rendered("lines", {}, "seg-1")];
+
+  await clickAt(2, 1);
+
+  expect(clicks).toEqual([[2, 1]]);
   expect(hits).toEqual(["seg-1"]);
 });
 
@@ -10580,4 +10655,143 @@ test("an end of the segment edit drops the indicator frame still waiting", () =>
 
   expect(frames.pending()).toBe(0);
   expect(fake.sources.has("itinerary-direction-source")).toBe(false);
+});
+
+describe("a client disposed with an edit open", () => {
+  // A client is disposed as its mount goes, whatever is open on it. Its own listeners, the edit's
+  // drawing library and its overlay renderer are released in every case, and a second dispose
+  // finds nothing left to release.
+
+  /** opened arms one kind of edit on the client, on a style that has loaded. */
+  const opened = async (open: () => void): Promise<void> => {
+    client.addTileSources([zonesGeometrySource(), itinerariesSource()]);
+    fake.styleLoaded = true;
+    fake.emitStyleLoad();
+    await settle();
+    open();
+  };
+
+  test.each([
+    [
+      "a drawn segment edit",
+      (): void =>
+        client.beginSegmentEdit({
+          color: "#1c7ed6",
+          featureId: "seg-1",
+          mode: "linestring",
+          seedVias: editVias,
+        }),
+    ],
+    [
+      "a routed segment edit",
+      (): void =>
+        client.beginSegmentEdit({
+          activitySlug: "hiking",
+          color: "#1c7ed6",
+          featureId: "seg-1",
+          mode: "directions",
+          routeFn: pendingRoute,
+          seedVias: editVias,
+        }),
+    ],
+    [
+      "a waypoint edit",
+      (): void =>
+        client.beginWaypointEdit({
+          initialColor: "#1c7ed6",
+          initialIcon: "map-pin",
+          initialLngLat: null,
+          mode: "poi-pick",
+          waypointId: "wp-1",
+        }),
+    ],
+    ["a zone edit", (): void => client.beginZoneEdit(zoneEditFor("zone-1"))],
+    [
+      "a boundary edit",
+      (): void => client.beginBoundaryEdit({ color: "#1c7ed6", featureId: "region-1" }),
+    ],
+    ["a point pick", (): void => client.beginPointPick({ target: "start" })],
+  ])(
+    "with %s open, throws nothing and lets go of its listeners and its overlay",
+    async (_open, open) => {
+      await opened(open);
+      const zooms: number[] = [];
+      client.onViewportChange((viewport) => zooms.push(viewport.zoom));
+      const overlay = client.waitForCategoryOverlay("weather");
+
+      expect(() => client.dispose()).not.toThrow();
+
+      fake.emitMove();
+      expect(zooms).toEqual([]);
+      expect(fake.moveHandlers.size).toBe(0);
+      await expect(overlay).resolves.toBe(false);
+      expect(() => client.dispose()).not.toThrow();
+    },
+  );
+
+  test("with a zone edit whose library throws as it stops, throws nothing, releases the rest, and surfaces the fault on a microtask", async () => {
+    // MapLibre holds no style while the renderer's WebGL context is lost, and a removal made
+    // then throws from inside the library's stop, as this one does once it has stopped.
+    const surfaced: Array<() => void> = [];
+    vi.stubGlobal("queueMicrotask", (task: () => void) => {
+      surfaced.push(task);
+    });
+
+    try {
+      await opened(() => client.beginZoneEdit(zoneEditFor("zone-1")));
+      // The double of the zone's library is the one started last. Its stop is reached through
+      // the class the suite mocks, which the shared handle does not type.
+      const library = mockDraw as unknown as { stop: () => void; stopped: boolean };
+      const stop = library.stop.bind(library);
+      const fault = new TypeError("Cannot read properties of null (reading 'removeLayer')");
+      const stopping = vi.spyOn(library, "stop").mockImplementation(() => {
+        stop();
+        throw fault;
+      });
+      const zooms: number[] = [];
+      client.onViewportChange((viewport) => zooms.push(viewport.zoom));
+      const overlay = client.waitForCategoryOverlay("weather");
+
+      expect(() => client.dispose()).not.toThrow();
+
+      // The library was asked to stop, and did, before its map write failed.
+      expect(stopping).toHaveBeenCalledOnce();
+      expect(library.stopped).toBe(true);
+      // The client's listeners went with the event engine, and the overlay's waits ended.
+      fake.emitMove();
+      expect(zooms).toEqual([]);
+      expect(fake.moveHandlers.size).toBe(0);
+      await expect(overlay).resolves.toBe(false);
+      // The zone layers are handed back with no edit filter.
+      expect(fake.filters.get(ZONE_OUTLINE_LAYER)).toBeNull();
+      // The fault leaves the dispose and reaches the runtime, once.
+      expect(surfaced).toHaveLength(1);
+      expect(surfaced[0]).toThrow(fault);
+
+      // A second dispose finds nothing left to release.
+      expect(() => client.dispose()).not.toThrow();
+      expect(stopping).toHaveBeenCalledOnce();
+      expect(surfaced).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("over a map whose own events went first, still ends the edit it holds", () => {
+    // The client's listeners read as gone once the map's are, which a host that destroys its
+    // map before it disposes the client brings about. The edit is the client's all the same.
+    const map = createMountayaMapDouble(asMap(fake));
+    const owned = new MapLibreClient(map);
+    owned.beginZoneEdit(zoneEditFor("zone-2"));
+    const library = mockDraw as unknown as { stopped: boolean };
+    // The double's events are the engine a map's are, published as the narrower surface.
+    if (!(map.events instanceof MapEventEngine)) {
+      throw new Error("the map double's events are no MapEventEngine to dispose");
+    }
+
+    map.events.dispose();
+    owned.dispose();
+
+    expect(library.stopped).toBe(true);
+  });
 });

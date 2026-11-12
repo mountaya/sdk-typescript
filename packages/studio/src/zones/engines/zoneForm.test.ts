@@ -16,6 +16,7 @@ import {
   zoneDescriptionSchema,
   zoneNameSchema,
 } from "../rules/zoneForm.js";
+import { ZONE_SOURCE_REFUSED } from "../rules/zoneSourceRefusal.js";
 import {
   type ZoneFormConfig,
   type ZoneFormDispatch,
@@ -793,6 +794,7 @@ describe("the fields a form opens with", () => {
       saveOffered: false,
       saveReady: false,
       saving: false,
+      sourceFailure: null,
       windowValid: true,
       zoneId: null,
     });
@@ -3365,5 +3367,177 @@ describe("a dispatch a host's bus rejects", () => {
 
     expect(draw.asked).toEqual(["studio.zone.editBegin", "studio.zone.editBegin"]);
     expect(again).toEqual([]);
+  });
+});
+
+describe("a save the API refuses for the zone's outline", () => {
+  // The refusals, as the bus builds them from the API's answers. The first two are about the
+  // shape the reader drew, each a save that failed. The last is about the query the fields
+  // state, and belongs where those fields are.
+  const outlines = [
+    [
+      "crosses itself",
+      {
+        code: "invalid-input",
+        detail: "The zone's outline crosses itself or is invalid",
+        error: "400 VALIDATION_FAILED The zone's outline crosses itself or is invalid",
+        ok: false,
+      },
+    ],
+    [
+      "is too intricate",
+      {
+        code: "invalid-input",
+        detail: "The zone's outline is too intricate to be stored: simplify it",
+        error:
+          "400 VALIDATION_FAILED The zone's outline is too intricate to be stored: simplify it",
+        ok: false,
+      },
+    ],
+  ] as const;
+  const source = {
+    code: "invalid-input",
+    detail:
+      "The area computed from this source cannot be stored as a zone: change its location or range, or draw the zone",
+    error: `${ZONE_SOURCE_REFUSED}: postZone: 400 VALIDATION_FAILED`,
+    ok: false,
+  } as const;
+
+  test.each(outlines)(
+    "a drawn create whose outline %s is a failed save, with the API's sentence",
+    async (_what, outline) => {
+      const { calls, engine, ui } = harness();
+      calls.mockImplementation(async (name) =>
+        name === "studio.zone.editCommit" ? outline : done,
+      );
+      engine.subscribe(noop);
+      ui.getState().beginZoneEdit({
+        intent: "create",
+        level: "info",
+        mode: "polygon",
+        zoneId: "draft-1",
+      });
+      ui.getState().pushZoneDraft(reshaped);
+      engine.edit({ name: "North couloir" });
+
+      await engine.save();
+
+      expect(engine.getSnapshot()).toMatchObject({ saveFailure: outline, sourceFailure: null });
+    },
+  );
+
+  test.each(outlines)(
+    "a reshape whose outline %s is a failed save, with the API's sentence",
+    async (_what, outline) => {
+      const { calls, engine, ui } = harness();
+      calls.mockImplementation(async (name) =>
+        name === "studio.zone.editCommit" ? outline : done,
+      );
+      engine.subscribe(noop);
+      ui.getState().setActiveZone(savedZone());
+      ui.getState().beginZoneEdit({
+        intent: "edit",
+        level: "warning",
+        mode: "polygon",
+        seedGeometry: square,
+        zoneId: "zone-1",
+      });
+      ui.getState().pushZoneDraft(reshaped);
+
+      await engine.save();
+
+      expect(engine.getSnapshot()).toMatchObject({ saveFailure: outline, sourceFailure: null });
+    },
+  );
+
+  test("a reachability create refused for its source keeps the refusal at the source, and none as a failed save", async () => {
+    const ui = createUiStore();
+    seedReachability(ui);
+    const { calls, engine } = harness({ ui });
+    calls.mockImplementation(async (name) => (name === "studio.zone.create" ? source : done));
+    engine.subscribe(noop);
+
+    await engine.save();
+
+    expect(engine.getSnapshot()).toMatchObject({ saveFailure: null, sourceFailure: source });
+  });
+
+  test("a computed zone's update refused for its source keeps the refusal at the source", async () => {
+    const ui = createUiStore();
+    seedReachability(ui);
+    const { calls, engine, inputsOf } = harness({ ui });
+    calls.mockImplementation(async (name) => (name === "studio.zone.update" ? source : done));
+    engine.subscribe(noop);
+    ui.getState().setActiveZone(savedZone({ source: storedSource }));
+    engine.edit({ range: 2400 });
+
+    await engine.save();
+
+    expect(inputsOf("studio.zone.update")).toMatchObject([{ source: { range: 2400 } }]);
+    expect(engine.getSnapshot()).toMatchObject({
+      saveFailure: null,
+      sourceFailure: source,
+      zoneId: "zone-1",
+    });
+  });
+
+  test("the source's refusal answers for the query that was sent: it leaves when the query moves, and the next save clears it", async () => {
+    const ui = createUiStore();
+    seedReachability(ui);
+    const { calls, engine } = harness({ ui });
+    calls.mockImplementationOnce(async () => source);
+    engine.subscribe(noop);
+    await engine.save();
+    expect(engine.getSnapshot().sourceFailure).toBe(source);
+
+    // A text beside the query leaves it standing: the query is still the one refused.
+    engine.edit({ description: "Above the hut" });
+    expect(engine.getSnapshot().sourceFailure).toBe(source);
+
+    engine.edit({ range: 6000 });
+    expect(engine.getSnapshot().sourceFailure).toBeNull();
+
+    // Stated again, the refused query is still the refused one.
+    engine.edit({ range: 5000 });
+    expect(engine.getSnapshot().sourceFailure).toBe(source);
+
+    await engine.save();
+    expect(engine.getSnapshot()).toMatchObject({ saveFailure: null, sourceFailure: null });
+  });
+
+  test("the source's refusal does not follow the form to another zone", async () => {
+    const ui = createUiStore();
+    seedReachability(ui);
+    const { calls, engine } = harness({ ui });
+    calls.mockImplementation(async (name) => (name === "studio.zone.update" ? source : done));
+    engine.subscribe(noop);
+    ui.getState().setActiveZone(savedZone({ source: storedSource }));
+    engine.edit({ range: 2400 });
+    await engine.save();
+    expect(engine.getSnapshot().sourceFailure).toBe(source);
+
+    ui.getState().setActiveZone(savedZone({ id: "zone-2", source: storedSource }));
+
+    expect(engine.getSnapshot()).toMatchObject({ sourceFailure: null, zoneId: "zone-2" });
+  });
+
+  test("a source refused on a form that states no query is a failed save, so its sentence is shown", async () => {
+    // A proposal's draft carries the query it came from, and a drawn create shows no field of it.
+    const { calls, engine, ui } = harness();
+    calls.mockImplementation(async (name) => (name === "studio.zone.editCommit" ? source : done));
+    engine.subscribe(noop);
+    ui.getState().beginZoneEdit({
+      intent: "create",
+      level: "info",
+      mode: "polygon",
+      source: storedSource,
+      zoneId: "draft-1",
+    });
+    ui.getState().pushZoneDraft(reshaped, { source: storedSource });
+    engine.edit({ name: "North couloir" });
+
+    await engine.save();
+
+    expect(engine.getSnapshot()).toMatchObject({ saveFailure: source, sourceFailure: null });
   });
 });

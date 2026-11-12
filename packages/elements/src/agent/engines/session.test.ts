@@ -202,6 +202,14 @@ const refusal = (status: number): Error =>
   Object.assign(new Error(`agent events: ${status}`), { status });
 
 /**
+ * unavailable builds the 503 the API answers a stream open with while the run's events cannot be
+ * reached for a moment, naming `seconds` in `Retry-After` where the case gives any, as the client
+ * carries them.
+ */
+const unavailable = (seconds?: number): Error =>
+  Object.assign(refusal(503), seconds === undefined ? {} : { retryAfter: seconds });
+
+/**
  * connectionLost builds the error the client raises for a request that got no response at
  * all, read by its `name` as the engine reads it.
  */
@@ -1846,6 +1854,30 @@ describe("a stream that fails", () => {
       await outcome;
     });
 
+    test("an open answered 503 naming a wait reopens once it is over, plus a draw below a second", async () => {
+      // The API answers a run's stream it cannot open for a moment, as while the store behind it
+      // fails over, with a 503 naming one second. The first backoff's 250 ms would meet the same
+      // answer, so the wait it names replaces the draw, as a 429's does.
+      const { opens, transport } = controllableTransport({
+        onOpen: (open, index) => {
+          if (index === 0) {
+            open.handlers.onError(unavailable(1));
+          }
+        },
+      });
+      const outcome = settlement(engineOver(transport).start("go", "org-1"));
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opens).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(opens).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(opens).toHaveLength(2);
+
+      await deliver(opens[1], { event: { reason: "completed", type: "done" }, id: "1" });
+      expect(await outcome).toBe("resolved");
+    });
+
     test.each([
       [502, "the run already ended because the provider rate-limited it"],
       [500, "the platform failed, and a repeat is not safe to assume harmless"],
@@ -1966,7 +1998,7 @@ describe("a stream that fails", () => {
       expect(states.at(-1)).toBe("ended");
     });
 
-    test.each([429, 503, 504])(
+    test.each([429, 504])(
       "an open answered %i on every reopen gives up at the ceiling and rejects with that answer",
       async (status) => {
         const answers: Error[] = [];
@@ -2005,6 +2037,203 @@ describe("a stream that fails", () => {
         expect(stateAtRejection).toBe("ended");
       },
     );
+
+    describe("across opens answered 503", () => {
+      /**
+       * readOf starts a run over `transport` and answers how its read settles, with the state the
+       * observer holds (`now`) and the one it held as the read rejected (`atRejection`), so a
+       * host that reacts to the rejection is shown to find the run already ended.
+       */
+      const readOf = (transport: AgentTransport) => {
+        const states: { atRejection?: string | undefined; now?: string | undefined } = {};
+        const engine = engineOver(transport, {
+          observer: {
+            onStateChange: (next) => {
+              states.now = next;
+            },
+          },
+        });
+        const outcome = engine.start("go", "org-1").then(
+          () => "resolved",
+          (error: unknown) => {
+            states.atRejection = states.now;
+
+            return error;
+          },
+        );
+
+        return { engine, outcome, states };
+      };
+
+      test("the opens are not counted against the reconnect ceiling", async () => {
+        // A 503 says the run's events cannot be reached for a moment, while the run goes on being
+        // published: a read that stopped at the ceiling would show nothing of it until the page
+        // is loaded again. Seven such opens, where the ceiling ends a read at the seventh
+        // fruitless one, and the read is there for the open that follows them. One that names no
+        // wait is still drawn on the schedule, whose ceiling doubles to eight seconds.
+        const opened: number[] = [];
+        const { opens, transport } = controllableTransport({
+          onOpen: (open, index) => {
+            opened.push(Date.now());
+            if (index < CEILING_OPENS) {
+              open.handlers.onError(unavailable());
+            }
+          },
+        });
+        const { outcome } = readOf(transport);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(opens).toHaveLength(CEILING_OPENS + 1);
+
+        const waits = opened.slice(1).map((at, index) => at - (opened[index] ?? at));
+        expect(waits).toEqual([250, 500, 1_000, 2_000, 4_000, 4_000, 4_000]);
+
+        await deliver(opens[CEILING_OPENS], {
+          event: { reason: "completed", type: "done" },
+          id: "1",
+        });
+        expect(await outcome).toBe("resolved");
+      });
+
+      test("two minutes of them end the read, which rejects with the last, the run still owed a close", async () => {
+        // The bound is a time, sized for a failover of the store behind the stream. Every answer
+        // names one second, so with the draw at half a reopen leaves every second and a half, and
+        // the one that leaves two minutes after the first answer is the last.
+        const answers: Error[] = [];
+        const { inputs, opens, transport } = controllableTransport({
+          onOpen: (open) => {
+            const answer = unavailable(1);
+            answers.push(answer);
+            open.handlers.onError(answer);
+          },
+        });
+        const { engine, outcome, states } = readOf(transport);
+
+        await vi.advanceTimersByTimeAsync(119_999);
+        expect(states.now).toBe("running");
+        expect(opens).toHaveLength(80);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await outcome).toBe(answers.at(-1));
+        expect(opens).toHaveLength(81);
+        expect(states.atRejection).toBe("ended");
+
+        // Nothing more is opened, and the run the engine stopped reading is the host's to close.
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(opens).toHaveLength(81);
+
+        await engine.close();
+        expect(closesOf(inputs)).toEqual(["run_1"]);
+      });
+
+      test("a turn that moves starts the two minutes again", async () => {
+        // Ninety seconds of 503s, then an open that carries a turn and drops, then 503s again:
+        // the read is held to two minutes from the first 503 after the turn, not from the first
+        // of all, which the second run of them outlasts.
+        const answers: Error[] = [];
+        const { transport } = controllableTransport({
+          onOpen: (open, index) => {
+            if (index !== 60) {
+              const answer = unavailable(1);
+              answers.push(answer);
+              open.handlers.onError(answer);
+
+              return;
+            }
+
+            void (async () => {
+              await open.handlers.onFrame({
+                event: { text: "working", type: "message-delta" },
+                id: "1",
+              });
+              await open.handlers.onFrame({ event: { type: "awaiting-input" }, id: "2" });
+              open.handlers.onError(new TypeError("network error"));
+            })();
+          },
+        });
+        const { outcome, states } = readOf(transport);
+
+        // The turn arrives ninety seconds in, and the open after it is answered 503 at once.
+        await vi.advanceTimersByTimeAsync(90_000 + 119_999);
+        expect(states.now).not.toBe("ended");
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await outcome).toBe(answers.at(-1));
+        expect(states.atRejection).toBe("ended");
+      });
+
+      test("a drop between them does not start the two minutes again", async () => {
+        // One outage: a connection that drops a minute into a run of 503s is no turn that moved,
+        // so the time is still measured from the first 503. The reopen behind the drop leaves
+        // four seconds later, the 503s resume a second and a half apart, and the first of them
+        // past the two minutes, answered 121 seconds in, ends the read.
+        const answers: Error[] = [];
+        const { transport } = controllableTransport({
+          onOpen: (open, index) => {
+            if (index === 40) {
+              open.handlers.onError(new TypeError("network error"));
+
+              return;
+            }
+
+            const answer = unavailable(1);
+            answers.push(answer);
+            open.handlers.onError(answer);
+          },
+        });
+        const { outcome, states } = readOf(transport);
+
+        await vi.advanceTimersByTimeAsync(120_999);
+        expect(states.now).toBe("running");
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(states.now).toBe("ended");
+        expect(await outcome).toBe(answers.at(-1));
+      });
+
+      test("between other failures, they neither count against the ceiling nor clear its count", async () => {
+        // A dropped connection and a 503 in turn. The ceiling counts the drops alone, so the read
+        // ends on the seventh of them, with six 503s in between, and reports that drop.
+        const drops: Error[] = [];
+        const { opens, transport } = controllableTransport({
+          onOpen: (open, index) => {
+            if (index % 2 === 1) {
+              open.handlers.onError(unavailable(1));
+
+              return;
+            }
+
+            const drop = new TypeError("network error");
+            drops.push(drop);
+            open.handlers.onError(drop);
+          },
+        });
+        const { outcome, states } = readOf(transport);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(opens).toHaveLength(13);
+        expect(drops).toHaveLength(CEILING_OPENS);
+        expect(await outcome).toBe(drops.at(-1));
+        expect(states.atRejection).toBe("ended");
+      });
+
+      test("an open answered 500 after them ends the run at once", async () => {
+        // The control: a run of 503s shelters no other answer. A 500 is not assumed safe to
+        // repeat, behind three 503s as on a first open.
+        const answer = refusal(500);
+        const { opens, transport } = controllableTransport({
+          onOpen: (open, index) => open.handlers.onError(index < 3 ? unavailable(1) : answer),
+        });
+        const { outcome, states } = readOf(transport);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(opens).toHaveLength(4);
+        expect(await outcome).toBe(answer);
+        expect(states.atRejection).toBe("ended");
+      });
+    });
   });
 });
 

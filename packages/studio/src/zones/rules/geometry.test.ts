@@ -1,10 +1,16 @@
 import type { Polygon } from "geojson";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { ZodSafeParseResult } from "zod";
 
 import { EARTH_RADIUS_METERS } from "@mountaya/elements/geo";
 import { haversineMeters } from "@mountaya/elements/profile";
 
+import {
+  type Edge,
+  edgeGap,
+  encloses,
+  outlineFaults,
+} from "../../../test/zoneOutlineTestHelpers.js";
 import {
   destinationPoint,
   isPolygonGeometry,
@@ -300,7 +306,7 @@ test("a sector and a sensor astride the antimeridian keep their rings continuous
   expect(Math.min(...longitudesOf(sensor))).toBeGreaterThan(180);
 });
 
-test("a full-turn sensor astride the antimeridian keeps its slit ring continuous", () => {
+test("a full-turn sensor astride the antimeridian keeps its ring continuous", () => {
   const ring =
     zoneSensorGeometry({
       bearingEnd: 0,
@@ -777,40 +783,495 @@ test("a center out of range is refused under its own member, and no pole is name
   expect(unmeasured.join(" ")).not.toContain("Pole");
 });
 
-test("a full-turn sensor is one ring cut by a slit along its start bearing, and never a Polygon with a hole", () => {
+/** The clearance the builders keep every part of an outline apart by, a meter or so. */
+const CLEARANCE_DEGREES = 1e-5;
+
+/**
+ * slitOf reads the slit a full-turn sensor's ring is cut by: its two edges, each from the inner
+ * radius out to the outer one, or null for a ring that holds no position on the inner radius.
+ */
+const slitOf = (
+  ring: readonly number[][],
+  center: [number, number],
+  innerRadiusMeters: number,
+  outerRadiusMeters: number,
+): readonly [Edge, Edge] | null => {
+  const onInner = (position: number[] | undefined): boolean =>
+    position !== undefined &&
+    haversineMeters(center, position) < (innerRadiusMeters + outerRadiusMeters) / 2;
+  const open = ring.slice(0, -1);
+  const turnsIn = open.findIndex(onInner);
+  const [lastOuter, firstInner, lastInner, firstOuter] = [
+    open[turnsIn - 1],
+    open[turnsIn],
+    open.at(-1),
+    open[0],
+  ];
+  if (
+    turnsIn < 1 ||
+    lastOuter === undefined ||
+    firstInner === undefined ||
+    lastInner === undefined ||
+    firstOuter === undefined ||
+    !onInner(lastInner)
+  ) {
+    return null;
+  }
+
+  return [
+    [firstInner, lastOuter],
+    [lastInner, firstOuter],
+  ];
+};
+
+test("a full-turn sensor keeps its band: one ring cut by a slit along its start bearing, and never a Polygon with a hole", () => {
+  const center: [number, number] = [6.5, 45.5];
+  for (const [bearingStart, bearingEnd] of [
+    [90, 90],
+    [0, 360],
+    [0, 0],
+  ] as const) {
+    const polygon = zoneSensorGeometry({
+      arcPoints: 9,
+      bearingEnd,
+      bearingStart,
+      center,
+      innerRadiusMeters: 400,
+      outerRadiusMeters: 1_000,
+    });
+    const [ring = []] = polygon.coordinates;
+
+    // The area inside the inner radius is no part of the zone, and one ring cannot state a
+    // hole. So the band is cut along its start bearing: out round the outer circle, in along
+    // one edge of the cut, back round the inner circle and out along the other edge.
+    expect(polygon.coordinates).toHaveLength(1);
+    expect(outlineFaults(polygon)).toEqual([]);
+    expect(encloses(polygon, center), "the center is inside the outline").toBe(false);
+    expect(
+      encloses(polygon, destinationPoint(center, 700, bearingStart + 180)),
+      "the band is outside the outline",
+    ).toBe(true);
+
+    // Nine positions on each circle, and the first again.
+    expect(ring).toHaveLength(19);
+    for (const position of ring.slice(0, 9)) {
+      expect(haversineMeters(center, position)).toBeCloseTo(1_000, 0);
+    }
+    for (const position of ring.slice(9, 18)) {
+      expect(haversineMeters(center, position)).toBeCloseTo(400, 0);
+    }
+
+    // The two edges of the cut converge on the center, so they are nearest at the inner radius,
+    // where they still stand a clearance apart: nothing is retraced and nothing touches. The
+    // cut is a meter or two wide there, and the band keeps all but that of its turn.
+    const slit = slitOf(ring, center, 400, 1_000);
+    expect(slit).not.toBeNull();
+    if (slit !== null) {
+      expect(edgeGap(...slit)).toBeGreaterThanOrEqual(CLEARANCE_DEGREES);
+      expect(haversineMeters(slit[0][0], slit[1][0])).toBeLessThan(5);
+    }
+  }
+});
+
+test("a full-turn sensor whose inner circle is narrower than the cut is the disc of its outer radius", () => {
   const center: [number, number] = [6.5, 45.5];
   const polygon = zoneSensorGeometry({
     arcPoints: 9,
     bearingEnd: 90,
     bearingStart: 90,
     center,
-    innerRadiusMeters: 400,
+    innerRadiusMeters: 0.2,
     outerRadiusMeters: 1_000,
   });
   const [ring = []] = polygon.coordinates;
 
-  expect(polygon.coordinates).toHaveLength(1);
-  // The outer circle, then the inner one backwards, then the first position again.
-  expect(ring).toHaveLength(19);
-  for (const position of ring.slice(0, 9)) {
+  // An inner circle under a meter or so across is one place on the map: there is no hole to go
+  // round, so the outline is the outer circle, as a full-turn sector's is.
+  expect(outlineFaults(polygon)).toEqual([]);
+  expect(encloses(polygon, center)).toBe(true);
+  expect(ring).toHaveLength(10);
+  for (const position of ring) {
     expect(haversineMeters(center, position)).toBeCloseTo(1_000, 0);
   }
-  for (const position of ring.slice(9, 18)) {
-    expect(haversineMeters(center, position)).toBeCloseTo(400, 0);
-  }
-  // Each circle opens and closes on the start bearing, so the two edges between them run along
-  // that one radius: the slit.
-  const [outerStart = [], outerEnd = [], innerEnd = [], innerStart = []] = [
-    ring[0],
-    ring[8],
-    ring[9],
-    ring[17],
-  ];
-  expect(outerEnd[0]).toBeCloseTo(outerStart[0] ?? 0, 9);
-  expect(outerEnd[1]).toBeCloseTo(outerStart[1] ?? 0, 9);
-  expect(innerStart[0]).toBeCloseTo(innerEnd[0] ?? 0, 9);
-  expect(innerStart[1]).toBeCloseTo(innerEnd[1] ?? 0, 9);
-  // Due east of the center, both ends of the slit sit on the center's latitude.
-  expect(outerStart[1]).toBeCloseTo(innerStart[1] ?? 0, 4);
-  expect(ring.at(-1)).toEqual(ring[0]);
+});
+
+/**
+ * GRID_TIMEOUT_MS is how long a grid of built outlines may take. Each outline is judged edge
+ * against edge, as stored and as the map draws it, over thousands of shapes: a second or two
+ * alone, and several more beside the other suites of a full run.
+ */
+const GRID_TIMEOUT_MS = 30_000;
+
+describe("every outline the builders answer is one a zone is stored as", () => {
+  // The API refuses a zone whose outline crosses or retraces itself, repeats a position or
+  // holds fewer than four, and a tool's caller meets that refusal only when the zone is saved.
+  // So each shape is held to the rule where it is built: parameters its schema takes build an
+  // outline with no fault, and parameters that can build none are refused by the schema.
+  const alps: [number, number] = [6.5, 45.5];
+  const equator: [number, number] = [0, 0];
+  const dateLine: [number, number] = [179.9, -16.8];
+  const arctic: [number, number] = [20, 89.9];
+  const subarctic: [number, number] = [-150, 70];
+
+  /** built parses a shape's parameters and builds it, or answers null where they are refused. */
+  const built = (shape: Shape): Polygon | null => {
+    switch (shape.kind) {
+      case "circle": {
+        const parsed = zoneCircleParamsSchema.safeParse(shape.circle);
+
+        return parsed.success ? zoneCircleGeometry(parsed.data) : null;
+      }
+      case "sector": {
+        const parsed = zoneSectorParamsSchema.safeParse(shape.sector);
+
+        return parsed.success ? zoneSectorGeometry(parsed.data) : null;
+      }
+      case "sensor": {
+        const parsed = zoneSensorParamsSchema.safeParse(shape.sensor);
+
+        return parsed.success ? zoneSensorGeometry(parsed.data) : null;
+      }
+    }
+  };
+
+  type Shape =
+    | { readonly circle: Parameters<typeof zoneCircleGeometry>[0]; readonly kind: "circle" }
+    | { readonly kind: "sector"; readonly sector: Parameters<typeof zoneSectorGeometry>[0] }
+    | { readonly kind: "sensor"; readonly sensor: Parameters<typeof zoneSensorGeometry>[0] };
+
+  const circle = (circle: Parameters<typeof zoneCircleGeometry>[0]): Shape => ({
+    circle,
+    kind: "circle",
+  });
+  const sector = (sector: Parameters<typeof zoneSectorGeometry>[0]): Shape => ({
+    kind: "sector",
+    sector,
+  });
+  const sensor = (sensor: Parameters<typeof zoneSensorGeometry>[0]): Shape => ({
+    kind: "sensor",
+    sensor,
+  });
+
+  test.each<[string, Shape]>([
+    ["a circle", circle({ center: alps, radiusMeters: 1_200 })],
+    ["a circle of the fewest edges", circle({ center: alps, radiusMeters: 1_200, segments: 8 })],
+    ["a circle of the most edges", circle({ center: alps, radiusMeters: 1_200, segments: 512 })],
+    ["a circle ten meters across", circle({ center: alps, radiusMeters: 5, segments: 512 })],
+    ["a circle a continent wide", circle({ center: equator, radiusMeters: 9_000_000 })],
+    ["a circle astride the antimeridian", circle({ center: dateLine, radiusMeters: 50_000 })],
+    ["a circle beside a pole", circle({ center: arctic, radiusMeters: 5_000 })],
+    ["a sector", sector({ bearingEnd: 90, bearingStart: 0, center: alps, radiusMeters: 1_200 })],
+    [
+      "a sector across north",
+      sector({ bearingEnd: 10, bearingStart: 350, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector of two arc points",
+      sector({ arcPoints: 2, bearingEnd: 90, bearingStart: 0, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector of the most arc points",
+      sector({
+        arcPoints: 512,
+        bearingEnd: 200,
+        bearingStart: 20,
+        center: alps,
+        radiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sector of a fifth of a degree",
+      sector({ bearingEnd: 45.2, bearingStart: 45, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector a hair short of the whole turn",
+      sector({ bearingEnd: 359.999, bearingStart: 0, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector whose ends land on one position",
+      sector({ bearingEnd: 360 - 1e-10, bearingStart: 0, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector of the whole turn",
+      sector({ bearingEnd: 360, bearingStart: 0, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector that reaches most of the way round the planet",
+      sector({ bearingEnd: 135, bearingStart: 45, center: equator, radiusMeters: 15_000_000 }),
+    ],
+    [
+      "a sector astride the antimeridian",
+      sector({ bearingEnd: 135, bearingStart: 45, center: dateLine, radiusMeters: 50_000 }),
+    ],
+    [
+      "a sensor",
+      sensor({
+        bearingEnd: 120,
+        bearingStart: 60,
+        center: alps,
+        innerRadiusMeters: 400,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor of two arc points",
+      sensor({
+        arcPoints: 2,
+        bearingEnd: 120,
+        bearingStart: 60,
+        center: alps,
+        innerRadiusMeters: 400,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor whose inner radius is next to nothing",
+      sensor({
+        bearingEnd: 300,
+        bearingStart: 30,
+        center: alps,
+        innerRadiusMeters: 1e-7,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor of a fifth of a degree",
+      sensor({
+        bearingEnd: 45.2,
+        bearingStart: 45,
+        center: alps,
+        innerRadiusMeters: 400,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor a hair short of the whole turn",
+      sensor({
+        bearingEnd: 359.999,
+        bearingStart: 0,
+        center: alps,
+        innerRadiusMeters: 400,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor whose inner ends land on one position",
+      sensor({
+        bearingEnd: 360 - 1e-8,
+        bearingStart: 0,
+        center: alps,
+        innerRadiusMeters: 1,
+        outerRadiusMeters: 50_000,
+      }),
+    ],
+    [
+      "a sensor of the whole turn",
+      sensor({
+        bearingEnd: 0,
+        bearingStart: 0,
+        center: alps,
+        innerRadiusMeters: 400,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor of the whole turn with next to no inner radius",
+      sensor({
+        bearingEnd: 0,
+        bearingStart: 0,
+        center: alps,
+        innerRadiusMeters: 0.2,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+    [
+      "a sensor of the whole turn astride the antimeridian",
+      sensor({
+        bearingEnd: 0,
+        bearingStart: 0,
+        center: dateLine,
+        innerRadiusMeters: 20_000,
+        outerRadiusMeters: 50_000,
+      }),
+    ],
+  ])("%s is an outline with no fault", (_what, shape) => {
+    const polygon = built(shape);
+
+    expect(polygon).not.toBeNull();
+    expect(polygon === null ? [] : outlineFaults(polygon)).toEqual([]);
+  });
+
+  test.each<[string, Shape]>([
+    ["a circle of no radius", circle({ center: alps, radiusMeters: 0 })],
+    ["a circle a thousandth of a millimeter wide", circle({ center: alps, radiusMeters: 1e-6 })],
+    ["a circle half a meter across", circle({ center: alps, radiusMeters: 0.25 })],
+    [
+      "a sector whose arc is two centimeters long",
+      sector({ bearingEnd: 45.001, bearingStart: 45, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector too narrow to hold two positions on its arc",
+      sector({ bearingEnd: 45 + 1e-9, bearingStart: 45, center: alps, radiusMeters: 1_200 }),
+    ],
+    [
+      "a sector that reaches the far side of the planet, where its arc is one position",
+      sector({
+        bearingEnd: 135,
+        bearingStart: 45,
+        center: equator,
+        radiusMeters: Math.PI * EARTH_RADIUS_METERS,
+      }),
+    ],
+    [
+      "a sensor whose band has no width",
+      sensor({
+        bearingEnd: 120,
+        bearingStart: 60,
+        center: alps,
+        innerRadiusMeters: 1_200,
+        outerRadiusMeters: 1_200 + 1e-7,
+      }),
+    ],
+    [
+      "a sensor too narrow to hold two positions on its outer arc",
+      sensor({
+        bearingEnd: 45 + 1e-9,
+        bearingStart: 45,
+        center: alps,
+        innerRadiusMeters: 400,
+        outerRadiusMeters: 1_200,
+      }),
+    ],
+  ])("%s is refused by its schema, and builds nothing", (_what, shape) => {
+    expect(built(shape)).toBeNull();
+  });
+
+  test("the rule reads an outline as the map draws it too", () => {
+    // Valid as stored. On the map the edge from [6.5, 45.52] down to [6.5, 45.501] cuts the
+    // first edge, which the map draws through longitude 6.5 at latitude 45.5022.
+    const crossesOnTheMap: Polygon = {
+      coordinates: [
+        [
+          [6, 45],
+          [7, 46],
+          [6.5, 45.52],
+          [6.5, 45.501],
+          [6, 45],
+        ],
+      ],
+      type: "Polygon",
+    };
+
+    expect(outlineFaults(crossesOnTheMap)).toEqual([
+      "on the map, edges 0 and 2 cross, touch or lie along each other",
+      "on the map, TerraDraw refuses it: Feature intersects itself",
+    ]);
+  });
+
+  test(
+    "no shape a schema takes builds an outline with a fault, across sweeps, reaches and arc counts",
+    () => {
+      const faulty: string[] = [];
+      const sweeps = [1e-9, 1e-6, 0.01, 1, 45, 180, 270, 359, 359.999999, 360 - 1e-9, 360];
+      const reaches = [1e-6, 0.01, 1, 3, 20, 250, 40_000, 2_000_000, 9_000_000];
+
+      for (const center of [alps, equator, dateLine, subarctic]) {
+        for (const radiusMeters of reaches) {
+          const round = circle({ center, radiusMeters });
+          const disc = built(round);
+          if (disc !== null && outlineFaults(disc).length > 0) {
+            faulty.push(JSON.stringify(round));
+          }
+
+          for (const sweep of sweeps) {
+            for (const arcPoints of [2, 7, 32, 64]) {
+              const swept = { arcPoints, bearingEnd: (30 + sweep) % 360, bearingStart: 30, center };
+              for (const shape of [
+                sector({ ...swept, radiusMeters }),
+                sensor({
+                  ...swept,
+                  innerRadiusMeters: radiusMeters / 3,
+                  outerRadiusMeters: radiusMeters,
+                }),
+                sensor({
+                  ...swept,
+                  innerRadiusMeters: radiusMeters,
+                  outerRadiusMeters: radiusMeters + 0.001,
+                }),
+              ]) {
+                const polygon = built(shape);
+                if (polygon !== null && outlineFaults(polygon).length > 0) {
+                  faulty.push(`${JSON.stringify(shape)}: ${outlineFaults(polygon)[0]}`);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      expect(faulty).toEqual([]);
+    },
+    GRID_TIMEOUT_MS,
+  );
+
+  test(
+    "a sensor that goes all the way round keeps the hole inside its inner radius, behind a slit a clearance wide",
+    () => {
+      const lost: string[] = [];
+
+      for (const center of [alps, equator, dateLine, subarctic]) {
+        for (const outerRadiusMeters of [20, 250, 40_000, 2_000_000]) {
+          for (const share of [0.25, 0.5, 0.9]) {
+            for (const sweep of [360, 360 - 1e-9]) {
+              for (const arcPoints of [2, 7, 32]) {
+                for (const bearingStart of [0, 135, 271]) {
+                  const innerRadiusMeters = outerRadiusMeters * share;
+                  const params = {
+                    arcPoints,
+                    bearingEnd: (bearingStart + sweep) % 360,
+                    bearingStart,
+                    center,
+                    innerRadiusMeters,
+                    outerRadiusMeters,
+                  };
+                  const polygon = built(sensor(params));
+                  const said = JSON.stringify(params);
+                  if (polygon === null) {
+                    lost.push(`${said}: refused`);
+                    continue;
+                  }
+
+                  const [ring = []] = polygon.coordinates;
+                  const slit = slitOf(ring, center, innerRadiusMeters, outerRadiusMeters);
+                  // Across the band from the slit. A position is answered within -180 and 180,
+                  // and a ring astride the antimeridian counts on from its center, so the
+                  // position is brought to the copy of the world the ring is written on.
+                  const [lng = 0, lat = 0] = destinationPoint(
+                    center,
+                    (innerRadiusMeters + outerRadiusMeters) / 2,
+                    bearingStart + 180,
+                  );
+                  const inBand = [lng + 360 * Math.round((center[0] - lng) / 360), lat];
+                  if (encloses(polygon, center)) {
+                    lost.push(`${said}: the center is inside the outline`);
+                  } else if (!encloses(polygon, inBand)) {
+                    lost.push(`${said}: the band is outside the outline`);
+                  } else if (slit === null || edgeGap(...slit) < CLEARANCE_DEGREES) {
+                    lost.push(
+                      `${said}: the slit is ${slit === null ? "missing" : edgeGap(...slit)}`,
+                    );
+                  } else if (outlineFaults(polygon).length > 0) {
+                    lost.push(`${said}: ${outlineFaults(polygon)[0]}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      expect(lost).toEqual([]);
+    },
+    GRID_TIMEOUT_MS,
+  );
 });

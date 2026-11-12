@@ -2,7 +2,7 @@ import type { ExpressionSpecification, FilterSpecification } from "maplibre-gl";
 
 // Pure expressions, for layers no specification declares. `applySpecification` mounts
 // what a tile specification describes; the stripe overlay and the clock badge are
-// synthetic layers the studio invents from a zone's time window, so there is nothing
+// synthetic, drawn by the studio from a zone's time window, so there is nothing
 // published for these to be a second copy of.
 
 /**
@@ -14,15 +14,16 @@ import type { ExpressionSpecification, FilterSpecification } from "maplibre-gl";
  * and feature properties are read through MapLibre `get` expressions, so the
  * builders are deterministic and side-effect-free. The renderer injects the
  * current epoch as a LITERAL (MapLibre cannot read the wall clock) and re-applies
- * the result via setFilter on its reference driver, which keeps the tiles cached
+ * the result on its reference driver: via setFilter on the stripe layer, and as the
+ * filter the clock badges are read under, which keeps the tiles cached
  * and uses no per-feature feature-state.
  *
  * The base opacity is NOT time-bound: an active zone and an out-of-window zone
  * paint their fill at the SAME uniform opacity ({@link ZONE_FILL_OPACITY}). The
  * only time distinction is ADDITIVE: the out-of-window zone gains the
- * diagonal-stripe overlay fill and the clock badge, both FILTERED to the
- * out-of-window set, so the base layers carry no active/inactive opacity case at
- * all.
+ * diagonal-stripe overlay fill and the clock badge, both limited to the
+ * out-of-window set by the one filter, so the base layers carry no active/inactive
+ * opacity case at all.
  */
 
 // The uniform opacity every zone FILL paints at, active or out-of-window alike: a
@@ -104,11 +105,12 @@ export const zoneStripeFillPattern = (): ExpressionSpecification => [
 ];
 
 /**
- * zoneClockVisibilityFilter builds the layer FILTER that limits the synthetic
- * clock symbol layer to the INACTIVE zones at the given reference: the negation
- * of {@link zoneActiveExpression}. The clock badge paints only where a zone is out
- * of its window, so the filter (not a visibility toggle) keeps active zones out of
- * the symbol layer entirely.
+ * zoneClockVisibilityFilter builds the FILTER that picks the INACTIVE zones at the
+ * given reference: the negation of {@link zoneActiveExpression}. The clock badge and
+ * the stripes show only where a zone is out of its window, so the stripe layer
+ * paints under this filter and the badges are read under it (the renderer asks the
+ * map which zones on screen pass it, and draws one badge for each), which keeps
+ * active zones out of both entirely.
  */
 export const zoneClockVisibilityFilter = (referenceEpoch: number): FilterSpecification => {
   const inactive: FilterSpecification = ["!", zoneActiveExpression(referenceEpoch)];

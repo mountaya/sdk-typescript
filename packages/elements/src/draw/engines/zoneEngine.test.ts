@@ -23,6 +23,7 @@ import type { ZoneDraft, ZoneEditOptions } from "../../editing/rules/types.js";
 import type { ZoneEditMode } from "../../editing/rules/vocabulary.js";
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import type { DrawFrame } from "../rules/drawFrame.js";
+import { OUTLINE_POSITIONS_JUDGED_MAX, type ZoneOutlineValidations } from "../rules/zoneOutline.js";
 import {
   buildZoneDrawMode,
   buildZoneSelectFlags,
@@ -924,7 +925,7 @@ test("every zone mode's TerraDraw name matches the real mode class it registers 
   // its own keys.
   for (const mode of Object.keys(zoneDrawModeNames) as ZoneEditMode[]) {
     expect(zoneDrawModeNames[mode], `mode name drift for "${mode}"`).toBe(
-      buildZoneDrawMode(mode).mode,
+      buildZoneDrawMode(mode, () => ({ valid: true })).mode,
     );
   }
 });
@@ -959,6 +960,21 @@ test("dispose clears and stops TerraDraw", () => {
 
   expect(draw.cleared).toBe(true);
   expect(draw.stopped).toBe(true);
+});
+
+test("dispose stops TerraDraw and ends the edit when the library's clear throws, then throws that", () => {
+  // A clear writes to the map's sources, and a map can refuse the write. The library is stopped
+  // all the same, so none of its listeners outlives the edit, and the fault reaches the caller.
+  const { draw, engine } = zoneHarness(zoneOptions({ mode: "polygon", seedGeometry: square }));
+  const fault = new Error("the map refused the write");
+  draw.clear = () => {
+    throw fault;
+  };
+
+  expect(() => engine.dispose()).toThrow(fault);
+
+  expect(draw.stopped).toBe(true);
+  expect(engine.readDraft()).toBeNull();
 });
 
 test("replayAfterStyleReload re-starts the instance and re-seeds the current shape", () => {
@@ -1095,7 +1111,7 @@ test("the zone select flags make the whole feature draggable so the fill interio
   // feature.draggable === true. Asserted on the exported flags builder so the
   // contract holds without constructing a real TerraDraw.
   for (const mode of ["polygon", "circle", "sector", "sensor", "freehand"] as const) {
-    const flags = buildZoneSelectFlags(mode);
+    const flags = buildZoneSelectFlags(mode, () => ({ valid: true }));
     // Every mode's TerraDraw name equals the mode key, so the flags are keyed on it.
     expect(flags[mode]?.feature.draggable, `feature not draggable for ${mode}`).toBe(true);
     // Coordinates stay independently draggable for the fine vertex reshape.
@@ -1410,7 +1426,7 @@ const realZoneHarness = (options: ZoneEditOptions, centerLongitude = 0) => {
     driver: ReturnType<typeof drivingAdapter>;
     frame: DrawFrame;
   }> = [];
-  const factory: ZoneDrawFactory = ({ frame, mode }) => {
+  const factory: ZoneDrawFactory = ({ frame, mode, validation }) => {
     const driver = drivingAdapter(frame);
     const draw = new TerraDraw({
       adapter: driver.adapter,
@@ -1419,8 +1435,8 @@ const realZoneHarness = (options: ZoneEditOptions, centerLongitude = 0) => {
         isValidId: (id) => typeof id === "string" || typeof id === "number",
       },
       modes: [
-        buildZoneDrawMode(mode),
-        new TerraDrawSelectMode({ flags: buildZoneSelectFlags(mode) }),
+        buildZoneDrawMode(mode, validation.draw),
+        new TerraDrawSelectMode({ flags: buildZoneSelectFlags(mode, validation.reshape) }),
       ],
     });
     built.push({ draw, driver, frame });
@@ -2198,5 +2214,408 @@ describe("an edit colour that is not #rrggbb or #rgb", () => {
     const pushed = JSON.stringify(draw.modeOptions.slice(before));
     expect(pushed).toContain("#00aa00");
     expect(pushed).not.toContain('"#0a0"');
+  });
+});
+
+describe("an outline that would cross itself, against the real TerraDraw", () => {
+  // A zone's outline may not cross itself, and the API refuses one that does. The engine hands
+  // the library a validation for the draw mode and one for the select mode, so each gesture that
+  // would make the outline cross is refused where it is made. These cases drive the library's
+  // own modes: a degree is a hundred pixels, so corners a degree apart are told apart.
+  type Input = ReturnType<ReturnType<typeof realZoneHarness>["callbacks"]>;
+
+  /** clickAt moves the pointer to a corner and clicks it, as a mouse does. */
+  const clickAt = (input: Input, corner: Position): void => {
+    input.onMouseMove(pointerAt(corner));
+    input.onClick(pointerAt(corner));
+  };
+
+  /** rightClickAt right-clicks a corner, the select mode's gesture for removing one. */
+  const rightClickAt = (input: Input, corner: Position): void => {
+    input.onClick({ ...pointerAt(corner), button: "right" });
+  };
+
+  /** ringOf reads the outline the engine holds, or no position while it holds none. */
+  const ringOf = (engine: TerraDrawZoneEngine): Position[] =>
+    engine.readDraft()?.coordinates[0] ?? [];
+
+  // A crown: a rectangle with a notch cut down from its top edge.
+  const crown: Polygon = {
+    coordinates: [
+      [
+        [6, 45],
+        [10, 45],
+        [10, 49],
+        [8, 46],
+        [6, 49],
+        [6, 45],
+      ],
+    ],
+    type: "Polygon",
+  };
+
+  // A bow: its first edge and its third cross at [7, 46].
+  const bow: Polygon = {
+    coordinates: [
+      [
+        [6, 45],
+        [8, 47],
+        [8, 45],
+        [6, 47],
+        [5, 46],
+        [6, 45],
+      ],
+    ],
+    type: "Polygon",
+  };
+
+  test("a click whose edge would cross the outline drawn so far places no corner", () => {
+    const { callbacks, drafts, engine } = realZoneHarness(zoneOptions());
+    const input = callbacks();
+
+    clickAt(input, [6, 45]);
+    clickAt(input, [7, 45]);
+    clickAt(input, [7, 46]);
+    // From [7, 46] down to [6.5, 44] crosses the first edge, which runs along latitude 45.
+    clickAt(input, [6.5, 44]);
+    clickAt(input, [6, 46]);
+    clickAt(input, [6, 45]);
+
+    expect(phasesOf(drafts)).toEqual(["settled interactive"]);
+    expect(ringOf(engine)).toHaveLength(5);
+    expect(ringOf(engine)).not.toContainEqual([6.5, 44]);
+  });
+
+  test("an outline whose closing edge would cross it does not close, and closes once it is led round", () => {
+    const { callbacks, drafts, engine } = realZoneHarness(zoneOptions());
+    const input = callbacks();
+
+    // A U drawn from an inner corner. Its first four corners cross nothing, and the corner at
+    // [6, 48] is taken, though the edge back to the start would cut the edge at longitude 7.
+    clickAt(input, [8, 46]);
+    clickAt(input, [7, 46]);
+    clickAt(input, [7, 48]);
+    clickAt(input, [6, 48]);
+
+    // Closed here, the outline would cross itself at [7, 47].
+    clickAt(input, [8, 46]);
+    expect(drafts).toHaveLength(0);
+    expect(engine.readDraft()).toBeNull();
+
+    // Led round the outside, the same outline closes.
+    clickAt(input, [6, 45]);
+    clickAt(input, [9, 45]);
+    clickAt(input, [9, 48]);
+    clickAt(input, [8, 48]);
+    clickAt(input, [8, 46]);
+
+    expect(phasesOf(drafts)).toEqual(["settled interactive"]);
+    expect(ringOf(engine)).toHaveLength(9);
+  });
+
+  test("a freehand trace stops at the line it would cross, and closes from where it stopped", () => {
+    const { callbacks, drafts, engine } = realZoneHarness(zoneOptions({ mode: "freehand" }));
+    const input = callbacks();
+
+    input.onClick(pointerAt([6, 45]));
+    input.onMouseMove(pointerAt([7, 45]));
+    input.onMouseMove(pointerAt([7, 46]));
+    input.onMouseMove(pointerAt([6.5, 46]));
+    // Straight down from [6.5, 46], across the first stroke along latitude 45.
+    input.onMouseMove(pointerAt([6.5, 44]));
+    input.onMouseMove(pointerAt([6, 46]));
+    input.onClick(pointerAt([6, 46]));
+
+    expect(phasesOf(drafts)).toEqual(["settled interactive"]);
+    expect(ringOf(engine)).toContainEqual([6, 46]);
+    expect(ringOf(engine)).not.toContainEqual([6.5, 44]);
+  });
+
+  test("removing a corner that would leave the outline crossing itself removes nothing", () => {
+    const { callbacks, engine } = realZoneHarness(zoneOptions({ seedGeometry: crown }));
+    const input = callbacks();
+
+    // Without [10, 45] the edge from [6, 45] to [10, 49] cuts the notch's far side.
+    rightClickAt(input, [10, 45]);
+    expect(engine.readDraft()).toEqual(crown);
+
+    // Without the notch's corner the outline is a rectangle.
+    rightClickAt(input, [8, 46]);
+    expect(ringOf(engine)).toEqual([
+      [6, 45],
+      [10, 45],
+      [10, 49],
+      [6, 49],
+      [6, 45],
+    ]);
+  });
+
+  test("a saved outline that crosses itself opens, and gives up any corner on the way to a repair", () => {
+    // A zone saved before the rule can hold such an outline. It has to open to be repaired, and
+    // a removal that leaves it crossing is still a step toward an outline that does not.
+    const { callbacks, engine } = realZoneHarness(zoneOptions({ seedGeometry: bow }));
+    expect(engine.readDraft()).toEqual(bow);
+
+    rightClickAt(callbacks(), [5, 46]);
+
+    expect(ringOf(engine)).toEqual([
+      [6, 45],
+      [8, 47],
+      [8, 45],
+      [6, 47],
+      [6, 45],
+    ]);
+  });
+
+  test("a corner dragged across the outline stays where the outline last held", () => {
+    const block: Polygon = {
+      coordinates: [
+        [
+          [6, 45],
+          [7, 45],
+          [7, 46],
+          [6, 46],
+          [6, 45],
+        ],
+      ],
+      type: "Polygon",
+    };
+    const { callbacks, engine } = realZoneHarness(zoneOptions({ seedGeometry: block }));
+    const setMapDraggability = () => {};
+    const input = callbacks();
+
+    // Carried past the top edge, the corner's first edge would cut it at [6.25, 46].
+    input.onMouseMove(pointerAt([7, 45]));
+    input.onDragStart(pointerAt([7, 45]), setMapDraggability);
+    input.onDrag(pointerAt([6.5, 47]), setMapDraggability);
+    input.onDragEnd(pointerAt([6.5, 47]), setMapDraggability);
+
+    expect(engine.readDraft()).toEqual(block);
+  });
+
+  // A straight edge is one line in degrees, where a zone is stored, and another on the map,
+  // which draws it in Web Mercator. Between [0, 40] and [10, 60] the two meet longitude 5 at
+  // latitudes 50 and 51.07, so a corner at [5, 50.7] is on one side of the edge as stored and on
+  // the other as drawn. The API refuses an outline that crosses itself in either.
+  const longEdge: Position[] = [
+    [0, 40],
+    [10, 60],
+  ];
+
+  test("a click whose edge would cross the outline on the map alone places no corner", () => {
+    const { callbacks, drafts, engine } = realZoneHarness(zoneOptions());
+    const input = callbacks();
+
+    for (const corner of longEdge) {
+      clickAt(input, corner);
+    }
+    clickAt(input, [5, 52]);
+    // Down from [5, 52] to [5, 50.7]: clear of the first edge in degrees, across it on the map.
+    clickAt(input, [5, 50.7]);
+    clickAt(input, [2, 49]);
+    clickAt(input, [0, 40]);
+
+    expect(phasesOf(drafts)).toEqual(["settled interactive"]);
+    expect(ringOf(engine)).toHaveLength(5);
+    expect(ringOf(engine)).not.toContainEqual([5, 50.7]);
+  });
+
+  test("a corner dragged across an edge on the map alone stays where the outline last held", () => {
+    const drawn: Polygon = {
+      coordinates: [[...longEdge, [5, 52.5], [5, 51.8], [0, 40]]],
+      type: "Polygon",
+    };
+    const { callbacks, engine } = realZoneHarness(zoneOptions({ seedGeometry: drawn }));
+    const setMapDraggability = () => {};
+    const input = callbacks();
+
+    // TerraDraw lets the frame through, since the outline crosses nothing in degrees.
+    input.onMouseMove(pointerAt([5, 51.8]));
+    input.onDragStart(pointerAt([5, 51.8]), setMapDraggability);
+    for (const latitude of [51.6, 51.4, 51.2, 51, 50.8, 50.7]) {
+      input.onDrag(pointerAt([5, latitude]), setMapDraggability);
+    }
+    input.onDragEnd(pointerAt([5, 50.7]), setMapDraggability);
+
+    expect(ringOf(engine)).not.toContainEqual([5, 50.7]);
+    expect(
+      ringOf(engine).every(([lng = 0, lat = 0]) => lng !== 5 || lat > 51.065),
+      "no corner of the outline is drawn across the edge",
+    ).toBe(true);
+  });
+
+  describe("the listener told of a refused outline", () => {
+    // A refused gesture changes nothing on the map, so the edit tells its host, which says why
+    // beside the pointer. It is told when a gesture is refused and when the next one is
+    // admitted, and only when that changes, so a pointer held where the outline would cross
+    // does not make the host's hint flash.
+
+    test("a refused corner tells it once, and the next corner placed tells it the refusal is over", () => {
+      const told = vi.fn<(refused: boolean) => void>();
+      const { callbacks } = realZoneHarness(zoneOptions({ onOutlineRefusedChange: told }));
+      const input = callbacks();
+
+      for (const corner of longEdge) {
+        clickAt(input, corner);
+      }
+      clickAt(input, [5, 52]);
+      clickAt(input, [5, 50.7]);
+      // Held over the refused corner, frame after frame, it is told nothing more.
+      input.onMouseMove(pointerAt([5, 50.6]));
+      input.onMouseMove(pointerAt([5, 50.8]));
+      expect(told.mock.calls).toEqual([[true]]);
+
+      clickAt(input, [2, 49]);
+      clickAt(input, [0, 40]);
+      expect(told.mock.calls).toEqual([[true], [false]]);
+    });
+
+    test("a refused close tells it, and the outline led round tells it the refusal is over", () => {
+      const told = vi.fn<(refused: boolean) => void>();
+      const { callbacks } = realZoneHarness(zoneOptions({ onOutlineRefusedChange: told }));
+      const input = callbacks();
+
+      for (const corner of [
+        [8, 46],
+        [7, 46],
+        [7, 48],
+        [6, 48],
+        [8, 46],
+      ]) {
+        clickAt(input, corner);
+      }
+      expect(told.mock.calls).toEqual([[true]]);
+
+      clickAt(input, [6, 45]);
+      expect(told.mock.calls).toEqual([[true], [false]]);
+    });
+
+    test("a refused corner removal tells it, and the next removal admitted tells it the refusal is over", () => {
+      const told = vi.fn<(refused: boolean) => void>();
+      const { callbacks } = realZoneHarness(
+        zoneOptions({ onOutlineRefusedChange: told, seedGeometry: crown }),
+      );
+
+      rightClickAt(callbacks(), [10, 45]);
+      expect(told.mock.calls).toEqual([[true]]);
+
+      rightClickAt(callbacks(), [8, 46]);
+      expect(told.mock.calls).toEqual([[true], [false]]);
+    });
+
+    test("a drag held where the outline would cross tells it nothing", () => {
+      // TerraDraw refuses most such frames itself and says nothing of them, so a hint shown for
+      // the frames this engine refuses would show for some crossings and not for others.
+      const told = vi.fn<(refused: boolean) => void>();
+      const drawn: Polygon = {
+        coordinates: [[...longEdge, [5, 52.5], [5, 51.8], [0, 40]]],
+        type: "Polygon",
+      };
+      const { callbacks } = realZoneHarness(
+        zoneOptions({ onOutlineRefusedChange: told, seedGeometry: drawn }),
+      );
+      const setMapDraggability = () => {};
+      const input = callbacks();
+
+      input.onMouseMove(pointerAt([5, 51.8]));
+      input.onDragStart(pointerAt([5, 51.8]), setMapDraggability);
+      for (const latitude of [51.6, 51.4, 51.2, 51, 50.8, 50.7]) {
+        input.onDrag(pointerAt([5, latitude]), setMapDraggability);
+      }
+      input.onDragEnd(pointerAt([5, 50.7]), setMapDraggability);
+
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    test("a shape its host writes, crossing or not, tells it nothing", () => {
+      const told = vi.fn<(refused: boolean) => void>();
+      const { engine } = realZoneHarness(
+        zoneOptions({ onOutlineRefusedChange: told, seedGeometry: crown }),
+      );
+
+      engine.applyDraft(bow);
+
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    test("an outline past the positions a gesture is judged over tells it nothing", () => {
+      const told = vi.fn<(refused: boolean) => void>();
+      let validation: ZoneOutlineValidations | null = null;
+      const factory: ZoneDrawFactory = (config) => {
+        validation = config.validation;
+
+        return new FakeTerraDraw() as unknown as TerraDraw;
+      };
+      const engine = new TerraDrawZoneEngine(
+        buildZoneMap().map,
+        zoneOptions({ onOutlineRefusedChange: told }),
+        () => {},
+        factory,
+      );
+      const judge = (positions: Position[]) =>
+        (validation as ZoneOutlineValidations | null)?.draw(
+          {
+            geometry: { coordinates: [positions], type: "Polygon" },
+            properties: {},
+            type: "Feature",
+          },
+          { updateType: "finish" },
+        );
+
+      // A bow, its first edge crossing its third, past the bound by the positions along its
+      // first edge.
+      const along: Position[] = Array.from({ length: OUTLINE_POSITIONS_JUDGED_MAX }, (_, step) => [
+        6 + (2 * step) / OUTLINE_POSITIONS_JUDGED_MAX,
+        45 + (2 * step) / OUTLINE_POSITIONS_JUDGED_MAX,
+      ]);
+      expect(judge([...along, [8, 47], [8, 45], [6, 47], [6, 45]])).toEqual({ valid: true });
+      expect(told).not.toHaveBeenCalled();
+
+      // The same bow within the bound is refused, and said to be.
+      expect(
+        judge([
+          [6, 45],
+          [8, 47],
+          [8, 45],
+          [6, 47],
+          [6, 45],
+        ]),
+      ).toMatchObject({ valid: false });
+      expect(told.mock.calls).toEqual([[true]]);
+      engine.dispose();
+    });
+
+    test("an edit that ends while a gesture stands refused tells it the refusal is over", () => {
+      const told = vi.fn<(refused: boolean) => void>();
+      const { callbacks, engine } = realZoneHarness(
+        zoneOptions({ onOutlineRefusedChange: told, seedGeometry: crown }),
+      );
+
+      rightClickAt(callbacks(), [10, 45]);
+      engine.dispose();
+
+      expect(told.mock.calls).toEqual([[true], [false]]);
+    });
+  });
+
+  test("a shape its host writes is taken as written, crossing or not", () => {
+    // An undo, a redo and a proposal are the host's writes. The engine draws what it is handed:
+    // the API answers for a crossing outline when it is saved.
+    const { engine } = realZoneHarness(zoneOptions({ seedGeometry: crown }));
+
+    engine.applyDraft(bow);
+
+    expect(engine.readDraft()).toEqual(bow);
+  });
+
+  test("the select flags carry the engine's validation and leave the library's own refusal of a crossing drag on", () => {
+    const validation = () => ({ valid: true });
+
+    for (const mode of ["polygon", "circle", "sector", "sensor", "freehand"] as const) {
+      const feature = buildZoneSelectFlags(mode, validation)[mode]?.feature;
+
+      expect(feature?.validation, `no validation for ${mode}`).toBe(validation);
+      expect(feature).not.toHaveProperty("selfIntersectable");
+    }
   });
 });

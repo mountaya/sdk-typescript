@@ -3,13 +3,14 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { Polygon } from "geojson";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { zoneLevelColors } from "@mountaya/elements";
 import type { MapClient, ZoneDraft } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";
 import {
   createUiStore,
+  selectZoneEditDirty,
   type ToolBusContext,
   type ToolBusDispatch,
   type UiStoreApi,
@@ -246,6 +247,7 @@ test("the open session arms the map's zone editor once, in its level's colour", 
     color: zoneLevelColors.warning,
     featureId: ZONE_ID,
     mode: "polygon",
+    onOutlineRefusedChange: expect.any(Function),
     seedGeometry: undefined,
   });
   expect(client.endZoneEdit).not.toHaveBeenCalled();
@@ -268,6 +270,7 @@ test("a step that states another mode arms the editor again under it, from the s
     color: zoneLevelColors.warning,
     featureId: ZONE_ID,
     mode: "circle",
+    onOutlineRefusedChange: expect.any(Function),
     seedGeometry: proposed,
   });
 });
@@ -290,6 +293,7 @@ test("an undo of a step that moved the mode arms the editor again under the read
     color: zoneLevelColors.warning,
     featureId: ZONE_ID,
     mode: "polygon",
+    onOutlineRefusedChange: expect.any(Function),
     seedGeometry: boxOf(1),
   });
 });
@@ -314,4 +318,102 @@ test("with no zone edit open the hook arms nothing and listens to nothing", () =
   expect(client.beginZoneEdit).not.toHaveBeenCalled();
   expect(client.lockCursor).not.toHaveBeenCalled();
   expect(listening()).toBe(false);
+});
+
+/** tooltipHint reads the second line of the tooltip that follows the pointer. */
+const tooltipHint = (): string | null | undefined =>
+  document.querySelector("[data-edit-tooltip-hint]")?.textContent;
+
+test("a refused outline reads beside the pointer until the next gesture is admitted", () => {
+  const { client } = arrange();
+  const [options] = vi.mocked(client.beginZoneEdit).mock.calls[0] ?? [];
+  expect(tooltipHint()).toBe("Press Enter to finish, Esc to cancel");
+
+  act(() => {
+    options?.onOutlineRefusedChange?.(true);
+  });
+  expect(tooltipHint()).toBe("The outline can't cross itself");
+
+  act(() => {
+    options?.onOutlineRefusedChange?.(false);
+  });
+  expect(tooltipHint()).toBe("Press Enter to finish, Esc to cancel");
+});
+
+describe("a person's gesture while the co-pilot drives", () => {
+  // The gesture is not taken: the store records nothing of it. So the map is handed back the
+  // store's draft as its gesture ends, and the shape on screen is the shape the edit holds, the
+  // one a save stores and a leave asks about.
+
+  /** reshaping opens a reshape of a saved zone and answers the harness it runs in. */
+  const reshaping = (): Harness => {
+    const harness = arrange(null, false);
+    act(() => {
+      harness.store.getState().beginZoneEdit({
+        intent: "edit",
+        level: "warning",
+        mode: "polygon",
+        seedGeometry: boxOf(0),
+        zoneId: ZONE_ID,
+      });
+    });
+
+    return harness;
+  };
+
+  test("a settled gesture is dropped, and the map is handed back the store's draft", () => {
+    const { client, emit, store } = reshaping();
+    store.getState().setAgentDriving(true);
+
+    emit(frameOf(5, "settled"));
+
+    expect(client.applyZoneDraft).toHaveBeenCalledOnce();
+    expect(client.applyZoneDraft).toHaveBeenCalledWith(boxOf(0));
+    const session = store.getState().zoneEditSession;
+    expect(session?.draft).toEqual(boxOf(0));
+    expect(session?.past).toEqual([]);
+    expect(selectZoneEditDirty(store.getState())).toBe(false);
+  });
+
+  test("the echo of that write is recorded by nothing and hands nothing back", () => {
+    const { client, emit, store } = reshaping();
+    store.getState().setAgentDriving(true);
+    emit(frameOf(5, "settled"));
+
+    // The map reports the write it was handed, as a programmatic draft.
+    emit({ geometry: boxOf(0), mode: "polygon", phase: "settled", programmatic: true });
+
+    expect(client.applyZoneDraft).toHaveBeenCalledOnce();
+    expect(store.getState().zoneEditSession?.past).toEqual([]);
+  });
+
+  test("a drag in progress is left to the pointer, and handed back once it ends", () => {
+    const { client, emit, store } = reshaping();
+    store.getState().setAgentDriving(true);
+
+    for (let step = 1; step <= DRAG_FRAMES; step += 1) {
+      emit(frameOf(step, "live"));
+    }
+    expect(client.applyZoneDraft).not.toHaveBeenCalled();
+
+    emit(frameOf(DRAG_FRAMES, "settled"));
+    expect(client.applyZoneDraft).toHaveBeenCalledOnce();
+    expect(client.applyZoneDraft).toHaveBeenCalledWith(boxOf(0));
+  });
+
+  test("the co-pilot's own writes are never handed back", () => {
+    const { client, emit, store } = reshaping();
+    store.getState().setAgentDriving(true);
+    // A proposal writes the store and the map itself: the map reports it as programmatic.
+    act(() => {
+      store.getState().pushZoneDraft(boxOf(3));
+    });
+
+    emit(frameOf(3, "settled", true));
+    expect(client.applyZoneDraft).not.toHaveBeenCalled();
+
+    // A person's gesture after it is handed back the co-pilot's shape, which the store holds.
+    emit(frameOf(7, "settled"));
+    expect(client.applyZoneDraft).toHaveBeenCalledWith(boxOf(3));
+  });
 });

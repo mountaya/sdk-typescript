@@ -532,6 +532,16 @@ const openingSnapshots = (): CollabEvent[] => [
 ];
 
 /**
+ * arrivalOf is the `presence.join` the editor stream broadcasts as the first stream of `userId`
+ * opens. The local member is `me`, as the viewer of every session here names them.
+ */
+const arrivalOf = (userId: string): CollabEvent => ({
+  connected_at: new Date("2026-01-01T00:00:00Z"),
+  type: "presence.join",
+  user_id: userId,
+});
+
+/**
  * droppingTransport opens an editor stream that delivers `frames` and closes, on a microtask as a
  * read would, for each of its first `drops` opens, and parks every open after them. The cap is what
  * keeps a loop that reopens with no wait at all finite, so a test can count the opens it made.
@@ -615,6 +625,94 @@ describe("a collaboration stream that keeps ending", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(opens()).toBe(2);
+
+    session.dispose();
+  });
+
+  test("a stream that drops right after the member's own arrival waits out the backoff as well", async () => {
+    // The API broadcasts a member's arrival as their first stream opens, and the broadcast reaches
+    // that stream as it reaches every other. The frame follows the snapshots on such an open and
+    // shows no more than they do: read as progress, it would have a stream that sends the three
+    // and drops reopen with no wait at all, on every open.
+    vi.useFakeTimers();
+    const { opens, transport } = droppingTransport(
+      () => [...openingSnapshots(), arrivalOf("me")],
+      10,
+    );
+    const session = new CollabEngine({ bus, ctx, resource: resource, tools: tools, transport });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opens()).toBe(1);
+
+    // The draws of the first two ceilings, at the middle of their range.
+    await vi.advanceTimersByTimeAsync(249);
+    expect(opens()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(opens()).toBe(2);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(opens()).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(opens()).toBe(3);
+
+    session.dispose();
+  });
+
+  test.each([
+    ["another member's arrival", (): CollabEvent[] => [arrivalOf("peer-1")]],
+    [
+      "a frame past the member's own arrival",
+      (): CollabEvent[] => [arrivalOf("me"), { type: "presence.leave", user_id: "peer-1" }],
+    ],
+  ])("a stream that delivered %s reopens at once when it drops", async (_case, frames) => {
+    // The control: a peer's arrival is a frame the stream stayed up to deliver, as any other is,
+    // and the member's own arrival takes nothing from the frames behind it.
+    vi.useFakeTimers();
+    const { opens, transport } = droppingTransport(() => [...openingSnapshots(), ...frames()], 1);
+    const session = new CollabEngine({ bus, ctx, resource: resource, tools: tools, transport });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(opens()).toBe(2);
+
+    session.dispose();
+  });
+
+  test("a viewer that cannot name the member ends no read over an arrival, which then shows no progress", async () => {
+    // The session asks its viewer whose arrival a frame is. Thrown on, a viewer's fault would
+    // reach the transport as the subscriber's own, which ends the stream for good.
+    vi.useFakeTimers();
+    const hand = handTransport();
+    const session = new CollabEngine({
+      bus,
+      ctx: {
+        viewer: {
+          getUserId: () => {
+            throw new Error("the viewer is not ready");
+          },
+        },
+      },
+      resource: resource,
+      tools: tools,
+      transport: hand.transport,
+    });
+
+    session.start();
+    const [open] = hand.editor;
+    for (const event of openingSnapshots()) {
+      open?.onFrame({ event });
+    }
+
+    expect(() => open?.onFrame({ event: arrivalOf("peer-1") })).not.toThrow();
+
+    // An arrival nobody can attribute is no evidence that the stream stays up: the drop behind
+    // it waits the first ceiling's draw, as one behind the member's own arrival does.
+    open?.onClose("ended");
+    await vi.advanceTimersByTimeAsync(249);
+    expect(hand.editor).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hand.editor).toHaveLength(2);
 
     session.dispose();
   });
@@ -2218,6 +2316,23 @@ describe("a lock this session gave back", () => {
     harness.session.dispose();
   });
 
+  test("a release answered 503 naming its wait is asked again once that wait is over", async () => {
+    // SPEC §2 again: the two seconds the 503 names replace the schedule's half-second, with the
+    // draw above them pinned at half.
+    const unavailable = Object.assign(new Error("collab signal: 503"), {
+      retryAfter: 2,
+      status: 503,
+    });
+    const harness = releaseHarness([unavailable, "ok"]);
+
+    await expect(harness.session.releaseLock(entity)).rejects.toBe(unavailable);
+    await vi.advanceTimersByTimeAsync(2_499);
+    expect(harness.releases()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.releases()).toBe(2);
+    harness.session.dispose();
+  });
+
   test.each([403, 404])(
     "is not asked for again after a %i, which no repeat changes",
     async (status) => {
@@ -2912,4 +3027,50 @@ describe("a collaboration stream whose open is refused for a limit", () => {
 
     expect(opened).toHaveLength(1);
   });
+});
+
+describe("a collaboration stream whose events cannot be reached for a moment", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test.each([
+    ["the editor session", "editor"],
+    ["the organization list session", "list"],
+  ] as const)(
+    "%s waits out the Retry-After a 503 names, plus a draw below a second, on every reopen",
+    async (_case, session) => {
+      // The API answers a stream it cannot open for a moment, as while the store behind it fails
+      // over, with a 503 naming one second. The schedule's 250 ms would meet the same answer, and
+      // its ceiling would then double away from the second the API asks for: the named wait
+      // replaces the draw on every reopen, for as long as the answer lasts.
+      vi.useFakeTimers();
+      const unavailable = Object.assign(new Error("collab events: 503"), {
+        retryAfter: 1,
+        status: 503,
+      });
+      const { opens, transport } = failingTransport(unavailable, false);
+      const onError = vi.fn();
+      const engine =
+        session === "editor"
+          ? new CollabEngine({ bus, ctx, onError, resource, tools, transport })
+          : new CollabListEngine({ bus, ctx, onError, organizationId: "org-1", tools, transport });
+
+      engine.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opens()).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(opens()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(opens()).toBe(2);
+
+      // Two minutes on, one reopen every second and a half: the feed never stops on its own.
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(opens()).toBe(82);
+      expect(onError).not.toHaveBeenCalled();
+
+      engine.dispose();
+    },
+  );
 });

@@ -53,7 +53,6 @@ export type {
   AiProviderConfigCreateParams,
   AiProviderConfigUpdateParams,
   AssignableOrganizationRole,
-  BadGatewayResponse,
   BadRequestResponse,
   BillingInfo,
   BillingInfoTaxIdParams,

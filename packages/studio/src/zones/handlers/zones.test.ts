@@ -5,7 +5,12 @@ import ts from "@typescript/typescript6";
 import type { Polygon } from "geojson";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { DataSchema, Zone, ZoneSource } from "@mountaya/client";
+import {
+  type DataSchema,
+  MountayaBadRequestError,
+  type Zone,
+  type ZoneSource,
+} from "@mountaya/client";
 import { createMapClientSpy } from "@mountaya/elements/testing";
 
 import { fakeStudioClient } from "../../../test/clientTestHelpers.js";
@@ -21,6 +26,8 @@ import { fakeStudioUrlSeam } from "../../testing/urlSeam.js";
 import type { StudioCapability } from "../../viewer/rules/capabilities.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";
 import { DEFAULT_ZONE_LEVEL } from "../rules/zoneDefaults.js";
+import { recordZoneDraftChange } from "../rules/zoneDraft.js";
+import { zoneSourceRefusalOf, zoneSourceRefused } from "../rules/zoneSourceRefusal.js";
 
 /**
  * The polygon a zone's feature holds on the wire. A position is at least two numbers there,
@@ -1708,7 +1715,7 @@ test("studio.zone.editCommit attaches the chosen collections best-effort on crea
 test("studio.zone.editCommit on an edit persists the reshaped geometry AND metadata via update", async () => {
   const bus = studioToolBus();
   const draft = {
-    geometry: zoneSpies.polygon,
+    geometry: otherPolygon,
     mode: "polygon" as const,
     phase: "settled" as const,
     programmatic: false,
@@ -1723,6 +1730,8 @@ test("studio.zone.editCommit on an edit persists the reshaped geometry AND metad
     seedGeometry: zoneSpies.polygon,
     zoneId: "zone-1",
   });
+  // The reshape the map reports, recorded as the editing hook records it.
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
 
   const result = await bus.dispatch(ctx, "studio.zone.editCommit", {
     description: "Reworded closure",
@@ -1738,7 +1747,7 @@ test("studio.zone.editCommit on an edit persists the reshaped geometry AND metad
   // metadata the panel's single Save collected: the name, the description and the time
   // window ride the same update, the level off the session.
   const updateParams = sentBody(zoneSpies.updateZone.mock.calls[0]?.[2]);
-  expect(updateParams.geojson).toHaveProperty("geometry", zoneSpies.polygon);
+  expect(updateParams.geojson).toHaveProperty("geometry", otherPolygon);
   expect(updateParams.name).toBe("Col closure north");
   expect(updateParams.description).toBe("Reworded closure");
   expect(updateParams.start_at).toEqual(new Date("2026-01-01T00:00:00Z"));
@@ -1751,7 +1760,7 @@ test("studio.zone.editCommit on an edit persists the reshaped geometry AND metad
   const session = ctx.ui.getState().zoneEditSession;
   expect(session?.zoneId).toBe("zone-1");
   expect(session?.intent).toBe("edit");
-  expect(session?.savedGeometry).toEqual(zoneSpies.polygon);
+  expect(session?.savedGeometry).toEqual(otherPolygon);
   expect(selectZoneEditDirty(ctx.ui.getState())).toBe(false);
   expect(map.endZoneEdit).not.toHaveBeenCalled();
 });
@@ -5651,6 +5660,8 @@ test("studio.zone.editCommit of a reshape sends a ring the editor answers whole 
     seedGeometry: zoneSpies.polygon,
     zoneId: "zone-1",
   });
+  // The reshape the map reports, recorded as the editing hook records it: inside the range.
+  ctx.ui.getState().pushZoneDraft(squareWestOf(171));
   const result = await bus.dispatch(ctx, "studio.zone.editCommit", {
     intent: "edit",
     zoneId: "zone-1",
@@ -6318,4 +6329,329 @@ test("studio.zone.create is refused while a segment edit is armed, and sends not
   expect(result).toMatchObject({ code: "edit-in-progress", ok: false });
   expect(zoneSpies.createZone).not.toHaveBeenCalled();
   expect(ctx.ui.getState().segmentEditSession?.segmentId).toBe("seg-1");
+});
+
+// The refusals the API answers a zone whose outline it cannot store, as it writes them: the
+// first two at the geometry a reader drew, the last at the source an area is computed from.
+const OUTLINE_SENTENCE = "The zone's outline crosses itself or is invalid";
+const INTRICATE_SENTENCE = "The zone's outline is too intricate to be stored: simplify it";
+const SOURCE_SENTENCE =
+  "The area computed from this source cannot be stored as a zone: change its location or range, or draw the zone";
+
+/** outlineRefusal is the 400 the API answers an outline it cannot store, under `sentence`. */
+const outlineRefusal = (operation: string, sentence: string): MountayaBadRequestError =>
+  new MountayaBadRequestError(`${operation}: 400 VALIDATION_FAILED ${sentence}`, 400, [
+    {
+      extensions: { code: "VALIDATION_FAILED" },
+      message: sentence,
+      path: ["request", "body", "geojson", "geometry"],
+    },
+  ]);
+
+/** The two refusals of a drawn outline, each by what the outline does and the API's sentence. */
+const outlineRefusals = [
+  ["crosses itself", OUTLINE_SENTENCE],
+  ["is too intricate", INTRICATE_SENTENCE],
+] as const;
+
+/** sourceRefusal is what the zone's REST calls throw for a source the API refuses. */
+const sourceRefusal = (operation: string): unknown =>
+  zoneSourceRefusalOf(
+    new MountayaBadRequestError(`${operation}: 400 VALIDATION_FAILED ${SOURCE_SENTENCE}`, 400, [
+      {
+        extensions: { code: "VALIDATION_FAILED" },
+        message: SOURCE_SENTENCE,
+        path: ["request", "body", "source"],
+      },
+    ]),
+  );
+
+/** armedDraw arms a draw of `intent` on a context whose map answers a drawn polygon. */
+const armedDraw = async (
+  intent: "create" | "edit",
+  zoneId: string,
+): Promise<{ bus: ReturnType<typeof studioToolBus>; ctx: StudioToolContext }> => {
+  const bus = studioToolBus();
+  const draft = {
+    geometry: zoneSpies.polygon,
+    mode: "polygon" as const,
+    phase: "settled" as const,
+    programmatic: false,
+  };
+  const ctx = makeCtx(
+    ["authenticated", "editor"],
+    createMapClientSpy(vi.fn, { getZoneDraft: () => draft }),
+  );
+  await bus.dispatch(ctx, "studio.zone.editBegin", {
+    intent,
+    level: "warning",
+    mode: "polygon",
+    organizationId: "org-1",
+    seedGeometry: intent === "edit" ? zoneSpies.polygon : undefined,
+    zoneId,
+  });
+
+  return { bus, ctx };
+};
+
+test.each(outlineRefusals)(
+  "a create whose outline %s answers the API's sentence, on a commit and on a direct create",
+  async (_what, sentence) => {
+    const committed = await armedDraw("create", "draft-1");
+    zoneSpies.createZone.mockRejectedValueOnce(outlineRefusal("postZone", sentence));
+    const commit = await committed.bus.dispatch(committed.ctx, "studio.zone.editCommit", {
+      intent: "create",
+      name: "Couloir",
+      organizationId: "org-1",
+      zoneId: "draft-1",
+    });
+
+    expect(commit).toMatchObject({ code: "invalid-input", detail: sentence, ok: false });
+    expect(zoneSourceRefused(commit)).toBe(false);
+    // The draw stays armed on the shape, for the reader to mend and save again.
+    expect(committed.ctx.ui.getState().zoneEditSession?.zoneId).toBe("draft-1");
+
+    zoneSpies.createZone.mockRejectedValueOnce(outlineRefusal("postZone", sentence));
+    const direct = await studioToolBus().dispatch(makeCtx(), "studio.zone.create", {
+      geojson: polygonFeature,
+      level: "info",
+      mode: "polygon",
+      name: "Couloir",
+      organizationId: "org-1",
+    });
+
+    expect(direct).toMatchObject({ code: "invalid-input", detail: sentence, ok: false });
+    expect(zoneSourceRefused(direct)).toBe(false);
+  },
+);
+
+test.each(outlineRefusals)(
+  "an update whose outline %s answers the API's sentence, on a commit and on a direct update",
+  async (_what, sentence) => {
+    const committed = await armedDraw("edit", "zone-1");
+    zoneSpies.updateZone.mockRejectedValueOnce(outlineRefusal("patchZone", sentence));
+    const commit = await committed.bus.dispatch(committed.ctx, "studio.zone.editCommit", {
+      intent: "edit",
+      zoneId: "zone-1",
+    });
+
+    expect(commit).toMatchObject({ code: "invalid-input", detail: sentence, ok: false });
+    expect(zoneSourceRefused(commit)).toBe(false);
+    expect(committed.ctx.ui.getState().zoneEditSession?.zoneId).toBe("zone-1");
+
+    zoneSpies.updateZone.mockRejectedValueOnce(outlineRefusal("patchZone", sentence));
+    const direct = await studioToolBus().dispatch(makeCtx(), "studio.zone.update", {
+      geojson: polygonFeature,
+      zoneId: "zone-1",
+    });
+
+    expect(direct).toMatchObject({ code: "invalid-input", detail: sentence, ok: false });
+    expect(zoneSourceRefused(direct)).toBe(false);
+  },
+);
+
+test("a create and an update the API refuses for their source answer its sentence, and say the source was refused", async () => {
+  zoneSpies.createZone.mockRejectedValueOnce(sourceRefusal("postZone"));
+  const created = await studioToolBus().dispatch(makeCtx(), "studio.zone.create", {
+    level: "info",
+    mode: "polygon",
+    name: "An hour on foot",
+    organizationId: "org-1",
+    source: sourceFixture,
+  });
+
+  expect(created).toMatchObject({ code: "invalid-input", detail: SOURCE_SENTENCE, ok: false });
+  expect(zoneSourceRefused(created)).toBe(true);
+
+  zoneSpies.updateZone.mockRejectedValueOnce(sourceRefusal("patchZone"));
+  const updated = await studioToolBus().dispatch(makeCtx(), "studio.zone.update", {
+    source: sourceFixture,
+    zoneId: "zone-1",
+  });
+
+  expect(updated).toMatchObject({ code: "invalid-input", detail: SOURCE_SENTENCE, ok: false });
+  expect(zoneSourceRefused(updated)).toBe(true);
+});
+
+test("an armed reshape saved with no shape moved sends no area, so a rename never re-sends the outline", async () => {
+  // A zone saved before its outline was held to the rule can still be renamed: the API carries
+  // the stored outline forward unjudged when an update sends none. The mode rides with the area
+  // it describes, so it stays behind with it.
+  let drawn: Polygon = zoneSpies.polygon;
+  const bus = studioToolBus();
+  const ctx = makeCtx(
+    ["authenticated", "editor"],
+    createMapClientSpy(vi.fn, {
+      getZoneDraft: () => ({
+        geometry: drawn,
+        mode: "polygon",
+        phase: "settled",
+        programmatic: false,
+      }),
+    }),
+  );
+  await bus.dispatch(ctx, "studio.zone.editBegin", {
+    intent: "edit",
+    level: "warning",
+    mode: "polygon",
+    seedGeometry: zoneSpies.polygon,
+    zoneId: "zone-1",
+  });
+
+  const renamed = await bus.dispatch(ctx, "studio.zone.editCommit", {
+    intent: "edit",
+    name: "Renamed couloir",
+    zoneId: "zone-1",
+  });
+
+  expect(renamed).toMatchObject({ ok: true });
+  const sent = sentBody(zoneSpies.updateZone.mock.calls[0]?.[2]);
+  expect(sent).toMatchObject({ level: "warning", name: "Renamed couloir" });
+  expect(sent.geojson).toBeUndefined();
+  expect(sent.mode).toBeUndefined();
+  expect(sent.source).toBeUndefined();
+
+  // A reshape is an area to store: the save sends the shape drawn, and its mode with it.
+  drawn = otherPolygon;
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
+  await bus.dispatch(ctx, "studio.zone.editCommit", { intent: "edit", zoneId: "zone-1" });
+
+  const reshaped = sentBody(zoneSpies.updateZone.mock.calls[1]?.[2]);
+  expect(reshaped.geojson).toHaveProperty("geometry", otherPolygon);
+  expect(reshaped.mode).toBe("polygon");
+});
+
+test("an armed reshape dragged out and back is no area to store", async () => {
+  const bus = studioToolBus();
+  const ctx = makeCtx(
+    ["authenticated", "editor"],
+    createMapClientSpy(vi.fn, {
+      getZoneDraft: () => ({
+        geometry: zoneSpies.polygon,
+        mode: "polygon",
+        phase: "settled",
+        programmatic: false,
+      }),
+    }),
+  );
+  await bus.dispatch(ctx, "studio.zone.editBegin", {
+    intent: "edit",
+    level: "warning",
+    mode: "polygon",
+    seedGeometry: zoneSpies.polygon,
+    zoneId: "zone-1",
+  });
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
+  ctx.ui.getState().pushZoneDraft(zoneSpies.polygon);
+
+  await bus.dispatch(ctx, "studio.zone.editCommit", { intent: "edit", zoneId: "zone-1" });
+
+  expect(sentBody(zoneSpies.updateZone.mock.calls[0]?.[2]).geojson).toBeUndefined();
+});
+
+test("a reshape dropped during a co-pilot turn is the shape a later rename saves, and the baseline it settles on", async () => {
+  // A person's reshape while the co-pilot drives records nothing, so the store's draft stays
+  // the saved shape while the map shows the reshape. What is saved is what the map shows.
+  let onMap: Polygon = zoneSpies.polygon;
+  const bus = studioToolBus();
+  const ctx = makeCtx(
+    ["authenticated", "editor"],
+    createMapClientSpy(vi.fn, {
+      getZoneDraft: () => ({
+        geometry: onMap,
+        mode: "polygon",
+        phase: "settled",
+        programmatic: false,
+      }),
+    }),
+  );
+  await bus.dispatch(ctx, "studio.zone.editBegin", {
+    intent: "edit",
+    level: "warning",
+    mode: "polygon",
+    seedGeometry: zoneSpies.polygon,
+    zoneId: "zone-1",
+  });
+
+  ctx.ui.getState().setAgentDriving(true);
+  onMap = otherPolygon;
+  expect(
+    recordZoneDraftChange(ctx.ui, {
+      geometry: otherPolygon,
+      mode: "polygon",
+      phase: "settled",
+      programmatic: false,
+    }),
+  ).toBe("drop");
+  ctx.ui.getState().setAgentDriving(false);
+
+  await bus.dispatch(ctx, "studio.zone.editCommit", {
+    intent: "edit",
+    name: "Renamed couloir",
+    zoneId: "zone-1",
+  });
+
+  const sent = sentBody(zoneSpies.updateZone.mock.calls[0]?.[2]);
+  expect(sent.geojson).toHaveProperty("geometry", otherPolygon);
+  expect(sent.mode).toBe("polygon");
+  expect(sent.name).toBe("Renamed couloir");
+  // The baseline and the draft are the shape that was sent, so nothing reads unsaved.
+  const session = ctx.ui.getState().zoneEditSession;
+  expect(session?.savedGeometry).toEqual(otherPolygon);
+  expect(session?.draft).toEqual(otherPolygon);
+  expect(selectZoneEditDirty(ctx.ui.getState())).toBe(false);
+});
+
+test("a rename of a zone saved at more precision than the map draws sends no area", async () => {
+  // The map draws a position at nine decimals and with no altitude, so it answers the shape of a
+  // zone saved with more of either rounded. That is no shape the reader moved.
+  const precise: Polygon = {
+    coordinates: [
+      [
+        [6.1234567891234, 45, 1200],
+        [6.2, 45.0000000001, 1210],
+        [6.2, 45.1, 1220],
+        [6.1234567891234, 45, 1200],
+      ],
+    ],
+    type: "Polygon",
+  };
+  const drawn: Polygon = {
+    coordinates: [
+      [
+        [6.123456789, 45],
+        [6.2, 45],
+        [6.2, 45.1],
+        [6.123456789, 45],
+      ],
+    ],
+    type: "Polygon",
+  };
+  const bus = studioToolBus();
+  const ctx = makeCtx(
+    ["authenticated", "editor"],
+    createMapClientSpy(vi.fn, {
+      getZoneDraft: () => ({
+        geometry: drawn,
+        mode: "polygon",
+        phase: "settled",
+        programmatic: false,
+      }),
+    }),
+  );
+  await bus.dispatch(ctx, "studio.zone.editBegin", {
+    intent: "edit",
+    level: "warning",
+    mode: "polygon",
+    seedGeometry: precise,
+    zoneId: "zone-1",
+  });
+
+  await bus.dispatch(ctx, "studio.zone.editCommit", {
+    intent: "edit",
+    name: "Renamed couloir",
+    zoneId: "zone-1",
+  });
+
+  expect(sentBody(zoneSpies.updateZone.mock.calls[0]?.[2]).geojson).toBeUndefined();
 });

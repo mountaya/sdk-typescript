@@ -57,7 +57,8 @@ export const refuseReadOnlyItinerary = (ctx: StudioToolContext): ToolFailure | n
  * is a round trip, and the create holds the editor for its span: a segment, waypoint or zone edit
  * begin, a split pick and every verb that would put another itinerary in the editor answer
  * `edit-in-progress: create` until it settles, so the created itinerary always takes the editor
- * as it lands.
+ * as it lands. The create surface it was made from closes as it does, so the panel shows the
+ * itinerary rather than the form ({@link closeCreateSurface}).
  *
  * A scope that takes no itinerary ({@link requireWritableScope}) is refused before anything is
  * written: an organization whose agreement does not include Map Studio answers
@@ -122,6 +123,12 @@ export const createItinerary: StudioToolDefinition<"studio.itinerary.create"> = 
     ctx.ui.getState().setActiveItinerary(created);
     ctx.ui.getState().select(null);
 
+    // The itinerary holds the editor now, so the create surface it was made from closes and the
+    // panel shows it. Left open, the panel would keep the form over it, its Create still spinning
+    // for a create that has landed. One the reader left while the request was out keeps what
+    // they opened.
+    closeCreateSurface(ctx);
+
     // The create has landed. A cache that fails to evict says nothing about it, and reported as
     // the create's failure it would leave the form open on an itinerary that exists.
     await invalidateLanded(api.cache, { kind: "itineraries" });
@@ -145,6 +152,21 @@ export const createItinerary: StudioToolDefinition<"studio.itinerary.create"> = 
 };
 
 /**
+ * closeCreateSurface closes the create surface where it still shows, once a create has landed:
+ * the slot is freed and the url's `creating` key goes with it. The detail key is not written here:
+ * a create that names its itinerary is opened by its caller, and one that names none opens
+ * nothing. A surface the reader opened while the request was out is theirs and stays.
+ */
+const closeCreateSurface = (ctx: StudioToolContext): void => {
+  if (ctx.ui.getState().openContent !== "create") {
+    return;
+  }
+
+  ctx.ui.getState().setOpenContent(null);
+  settleLanded(() => ctx.url?.write({ creating: undefined }));
+};
+
+/**
  * CREATED_UNNAMED is the summary of a create the API made and could not answer again, whose
  * itinerary nothing names ({@link settleCreatedUnnamed}).
  */
@@ -163,10 +185,7 @@ const CREATED_UNNAMED =
  * takes the editor and the url names nothing.
  */
 const settleCreatedUnnamed = async (ctx: StudioToolContext): Promise<void> => {
-  if (ctx.ui.getState().openContent === "create") {
-    ctx.ui.getState().setOpenContent(null);
-    settleLanded(() => ctx.url?.write({ creating: undefined }));
-  }
+  closeCreateSurface(ctx);
 
   settleLanded(() => ctx.map?.refreshItineraryTiles());
 

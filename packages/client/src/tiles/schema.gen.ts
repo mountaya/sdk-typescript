@@ -1710,6 +1710,22 @@ export interface paths {
          *     publishable-key request for a tile outside the organization's zoom bounds
          *     or geographic boundaries is a `400`.
          *
+         *     In `fills`, a zone is one feature for each of its polygons. A feature's
+         *     geometry is that polygon clipped exactly to a window around the tile,
+         *     however intricate it is, from two tiles' width before its square to one
+         *     tile's width past it, -8192 to 8191 in the tile's 4,096-unit coordinates,
+         *     so it may extend past the tile's square and is not the zone's whole
+         *     outline. Draw it clipped to the tile, as a map library does, and take a
+         *     zone's outline from the zone itself, never from a tile. A zone stored
+         *     before outlines were checked on write is checked by Mountaya shortly
+         *     after the release; until it has been, and for good when its outline breaks
+         *     a rule a write now holds it to (a valid polygon, at most 10,000 positions,
+         *     no meridian or parallel crossing it more than 512 times, which a zone
+         *     computed from a source was not held to), it is carried as it is stored and
+         *     approximated where it passes through that window many times. The work of one tile is bounded:
+         *     a tile whose zones take longer than that to draw is the `504` of a spent
+         *     budget.
+         *
          *     A zone drawn from its draft carries its `id`, `name`, `level`, `mode`,
          *     `is_private`, `revision` and `created_by` as properties, and its
          *     `organization_id`, `description`, `start_at` and `end_at` when it has them: a
@@ -1769,7 +1785,15 @@ export interface paths {
          *     zones as a vector source.
          *
          *     Zone tiles carry one source-layer, `fills`, holding each zone's polygon,
-         *     color-coded by severity level (info, warning, danger, resolved).
+         *     color-coded by severity level (info, warning, danger, resolved): one
+         *     feature for each of its polygons, clipped exactly to a window from two
+         *     tiles' width before the tile's square to one past it, so a feature may
+         *     extend past the square and is not the zone's whole outline. A zone stored
+         *     before outlines were checked on write is approximated where it passes
+         *     through that window many times until Mountaya has checked it, shortly
+         *     after the release, and for good when its outline breaks a rule a write now
+         *     holds it to: a valid polygon of at most 10,000 positions that no meridian
+         *     or parallel crosses more than 512 times.
          *
          *     A zone drawn from its draft carries its `id`, `name`, `level`, `mode`,
          *     `is_private`, `revision` and `created_by` as properties, and its
@@ -1898,7 +1922,21 @@ export interface paths {
          *
          *     Zone tiles are returned as vector data. They must be used as a `vector`
          *     source. The tile carries one source-layer, `fills`, holding each zone's
-         *     polygon.
+         *     polygon. A zone is one feature for each of its polygons. A feature's
+         *     geometry is that polygon clipped exactly to a window around the tile,
+         *     however intricate it is, from two tiles' width before its square to one
+         *     tile's width past it, -8192 to 8191 in the tile's 4,096-unit coordinates,
+         *     so it may extend past the tile's square and is not the zone's whole
+         *     outline. Draw it clipped to the tile, as a map library does, and take a
+         *     zone's outline from the zone itself, never from a tile. A zone stored
+         *     before outlines were checked on write is checked by Mountaya shortly
+         *     after the release; until it has been, and for good when its outline breaks
+         *     a rule a write now holds it to (a valid polygon, at most 10,000 positions,
+         *     no meridian or parallel crossing it more than 512 times, which a zone
+         *     computed from a source was not held to), it is carried as it is stored and
+         *     approximated where it passes through that window many times. The work of one tile is bounded:
+         *     a tile whose zones take longer than that to draw is the `504` of a spent
+         *     budget.
          *
          *     A zone drawn from its draft carries its `id`, `name`, `level`, `mode`,
          *     `is_private`, `revision` and `created_by` as properties, and its

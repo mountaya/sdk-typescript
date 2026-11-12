@@ -35,21 +35,23 @@ const studio = vi.hoisted(() => ({
 // renders the prompt children, plus a "drop" button that fires onDrop with the
 // queued files and a "reject" button that fires onReject, so the suite asserts the
 // detection → dispatch path and the rejected-drop Alert, the logic this component
-// owns.
+// owns. Its root states whether the target shows its wait.
 const dropped = vi.hoisted(() => ({ files: [] as FileWithPath[] }));
 
 vi.mock("@mantine/dropzone", () => ({
   Dropzone: Object.assign(
     ({
       children,
+      loading,
       onDrop,
       onReject,
     }: {
       children: ReactNode;
+      loading?: boolean;
       onDrop: (files: FileWithPath[]) => void;
       onReject: () => void;
     }) => (
-      <div>
+      <div data-dropzone-loading={loading === true}>
         {children}
         <button onClick={() => onDrop(dropped.files)} type="button">
           drop
@@ -313,6 +315,24 @@ test("a refused preview is reported at the input step", () => {
   // message never mounts. Without it the dropzone's spinner would stop and the
   // failure would show only in the network tab.
   expect(screen.getByText("Segment limit reached.")).toBeTruthy();
+});
+
+test.each([
+  ["settling", "true"],
+  ["previewing", "true"],
+  ["idle", "false"],
+] as const)("with the import %s, the drop target's wait shows: %s", async (kind, shown) => {
+  // A change of activity at the file step previews the held file again, and the target shows the
+  // wait from the change, before the preview it settles into is sent.
+  const ui = seed();
+  ui.getState().setImportStatus({ kind });
+
+  renderWith(ui);
+  await dropButton();
+
+  expect(
+    document.querySelector("[data-dropzone-loading]")?.getAttribute("data-dropzone-loading"),
+  ).toBe(shown);
 });
 
 test("a stand-in holds the drop target's place until its chunk loads", async () => {

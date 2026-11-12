@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MountayaApiError, MountayaRateLimitError } from "@mountaya/client";
+import { MountayaApiError, MountayaRateLimitError, MountayaServerError } from "@mountaya/client";
 
 import { retryAfterMsOf, statusOf } from "./errorStatus.js";
 
@@ -39,6 +39,15 @@ describe("retryAfterMsOf", () => {
     expect(retryAfterMsOf(refused)).toBe(30_000);
   });
 
+  test("reads the wait a 503 names, in milliseconds", () => {
+    // What the API answers a stream it cannot open for a moment: come back in a second.
+    const unavailable = new MountayaServerError("getAgentRunEvents: 503", 503, [], {
+      retryAfter: 1,
+    });
+
+    expect(retryAfterMsOf(unavailable)).toBe(1_000);
+  });
+
   test("reads it off an error of another copy of the client", () => {
     expect(retryAfterMsOf(Object.assign(new Error("429"), { retryAfter: 2, status: 429 }))).toBe(
       2_000,
@@ -50,7 +59,8 @@ describe("retryAfterMsOf", () => {
     ["a 429 naming a wait of zero", { retryAfter: 0, status: 429 }],
     ["a 429 naming a wait that is no number", { retryAfter: "30", status: 429 }],
     ["a 429 naming an infinite wait", { retryAfter: Number.POSITIVE_INFINITY, status: 429 }],
-    ["another status naming a wait", { retryAfter: 30, status: 503 }],
+    ["a 503 naming no wait", { status: 503 }],
+    ["another status naming a wait", { retryAfter: 30, status: 504 }],
     ["an error no answer produced", new TypeError("Failed to fetch")],
     ["undefined", undefined],
   ])("answers undefined for %s", (_label, error) => {

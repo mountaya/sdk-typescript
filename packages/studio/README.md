@@ -552,8 +552,10 @@ state calls for. The `dispatch` you hand it is typed by the studio's outputs (`Z
 so the form reads a create's answer with no parse of its own. The id of a zone about to be drawn
 comes from the `ids` seam you hand it. Its
 snapshot names the zone it answers for, and the failures it carries (`saveFailure`,
-`previewFailure`, `drawFailure`) never outlive that zone, or the query or the draw they were
-about. What it decides with are rules on the root, `zoneAutoName`, `isZoneMetadataDirty` and
+`sourceFailure`, `previewFailure`, `drawFailure`) never outlive that zone, or the query or the
+draw they were about. A save the API refuses for the reachability query the fields state is
+`sourceFailure`, to show beside those fields, and any other refused save is `saveFailure`. What
+it decides with are rules on the root, `zoneAutoName`, `isZoneMetadataDirty` and
 `zoneSaveRequest`, so a form of your own over your own state reads the same answers without the
 engine. Its commands (`edit`, `save` and the ones beside them) do nothing while nobody
 subscribes, as the conversation engines' do not.

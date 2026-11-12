@@ -76,6 +76,51 @@ test("studio.itinerary.create persists the shell, sets it active, returns the id
   expect(cache.invalidated).toEqual([{ kind: "itineraries" }]);
 });
 
+test("studio.itinerary.create closes the create surface it was made from, so the new itinerary shows", async () => {
+  // Left open, the panel keeps the create form over the itinerary that now holds the editor,
+  // its Create spinning for a create that has landed.
+  const bus = studioToolBus();
+  const url = fakeStudioUrlSeam();
+  const ctx: StudioToolContext = {
+    ...makeApiCtx(["authenticated", "editor"], fakeStudioCache()),
+    url,
+  };
+  await bus.dispatch(ctx, "studio.itinerary.createOpen", {});
+  expect(ctx.ui.getState().openContent).toBe("create");
+  expect(url.read().creating).toBe(true);
+
+  const result = await bus.dispatch(ctx, "studio.itinerary.create", {
+    activityId: "activity-1",
+    name: "Chamonix loop",
+  });
+
+  expect(result).toMatchObject({ data: { itineraryId: "itin-new" }, ok: true });
+  expect(ctx.ui.getState().openContent).toBeNull();
+  expect(ctx.ui.getState().activeItinerary?.id).toBe("itin-new");
+  expect(url.read().creating).toBeUndefined();
+});
+
+test("studio.itinerary.create leaves a surface the reader opened while it was out", async () => {
+  // The reader left the create surface for another while the request was out: what they opened
+  // stays, and the url keeps naming it.
+  const bus = studioToolBus();
+  const url = fakeStudioUrlSeam();
+  const ctx: StudioToolContext = {
+    ...makeApiCtx(["authenticated", "editor"], fakeStudioCache()),
+    url,
+  };
+  ctx.ui.getState().setOpenContent("import");
+
+  const result = await bus.dispatch(ctx, "studio.itinerary.create", {
+    activityId: "activity-1",
+    name: "Chamonix loop",
+  });
+
+  expect(result).toMatchObject({ data: { itineraryId: "itin-new" }, ok: true });
+  expect(ctx.ui.getState().openContent).toBe("import");
+  expect(url.written).toEqual([]);
+});
+
 test("studio.itinerary.create refuses an organization whose agreement does not include Map Studio, and writes nothing", async () => {
   const bus = studioToolBus();
   const cache = fakeStudioCache();

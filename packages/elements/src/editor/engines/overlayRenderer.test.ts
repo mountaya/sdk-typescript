@@ -53,6 +53,9 @@ class FakeMap {
   readonly sources = new Map<string, unknown>();
   readonly images = new Set<string>();
   readonly firedEvents: Array<{ error: Error; type: string }> = [];
+  // What each badge pass asked the renderer for, so a test reads the layers and the filter
+  // the badges were read under.
+  readonly queries: Array<{ filter?: unknown; layers?: readonly string[] }> = [];
   zoom = 14;
 
   isStyleLoaded(): boolean {
@@ -77,11 +80,25 @@ class FakeMap {
     return this.sources.get(id);
   }
 
+  /**
+   * Whether the style is a new one still loading, as it is between a base-map switch's
+   * `setStyle` and its `style.load`: MapLibre refuses a source added or removed then.
+   */
+  styleLoading = false;
+
   addSource(id: string, source: unknown): void {
+    if (this.styleLoading) {
+      throw new Error("Style is not done loading.");
+    }
+
     this.sources.set(id, source);
   }
 
   removeSource(id: string): void {
+    if (this.styleLoading) {
+      throw new Error("Style is not done loading.");
+    }
+
     this.sources.delete(id);
   }
 
@@ -131,24 +148,86 @@ class FakeMap {
   }
 
   triggerRepaint(): void {}
+
+  // The slice a badge pass reads: a canvas with a size, a north-up camera over the equator to
+  // unproject its corners with, every tile in, and no zone on screen.
+  getCanvas(): { clientHeight: number; clientWidth: number } {
+    return { clientHeight: 600, clientWidth: 800 };
+  }
+
+  unproject([x, y]: [number, number]): { lat: number; lng: number } {
+    return { lat: (300 - y) / 1000, lng: (x - 400) / 1000 };
+  }
+
+  isSourceLoaded(): boolean {
+    return true;
+  }
+
+  getTerrain(): null {
+    return null;
+  }
+
+  queryRenderedFeatures(query: { filter?: unknown; layers?: readonly string[] }): unknown[] {
+    this.queries.push(query);
+
+    return [];
+  }
 }
 
 const asMap = (fake: FakeMap): MapLibreMap => fake as unknown as MapLibreMap;
 
 /**
- * FakeEvents stubs the slice of MapEventEngine the renderer drives: `on` records layer and
- * map-level subscriptions, `setMissingImageResolver` records the construct-time sprite
+ * FakeEvents stubs the slice of MapEventEngine the renderer drives: `on` holds layer and
+ * map-level subscriptions and answers the unsubscribe of each, `fire` calls the ones held for
+ * an event as the renderer would, `setMissingImageResolver` records the construct-time sprite
  * resolver, and `afterStyleLoad` runs its callback SYNCHRONOUSLY so a test reads the
  * post-add layer state without awaiting a style-load event: the renderer batches every
  * source/layer write behind it.
  */
 class FakeEvents {
-  on = vi.fn();
+  private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+
+  on = vi.fn((type: string, listener: (event: unknown) => void): (() => void) => {
+    const held = this.listeners.get(type) ?? new Set();
+    this.listeners.set(type, held);
+    held.add(listener);
+
+    return () => {
+      held.delete(listener);
+    };
+  });
+
+  fire(type: string, event: unknown = {}): void {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event);
+    }
+  }
 
   setMissingImageResolver = vi.fn<(resolver: (id: string) => void | Promise<void>) => void>();
 
+  /** Whether a base-map switch is on its way: work asked for the style waits for the new one. */
+  reloading = false;
+
+  private readonly held: (() => void)[] = [];
+
   afterStyleLoad(fn: () => void): void {
-    fn();
+    if (this.reloading) {
+      this.held.push(fn);
+    } else {
+      fn();
+    }
+  }
+
+  isStyleReloading(): boolean {
+    return this.reloading;
+  }
+
+  /** styleLoaded ends the switch and runs what waited for it, in order. */
+  styleLoaded(): void {
+    this.reloading = false;
+    for (const fn of this.held.splice(0)) {
+      fn();
+    }
   }
 }
 
@@ -204,7 +283,9 @@ const FLOW_SUFFIX = "__direction-flow";
 const CHEVRON_SUFFIX = "__direction-chevron";
 const EDIT_GHOST_SUFFIX = "__edit-ghost";
 const ZONE_STRIPE_SUFFIX = "__zone-stripe";
-const ZONE_CLOCK_SUFFIX = "__zone-clock";
+// The one source and the one layer the clock badges of every zone source are drawn on.
+const ZONE_BADGE_SOURCE = "zone-clock-badges";
+const ZONE_BADGE_LAYER = "zone-clock-badges-icon";
 
 /**
  * settle waits until every slot write `renderer` has queued has landed.
@@ -232,24 +313,25 @@ const settle = async (renderer: OverlayRenderer): Promise<void> => {
 
 /**
  * zoneFillSource builds a vector tile source carrying one zone fill layer, the shape the
- * synthetic stripe fill and clock badge are attached beside.
+ * synthetic stripe fill is attached beside and the clock badges are read off. The layer is named
+ * for its source, so two zone sources mounted together hold two layers.
  */
-const zoneFillSource = (): TileSchema.TileSource => ({
-  id: "zones",
+const zoneFillSource = (id = "zones", layerId = "zone-fills"): TileSchema.TileSource => ({
+  id,
   layers: [
     {
-      id: "zone-fills",
+      id: layerId,
       key: "zone-fill",
       layout: null,
       paint: null,
-      source: "zones",
+      source: id,
       source_layer: ZONE_FILL_SOURCE_LAYER,
       type: "fill",
       zoom_max: 22,
       zoom_min: 0,
     },
   ],
-  tiles: ["https://tiles.example/zones/{z}/{x}/{y}"],
+  tiles: [`https://tiles.example/${id}/{z}/{x}/{y}`],
   type: "vector",
   zoom_max: 22,
   zoom_min: 0,
@@ -474,15 +556,16 @@ describe("OverlayRenderer direction indicators", () => {
   });
 
   test("removing a source takes its companion layers off before the source they bind", async () => {
-    // A zone source grows two companions the manifest does not carry (the diagonal-stripe
-    // fill and the clock badge) and both bind the manifest's own vector source. MapLibre
-    // refuses to remove a source a layer still references, so the teardown has to reach them
-    // by id: the source list alone cannot name them.
+    // A zone source grows a companion the manifest does not carry, the diagonal-stripe fill,
+    // and it binds the manifest's own vector source. MapLibre refuses to remove a source a
+    // layer still references, so the teardown has to reach it by id: the source list alone
+    // cannot name it. The clock badges bind a source of the renderer's own, and go with the
+    // last zone source.
     renderer.addTileSources([zoneFillSource()]);
     await settle(renderer);
 
     expect(fake.layers.has(`zone-fills${ZONE_STRIPE_SUFFIX}`)).toBe(true);
-    expect(fake.layers.has(`zone-fills${ZONE_CLOCK_SUFFIX}`)).toBe(true);
+    expect(fake.layers.has(ZONE_BADGE_LAYER)).toBe(true);
 
     const order: string[] = [];
     vi.spyOn(fake, "removeLayer").mockImplementation((id: string) => {
@@ -497,12 +580,13 @@ describe("OverlayRenderer direction indicators", () => {
     renderer.removeTileSources(["zones"]);
     await settle(renderer);
 
-    // Both companions come off, and both come off ahead of the source.
+    // The companion comes off ahead of the source, and the badge layer ahead of its own.
     expect(order.indexOf(`layer:zone-fills${ZONE_STRIPE_SUFFIX}`)).toBeLessThan(
       order.indexOf("source:zones"),
     );
-    expect(order.indexOf(`layer:zone-fills${ZONE_CLOCK_SUFFIX}`)).toBeLessThan(
-      order.indexOf("source:zones"),
+    expect(order.indexOf(`layer:${ZONE_BADGE_LAYER}`)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(`layer:${ZONE_BADGE_LAYER}`)).toBeLessThan(
+      order.indexOf(`source:${ZONE_BADGE_SOURCE}`),
     );
     expect(fake.layers.size).toBe(0);
     expect(fake.sources.size).toBe(0);
@@ -546,15 +630,160 @@ describe("OverlayRenderer zone time styling", () => {
       renderer.addTileSources([zoneFillSource()]);
       await settle(renderer);
 
-      const clock = fake.layers.get(`zone-fills${ZONE_CLOCK_SUFFIX}`);
-      const numbers = (JSON.stringify(clock?.filter ?? null).match(/\d+/g) ?? []).map(Number);
+      const stripe = fake.layers.get(`zone-fills${ZONE_STRIPE_SUFFIX}`);
+      const numbers = (JSON.stringify(stripe?.filter ?? null).match(/\d+/g) ?? []).map(Number);
 
-      expect(clock).toBeDefined();
+      expect(stripe).toBeDefined();
       expect(numbers).toContain(1_700_000_000);
       expect(numbers).not.toContain(1_700_000_000_999);
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("OverlayRenderer zone clock badges", () => {
+  let fake: FakeMap;
+  let events: FakeEvents;
+  let renderer: OverlayRenderer;
+
+  beforeEach(() => {
+    fake = new FakeMap();
+    events = new FakeEvents();
+    renderer = new OverlayRenderer(createMountayaMapDouble(asMap(fake)), asEvents(events));
+  });
+
+  /** The filter and the layers the last badge pass read the zones under. */
+  const lastQuery = (): { filter?: unknown; layers?: readonly string[] } | undefined =>
+    fake.queries[fake.queries.length - 1];
+
+  test("lays no symbol out on the zones' tiles: the badges are one layer on a source of the renderer's own", async () => {
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+
+    // A symbol on the `fills` source-layer is laid out once per polygon per tile: several
+    // badges for a zone across several tiles, and none inside a tile a zone covers.
+    const symbolsOnTiles = [...fake.layers.values()].filter(
+      (layer) => layer.type === "symbol" && layer["source-layer"] === ZONE_FILL_SOURCE_LAYER,
+    );
+    expect(symbolsOnTiles).toEqual([]);
+
+    const badges = fake.layers.get(ZONE_BADGE_LAYER);
+    expect(badges?.type).toBe("symbol");
+    expect(badges?.source).toBe(ZONE_BADGE_SOURCE);
+    expect(badges?.layout?.["icon-image"]).toBe("zone-clock");
+    expect(fake.sources.get(ZONE_BADGE_SOURCE)).toMatchObject({ type: "geojson" });
+  });
+
+  test("draws the badges of every zone source on the one layer, however many are mounted", async () => {
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+    renderer.addTileSources([zoneFillSource("collection", "collection-fills")]);
+    await settle(renderer);
+
+    // One layer for both: a zone two sources draw is badged once. Where it stacks is read
+    // back off a map that models the insert anchor, in viewClient.test.ts.
+    expect(fake.getLayersOrder().filter((id) => id === ZONE_BADGE_LAYER)).toHaveLength(1);
+    expect(fake.layers.has(`zone-fills${ZONE_STRIPE_SUFFIX}`)).toBe(true);
+    expect(fake.layers.has(`collection-fills${ZONE_STRIPE_SUFFIX}`)).toBe(true);
+  });
+
+  test("reads the badges off the fill layer of every zone source mounted", async () => {
+    renderer.addTileSources([zoneFillSource(), zoneFillSource("collection", "collection-fills")]);
+    await settle(renderer);
+
+    events.fire("render");
+
+    expect(lastQuery()?.layers).toEqual(["zone-fills", "collection-fills"]);
+  });
+
+  test("badges the zones the stripes mark: the same filter, at the reference instant the host sets", async () => {
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+
+    renderer.setZoneTimeReference(1_234_567);
+    events.fire("render");
+
+    const stripes = fake.layers.get(`zone-fills${ZONE_STRIPE_SUFFIX}`)?.filter;
+    expect(JSON.stringify(stripes)).toContain("1234567");
+    expect(lastQuery()?.filter).toEqual(stripes);
+  });
+
+  test("badges no zone under edit, and badges it again once the edit ends", async () => {
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+
+    renderer.setEditedZone("zone-1");
+    events.fire("render");
+
+    const excluded = ["!=", ["get", "id"], "zone-1"];
+    expect(JSON.stringify(lastQuery()?.filter)).toContain(JSON.stringify(excluded));
+    expect(lastQuery()?.filter).toEqual(fake.layers.get(`zone-fills${ZONE_STRIPE_SUFFIX}`)?.filter);
+
+    renderer.setEditedZone(null);
+    events.fire("render");
+
+    expect(JSON.stringify(lastQuery()?.filter)).not.toContain(JSON.stringify(excluded));
+  });
+
+  test("keeps the badge layer while a zone source is left, and takes it off with the last", async () => {
+    renderer.addTileSources([zoneFillSource(), zoneFillSource("collection", "collection-fills")]);
+    await settle(renderer);
+
+    renderer.removeTileSources(["zones"]);
+    await settle(renderer);
+    expect(fake.layers.has(ZONE_BADGE_LAYER)).toBe(true);
+    events.fire("render");
+    expect(lastQuery()?.layers).toEqual(["collection-fills"]);
+
+    renderer.removeTileSources(["collection"]);
+    await settle(renderer);
+    expect(fake.layers.has(ZONE_BADGE_LAYER)).toBe(false);
+    expect(fake.sources.has(ZONE_BADGE_SOURCE)).toBe(false);
+  });
+
+  test("draws no badge layer for a source that carries no zone", async () => {
+    renderer.addTileSources([itinerarySource([lineLayer("line-a")])]);
+    await settle(renderer);
+
+    expect(fake.layers.has(ZONE_BADGE_LAYER)).toBe(false);
+    expect(fake.sources.has(ZONE_BADGE_SOURCE)).toBe(false);
+  });
+
+  test("throws nothing on a zone time tick or an edited zone while a base-map switch loads, and badges again once it has", async () => {
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+
+    // The switch: the new style holds none of the renderer's own layers or sources yet, and
+    // refuses a source until it has loaded.
+    fake.layers.delete(ZONE_BADGE_LAYER);
+    fake.sources.delete(ZONE_BADGE_SOURCE);
+    fake.styleLoading = true;
+    events.reloading = true;
+
+    expect(() => renderer.setZoneTimeReference(1_234_567)).not.toThrow();
+    expect(() => renderer.setEditedZone("zone-1")).not.toThrow();
+    expect(() => events.fire("render")).not.toThrow();
+
+    fake.styleLoading = false;
+    events.styleLoaded();
+    events.fire("render");
+
+    expect(fake.layers.has(ZONE_BADGE_LAYER)).toBe(true);
+    expect(fake.sources.has(ZONE_BADGE_SOURCE)).toBe(true);
+    const filter = JSON.stringify(lastQuery()?.filter);
+    expect(filter).toContain("1234567");
+    expect(filter).toContain(JSON.stringify(["!=", ["get", "id"], "zone-1"]));
+  });
+
+  test("takes the badges off as it is disposed", async () => {
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+
+    renderer.dispose();
+
+    expect(fake.layers.has(ZONE_BADGE_LAYER)).toBe(false);
+    expect(fake.sources.has(ZONE_BADGE_SOURCE)).toBe(false);
   });
 });
 

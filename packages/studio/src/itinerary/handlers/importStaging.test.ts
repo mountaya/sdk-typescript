@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { MountayaConflictError } from "@mountaya/client";
-import { createMapClientSpy } from "@mountaya/elements/testing";
+import { activityCatalog, createMapClientSpy } from "@mountaya/elements/testing";
 
 import { fakeStudioClient } from "../../../test/clientTestHelpers.js";
 import { hostWriteScope, LAPSED_ORGANIZATION_ID } from "../../../test/editorTestHelpers.js";
@@ -14,6 +14,7 @@ import {
 } from "../../../test/importTestHelpers.js";
 import { makeItinerary } from "../../../test/itineraryTestHelpers.js";
 import { catalogFixture } from "../../../test/suggestTestHelpers.js";
+import { manualClock } from "../../seams/rules/clock.js";
 import { studioToolBus } from "../../testing/studio.js";
 import { fakeStudioUrlSeam } from "../../testing/urlSeam.js";
 
@@ -113,8 +114,10 @@ test("studio.itinerary.import.setActivity re-previews from the retained source u
   importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
   const bus = studioToolBus();
   const { api } = makeApi(catalogFixture());
+  const clock = manualClock();
   const ctx = makeCtx({ api });
   ctx.bus = bus;
+  ctx.clock = clock;
   await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
   // Land a first preview from a file, then edit the name so the test can prove the
   // name survives the activity change.
@@ -123,9 +126,14 @@ test("studio.itinerary.import.setActivity re-previews from the retained source u
   ctx.ui.getState().setImportName("Annecy loop");
   importSpies.previewItineraryImport.mockClear();
 
-  const result = await bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
+  const answer = bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
     activityId: "hiking-and-trail",
   });
+  // The change is on the session at once; its preview is sent once the options have settled.
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.activityId).toBe("act-hike"));
+  expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+  clock.advance(1_000);
+  const result = await answer;
 
   expect(result.ok).toBe(true);
   // The slug is RESOLVED to its catalog id before anything stores or routes on
@@ -141,6 +149,88 @@ test("studio.itinerary.import.setActivity re-previews from the retained source u
   expect(ctx.ui.getState().importSession?.draft).not.toBeNull();
   expect(ctx.ui.getState().importSession?.name).toBe("Annecy loop");
   expect(ctx.ui.getState().importSession?.file).toBe(file);
+});
+
+/** PAST_THE_SETTLE_MS is longer than a change of option waits before its preview is sent. */
+const PAST_THE_SETTLE_MS = 1_000;
+
+/**
+ * stagedOnHike stages a draft for `act-hike` on an open import that already names it, its waits
+ * on a clock the test advances, and clears the preview spy.
+ */
+const stagedOnHike = async () => {
+  // The preview answers for the activity it was asked for, as the API does.
+  importSpies.previewItineraryImport.mockResolvedValue({
+    ...previewFixture(),
+    activity_id: "act-hike",
+  });
+  const bus = studioToolBus();
+  const { api } = makeApi(catalogFixture());
+  const clock = manualClock();
+  const ctx = makeCtx({ api });
+  ctx.bus = bus;
+  ctx.clock = clock;
+  await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+  ctx.ui.getState().setImportActivity("act-hike");
+  await bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+    activityId: "act-hike",
+    file: trackFile(),
+    provider: "gpx",
+  });
+  importSpies.previewItineraryImport.mockClear();
+
+  return { bus, clock, ctx };
+};
+
+test("studio.itinerary.import.setActivity to the activity the session holds sends no preview and writes no status", async () => {
+  // Named by its slug, it resolves to the id the session holds: nothing changes, so nothing is
+  // previewed, and a status written here would stop a preview the session already waits on.
+  const { bus, clock, ctx } = await stagedOnHike();
+  const standing = ctx.ui.getState().importSession?.status;
+
+  const answer = bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
+    activityId: "hiking-and-trail",
+  });
+  // Run out any settle the verb started, once it has answered or moved the status.
+  let answered = false;
+  void answer.then(() => {
+    answered = true;
+  });
+  await vi.waitFor(() =>
+    expect(answered || ctx.ui.getState().importSession?.status !== standing).toBe(true),
+  );
+  clock.advance(PAST_THE_SETTLE_MS);
+  const result = await answer;
+
+  expect(result).toMatchObject({ ok: true });
+  expect(ctx.ui.getState().importSession?.status).toBe(standing);
+  expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+});
+
+test("studio.itinerary.import.setActivity to the activity a refused preview was asked for previews again", async () => {
+  // The staging chooser shows the activity of the draft that stands once a preview is refused,
+  // so picking the refused activity again is how a reader retries.
+  const { bus, clock, ctx } = await stagedOnHike();
+  ctx.ui.getState().setImportDraft({
+    activityId: "act-1",
+    segments: ctx.ui.getState().importSession?.draft?.segments ?? [],
+    waypoints: [],
+  });
+  ctx.ui.getState().setImportStatus({ kind: "error", message: "Rate limit exceeded." });
+
+  const answer = bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
+    activityId: "act-hike",
+  });
+  await vi.waitFor(() =>
+    expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "settling" }),
+  );
+  clock.advance(PAST_THE_SETTLE_MS);
+
+  await expect(answer).resolves.toMatchObject({ ok: true });
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ activityId: "act-hike" }),
+  );
 });
 
 test("studio.itinerary.import.setActivity records the activity without previewing when nothing was submitted yet", async () => {
@@ -737,6 +827,71 @@ test("a second studio.itinerary.import.confirm while the first is out is refused
   expect((await first).ok).toBe(true);
 });
 
+test.each([
+  { phase: "settles", waited: 300 },
+  { phase: "is previewed", waited: PAST_THE_SETTLE_MS },
+])(
+  "studio.itinerary.import.confirm while a changed activity $phase answers conflict and sends nothing, and confirms the draft its preview lands",
+  async ({ waited }) => {
+    // The draft on screen is the one the pending preview replaces: created now, it would carry
+    // the activity the reader has just changed away from.
+    let landPreview: (preview: ReturnType<typeof previewFixture>) => void = () => undefined;
+    importSpies.previewItineraryImport
+      .mockResolvedValueOnce(previewFixture())
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            landPreview = resolve;
+          }),
+      );
+    importSpies.confirmItineraryImport.mockResolvedValueOnce(createdItinerary());
+    const bus = studioToolBus();
+    const { api } = makeApi(catalogFixture());
+    const clock = manualClock();
+    const ctx = makeCtx({ api });
+    ctx.bus = bus;
+    ctx.clock = clock;
+    await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+    await bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+      file: trackFile(),
+      provider: "gpx",
+    });
+    ctx.ui.getState().setImportName("Imported loop");
+    expect(ctx.ui.getState().importSession?.draft?.activityId).toBe("act-1");
+
+    const change = bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
+      activityId: "hiking-and-trail",
+    });
+    await vi.waitFor(() => expect(ctx.ui.getState().importSession?.activityId).toBe("act-hike"));
+    clock.advance(waited);
+    if (waited >= PAST_THE_SETTLE_MS) {
+      await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(2));
+    }
+
+    const refused = await bus.dispatch(ctx, "studio.itinerary.import.confirm", {});
+
+    expect(refused).toMatchObject({ code: "conflict", ok: false });
+    expect(refused.ok ? "" : refused.error).toContain("preview");
+    expect(importSpies.confirmItineraryImport).not.toHaveBeenCalled();
+    // The refusal writes nothing: the preview it waits on still lands.
+    expect(ctx.ui.getState().importSession?.draft?.activityId).toBe("act-1");
+
+    clock.advance(PAST_THE_SETTLE_MS);
+    await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(2));
+    landPreview({ ...previewFixture(), activity_id: "act-hike" });
+    await expect(change).resolves.toMatchObject({ ok: true });
+
+    expect(await bus.dispatch(ctx, "studio.itinerary.import.confirm", {})).toMatchObject({
+      ok: true,
+    });
+    expect(importSpies.confirmItineraryImport).toHaveBeenCalledTimes(1);
+    expect(importSpies.confirmItineraryImport).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ activity_id: "act-hike" }),
+    );
+  },
+);
+
 /**
  * stagedImportOver stages the preview fixture's draft over `itin-1`, open in the editor, and
  * names it, so a confirm has everything it asks for and the create answers `itin-imported`.
@@ -970,3 +1125,242 @@ test("while studio.itinerary.import.confirm is out a write to the draft it sent 
   expect(await confirming).toMatchObject({ data: { itineraryId: "itin-imported" }, ok: true });
   expect(ctx.ui.getState().importSession).toBeNull();
 });
+
+/** answerFor stands in for a preview that answers for the activity it was asked for. */
+const answerFor = async (_client: unknown, input: { activityId?: string | null | undefined }) => ({
+  ...previewFixture(),
+  activity_id: input.activityId ?? "act-1",
+});
+
+/**
+ * stagedOnTwoActivities stages a draft for `act-1` over `itin-1`, in a catalog that also holds
+ * `act-2`, with its waits on a clock the test advances, as the review's probes stage it: the
+ * preview names its activity and no granularity, and the session names no activity of its own.
+ */
+const stagedOnTwoActivities = async () => {
+  const bus = studioToolBus();
+  const { api } = makeApi(
+    activityCatalog(
+      [
+        { id: "act-1", slug: "hiking-and-trail" },
+        { id: "act-2", slug: "road-cycling" },
+      ],
+      "cat-foot",
+    ),
+  );
+  const clock = manualClock();
+  const ctx = makeCtx({ api });
+  ctx.bus = bus;
+  ctx.clock = clock;
+  ctx.ui.getState().setActiveItinerary(makeItinerary());
+  await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+  importSpies.previewItineraryImport.mockImplementation(answerFor);
+  await bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+    activityId: "act-1",
+    file: trackFile(),
+    provider: "gpx",
+  });
+  await bus.dispatch(ctx, "studio.itinerary.import.setName", { name: "A probe import" });
+  importSpies.previewItineraryImport.mockClear();
+
+  return { bus, clock, ctx };
+};
+
+/** pending holds the signal the change's preview was sent under, once it is out. */
+const pending: { signal: AbortSignal | null } = { signal: null };
+
+/** pendingStopped reads whether the change's preview, once out, was told to stop. */
+const pendingStopped = (): boolean | undefined => pending.signal?.aborted;
+
+test.each([
+  {
+    // The second pick comes 200 ms into the first one's settle.
+    moment: "while the change settles",
+    reach: async (clock: ReturnType<typeof manualClock>, _ctx: ReturnType<typeof makeCtx>) => {
+      clock.advance(200);
+    },
+    sent: 0,
+  },
+  {
+    moment: "while the change's preview is out",
+    reach: async (clock: ReturnType<typeof manualClock>, _ctx: ReturnType<typeof makeCtx>) => {
+      importSpies.previewItineraryImport.mockImplementationOnce(
+        (_client: unknown, input: { signal?: AbortSignal | undefined }) =>
+          new Promise((_resolve, reject) => {
+            pending.signal = input.signal ?? null;
+            input.signal?.addEventListener("abort", () => reject(input.signal?.reason), {
+              once: true,
+            });
+          }),
+      );
+      clock.advance(PAST_THE_SETTLE_MS);
+      await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1));
+    },
+    sent: 1,
+  },
+  {
+    moment: "once the change's preview was refused",
+    reach: async (clock: ReturnType<typeof manualClock>, ctx: ReturnType<typeof makeCtx>) => {
+      importSpies.previewItineraryImport.mockRejectedValueOnce(
+        new Error("postItineraryPreview: 429"),
+      );
+      clock.advance(PAST_THE_SETTLE_MS);
+      await vi.waitFor(() => expect(ctx.ui.getState().importSession?.status.kind).toBe("error"));
+    },
+    sent: 1,
+  },
+])(
+  "picking back the draft's own activity $moment sends no preview, and the draft stands",
+  async ({ reach, sent }) => {
+    // The draft on screen was built for act-1: once the session says act-1 again, it answers for
+    // the choice, so nothing is previewed and what the reader changed on it is kept.
+    pending.signal = null;
+    const { bus, clock, ctx } = await stagedOnTwoActivities();
+    const draft = ctx.ui.getState().importSession?.draft;
+
+    const away = bus.dispatch(ctx, "studio.itinerary.import.setActivity", { activityId: "act-2" });
+    await vi.waitFor(() => expect(ctx.ui.getState().importSession?.activityId).toBe("act-2"));
+    await reach(clock, ctx);
+
+    const standing = ctx.ui.getState().importSession?.status;
+    const back = bus.dispatch(ctx, "studio.itinerary.import.setActivity", { activityId: "act-1" });
+    // Run out any settle the pick started, once it has answered or moved the status.
+    let answered = false;
+    void back.then(() => {
+      answered = true;
+    });
+    await vi.waitFor(() =>
+      expect(answered || ctx.ui.getState().importSession?.status !== standing).toBe(true),
+    );
+    clock.advance(PAST_THE_SETTLE_MS);
+    await away;
+
+    await expect(back).resolves.toMatchObject({ ok: true });
+    expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(sent);
+    // A preview out for act-2 has no reader left, and is told to stop.
+    expect(pendingStopped() ?? true).toBe(true);
+    const session = ctx.ui.getState().importSession;
+    expect(session?.status).toEqual({ kind: "ready" });
+    expect(session?.activityId).toBe("act-1");
+    expect(session?.draft).toBe(draft);
+  },
+);
+
+test("after a refused confirm, setting the granularity the session holds sends no preview and writes nothing", async () => {
+  // A refused confirm leaves the draft on screen built from the session's options: there is
+  // nothing to preview, and the refusal stays said.
+  const { bus, clock, ctx } = await stagedOnTwoActivities();
+  importSpies.confirmItineraryImport.mockRejectedValueOnce(new Error("import confirm: 409"));
+  await expect(bus.dispatch(ctx, "studio.itinerary.import.confirm", {})).resolves.toMatchObject({
+    ok: false,
+  });
+  const refused = ctx.ui.getState().importSession?.status;
+  expect(refused).toMatchObject({ kind: "error" });
+
+  const answer = bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
+    granularity: "auto",
+  });
+  // Run out any settle the verb started, once it has answered or moved the status.
+  let answered = false;
+  void answer.then(() => {
+    answered = true;
+  });
+  await vi.waitFor(() =>
+    expect(answered || ctx.ui.getState().importSession?.status !== refused).toBe(true),
+  );
+  clock.advance(PAST_THE_SETTLE_MS);
+
+  await expect(answer).resolves.toMatchObject({ ok: true });
+  expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+  expect(ctx.ui.getState().importSession?.status).toBe(refused);
+});
+
+/** DraftIds are the ids of the staged draft's first segment and first waypoint. */
+interface DraftIds {
+  readonly segmentId: string;
+  readonly waypointId: string;
+}
+
+test.each(
+  [
+    {
+      input: (ids: DraftIds) => ({ segmentId: ids.segmentId }),
+      verb: "studio.itinerary.import.toggleMode",
+    },
+    {
+      input: (ids: DraftIds) => ({ modes: [{ mode: "linestring", segmentId: ids.segmentId }] }),
+      verb: "studio.itinerary.import.setSegmentModes",
+    },
+    {
+      input: (ids: DraftIds) => ({
+        itineraryId: "itin-1",
+        name: "Ridge",
+        segmentId: ids.segmentId,
+      }),
+      verb: "studio.itinerary.segment.rename",
+    },
+    {
+      input: (ids: DraftIds) => ({
+        itineraryId: "itin-1",
+        name: "Refuge",
+        waypointId: ids.waypointId,
+      }),
+      verb: "studio.itinerary.waypoint.rename",
+    },
+    {
+      input: () => ({
+        color: "#2196f3",
+        icon: "droplet",
+        itineraryId: "itin-1",
+        lngLat: [6.5, 45.5],
+        mode: "point",
+        name: "Lost",
+      }),
+      verb: "studio.itinerary.waypoint.create",
+    },
+    {
+      input: () => ({ itineraryId: "itin-1", name: "Renamed loop" }),
+      verb: "studio.itinerary.rename",
+    },
+  ].flatMap((row) => [
+    { ...row, phase: "settles" },
+    { ...row, phase: "is previewed" },
+  ]),
+)(
+  "$verb while a changed activity $phase answers conflict and writes nothing",
+  async ({ input, phase, verb }) => {
+    // The preview rebuilds the draft from scratch as it lands: a write made to the draft it
+    // replaces would answer `ok` and be gone.
+    const { bus, clock, ctx } = await stagedOnTwoActivities();
+    importSpies.previewItineraryImport.mockImplementationOnce(
+      (_client: unknown, request: { signal?: AbortSignal | undefined }) =>
+        new Promise((_resolve, reject) => {
+          request.signal?.addEventListener("abort", () => reject(request.signal?.reason), {
+            once: true,
+          });
+        }),
+    );
+    void bus.dispatch(ctx, "studio.itinerary.import.setActivity", { activityId: "act-2" });
+    await vi.waitFor(() =>
+      expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "settling" }),
+    );
+    if (phase === "is previewed") {
+      clock.advance(PAST_THE_SETTLE_MS);
+      await vi.waitFor(() =>
+        expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "previewing" }),
+      );
+    }
+    const standing = ctx.ui.getState().importSession;
+    const ids: DraftIds = {
+      segmentId: standing?.draft?.segments[0]?.id ?? "",
+      waypointId: standing?.draft?.waypoints[0]?.id ?? "",
+    };
+
+    const result = await bus.dispatchUnsafe(ctx, verb, input(ids));
+
+    expect(result).toMatchObject({ code: "conflict", ok: false });
+    expect(result.ok ? "" : result.error).toContain("preview");
+    expect(ctx.ui.getState().importSession?.draft).toBe(standing?.draft);
+    expect(ctx.ui.getState().importSession?.name).toBe("A probe import");
+  },
+);

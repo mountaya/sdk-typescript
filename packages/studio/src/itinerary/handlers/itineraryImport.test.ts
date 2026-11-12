@@ -1,13 +1,23 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { MountayaBadRequestError } from "@mountaya/client";
+import { MountayaBadRequestError, MountayaRateLimitError } from "@mountaya/client";
 import { createMapClientSpy } from "@mountaya/elements/testing";
 
-import { makeApi, makeCtx, previewFixture, trackFile } from "../../../test/importTestHelpers.js";
+import {
+  createdItinerary,
+  makeApi,
+  makeCtx,
+  previewFixture,
+  trackFile,
+} from "../../../test/importTestHelpers.js";
 import { makeItinerary, makeSegment } from "../../../test/itineraryTestHelpers.js";
 import { catalogFixture } from "../../../test/suggestTestHelpers.js";
+import type { StudioToolInputs, StudioToolOutputs } from "../../bus/contracts/studioTools.js";
+import type { ToolResultOf } from "../../bus/rules/types.js";
+import { manualClock } from "../../seams/rules/clock.js";
 import { studioToolBus } from "../../testing/studio.js";
 import { fakeStudioUrlSeam } from "../../testing/urlSeam.js";
+import type { StudioToolContext } from "../../viewer/rules/context.js";
 import { leaveDraftSurface } from "./surfaceOpen.js";
 
 // submitPreview binds the import adapter at module load, so stub just
@@ -226,8 +236,10 @@ test("studio.itinerary.import.setGranularity reshapes the preview from the retai
   importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
   const bus = studioToolBus();
   const { api } = makeApi();
+  const clock = manualClock();
   const ctx = makeCtx({ api });
   ctx.bus = bus;
+  ctx.clock = clock;
   await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
   // Land a first preview from a file, then edit the name so the test can prove the
   // name survives the toggle.
@@ -236,9 +248,14 @@ test("studio.itinerary.import.setGranularity reshapes the preview from the retai
   ctx.ui.getState().setImportName("Annecy loop");
   importSpies.previewItineraryImport.mockClear();
 
-  const result = await bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
+  const answer = bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
     granularity: "single",
   });
+  // The change is on the session at once; its preview is sent once the options have settled.
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.granularity).toBe("single"));
+  expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+  clock.advance(PAST_THE_SETTLE_MS);
+  const result = await answer;
 
   expect(result.ok).toBe(true);
   expect(ctx.ui.getState().importSession?.granularity).toBe("single");
@@ -328,6 +345,422 @@ const deferred = <T>() => {
 
   return { promise, ...settle };
 };
+
+/** PAST_THE_SETTLE_MS is longer than a change of option waits before its preview is sent. */
+const PAST_THE_SETTLE_MS = 1_000;
+
+/**
+ * untilAborted stands in for a preview the transport is still sending: it never answers, and it
+ * rejects with the signal's own reason once the request is told to stop, as the client does.
+ */
+const untilAborted = (_client: unknown, input: { signal?: AbortSignal | undefined }) =>
+  new Promise<never>((_resolve, reject) => {
+    input.signal?.addEventListener("abort", () => reject(input.signal?.reason), { once: true });
+  });
+
+/** signalOf reads the signal the preview at `index` was sent under, and refuses one sent with none. */
+const signalOf = (index: number): AbortSignal => {
+  const input: unknown = importSpies.previewItineraryImport.mock.calls[index]?.[1];
+  if (
+    typeof input !== "object" ||
+    input === null ||
+    !("signal" in input) ||
+    !(input.signal instanceof AbortSignal)
+  ) {
+    throw new Error(`preview ${index} was sent under no signal`);
+  }
+
+  return input.signal;
+};
+
+test("option changes each made within the settle of the one before send one preview, for where they stop, and the preview they made stale is aborted", async () => {
+  // A preview is the costliest request the API takes, and a counted one. A caller stepping
+  // through the options is sent one preview for where it stops, never one a step, and the
+  // preview its first step made stale is told to stop. The steps are 500 ms apart, inside the
+  // settle: a step taken after a longer pause sends a preview of its own, which the next step
+  // stops while it is out.
+  importSpies.previewItineraryImport
+    .mockImplementationOnce(untilAborted)
+    .mockResolvedValue(previewFixture());
+  const bus = studioToolBus();
+  const { api } = makeApi(catalogFixture());
+  const clock = manualClock();
+  const ctx = makeCtx({ api });
+  ctx.bus = bus;
+  ctx.clock = clock;
+  await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+  const file = trackFile();
+  const opening = bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+    file,
+    provider: "gpx",
+  });
+  await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1));
+
+  // Each step changes a value: the session opens on `auto` and no activity.
+  const changes = [
+    () => bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "single" }),
+    () => bus.dispatch(ctx, "studio.itinerary.import.setActivity", { activityId: "act-hike" }),
+    () => bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "auto" }),
+    () => bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "single" }),
+    () => bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "auto" }),
+  ];
+  const answers: ReturnType<(typeof changes)[number]>[] = [];
+  for (const change of changes) {
+    // Each change replaces the status the one before it wrote, which is how it is seen to land.
+    const standing = ctx.ui.getState().importSession?.status;
+    answers.push(change());
+    await vi.waitFor(() => expect(ctx.ui.getState().importSession?.status).not.toBe(standing));
+    clock.advance(500);
+  }
+  clock.advance(PAST_THE_SETTLE_MS);
+  const results = await Promise.all(answers);
+
+  // The preview the file opened with, and one for where the options stopped.
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(2);
+  expect(signalOf(0).aborted).toBe(true);
+  await expect(opening).resolves.toMatchObject({ code: "no-session", ok: false });
+  expect(importSpies.previewItineraryImport).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ activityId: "act-hike", file, granularity: "auto" }),
+  );
+  expect(signalOf(1).aborted).toBe(false);
+  // Every change but the last was replaced before it sent anything, and says so.
+  for (const replaced of results.slice(0, 4)) {
+    expect(replaced).toMatchObject({ code: "no-session", ok: false });
+  }
+  expect(results[4]).toMatchObject({ data: { segmentCount: 2 }, ok: true });
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "ready" });
+});
+
+/**
+ * stagedWithClock stages the preview fixture's draft on an open import whose waits run on a
+ * clock the test advances, and clears the preview spy, so a case counts only what a change sends.
+ */
+const stagedWithClock = async () => {
+  const bus = studioToolBus();
+  const { api } = makeApi(catalogFixture());
+  const clock = manualClock();
+  const ctx = makeCtx({ api });
+  ctx.bus = bus;
+  ctx.clock = clock;
+  await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+  const file = trackFile();
+  await bus.dispatch(ctx, "studio.itinerary.import.submitPreview", { file, provider: "gpx" });
+  importSpies.previewItineraryImport.mockClear();
+
+  return { bus, clock, ctx, file };
+};
+
+test("two changes inside the settle send one preview with both options, and the session reads settling until it is sent", async () => {
+  // The settle is what lets a reader make a second change: the session says a preview is
+  // pending without reading as one already out, and the two changes are one request.
+  importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
+  const { bus, clock, ctx, file } = await stagedWithClock();
+
+  const granularity = bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
+    granularity: "single",
+  });
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.granularity).toBe("single"));
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "settling" });
+  clock.advance(300);
+
+  const activity = bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
+    activityId: "act-hike",
+  });
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.activityId).toBe("act-hike"));
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "settling" });
+  expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+
+  clock.advance(PAST_THE_SETTLE_MS);
+
+  await expect(granularity).resolves.toMatchObject({ code: "no-session", ok: false });
+  await expect(activity).resolves.toMatchObject({ ok: true });
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1);
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ activityId: "act-hike", file, granularity: "single" }),
+  );
+});
+
+test("a change while the preview of the one before is out stops that preview and settles again", async () => {
+  // The preview was sent for options the reader has since changed: it is told to stop, and the
+  // new options settle before their own preview is sent.
+  importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
+  const { bus, clock, ctx, file } = await stagedWithClock();
+  importSpies.previewItineraryImport.mockImplementationOnce(untilAborted);
+
+  const granularity = bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
+    granularity: "single",
+  });
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.granularity).toBe("single"));
+  clock.advance(PAST_THE_SETTLE_MS);
+  await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1));
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "previewing" });
+
+  const activity = bus.dispatch(ctx, "studio.itinerary.import.setActivity", {
+    activityId: "act-hike",
+  });
+  await vi.waitFor(() => expect(signalOf(0).aborted).toBe(true));
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "settling" });
+  await expect(granularity).resolves.toMatchObject({ code: "no-session", ok: false });
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1);
+
+  clock.advance(PAST_THE_SETTLE_MS);
+
+  await expect(activity).resolves.toMatchObject({ ok: true });
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(2);
+  expect(importSpies.previewItineraryImport).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ activityId: "act-hike", file, granularity: "single" }),
+  );
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "ready" });
+});
+
+/**
+ * throwingHostBus is a host's own bus over the studio's: it throws on the preview, before any
+ * handler is reached, and passes every other verb on.
+ */
+const throwingHostBus = (
+  bus: ReturnType<typeof studioToolBus>,
+): NonNullable<StudioToolContext["bus"]> => ({
+  dispatch<TName extends keyof StudioToolInputs & string>(
+    ctx: StudioToolContext,
+    name: TName,
+    input: StudioToolInputs[TName],
+  ): Promise<ToolResultOf<StudioToolOutputs, TName>> {
+    if (name === "studio.itinerary.import.submitPreview") {
+      return Promise.reject(new Error("the host's bus is not taking previews"));
+    }
+
+    return bus.dispatch(ctx, name, input);
+  },
+  dispatchUnsafe: (ctx, name, input) => bus.dispatchUnsafe(ctx, name, input),
+});
+
+test.each([
+  {
+    refusal: "for a capability the context lacks",
+    setUp: (ctx: StudioToolContext): StudioToolContext => ({
+      ...ctx,
+      capabilities: new Set(["authenticated"]),
+    }),
+  },
+  {
+    refusal: "by a host's bus that throws",
+    setUp: (ctx: StudioToolContext): StudioToolContext => ({
+      ...ctx,
+      bus: throwingHostBus(studioToolBus()),
+    }),
+  },
+])(
+  "a change whose preview is refused $refusal before its handler runs leaves no pending status, and frees the confirm",
+  async ({ setUp }) => {
+    // Nothing past the bus writes a status for a preview no handler took, so the change's own
+    // `settling` would stand for good, and with it the confirm's refusal.
+    importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
+    importSpies.confirmItineraryImport.mockResolvedValueOnce(createdItinerary());
+    const { bus, clock, ctx } = await stagedWithClock();
+    ctx.ui.getState().setImportName("Imported loop");
+
+    const answer = bus.dispatch(setUp(ctx), "studio.itinerary.import.setGranularity", {
+      granularity: "single",
+    });
+    await vi.waitFor(() => expect(ctx.ui.getState().importSession?.granularity).toBe("single"));
+    clock.advance(PAST_THE_SETTLE_MS);
+
+    await expect(answer).resolves.toMatchObject({ ok: false });
+    expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+    // Said as a refused preview is, on the line that says it, over the draft that stands.
+    expect(ctx.ui.getState().importSession?.status).toMatchObject({
+      kind: "error",
+      message: expect.stringMatching(/\S/),
+    });
+    expect(ctx.ui.getState().importSession?.draft?.activityId).toBe("act-1");
+
+    await expect(bus.dispatch(ctx, "studio.itinerary.import.confirm", {})).resolves.toMatchObject({
+      ok: true,
+    });
+    expect(importSpies.confirmItineraryImport).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ activity_id: "act-1" }),
+    );
+  },
+);
+
+/**
+ * settledPastTheWait sends a verb, waits until it has answered or has moved the session's status,
+ * then runs the clock past the settle a change would have started, and answers the verb's result.
+ */
+const settledPastTheWait = async <T>(
+  ctx: StudioToolContext,
+  send: () => Promise<T>,
+  clock: ReturnType<typeof manualClock>,
+): Promise<T> => {
+  const standing = ctx.ui.getState().importSession?.status;
+  const answer = send();
+  let answered = false;
+  void answer.then(() => {
+    answered = true;
+  });
+  await vi.waitFor(() =>
+    expect(answered || ctx.ui.getState().importSession?.status !== standing).toBe(true),
+  );
+  clock.advance(PAST_THE_SETTLE_MS);
+
+  return answer;
+};
+
+test("setting the granularity the session holds sends no preview and writes no status", async () => {
+  // Nothing changes, so there is nothing to preview: a status written here would also stop a
+  // preview the session already waits on.
+  importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
+  const { bus, clock, ctx } = await stagedWithClock();
+  const standing = ctx.ui.getState().importSession?.status;
+  expect(ctx.ui.getState().importSession?.granularity).toBe("auto");
+
+  const result = await settledPastTheWait(
+    ctx,
+    () => bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "auto" }),
+    clock,
+  );
+
+  expect(result).toMatchObject({ ok: true });
+  expect(ctx.ui.getState().importSession?.status).toBe(standing);
+  expect(importSpies.previewItineraryImport).not.toHaveBeenCalled();
+});
+
+test("setting the granularity a pending preview was asked for leaves that preview running", async () => {
+  importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
+  const { bus, clock, ctx } = await stagedWithClock();
+  importSpies.previewItineraryImport.mockImplementationOnce(untilAborted);
+  void bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "single" });
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.granularity).toBe("single"));
+  clock.advance(PAST_THE_SETTLE_MS);
+  await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1));
+
+  const result = await settledPastTheWait(
+    ctx,
+    () => bus.dispatch(ctx, "studio.itinerary.import.setGranularity", { granularity: "single" }),
+    clock,
+  );
+
+  expect(result).toMatchObject({ ok: true });
+  expect(signalOf(0).aborted).toBe(false);
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "previewing" });
+});
+
+test("the granularity a refused preview was asked for, set again, asks for it again", async () => {
+  // After a refusal the draft that stands was not previewed under the session's options: the
+  // same value is a retry.
+  importSpies.previewItineraryImport.mockResolvedValue(previewFixture());
+  const { bus, clock, ctx } = await stagedWithClock();
+  importSpies.previewItineraryImport.mockRejectedValueOnce(new Error("import preview: 503"));
+  const refused = bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
+    granularity: "single",
+  });
+  await vi.waitFor(() => expect(ctx.ui.getState().importSession?.granularity).toBe("single"));
+  clock.advance(PAST_THE_SETTLE_MS);
+  await expect(refused).resolves.toMatchObject({ ok: false });
+  expect(ctx.ui.getState().importSession?.status).toMatchObject({ kind: "error" });
+
+  const retried = bus.dispatch(ctx, "studio.itinerary.import.setGranularity", {
+    granularity: "single",
+  });
+  await vi.waitFor(() =>
+    expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "settling" }),
+  );
+  clock.advance(PAST_THE_SETTLE_MS);
+
+  await expect(retried).resolves.toMatchObject({ ok: true });
+  expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(2);
+  expect(ctx.ui.getState().importSession?.status).toEqual({ kind: "ready" });
+});
+
+test("the late answer of an aborted preview changes nothing", async () => {
+  // The request is told to stop as the reader steps back. A transport that had the answer in
+  // hand already may still deliver it: it lands nowhere.
+  const late = deferred<ReturnType<typeof previewFixture>>();
+  importSpies.previewItineraryImport.mockReturnValueOnce(late.promise);
+  const bus = studioToolBus();
+  const { api } = makeApi();
+  const ctx = makeCtx({ api });
+  await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+  const inFlight = bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+    file: trackFile(),
+    provider: "gpx",
+  });
+  await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1));
+
+  await bus.dispatch(ctx, "studio.itinerary.import.clearDraft", {});
+
+  expect(signalOf(0).aborted).toBe(true);
+  const standing = ctx.ui.getState().importSession;
+  late.resolve(previewFixture());
+  await expect(inFlight).resolves.toMatchObject({ code: "no-session", ok: false });
+  // Not one write: the session is the object the step back left.
+  expect(ctx.ui.getState().importSession).toBe(standing);
+  expect(standing?.status).toEqual({ kind: "idle" });
+});
+
+test.each([
+  ["studio.itinerary.import.clearDraft", {}, { kind: "idle" }],
+  ["studio.itinerary.import.discard", {}, undefined],
+] as const)(
+  "a preview %s told to stop is no failure of the import",
+  async (name, input, status) => {
+    // The client rejects an aborted request with the signal's reason. That is the import's own
+    // doing, so it reads as a preview replaced, never as an error on the surface.
+    importSpies.previewItineraryImport.mockImplementationOnce(untilAborted);
+    const bus = studioToolBus();
+    const { api } = makeApi();
+    const ctx = makeCtx({ api });
+    await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+    const inFlight = bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+      file: trackFile(),
+      provider: "gpx",
+    });
+    await vi.waitFor(() => expect(importSpies.previewItineraryImport).toHaveBeenCalledTimes(1));
+
+    await expect(bus.dispatch(ctx, name, input)).resolves.toMatchObject({ ok: true });
+
+    expect(signalOf(0).aborted).toBe(true);
+    await expect(inFlight).resolves.toMatchObject({ code: "no-session", ok: false });
+    expect(ctx.ui.getState().importSession?.status).toEqual(status);
+  },
+);
+
+test("a preview refused for a spent rate says so on the import's failure line", async () => {
+  // The request is not waited on while the client sits out the wait the API named: the refusal
+  // comes back, and the surface shows the API's sentence where it shows every refusal.
+  importSpies.previewItineraryImport.mockRejectedValueOnce(
+    new MountayaRateLimitError(
+      "postItineraryPreview: 429",
+      429,
+      [
+        {
+          extensions: { code: "RATE_LIMITED" },
+          message: "Rate limit exceeded. Please try again later.",
+        },
+      ],
+      { retryAfter: 30 },
+    ),
+  );
+  const bus = studioToolBus();
+  const { api } = makeApi();
+  const ctx = makeCtx({ api });
+  await bus.dispatch(ctx, "studio.itinerary.import.open", { provider: "gpx" });
+
+  const result = await bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
+    file: trackFile(),
+    provider: "gpx",
+  });
+
+  expect(result).toMatchObject({ code: "rate-limited", ok: false });
+  expect(ctx.ui.getState().importSession?.status).toEqual({
+    kind: "error",
+    message: "Rate limit exceeded. Please try again later.",
+  });
+});
 
 /**
  * Two previews in flight on one open import session, the first answering whenever the test says.

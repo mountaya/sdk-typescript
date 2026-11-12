@@ -728,6 +728,10 @@ export interface MapClient {
    * only captures clicks. The cursor and tooltip the user sees are mounted on the application's
    * side by the shared edit-engine driver, exactly as the segment family's are.
    *
+   * Each click the pick captures is taken: `onFeatureClick` reports none of them, so a click aimed
+   * at a line because the point is on it does not also select the feature under it. `onMapClick`
+   * still hears every click.
+   *
    * It refuses a base-map switch for the duration of the pick, so a terrain swap cannot interrupt
    * it (released by `endPointPick`), but leaves drag-pan enabled so the user can roam the map to the
    * target before clicking. Calling it while a pick is already armed replaces it (the active engine
@@ -1225,7 +1229,8 @@ export interface MapClient {
    * One click calls back at most once per subscription, however many of its layers hold a feature
    * under the click: a waypoint that sits on its route reports the waypoint. A click another
    * listener took is not reported, as {@link MapClient.onContextMenu} states it, so the callback
-   * runs a microtask after the click, in the same task.
+   * runs a microtask after the click, in the same task. An armed point pick
+   * ({@link MapClient.beginPointPick}) takes every click it captures.
    *
    * Returns an unsubscribe that detaches the listener. The listener survives a base-map switch
    * (the event engine holds it and attaches nothing again on a restyle) and is swept on dispose

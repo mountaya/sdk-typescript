@@ -199,6 +199,10 @@ const ZoneFormOpeningChoices = ({ disabled, engine, form }: ZoneFormPartProps) =
 /**
  * ZoneFormReachability is a computed zone's extent, stated as the live query it is generated
  * from: the origin, the activity, the measure, the budget and the pace.
+ *
+ * A save the API refused for that query reads here, under its fields, in the API's own sentence:
+ * the area it computed cannot be stored as a zone, and the origin or the budget is what the
+ * reader changes to answer it. It is no failed save, so the line above the action stays clear.
  */
 const ZoneFormReachability = ({
   disabled,
@@ -206,6 +210,7 @@ const ZoneFormReachability = ({
   form,
   inheriting,
 }: ZoneFormPartProps & { readonly inheriting: boolean }) => {
+  const words = useStudioScopedStrings(SECTIONS);
   const language = useMountayaLanguage();
   const { length, pace } = useStudioUnits();
   const catalog = useStudioActivities();
@@ -214,39 +219,46 @@ const ZoneFormReachability = ({
   const { fields } = form;
 
   const activity = fields.activityId === null ? null : activityForId(catalog, fields.activityId);
+  const sourceError =
+    form.sourceFailure === null
+      ? null
+      : mapToolError(form.sourceFailure, { copy: words.formError, resource: "zone" });
 
   return (
-    <ZoneReachabilityFields
-      // Only routable activities are offered: an activity with no routing profile has no
-      // reachable area, and the API refuses it. The guide link rides along: a sidenav panel has
-      // no dialog for it to collide with. An inherited create offers nothing here: the itinerary
-      // the zone was begun inside already answered it, and the context line above says so.
-      activity={
-        inheriting ? null : (
-          <ActivitySelect
-            capability="directions"
-            categories={catalog}
-            language={language}
-            locked={disabled}
-            onChange={(activityId) => engine.edit({ activityId })}
-            value={fields.activityId}
-          />
-        )
-      }
-      defaultSpeedKmh={defaultSpeedForActivity(activity?.capabilities)}
-      disabled={disabled}
-      length={length}
-      onBeginOriginPick={() => engine.beginOriginPick()}
-      onRangeChange={(range) => engine.edit({ range })}
-      onRangeTypeChange={(rangeType) => engine.edit({ rangeType })}
-      onSpeedChange={(speedKmh) => engine.edit({ speedKmh })}
-      origin={createOrigin}
-      pace={pace}
-      picking={originPicking}
-      range={fields.range}
-      rangeType={fields.rangeType}
-      speedKmh={fields.speedKmh}
-    />
+    <>
+      <ZoneReachabilityFields
+        // Only routable activities are offered: an activity with no routing profile has no
+        // reachable area, and the API refuses it. The guide link rides along: a sidenav panel has
+        // no dialog for it to collide with. An inherited create offers nothing here: the itinerary
+        // the zone was begun inside already answered it, and the context line above says so.
+        activity={
+          inheriting ? null : (
+            <ActivitySelect
+              capability="directions"
+              categories={catalog}
+              language={language}
+              locked={disabled}
+              onChange={(activityId) => engine.edit({ activityId })}
+              value={fields.activityId}
+            />
+          )
+        }
+        defaultSpeedKmh={defaultSpeedForActivity(activity?.capabilities)}
+        disabled={disabled}
+        length={length}
+        onBeginOriginPick={() => engine.beginOriginPick()}
+        onRangeChange={(range) => engine.edit({ range })}
+        onRangeTypeChange={(rangeType) => engine.edit({ rangeType })}
+        onSpeedChange={(speedKmh) => engine.edit({ speedKmh })}
+        origin={createOrigin}
+        pace={pace}
+        picking={originPicking}
+        range={fields.range}
+        rangeType={fields.rangeType}
+        speedKmh={fields.speedKmh}
+      />
+      <FormErrorAlert message={sourceError} />
+    </>
   );
 };
 

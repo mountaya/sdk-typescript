@@ -39,7 +39,6 @@ import {
   loadZoneClockIcon,
   loadZoneStripeIcons,
   schedulePrebakeMarkerIcons,
-  ZONE_CLOCK_IMAGE_ID,
 } from "../rules/icons.js";
 import { bustItineraryTileCache } from "../rules/tilesReload.js";
 import {
@@ -49,6 +48,7 @@ import {
   zoneStripeFillPattern,
 } from "../rules/zoneTimeStyling.js";
 import { DIRECTION_CHEVRON_OPACITY, directionChevronLayout } from "./directionArrows.js";
+import { ZoneBadgeEngine } from "./zoneBadges.js";
 
 // The opacity an unfocused itinerary geometry dims to under an emphasis; the
 // focused entity stays at full opacity. The manifest sets no opacity, so 1 is
@@ -85,17 +85,11 @@ const DEFAULT_LINE_WIDTH = 1;
 // that should read as a repaint rather than as motion.
 const REPAINT_JOG_MS = 200;
 
-// The symbol layer id suffix appended to a zone geometry layer id to name its
-// synthetic clock badge layer, and the icon size that badge paints at. Held as
-// consts so the add + the teardown agree on the one layer id per zone layer. The
-// badge is sized up from a subtle marker to a prominent one so an out-of-window
-// zone reads as deliberately inactive at a glance, alongside the diagonal-stripe
-// fill, rather than relying on the dim alone.
-const ZONE_CLOCK_LAYER_SUFFIX = "__zone-clock";
-const ZONE_CLOCK_ICON_SIZE = 0.9;
 // The fill layer id suffix for a zone's inactive-only diagonal-stripe overlay: a
 // SEPARATE layer above the base fill so the base keeps its solid fill-color for
-// every zone (a fill-pattern on the base hides active zones in MapLibre).
+// every zone (a fill-pattern on the base hides active zones in MapLibre). The clock
+// badge an out-of-window zone also carries is no layer on the zones' tiles: it is the
+// ZoneBadgeEngine's, one point per zone on a source of its own.
 const ZONE_STRIPE_LAYER_SUFFIX = "__zone-stripe";
 // The layer id suffix appended to an itinerary line layer id to name its synthetic
 // direction-indicator layer: the static chevron symbols. The manifest emits no direction
@@ -127,7 +121,7 @@ const isZoneSourceLayer = (sourceLayer: string): boolean => sourceLayer === ZONE
 /**
  * hasZoneLayer reports whether a tile source carries any zone geometry layer, used
  * to decide whether a freshly-added manifest needs the current zone time reference
- * re-asserted and a clock symbol layer attached.
+ * re-asserted and its stripe overlay attached.
  */
 const hasZoneLayer = (source: TileSchema.TileSource): boolean =>
   source.layers.some((layer) => isZoneSourceLayer(layer.source_layer));
@@ -455,7 +449,7 @@ interface DepartedPins {
 interface ManifestMount {
   /**
    * The synthetic layers this renderer added beside the manifest's own: the itinerary
-   * direction chevrons, and a zone source's stripe fill and clock badge. They are not in the
+   * direction chevrons, and a zone source's stripe fill. They are not in the
    * specification, so the facade neither draws nor removes them; recorded here, the teardown
    * takes them off BEFORE the source they bind, which MapLibre requires.
    */
@@ -505,15 +499,17 @@ const sameManifestValue = (left: unknown, right: unknown): boolean => {
 };
 
 /**
- * zoneOverlayFilter is the filter the synthetic stripe + clock overlay layers paint
- * under: the out-of-window predicate (zoneClockVisibilityFilter) composed with the
- * edited-zone exclusion, so an edited zone hides its stripe + clock exactly as
- * setEditedZone hides its base geometry. The overlay layers are not in
+ * zoneOverlayFilter is the filter the synthetic stripe overlay paints under and the clock
+ * badges are read under: the out-of-window predicate (zoneClockVisibilityFilter) composed
+ * with the edited-zone exclusion, so an edited zone hides its stripe + clock exactly as
+ * setEditedZone hides its base geometry. The stripe layers are not in
  * source.layers, so the applyZoneExclusions manifest walk cannot reach them through
  * their layer record; this composes the time predicate (their "base") with the
  * exclusion and is applied at add time, on the reference tick (applyZoneTimeStyling),
- * and on every setEditedZone change (applyZoneExclusions). It always returns a
- * non-null FilterSpecification (the time filter alone when nothing is excluded).
+ * and on every setEditedZone change (applyZoneExclusions). The badges take the same
+ * filter at the same three moments (drawZoneBadges), so a zone is badged exactly when it
+ * is striped. It always returns a non-null FilterSpecification (the time filter alone
+ * when nothing is excluded).
  */
 const zoneOverlayFilter = (reference: number, excludedId: string | null): FilterSpecification => {
   const inactive = zoneClockVisibilityFilter(reference);
@@ -650,8 +646,8 @@ export class OverlayRenderer {
   // against: "now", or the pinned slider instant. MapLibre cannot read the wall
   // clock, so the studio drives this (from the layers-panel timestamp when set, or as
   // each clock minute turns when not) and the value is injected as a literal into the
-  // stripe + clock-symbol filter (a filter write, never a tile refetch; the base
-  // opacity is a uniform constant, time-independent). Re-asserted after a
+  // filter the stripes paint under and the clock badges are read under (a filter write,
+  // never a tile refetch; the base opacity is a uniform constant, time-independent). Re-asserted after a
   // base-map switch replays the zone layers, so the time styling survives a terrain
   // swap. Seeded to the construct-time epoch so a zone manifest that lands before
   // the first setZoneTimeReference still styles against a sane "now" rather than 0
@@ -714,6 +710,10 @@ export class OverlayRenderer {
   private readonly icons: IconProvider;
   // Cancels the marker-sprite warm pass scheduled at construction. Held for dispose.
   private readonly cancelMarkerWarm: () => void;
+  // Draws the clock badge of every out-of-window zone on screen: one per zone, on a source
+  // of its own, read off the zone layers this renderer mounts. It attaches nothing to the
+  // map until a zone source is mounted.
+  private readonly zoneBadges: ZoneBadgeEngine;
 
   constructor(
     private readonly mountayaMap: MountayaMap,
@@ -741,16 +741,22 @@ export class OverlayRenderer {
     // net until it lands, and every subsequent map (or remount) reuses the module-level bitmap
     // cache.
     this.cancelMarkerWarm = schedulePrebakeMarkerIcons(this.map, this.icons);
+
+    // The badge layer is ranked through this renderer's own ordered insert, the one registry
+    // every other layer here records into, and the engine calls it only once a zone source
+    // is mounted.
+    this.zoneBadges = new ZoneBadgeEngine(this.map, this, this.events);
   }
 
   /**
    * dispose cancels the marker-sprite warm pass the renderer scheduled at construction, when it
    * has not run or is still rasterizing, so no sprite is registered on a map its client let go
-   * of. Its one listener on the map, the missing-image resolver, is the event engine's to
-   * sweep. Calling it again does nothing.
+   * of, and takes the zone clock badges off: nothing would place them from here on. The
+   * missing-image resolver is the event engine's to sweep. Calling it again does nothing.
    */
   dispose(): void {
     this.cancelMarkerWarm();
+    this.zoneBadges.dispose();
     this.disposed = true;
     // No mount is coming for an overlay still awaited, so each wait ends unanswered.
     for (const waits of [...this.overlayMountWaits.values()]) {
@@ -1176,18 +1182,16 @@ export class OverlayRenderer {
 
     if (hasZoneLayer(source)) {
       // The clock sprite and the per-level diagonal-stripe pattern images are warmed here so
-      // the symbol layer's first paint and the fill layer's fill-pattern both find their
+      // the badge layer's first paint and the fill layer's fill-pattern both find their
       // images present.
       void loadZoneClockIcon(this.map, this.icons);
       void loadZoneStripeIcons(this.map);
-      // Add the diagonal-stripe FILL first, then the clock SYMBOL, so the clock badge lands
-      // on top of the base fill + stripe rather than under the filled area. Both ride
-      // LayerRank.ZONE, and beforeIdForRank only anchors an insert beneath a
-      // STRICTLY-higher-ranked tracked layer, so for two same-rank layers neither anchors
-      // the other and the one added LAST is placed on top. Adding the clock last keeps the
-      // out-of-window badge visible above its own zone's stripe fill.
+      // The diagonal-stripe FILL rides LayerRank.ZONE beside the base fill, added after it so
+      // it lands on top: beforeIdForRank only anchors an insert beneath a STRICTLY-higher-ranked
+      // tracked layer, so of two same-rank layers the one added LAST is placed above. The clock
+      // badges are no companion of this source: they stand a rank above the zone band, on one
+      // layer every zone source shares (drawZoneBadges below).
       this.addZoneStripeLayer(source, companionLayerIds);
-      this.addZoneClockLayer(source, companionLayerIds);
     }
 
     // Recorded before the folds because they walk this index to find the manifest layers
@@ -1223,13 +1227,19 @@ export class OverlayRenderer {
 
     if (hasZoneLayer(source)) {
       // The time styling pins every zone to the uniform base opacity and marks its
-      // out-of-window zones with the stripe overlay + a clock against the current reference,
+      // out-of-window zones with the stripe overlay against the current reference,
       // rather than leaving them at the manifest's own (possibly opaque) opacity. The
       // exclusion composes with it rather than replacing it: the opacity is a paint write
       // and the suppression a filter write, so the two ride independent layer properties.
       this.applyZoneTimeStyling();
       this.applyZoneExclusions();
     }
+
+    // The clock badges are read off every zone layer mounted: this source's from here on, or
+    // none of its own where the source came back under its id with no zone layer. Stated after
+    // every mount because the hook also fires on the style a base-map switch brings in, which
+    // holds neither the badge layer nor its source.
+    this.drawZoneBadges();
 
     // Re-light any hillshade layer this source carries with the last illumination direction:
     // this is the point at which the layers exist to receive the time-of-day shading.
@@ -1280,6 +1290,8 @@ export class OverlayRenderer {
     this.tileOverridesById.delete(id);
     this.mountayaMap.removeSpecification(id);
     this.manifestMounts.delete(id);
+    // The badges are read off the zone layers left, and go with the last of them.
+    this.drawZoneBadges();
   }
 
   /**
@@ -1439,8 +1451,8 @@ export class OverlayRenderer {
     // Derive the zone tile sources from what is mounted so a base-terrain replay
     // never sees a stale list; every source that paints a zone fill, line, or
     // point source-layer rides through. Only the tile URL templates change (a
-    // fresh bust token): the layers, level paint, time-bound styling, and clock
-    // symbol layers are untouched.
+    // fresh bust token): the layers, level paint and time-bound styling are
+    // untouched, and the clock badges are placed again as the tiles come back.
     const zoneSources = this.bustableSources(hasZoneLayer);
     if (zoneSources.length === 0) {
       return;
@@ -1620,7 +1632,7 @@ export class OverlayRenderer {
    * styling against, then re-applies the styling: every zone keeps the same uniform base opacity,
    * and an out-of-window zone additionally gains the diagonal-stripe overlay fill + a clock badge
    * while an in-window (or unbounded) zone shows neither. The reference is injected as a literal
-   * into the stripe + clock filter expressions (MapLibre cannot read the clock), so the studio's
+   * into the filter the stripes paint under and the badges are read under (MapLibre cannot read the clock), so the studio's
    * driver re-issues it (on the slider value, or as each clock minute turns and on a camera move
    * once the minute has turned when no value is pinned) to keep the styling current without a tile
    * refetch. The value is remembered so it is re-asserted after the zone layers are re-added on a
@@ -1630,9 +1642,11 @@ export class OverlayRenderer {
   setZoneTimeReference(epochSeconds: number): void {
     // Remember the reference so the styling survives a base-map switch: setStyle
     // tears down and replays the zone layers, and each slot's onMounted re-asserts
-    // the opacity + clock filter over what came back.
+    // the opacity + stripe filter over what came back.
     this.zoneTimeReference = epochSeconds;
     this.applyZoneTimeStyling();
+    // The set of out-of-window zones moved with the reference: the badges follow it.
+    this.drawZoneBadges();
   }
 
   /**
@@ -1651,6 +1665,8 @@ export class OverlayRenderer {
     // applyZoneExclusions is run again from the slot's onMounted to re-assert the filter.
     this.excludedZoneId = zoneId;
     this.applyZoneExclusions();
+    // The zone under edit carries no badge, and gets it back as the edit ends.
+    this.drawZoneBadges();
   }
 
   /**
@@ -1941,8 +1957,8 @@ export class OverlayRenderer {
    * ways: as a source of the manifest the studio mounts per source id, and as an
    * enrichment holding a slot of its own. Walking only one leaves the shading on
    * the other half stuck at the style's default, which renders as flat relief
-   * rather than as an error. The companion layers need no walk: the chevrons,
-   * stripe fills and clock badges this renderer attaches are never hillshade.
+   * rather than as an error. The companion layers need no walk: the chevrons
+   * and stripe fills this renderer attaches are never hillshade.
    */
   private applyHillshadeIllumination(): void {
     const direction = this.lastHillshadeDirection;
@@ -1965,61 +1981,43 @@ export class OverlayRenderer {
   }
 
   /**
-   * addZoneClockLayer attaches the synthetic clock symbol layer(s) for a zone
-   * source: the badge an out-of-window zone shows alongside its dimmed geometry.
-   * The manifest emits no symbol layer for zones (only their polygons), so the
-   * renderer adds one symbol layer per zone geometry source-layer the source
-   * carries, each bound to the same vector source + source-layer and placed at the
-   * ZONE rank so it bands with the zone geometry. The layer's FILTER limits it to
-   * the inactive zones at the current reference (so active zones carry no badge),
-   * and its `icon-image` points at the fixed ZONE_CLOCK_IMAGE_ID sprite. Idempotent
-   * via the addLayerOrdered/getLayer guards: a re-add (a replayed manifest) skips
-   * a layer already present. Every id it names is appended to `companionLayerIds`,
-   * present or not, because that list is what the source's teardown takes off the map
-   * before the source they bind.
+   * drawZoneBadges states what the clock badges are read off: the layers that draw the zones'
+   * polygons across every zone source mounted, the sources they draw from, and the filter that
+   * picks the zones to badge, which is the one the stripes paint under.
+   *
+   * A zone source's fill layers are the ones read: a fill answers a zone wherever the screen is
+   * inside it, where an outline answers it only along its edge. A source that styles its zones
+   * with no fill is read off whatever it does draw them with.
+   *
+   * The engine draws one badge per zone inside what the screen shows of it, on a layer and a
+   * source of its own, and takes both off when no zone layer is left. Called after every mount
+   * and removal, and whenever the reference instant or the zone under edit changes.
    */
-  private addZoneClockLayer(source: TileSchema.TileSource, companionLayerIds: string[]): void {
-    for (const layer of source.layers) {
-      if (!isZoneSourceLayer(layer.source_layer)) {
-        continue;
-      }
-
-      const clockLayerId = `${layer.id}${ZONE_CLOCK_LAYER_SUFFIX}`;
-      companionLayerIds.push(clockLayerId);
-      if (this.map.getLayer(clockLayerId)) {
-        continue;
-      }
-
-      // The symbol layer rides the same vector source + source-layer as the zone
-      // geometry, so a badge anchors on each out-of-window zone feature (a
-      // polygon's point-on-surface, a point itself). It
-      // is added at the ZONE rank through the shared ordered insert so it bands
-      // with the zone geometry rather than on top of everything.
-      this.addLayerOrdered(
-        {
-          filter: zoneOverlayFilter(this.zoneTimeReference, this.excludedZoneId),
-          id: clockLayerId,
-          layout: {
-            "icon-allow-overlap": true,
-            "icon-image": ZONE_CLOCK_IMAGE_ID,
-            "icon-size": ZONE_CLOCK_ICON_SIZE,
-          },
-          maxzoom: layer.zoom_max,
-          minzoom: layer.zoom_min,
-          source: layer.source ?? source.id,
-          "source-layer": layer.source_layer,
-          type: "symbol",
-        },
-        LayerRank.ZONE,
+  private drawZoneBadges(): void {
+    const layerIds: string[] = [];
+    const sourceIds = new Set<string>();
+    for (const mount of this.manifestMounts.values()) {
+      const zoneLayers = mount.source.layers.filter((layer) =>
+        isZoneSourceLayer(layer.source_layer),
       );
+      const fills = zoneLayers.filter((layer) => layer.type === "fill");
+      for (const layer of fills.length > 0 ? fills : zoneLayers) {
+        layerIds.push(layer.id);
+        sourceIds.add(layer.source ?? mount.source.id);
+      }
     }
+
+    this.zoneBadges.draw({
+      filter: zoneOverlayFilter(this.zoneTimeReference, this.excludedZoneId),
+      layerIds,
+      sourceIds: [...sourceIds],
+    });
   }
 
   /**
    * addZoneStripeLayer attaches the inactive-only diagonal-stripe overlay fill
    * layer(s) for a zone source: the distinct out-of-window treatment a zone gets
-   * alongside its dimmed base fill and clock badge. It mirrors addZoneClockLayer
-   * but for the FILLS source-layer only: one fill layer per zone fill layer, bound
+   * alongside its dimmed base fill and clock badge. One fill layer per zone fill layer, bound
    * to the same vector source + source-layer, FILTERED to the out-of-window zones
    * at the current reference, painting the per-level `zone-stripe-<level>` image as
    * a `fill-pattern` at {@link ZONE_INACTIVE_FILL_OPACITY}. It is a SEPARATE layer
@@ -2155,16 +2153,16 @@ export class OverlayRenderer {
 
   /**
    * applyZoneTimeStyling pins every zone geometry layer to its uniform base opacity and re-applies
-   * the out-of-window filter of every synthetic overlay layer (the diagonal-stripe fill and the
-   * clock badge) to reflect the current reference epoch. It walks the tracked tile sources, picks
+   * the out-of-window filter of every synthetic stripe overlay to reflect the current reference
+   * epoch. It walks the tracked tile sources, picks
    * out the zone geometry layers, and sets each fill's opacity to the renderer's own constant
    * ({@link ZONE_FILL_OPACITY}), the SAME value for an active and an out-of-window zone, with NO
    * active/inactive case and NO manifest read. That makes the base opacity time-INDEPENDENT and
    * robust: a stale/cached `/v1/tile-layers` (or a backend not carrying the opacity) can never
    * push an active zone to an opaque 1. An outline on the same source-layer keeps its manifest
-   * paint. The time distinction is ADDITIVE, carried entirely by the suffix-matched overlay
-   * layers: the FILL's separate diagonal-stripe layer and the clock symbol layer, both FILTERED to
-   * the out-of-window zones at this reference, so an out-of-window zone gains a striped fill + a
+   * paint. The time distinction is ADDITIVE: the FILL's separate diagonal-stripe layer, FILTERED
+   * to the out-of-window zones at this reference, and the clock badges, read under the same
+   * filter (drawZoneBadges), so an out-of-window zone gains a striped fill + a
    * clock while an active zone shows neither. The base opacity write does not depend on the
    * reference, but it stays here (run on add, on the reference tick, and on a restyle replay) so a
    * stale manifest opacity is always overridden back to that constant. Each write is guarded by a
@@ -2193,9 +2191,9 @@ export class OverlayRenderer {
         this.map.setPaintProperty(layer.id, "fill-opacity", ZONE_FILL_OPACITY);
       }
 
-      // Re-assert the out-of-window filter on this layer's synthetic overlay
-      // layers so both the diagonal-stripe fill (fills only) and the clock badge
-      // paint on exactly the out-of-window zones at this reference. The stripe is
+      // Re-assert the out-of-window filter on this layer's synthetic stripe
+      // overlay so the diagonal-stripe fill paints on exactly the out-of-window
+      // zones at this reference. The stripe is
       // a SEPARATE overlay above the base fill, never the base fill's own
       // `fill-pattern`, which would make MapLibre drop the fill of every active
       // zone (it ignores fill-color once a pattern is set), so the base fill
@@ -2203,11 +2201,6 @@ export class OverlayRenderer {
       const stripeLayerId = `${layer.id}${ZONE_STRIPE_LAYER_SUFFIX}`;
       if (this.map.getLayer(stripeLayerId)) {
         this.map.setFilter(stripeLayerId, zoneOverlayFilter(reference, this.excludedZoneId));
-      }
-
-      const clockLayerId = `${layer.id}${ZONE_CLOCK_LAYER_SUFFIX}`;
-      if (this.map.getLayer(clockLayerId)) {
-        this.map.setFilter(clockLayerId, zoneOverlayFilter(reference, this.excludedZoneId));
       }
     }
   }
@@ -2221,12 +2214,13 @@ export class OverlayRenderer {
    * manifest layer each call so a repeated change always wraps the pristine filter;
    * a null excluded id resets the layer to that base. It composes with
    * applyZoneTimeStyling and never replaces it: the time styling drives the opacity PAINT
-   * property and the synthetic clock symbol layers' filters, while this drives the
+   * property and the synthetic stripe layers' filters, while this drives the
    * geometry layers' FILTER, so the two ride independent properties and the
-   * out-of-window dim/badge stays intact for every non-edited zone. The synthetic
-   * stripe + clock overlay layers are ALSO re-filtered here (composed with the
+   * out-of-window stripes stay intact for every non-edited zone. The synthetic
+   * stripe overlay layers are ALSO re-filtered here (composed with the
    * out-of-window time predicate via zoneOverlayFilter) so the edited zone hides its
-   * stripe + clock, not just its base geometry. Each write is guarded by a getLayer
+   * stripes, not just its base geometry; its clock badge goes the same way, through the
+   * filter drawZoneBadges hands the badge engine. Each write is guarded by a getLayer
    * check because the layers may not be added yet or may be mid-rebuild on a
    * terrain switch. Non-zone overlays are never touched.
    */
@@ -2246,22 +2240,14 @@ export class OverlayRenderer {
       const base = layer.filter as FilterSpecification | undefined;
       this.map.setFilter(layer.id, zoneExclusionFilter(base, this.excludedZoneId));
 
-      // The synthetic stripe + clock overlay layers are NOT in source.layers, so
+      // The synthetic stripe overlay layers are NOT in source.layers, so
       // the manifest walk above misses them; re-apply the edited-zone exclusion
       // (composed with the out-of-window time predicate) here too, or an edited
-      // out-of-window zone keeps painting its stripe + clock under the live draft.
+      // out-of-window zone keeps painting its stripes under the live draft.
       const stripeLayerId = `${layer.id}${ZONE_STRIPE_LAYER_SUFFIX}`;
       if (this.map.getLayer(stripeLayerId)) {
         this.map.setFilter(
           stripeLayerId,
-          zoneOverlayFilter(this.zoneTimeReference, this.excludedZoneId),
-        );
-      }
-
-      const clockLayerId = `${layer.id}${ZONE_CLOCK_LAYER_SUFFIX}`;
-      if (this.map.getLayer(clockLayerId)) {
-        this.map.setFilter(
-          clockLayerId,
           zoneOverlayFilter(this.zoneTimeReference, this.excludedZoneId),
         );
       }

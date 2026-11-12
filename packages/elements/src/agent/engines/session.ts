@@ -21,11 +21,13 @@
  * open was PRODUCTIVE, since a gateway that says one thing and hangs up delivers a frame every
  * time. A read that fails reopens only when the next open can outlive the failure: a dropped
  * connection, a 429, a 503 or a 504. A run the provider's rate limit already ended is answered
- * 409, which every reopen would meet again, and a 502 is never reopened either.
+ * 409, which every reopen would meet again, and a 502 is never reopened either. The 503 is the
+ * one failure the six attempts do not count: it says the run's events cannot be reached for a
+ * moment while the run goes on, so its opens are held to two minutes, which is still a bound.
  *
  * There: a ceiling that doubles from half a second to 15 seconds, and no attempt limit, because a
  * collaboration feed is background and a persistently-unreachable endpoint should keep trying at
- * a steady rate; and a stream that delivered more than the snapshots every open begins with
+ * a steady rate; and a stream that delivered more than the frames every open begins with
  * reconnects with NO delay, so a healthy feed the API cycles between windows resumes promptly.
  *
  * A shared core beyond the draw would have to be parameterised by the ceiling, the growth seed,
@@ -408,9 +410,31 @@ const reconnectSchedule: ReconnectSchedule = {
  * gets before it settles. Six waits add up to a little over twenty seconds at
  * most, and about half that on average: enough to ride out a proxy recycling a
  * connection, and short enough that a run nothing can revive stops re-opening a
- * stream for as long as the tab is open.
+ * stream for as long as the tab is open. An open answered 503 is not one of them:
+ * {@link RECONNECT_UNAVAILABLE_MAX_MS} bounds those.
  */
 const RECONNECT_MAX_ATTEMPTS = 6;
+
+/**
+ * RECONNECT_UNAVAILABLE_MAX_MS is how long a run keeps reopening a stream whose opens are
+ * answered 503 before it settles with the last of them: two minutes from the first, with no
+ * progress in between.
+ *
+ * It is sized for a failover of the store behind the stream. A 503 says the run's events cannot
+ * be reached for a moment, and the run goes on being published while they cannot: a read that
+ * gave up shows nothing of it until the page is loaded again. A failover can outlast the
+ * twenty-odd seconds {@link RECONNECT_MAX_ATTEMPTS} allows, and the API names a wait of one
+ * second on each answer, which six attempts would spend in about ten. So these opens are held to
+ * a time and to no count: two minutes gives a failover room to finish, and is still short of
+ * leaving a person in front of a stream nothing will revive.
+ */
+const RECONNECT_UNAVAILABLE_MAX_MS = 120_000;
+
+/**
+ * UNAVAILABLE_STATUS is the answer to a stream open that says the run's events cannot be reached
+ * for a moment, the one {@link RECONNECT_UNAVAILABLE_MAX_MS} bounds.
+ */
+const UNAVAILABLE_STATUS = 503;
 
 /**
  * PRODUCTIVE_FRAME_COUNT is the frame count one open has to BEAT to count as
@@ -483,6 +507,16 @@ interface ConsumeResult {
   failure?: StreamFailure | undefined;
   frames: number;
   reconnect?: boolean | undefined;
+}
+
+/**
+ * UnavailableOpens are the opens answered 503 among a run of consecutive opens without progress:
+ * how many, which the attempt ceiling leaves out of its count, and when the first was answered,
+ * which {@link RECONNECT_UNAVAILABLE_MAX_MS} is measured from.
+ */
+interface UnavailableOpens {
+  count: number;
+  readonly since: number;
 }
 
 /**
@@ -590,9 +624,9 @@ export class AgentEngine {
   private currentRunId: string | null = null;
   // The run this engine adopted and has neither read to its `done` nor closed: the one run it
   // still owes a close. It outlives the read when the engine stops reading on its own (the
-  // reconnect ceiling, an open refused for good), because the gateway
-  // holds that run open until its own timeout and nobody else was reading it. leaveRun and
-  // close pay it.
+  // reconnect ceiling, two minutes of opens answered 503, an open refused for good), because
+  // the gateway holds that run open until its own timeout and nobody else was reading it.
+  // leaveRun and close pay it.
   private unfinishedRunId: string | null = null;
   private state: AgentEngineState = "awaiting_input";
 
@@ -675,10 +709,15 @@ export class AgentEngine {
    * as far as its retry policy goes, a stream open answered with anything but a 429,
    * 503 or 504, a fault in one of the host's own seams, and a stream that is still
    * failing when the reconnect ceiling is reached, whether its connection stays down
-   * or every open is answered 429, 503 or 504; that one rejects with the last
+   * or every open is answered 429 or 504; that one rejects with the last
    * failure. A stream that fails leaves the state `ended`, reported through
    * `onStateChange("ended")`, before the promise rejects; a start that fails leaves
    * it `awaiting_input`.
+   *
+   * A stream open answered 503 is not counted against the reconnect ceiling. It says the
+   * run's events cannot be reached for a moment while the run goes on, so the engine opens
+   * the stream again, after the wait the answer names, for as long as two minutes of such
+   * answers with no turn read in between, and then rejects with the last of them.
    *
    * The state is `running` from the call, reported through `onStateChange("running")` before
    * the run has an id, so a host shows the turn as under way from the message. A start that
@@ -1173,11 +1212,11 @@ export class AgentEngine {
    * ends the session.
    *
    * It closes a run the engine stopped reading on its own just the same: one it gave
-   * up on at the reconnect ceiling or on an open refused for good, which the gateway
-   * would otherwise hold open until its own timeout. A run is closed at most once, and
-   * a run that read its `done` is closed never: a second call, and a call after `done`,
-   * post nothing. So does a call after {@link dispose}, which leaves the run it was
-   * reading to the host.
+   * up on at the reconnect ceiling, after two minutes of opens answered 503 or on an
+   * open refused for good, which the gateway would otherwise hold open until its own
+   * timeout. A run is closed at most once, and a run that read its `done` is closed
+   * never: a second call, and a call after `done`, post nothing. So does a call after
+   * {@link dispose}, which leaves the run it was reading to the host.
    *
    * During a start that still waits on its run id, close withdraws the start and
    * resolves at once, and the start finishes the run it opens (see {@link start}).
@@ -1381,11 +1420,16 @@ export class AgentEngine {
    * A read that FAILS is judged by {@link isTransientStreamFault}. A transient one (a
    * dropped connection, a 429, 503 or 504 at open) reopens from the last id on the same
    * schedule and under the same ceiling as a hangup, and when the ceiling is reached on a
-   * read that failed, that failure (the drop, or the 429, 503 or 504) is what the caller
+   * read that failed, that failure (the drop, or the 429 or 504) is what the caller
    * receives. The client's own reader reports an open that never answers and a stream gone
    * silent as dropped connections, so both reopen. Any other failure ends the read at once and
    * rejects with it. Either way the state is `ended` before the rejection, because the engine
    * has stopped reading the run, and the run is owed a close (see {@link close}).
+   *
+   * An open answered 503 reopens on that schedule and outside that ceiling: it is left out of
+   * the count, neither adding to it nor clearing it, and such opens are bounded by
+   * {@link RECONNECT_UNAVAILABLE_MAX_MS} from the first of them, past which the caller receives
+   * the 503. A turn that moves starts the count and that time again.
    *
    * A stream that ends with the credential it was opened with, or that the API could not keep
    * delivering (`interrupted`), reopens at once from the last id, and clears the count of
@@ -1402,6 +1446,9 @@ export class AgentEngine {
     // turn that actually moved clears it, so this only ever grows while the same
     // fruitless open is being repeated.
     let attempts = 0;
+    // The opens answered 503 among them, or null while none was. It is cleared where the count
+    // is and nowhere else: a drop between two 503s belongs to the same outage.
+    let unavailable: UnavailableOpens | null = null;
 
     while (this.state !== "ended") {
       const abort = new AbortController();
@@ -1431,6 +1478,7 @@ export class AgentEngine {
       // for good above, as every refusal but a 429, 503 or 504 does.
       if (result.reconnect === true) {
         attempts = 0;
+        unavailable = null;
 
         continue;
       }
@@ -1452,12 +1500,27 @@ export class AgentEngine {
       // CONSECUTIVE unproductive opens.
       if (result.frames > PRODUCTIVE_FRAME_COUNT) {
         attempts = 0;
+        unavailable = null;
 
         continue;
       }
 
       attempts += 1;
-      if (attempts > RECONNECT_MAX_ATTEMPTS) {
+      if (failure !== undefined && statusOf(failure.error) === UNAVAILABLE_STATUS) {
+        // The run's events cannot be reached for a moment, and the run behind them is intact
+        // and still being published. Such an open is left out of the ceiling's count and held
+        // to a time, measured from the first of them: the outage a 503 reports can outlast the
+        // ceiling's six attempts, and a read that stopped there would show nothing of the run
+        // until the page is loaded again. Past that time the read settles as it does at the
+        // ceiling, and reports the 503.
+        unavailable ??= { count: 0, since: Date.now() };
+        unavailable.count += 1;
+        if (Date.now() - unavailable.since >= RECONNECT_UNAVAILABLE_MAX_MS) {
+          this.setState("ended");
+
+          throw failure.error;
+        }
+      } else if (attempts - (unavailable?.count ?? 0) > RECONNECT_MAX_ATTEMPTS) {
         // A stream that keeps closing with a token of progress or none is not
         // recoverable by trying again: whatever ends it (a proxy idle timeout, a
         // run the gateway has already given up on) ends the next open exactly the
@@ -1478,8 +1541,10 @@ export class AgentEngine {
       // seconds from now: it trips this same signal. The state is no guard here, because a
       // start or a resume that replaced this run leaves it anything but `ended`, so the
       // signal is what ends the read.
-      // A 429 names its wait in `Retry-After`, which the reopen waits out in place of the draw:
-      // one sooner is refused again, and counted against the same bound.
+      // A 429 or a 503 that names its wait in `Retry-After` has the reopen wait it out in place
+      // of the draw: one sooner meets the same answer, and a 429's is counted against the same
+      // bound. The draw is on every open without progress, the 503s among them, so a 503 that
+      // names no wait is still reopened at a cadence that slows.
       await this.backoff(attempts, abort.signal, retryAfterMsOf(failure?.error));
       if (abort.signal.aborted) {
         return;
@@ -1491,12 +1556,12 @@ export class AgentEngine {
    * backoff waits out one reconnect delay, drawn by {@link reconnectDelayMs} on the run's
    * {@link reconnectSchedule}: below a ceiling that doubles from AGENT_RECONNECT_BASE_MS to
    * RECONNECT_MAX_MS, so the wait stays inside a person's patience and runs dropped together
-   * do not reopen together. Where the failure was a 429 that named its wait (`namedMs`), that
-   * wait replaces the draw, with up to a second drawn above it and the timer's ceiling over it
-   * ({@link retryAfterDelayMs}), as SPEC §2 has `Retry-After` replace the schedule. It settles on
-   * whichever comes first, the timer or the stream teardown's abort, and drops both hooks either
-   * way: a run that reconnects many times must not accumulate listeners on the signal, nor leave
-   * a timer holding the loop after the session is gone.
+   * do not reopen together. Where the failure was a 429 or a 503 that named its wait (`namedMs`),
+   * that wait replaces the draw, with up to a second drawn above it and the timer's ceiling over
+   * it ({@link retryAfterDelayMs}), as SPEC §2 has `Retry-After` replace the schedule. It settles
+   * on whichever comes first, the timer or the stream teardown's abort, and drops both hooks
+   * either way: a run that reconnects many times must not accumulate listeners on the signal, nor
+   * leave a timer holding the loop after the session is gone.
    */
   private backoff(attempts: number, signal: AbortSignal, namedMs?: number): Promise<void> {
     const delay =

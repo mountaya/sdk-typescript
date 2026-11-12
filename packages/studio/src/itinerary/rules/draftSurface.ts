@@ -163,14 +163,57 @@ export const holdDuringDraftCommit = (
     : null;
 
 /**
+ * holdDuringPreview refuses a write to the import's staged draft while a preview that replaces it
+ * is pending, and answers null otherwise.
+ *
+ * A change of an option the preview depends on (the activity, the granularity) previews the
+ * import again, settling first and then out (`settling`, `previewing`), and the preview rebuilds
+ * the draft from scratch as it lands. A write to the draft it replaces would answer `ok` and be
+ * gone a moment later, so it answers `conflict` meanwhile, and is sent again once the preview
+ * has landed or been refused. A suggestion's draft is never previewed again, so it is never held
+ * here.
+ *
+ * @param verb - The verb's own words for the refusal, as in `toggle import mode`.
+ */
+export const holdDuringPreview = (
+  ctx: StudioToolContext,
+  surface: DraftSurface,
+  verb: string,
+): ToolFailure | null => {
+  const status = surface === "import" ? ctx.ui.getState().importSession?.status : undefined;
+
+  return status?.kind === "settling" || status?.kind === "previewing"
+    ? {
+        code: "conflict",
+        error: `${verb}: the ${draftSurfaceNames[surface]} draft is being previewed again for a changed option; send it again once the preview lands`,
+        ok: false,
+      }
+    : null;
+};
+
+/**
+ * holdDraftWrite refuses a write to the staged draft of `surface` while that draft is being
+ * committed ({@link holdDuringDraftCommit}) or replaced by a pending preview
+ * ({@link holdDuringPreview}), and answers null otherwise.
+ *
+ * @param verb - The verb's own words for the refusal, as in `set import segment modes`.
+ */
+export const holdDraftWrite = (
+  ctx: StudioToolContext,
+  surface: DraftSurface,
+  verb: string,
+): ToolFailure | null =>
+  holdDuringDraftCommit(ctx, surface, verb) ?? holdDuringPreview(ctx, surface, verb);
+
+/**
  * holdShowingDraft refuses a write to the staged draft that answers for the editor while that
- * draft is being committed ({@link holdDuringDraftCommit}). It answers null otherwise, and while
- * no draft surface shows.
+ * draft is being committed or replaced by a pending preview ({@link holdDraftWrite}). It answers
+ * null otherwise, and while no draft surface shows.
  *
  * @param verb - The verb's own words for the refusal, as in `rename segment`.
  */
 export const holdShowingDraft = (ctx: StudioToolContext, verb: string): ToolFailure | null => {
   const surface = showingDraftSurface(ctx.ui.getState());
 
-  return surface === null ? null : holdDuringDraftCommit(ctx, surface, verb);
+  return surface === null ? null : holdDraftWrite(ctx, surface, verb);
 };

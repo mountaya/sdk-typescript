@@ -5,7 +5,8 @@
  * The Tile API writes the attributes (`segment_id`, `waypoint_id`, `itinerary_id`) and leaves the
  * id unset, which no GeoJSON fixture reproduces by accident: a GeoJSON source is given ids by the
  * renderer when it is asked to. So a case about a click on tile geometry is answered a tile, and
- * this is the smallest writer of one: string attributes, the three geometry types, one extent.
+ * this is the smallest writer of one: string attributes and whole-number ones (the epoch seconds
+ * a zone's time window is stated in), the three geometry types, one extent.
  */
 
 /** The side of a tile in its own units, which every coordinate here is written in. */
@@ -14,14 +15,15 @@ export const TILE_EXTENT = 4096;
 /** A position inside a tile, in tile units from its top-left corner. */
 export type TilePosition = readonly [x: number, y: number];
 
-/** One feature of a tile layer: its geometry in tile units and its string attributes. */
+/** One feature of a tile layer: its geometry in tile units and its attributes. */
 interface TileFeature {
   /**
    * The geometry's positions: one for a point, the vertices of a line, and the vertices of a
    * polygon's one ring, written without repeating the first.
    */
   readonly positions: readonly TilePosition[];
-  readonly properties: Readonly<Record<string, string>>;
+  /** The attributes: a string, or a whole number from 0 up. */
+  readonly properties: Readonly<Record<string, number | string>>;
   readonly type: "line" | "point" | "polygon";
 }
 
@@ -94,11 +96,30 @@ const geometryOf = ({ positions, type }: TileFeature): number[] => {
 /** The bytes of a string, which a tile writes as UTF-8. */
 const utf8 = (text: string): number[] => [...new TextEncoder().encode(text)];
 
+/**
+ * Writes one attribute value: a string as `string_value`, a number as `uint_value`.
+ *
+ * @throws {Error} When the number is no whole number from 0 up, which `uint_value` cannot state.
+ */
+const attributeValue = (value: number | string): number[] => {
+  if (typeof value === "string") {
+    return field(1, LENGTH_DELIMITED, utf8(value));
+  }
+
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(
+      `encodeVectorTile: an attribute holds ${value}, and this writer states a number as a whole number from 0 up. Write it as a string, or as a whole number.`,
+    );
+  }
+
+  return field(5, VARINT, varint(value));
+};
+
 /** Writes one layer: its features, and the tables of keys and values their tags index. */
 const layerOf = ({ features, name }: TileLayer): number[] => {
   const keys: string[] = [];
-  const values: string[] = [];
-  const indexIn = (table: string[], entry: string): number => {
+  const values: (number | string)[] = [];
+  const indexIn = <Entry extends number | string>(table: Entry[], entry: Entry): number => {
     const known = table.indexOf(entry);
 
     return known === -1 ? table.push(entry) - 1 : known;
@@ -123,9 +144,7 @@ const layerOf = ({ features, name }: TileLayer): number[] => {
     ...field(1, LENGTH_DELIMITED, utf8(name)),
     ...written.flat(),
     ...keys.flatMap((key) => field(3, LENGTH_DELIMITED, utf8(key))),
-    ...values.flatMap((value) =>
-      field(4, LENGTH_DELIMITED, field(1, LENGTH_DELIMITED, utf8(value))),
-    ),
+    ...values.flatMap((value) => field(4, LENGTH_DELIMITED, attributeValue(value))),
     ...field(5, VARINT, varint(TILE_EXTENT)),
   ];
 };

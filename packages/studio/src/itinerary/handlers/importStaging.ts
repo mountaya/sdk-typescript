@@ -6,8 +6,9 @@ import { guardDraftCommit } from "../../edit/handlers/editLock.js";
 import { displayNameSchema } from "../../edit/rules/draftMetadata.js";
 import type { StudioToolDefinition } from "../../viewer/rules/context.js";
 import { requireWritableScope } from "../../viewer/rules/scope.js";
+import { holdDuringPreview } from "../rules/draftSurface.js";
 import { type ImportSubmissionStatus, misnamedDraftWaypoints } from "../rules/import.js";
-import { requireImportSession } from "./itineraryImport.js";
+import { optionChange, previewAgain, requireImportSession, standDraft } from "./itineraryImport.js";
 
 /**
  * setActivity sets the activity override on the open import session; null clears it, so the
@@ -17,15 +18,20 @@ import { requireImportSession } from "./itineraryImport.js";
  * The activity scopes routing, so a change RESHAPES rather than erases: it writes the new
  * activity onto the session, then previews again from the RETAINED file under it,
  * replacing only the segment list so every segment routes again under the new activity. The
- * name, the granularity and the privacy on the session stay as they are. The preview is
- * dispatched through the bus so it reuses the one submitPreview path (same API call, same draft
- * projection, same map sync) rather than a parallel copy. It rebuilds the draft from scratch, so
- * a per-segment edit made before the change is discarded, the same trade the granularity toggle
- * makes.
+ * name, the granularity and the privacy on the session stay as they are. That preview is
+ * `previewAgain`'s: sent once the options have stopped changing, in place of the one in flight,
+ * through the one submitPreview path. It rebuilds the draft from scratch, so a per-segment edit
+ * made before the change is discarded, the same trade the granularity toggle makes.
  *
  * It records the activity for the first preview and previews nothing while the activity is null
  * (nothing to route under), while nothing has been submitted (no file), or
  * where the bus seam is absent (a render-free test). It never erases the upload.
+ *
+ * Whether a value previews is `optionChange`'s rule. An activity the session and the draft on
+ * screen already say answers `ok` and writes nothing, so a preview the session waits on goes on;
+ * the draft's own activity picked back is written and previews nothing, ending a preview still
+ * pending for the one it replaces; the activity the session holds while the draft was built for
+ * another (a refused preview) previews again, as a retry. A null activity is only ever recorded.
  */
 export const setActivity: StudioToolDefinition<"studio.itinerary.import.setActivity"> = {
   handler: async (ctx, input) => {
@@ -47,22 +53,40 @@ export const setActivity: StudioToolDefinition<"studio.itinerary.import.setActiv
       activityId = resolved.id;
     }
 
+    // Compared once resolved, so a slug naming the activity the session holds is that activity.
+    const held = selectImportSession(ctx.ui.getState());
+    const change = held
+      ? optionChange(held, { activityId, granularity: held.granularity })
+      : "preview";
+    if (change === "nothing") {
+      return {
+        ok: true,
+        summary: activityId
+          ? `The import activity is already ${activityId}.`
+          : "The import activity override is already cleared.",
+      };
+    }
+
     const ui = ctx.ui.getState();
     ui.setImportActivity(activityId);
 
+    if (activityId !== null && change === "draft") {
+      standDraft(ctx);
+
+      return {
+        ok: true,
+        summary: `Set the import activity to ${activityId}, which the staged draft is built for.`,
+      };
+    }
+
     const session = selectImportSession(ctx.ui.getState());
-    // Re-run the preview from the retained source under the NEW activity so the
-    // upload survives the change and every segment re-routes. It re-supplies the
-    // held File handle and keeps the session's name/granularity/privacy
-    // (submitPreview never touches them), replacing only the segment list. A null
-    // activity has no profile to route under, so it just records the choice.
+    // Preview again from the retained source under the NEW activity so the upload survives the
+    // change and every segment routes again: the held File handle and the session's
+    // name/granularity/privacy are kept (submitPreview never touches them), and only the
+    // segment list is replaced. A null activity has no profile to route under, so it just
+    // records the choice.
     if (activityId !== null && session?.file && ctx.bus) {
-      return ctx.bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
-        activityId,
-        file: session.file,
-        granularity: session.granularity,
-        provider: session.provider,
-      });
+      return previewAgain(ctx, ctx.bus);
     }
 
     return {
@@ -167,8 +191,11 @@ export const setCollections: StudioToolDefinition<"studio.itinerary.import.setCo
  * is answered in `failedCollectionIds`.
  *
  * It refuses without a request when the api seam is absent (`no-api`), when no session carries a
- * draft (`no-session`), while a confirm of the session is out (`conflict`), when the owner the
- * session names takes no itinerary ({@link requireWritableScope}), and when the name is
+ * draft (`no-session`), while a preview of a changed option is pending, settling or out
+ * (`conflict`: the draft on the session is the one that preview replaces, so it is confirmed once
+ * the preview lands, or fails and leaves it standing), while a confirm of the session is out
+ * (`conflict`), when the owner the session names takes no itinerary
+ * ({@link requireWritableScope}), and when the name is
  * not 2–30 characters, a point of interest is unnamed or no activity is resolved
  * (`invalid-input`). Otherwise it marks the session `confirming` and posts the draft, projected
  * to the wire confirm params. On failure it writes the error on the session and answers the
@@ -191,6 +218,15 @@ export const confirm: StudioToolDefinition<"studio.itinerary.import.confirm"> = 
     const session = selectImportSession(ctx.ui.getState());
     if (!session?.draft) {
       return { code: "no-session", error: "import confirm: no import draft", ok: false };
+    }
+
+    // The session already holds the changed options and the draft still holds the ones before
+    // them: created now, the itinerary would carry an activity or a segmentation the reader has
+    // already changed away from. The preview decides, and either lands the draft to confirm or
+    // fails and leaves this one standing.
+    const replaced = holdDuringPreview(ctx, "import", "import confirm");
+    if (replaced) {
+      return replaced;
     }
 
     // One confirm at a time. The request creates the itinerary, so a second one sent while the

@@ -304,7 +304,7 @@ test("the contract is beside this repository", () => {
     return;
   }
 
-  expect(registry.version).toBe(7);
+  expect(registry.version).toBe(8);
   expect(registry.capabilities.length).toBeGreaterThan(0);
 });
 

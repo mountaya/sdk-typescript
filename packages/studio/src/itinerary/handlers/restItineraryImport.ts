@@ -138,13 +138,34 @@ const importPreviewResponseSchema = z.object({
 });
 
 /**
+ * PREVIEW_MAX_RETRIES is how many times the client sends one preview again: never. Every answer
+ * comes back as it is, for the import to say.
+ *
+ * A preview is the costliest request the API takes and a counted one. The client's own policy
+ * sits out the wait a 429 names and sends the request again, and a wait budget alone cannot
+ * stop that the same way every time: the wait it judges is the named one plus a jitter it draws,
+ * so a 429 naming no wait, or a second, was sent again on one draw and refused on another. So a
+ * 429 comes back at once, whatever wait it names, carrying it.
+ *
+ * Which statuses the client repeats is the contract's rule, not a caller's, so the one rule that
+ * holds for the 429 holds for the rest. A 504 comes after the preview has run its whole server
+ * budget, and the same file asks the same work of it again: sent again by the client it is
+ * minutes of a pending preview before the same refusal. A 502, a 503 or a dropped connection
+ * comes back too, and the reader asks again with one pick, where a repeat the client chose would
+ * be another count against the allowance. The key the client draws for the call is its own, so
+ * no attempt of it can meet the key still in use.
+ */
+const PREVIEW_MAX_RETRIES = 0;
+
+/**
  * PreviewImportInput is the input previewItineraryImport accepts: the live File handle a human
  * picked (an agent cannot supply one), the file format it is read as, the activity the import is
- * for, the segmentation granularity, and the optional owning organization. The `organizationId`
- * previews the import against a chosen owner (the server defaults to the caller's organization
- * when it is omitted); it rides through so the preview reflects the visibility/ownership the
- * eventual confirm will use. An itinerary is imported from a file the caller uploads, never
- * fetched from another service, so the one encoding is multipart/form-data.
+ * for, the segmentation granularity, the optional owning organization, and the signal that ends
+ * the request. The `organizationId` previews the import against a chosen owner (the server
+ * defaults to the caller's organization when it is omitted); it rides through so the preview
+ * reflects the visibility/ownership the eventual confirm will use. An itinerary is imported from
+ * a file the caller uploads, never fetched from another service, so the one encoding is
+ * multipart/form-data.
  */
 export interface PreviewImportInput {
   activityId?: string | null | undefined;
@@ -152,6 +173,12 @@ export interface PreviewImportInput {
   granularity?: ImportGranularity | undefined;
   organizationId?: string | null | undefined;
   provider: ImportProvider;
+  /**
+   * Ends the request once aborted, wherever it is: a preview nothing will read is told to stop
+   * rather than left to finish. The call then rejects with the signal's own reason, and is not
+   * sent again.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 /**
@@ -186,14 +213,18 @@ const buildPreviewFormData = (input: PreviewImportInput): FormData => {
  * warnings). It POSTs multipart/form-data (fetch sets the boundary). The response body is
  * Zod-parsed into ItineraryImportPreview rather than blind-cast, because the user must trust the
  * warnings/fallbacks it carries; a non-2xx response throws.
+ *
+ * It is sent under the input's `signal`, and once ({@link PREVIEW_MAX_RETRIES}): a refusal throws
+ * at once, a 429 carrying the wait it named.
  */
 export const previewItineraryImport = async (
   client: Mountaya,
   input: PreviewImportInput,
 ): Promise<ItineraryImportPreview> => {
-  const envelope = await client.studio.itineraries.postItineraryPreview({
-    body: buildPreviewFormData(input),
-  });
+  const envelope = await client.studio.itineraries.postItineraryPreview(
+    { body: buildPreviewFormData(input) },
+    { retry: { maxRetries: PREVIEW_MAX_RETRIES }, signal: input.signal },
+  );
 
   return importPreviewResponseSchema.parse(envelope).data;
 };

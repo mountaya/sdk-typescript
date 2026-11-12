@@ -977,6 +977,8 @@ describe("import schemas", () => {
 
   it("validates the submission status discriminated union", () => {
     expect(importSubmissionStatusSchema.safeParse({ kind: "idle" }).success).toBe(true);
+    // A change of option waiting for the others before its preview is sent.
+    expect(importSubmissionStatusSchema.safeParse({ kind: "settling" }).success).toBe(true);
     expect(importSubmissionStatusSchema.safeParse({ kind: "ready" }).success).toBe(true);
     expect(
       importSubmissionStatusSchema.safeParse({ kind: "error", message: "bad file" }).success,

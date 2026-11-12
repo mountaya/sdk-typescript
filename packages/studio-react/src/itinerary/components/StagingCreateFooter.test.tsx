@@ -188,6 +188,46 @@ test("another create's request holds Create with the one-edit reason", async () 
   expect(dispatch).not.toHaveBeenCalled();
 });
 
+test.each(["settling", "previewing"] as const)(
+  "Create is held with the pending preview as its reason while a changed option is %s, and freed once the preview lands",
+  async (kind) => {
+    const { dispatch, store } = mount(() => ({
+      data: { failedCollectionIds: [], itineraryId: "itin-new" },
+      ok: true,
+      summary: "Created.",
+    }));
+    // The reader changed the activity: the draft on screen is the one its preview replaces, and
+    // the commit would be refused with `conflict`.
+    act(() => store.getState().setImportStatus({ kind }));
+
+    const create = screen.getByRole("button") as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.mouseEnter(create.parentElement as HTMLElement);
+    expect(await screen.findByText("Updating the segments for your changes…")).toBeTruthy();
+    fireEvent.click(create);
+    expect(dispatch).not.toHaveBeenCalled();
+
+    act(() => store.getState().setImportStatus({ kind: "ready" }));
+
+    expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button").textContent).not.toContain("Updating the segments");
+  },
+);
+
+test("a failed preview frees Create over the draft that stands", () => {
+  const { store } = mount(() => ({
+    data: { failedCollectionIds: [], itineraryId: "itin-new" },
+    ok: true,
+    summary: "Created.",
+  }));
+  act(() => store.getState().setImportStatus({ kind: "settling" }));
+  // The preview was refused: the draft on screen is still the one the reader reviews, and the
+  // failure is said where the form says it.
+  act(() => store.getState().setImportStatus({ kind: "error", message: "Rate limit exceeded." }));
+
+  expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(false);
+});
+
 test("the draft's own commit holds no reason on the button", () => {
   const { store } = mount(() => ({
     data: { failedCollectionIds: [], itineraryId: "itin-new" },

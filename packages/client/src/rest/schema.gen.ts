@@ -133,8 +133,10 @@ export interface paths {
          *     and nothing is started.
          *
          *     Starts are limited to 10 a minute for each user and 100 a minute for each
-         *     organization. Past either, the answer is a **429** with `Retry-After`, and
-         *     no run is started.
+         *     organization, and the bodies of starts and inputs together to 8 MiB a
+         *     minute for each user and 80 MiB a minute for each organization, a request
+         *     counting the bytes of its body. Past any of them, the answer is a **429**
+         *     with `Retry-After`, and no run is started.
          *
          *     Every run is bounded: at most 24 provider turns, and $5.00 of spend on the
          *     organization's AI provider, as estimated after each turn. The spend is
@@ -220,8 +222,10 @@ export interface paths {
          *     call (`tool-abandoned`) and ignores the late answer.
          *
          *     Inputs are limited to 120 a minute for each user and 1,200 a minute for
-         *     each organization; past either, the answer is a **429** with
-         *     `Retry-After`, and the signal is not delivered.
+         *     each organization, and the bodies of inputs and run starts together to
+         *     8 MiB a minute for each user and 80 MiB a minute for each organization, a
+         *     request counting the bytes of its body. Past any of them, the answer is a
+         *     **429** with `Retry-After`, and the signal is not delivered.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, the member who started
@@ -614,8 +618,18 @@ export interface paths {
          *     usage, which `getOrganizationUsageData` reports and which never counts
          *     toward the Data API's per-minute limit, monthly allowance or invoice.
          *     Previews and imports are limited together to 10 requests a minute per user
-         *     and 60 a minute per organization; past either, the request is refused with
-         *     **429** and `Retry-After`.
+         *     and 60 a minute per organization, and the requests they send the routing
+         *     engine to 4,000 a minute per user and 24,000 per organization. A preview
+         *     holds 1,188 of them while it runs, the most it may send, and once it ends,
+         *     whatever its answer, it is charged the ones it sent: a preview of a
+         *     recording that follows mapped ways sends a few dozen. Of those, it sends
+         *     at most 120 to analyse in parts a line the engine could not analyse whole,
+         *     in rounds: every line it could not analyse whole is split in two before
+         *     any half is split again, and where the 120 run out within a round, the
+         *     lines first in the file are split. Past them, a stretch left unanalysed is
+         *     reported with an unknown surface, way type and difficulty. Past any of
+         *     these limits, the request is refused with **429** and `Retry-After`, and
+         *     nothing is routed.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, a member with a write
@@ -664,18 +678,31 @@ export interface paths {
          *     web application, and a person keeps at most three personal itineraries, so
          *     a fourth is refused with a `429` coded `LIMIT_REACHED`, whose
          *     `extensions.metadata` names the ceiling, `personal-itineraries`, and which
-         *     carries no `Retry-After`, since no wait lifts it. Nothing else counts
-         *     against an import: an organization keeps any number of itineraries, and an
-         *     itinerary takes any number of segments and waypoints. The bounds on
-         *     `segments` and `waypoints` in the body are on the size of one request,
-         *     and a draft over either is a `400` naming the field.
+         *     carries no `Retry-After`, since no wait lifts it. No other ceiling holds an
+         *     import: an organization keeps any number of itineraries, and an itinerary
+         *     takes any number of segments and waypoints. The bounds on `segments` and
+         *     `waypoints` in the body are on the size of one request, and a draft over
+         *     either is a `400` naming the field. What else counts against an import is
+         *     the rate limits below.
          *
          *     The routing an import does is recorded as the organization's `studio-embedded`
          *     data usage, which `getOrganizationUsageData` reports and which never
          *     counts toward the Data API's per-minute limit, monthly allowance or
          *     invoice. Imports and previews are limited together to 10 requests a minute
-         *     per user and 60 a minute per organization; past either, the request is
-         *     refused with **429** and `Retry-After`.
+         *     per user and 60 a minute per organization, and the requests they send the
+         *     routing engine to 4,000 a minute per user and 24,000 per organization. A
+         *     confirm holds, while it runs, one for each segment of its draft and 120
+         *     more, so a draft at its 1,000 segments holds 1,120: a routed segment is
+         *     one route, a freehand segment one analysis of its line, and the 120 are
+         *     the most it sends to analyse in parts a line the engine could not analyse
+         *     whole, in rounds: every freehand segment it could not analyse whole is
+         *     split in two before any half is split again, and where the 120 run out
+         *     within a round, the segments first in the draft are split. Past them, a
+         *     stretch left unanalysed is stored with an unknown surface, way type and
+         *     difficulty. Once it ends, whatever its answer, it is charged the ones it
+         *     sent, so a draft refused before it routes, its name already taken among
+         *     them, is charged none. Past any of these limits, the request is refused
+         *     with **429** and `Retry-After`, and nothing is routed or created.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, a member with a write
@@ -1578,7 +1605,13 @@ export interface paths {
          *
          *     Omitting `segment_ids` and `waypoint_ids` copies the itinerary whole,
          *     however many segments and waypoints it holds, from the source as it is
-         *     read. A partial copy names what it keeps, and its segment selection must
+         *     read. A source holding more than 500,000 positions is refused with a `413`:
+         *     every position of its segments' geometry, the vias of its routed lines
+         *     included, plus one per waypoint, more than one request copies. They are
+         *     counted over the whole source, for a partial copy as well, before any of
+         *     it is loaded: once the source is known to be one the credential reads,
+         *     and before the selection is held to it and the organization the copy goes
+         *     to is looked at. A partial copy names what it keeps, and its segment selection must
          *     be contiguous: max(position) - min(position) + 1 must equal the number of
          *     segments given. That is what keeps the copy a connected route. A source group carries over only when at least two of its members are
          *     kept. The copy is always private, never carries the source's share link, and
@@ -1591,9 +1624,13 @@ export interface paths {
          *     three personal itineraries, so a fourth is refused with a `429` coded
          *     `LIMIT_REACHED`, whose `extensions.metadata` names the ceiling,
          *     `personal-itineraries`, and which carries no `Retry-After`, since no wait
-         *     lifts it. Nothing else counts against a copy: an itinerary takes
+         *     lifts it. No other ceiling counts against a copy: an itinerary takes
          *     any number of segments and waypoints, and an organization keeps any
          *     number of itineraries.
+         *
+         *     Copies are limited to 30 a minute per user and 300 a minute per
+         *     organization; past either, the copy is a `429` carrying `Retry-After`, and
+         *     nothing is copied.
          *
          *     Returns the new itinerary with its full segments, waypoints, and groups.
          *
@@ -1856,6 +1893,14 @@ export interface paths {
          *     the read is a `429` carrying `Retry-After`. A share token not resolved
          *     moments earlier is refused the same way when its calling address has had
          *     60 unknown share tokens refused within the minute.
+         *
+         *     An export is held to a limit of its own beside them, at the figure the
+         *     signed download URL of the same file is held to: 60 exports a minute per
+         *     calling address under a publishable key sent without a session token or
+         *     with one naming nobody, and under a share token, and 60 exports a minute
+         *     per user under a key with a session token naming a user. It is checked
+         *     before the read limits, so an export it refuses spends nothing of them,
+         *     and past it the export is a `429` carrying `Retry-After` as well.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -2132,7 +2177,8 @@ export interface paths {
          *     On connect the server sends, directly to this connection, a
          *     `presence.snapshot` of the members currently present and a `lock.snapshot`
          *     of every soft lock already held, then broadcasts a `presence.join` to the
-         *     other members. It then re-sends a fresh `presence.snapshot` and
+         *     session, which reaches this connection too, as every signal of the
+         *     member's own comes back to it. It then re-sends a fresh `presence.snapshot` and
          *     `lock.snapshot` down this connection periodically (every few seconds); the
          *     pair sent on connect can be up to one such interval old, and so can miss
          *     this connection's own arrival. A peer that disconnects uncleanly, from a
@@ -2386,8 +2432,18 @@ export interface paths {
          * Create a new zone.
          * @description Creates a zone in the key's organization: a named area drawn by hand as a
          *     single Polygon, or computed from a `source`. Any geometry other than a
-         *     Polygon, a `null` geometry included, is a `400` naming `geojson.geometry`.
-         *     An `end_at` earlier than `start_at` is a `400` naming `end_at`.
+         *     Polygon, a `null` geometry included, is a `400` naming `geojson.geometry`,
+         *     and so is a Polygon whose outline one meridian or one parallel crosses
+         *     more than 512 times, every ring counted, which is too intricate to be
+         *     stored, and one that is not a valid polygon, in degrees as sent or once
+         *     projected to Web Mercator, as a map draws it: a ring that crosses itself or
+         *     another ring, a ring that touches itself, or a hole outside its shell. A
+         *     straight edge in degrees is drawn as another line on a map, so an outline
+         *     valid in degrees can cross itself once projected, and is refused. An
+         *     area computed from a `source` held to none of these, or of more than 10,000
+         *     positions, is a `400` naming `source`: change its location or range, or
+         *     draw the zone. An `end_at` earlier than `start_at` is a `400` naming
+         *     `end_at`.
          *
          *     A new zone is a draft: the public surfaces serve nothing of it until
          *     `postZonePublication` publishes it, whatever `is_private` says, and
@@ -2521,8 +2577,15 @@ export interface paths {
          * Update an existing zone.
          * @description Updates the zone's name, description, level and temporal validity window.
          *     Every field is optional and an omitted field keeps its current value. The
-         *     area may be replaced by providing `geojson`, which must be a Polygon; when
-         *     omitted the existing area is carried forward. A `mode` is sent with the area
+         *     area may be replaced by providing `geojson`, which must be a Polygon whose
+         *     outline no meridian and no parallel crosses more than 512 times, every
+         *     ring counted, and which is a valid polygon in degrees as sent and once
+         *     projected to Web Mercator, as a map draws it: an outline too intricate, a
+         *     ring that crosses itself or another ring, in either, a ring that touches
+         *     itself, or a hole outside its shell is a `400` naming `geojson.geometry`. When omitted
+         *     the existing area is carried forward, as it is. An area computed from a
+         *     `source` held to none of these, or of more than 10,000 positions, is a
+         *     `400` naming `source`, and nothing is written. A `mode` is sent with the area
          *     it describes: beside `geojson` any mode, beside a `source` only `polygon`,
          *     and a `mode` sent with neither is a `400` naming `mode`. Only a zone whose
          *     mode, sent or kept, is `polygon` takes a `source`: on any other mode it is a
@@ -2781,7 +2844,8 @@ export interface paths {
          *     On connect the server sends, directly to this connection, a
          *     `presence.snapshot` of the members currently present and a `lock.snapshot`
          *     of every soft lock already held, then broadcasts a `presence.join` to the
-         *     other members. It then re-sends a fresh `presence.snapshot` and
+         *     session, which reaches this connection too, as every signal of the
+         *     member's own comes back to it. It then re-sends a fresh `presence.snapshot` and
          *     `lock.snapshot` down this connection periodically (every few seconds); the
          *     pair sent on connect can be up to one such interval old, and so can miss
          *     this connection's own arrival. A peer that disconnects uncleanly, from a
@@ -4041,17 +4105,29 @@ export interface paths {
          *       content only, as the key alone is served.
          *     - Removing a member, or a member leaving, also ends every MCP connector
          *       that person authorized through Mountaya's OAuth consent, whichever
-         *       organization's key it was bound to: the consents are ended for the
-         *       person, not for this organization. A connector bound to this
-         *       organization's key stops within a minute; one bound to another
-         *       organization they still belong to keeps working until its access
-         *       token expires and, once the consents are ended, cannot renew it, so
-         *       they authorize it again. The removal is answered `200` once the
-         *       membership is removed: ending the consents never fails that answer,
-         *       waits on the provider for at most five seconds, and is retried until it
-         *       is done. A connector the person authorizes again before it is done, for
-         *       another organization or for this one once invited back, is ended with
-         *       the rest, and they authorize it once more.
+         *       organization's key it was bound to, when they joined the organization
+         *       themself, signed in to Mountaya's web application: by creating it or by
+         *       accepting its invitation there. The consents are ended for the person,
+         *       not for this organization. A connector bound to this organization's key
+         *       stops within a minute; one bound to another organization they still
+         *       belong to keeps working until its access token expires and, once the
+         *       consents are ended, cannot renew it, so they authorize it again. The
+         *       removal is answered `200` once the membership is removed: ending the
+         *       consents never fails that answer, waits on the provider for at most five
+         *       seconds, and is retried until it is done. A connector the person
+         *       authorizes again before it is done, for another organization or for this
+         *       one once invited back, is ended with the rest, and they authorize it
+         *       once more.
+         *     - A membership accepted under a publishable key, with a session token
+         *       naming the person, ends none of their consents when it is removed: the
+         *       organization made it without a session of the person's own, so its
+         *       removal leaves their connectors to their other organizations alone. A
+         *       connector bound to this organization's key still stops within a minute,
+         *       since it is refused while the person is not a member. How the
+         *       membership was accepted decides, whoever removes it and whichever
+         *       credential the removal is sent under. A membership accepted before this
+         *       release counts as accepted in Mountaya's web application, however it
+         *       was accepted.
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member of any role, whom the request acts as. A session
@@ -6530,20 +6606,6 @@ export interface components {
          */
         InternalErrorResponse: components["schemas"]["Errors"];
         /**
-         * @description A provider this operation depends on failed or answered unusably. Often transient; the operation's `x-idempotent` says whether repeating the request is safe.
-         * @example {
-         *       "errors": [
-         *         {
-         *           "message": "Upstream gateway is unavailable",
-         *           "extensions": {
-         *             "code": "BAD_GATEWAY"
-         *           }
-         *         }
-         *       ]
-         *     }
-         */
-        BadGatewayResponse: components["schemas"]["Errors"];
-        /**
          * @description The request could not be handled at that moment. Transient; the operation's own description and its `x-idempotent` say whether repeating the request is safe.
          * @example {
          *       "errors": [
@@ -8616,6 +8678,11 @@ export interface components {
          *     A create reaches only the watching organization's list stream, because nobody
          *     has the new itinerary open yet; an update or a delete reaches both that stream
          *     and the itinerary's own editor stream.
+         *
+         *     A write that reshapes the itinerary's chain or its groups is reported as an
+         *     update of the itinerary rather than of a segment: deleting, merging, splitting
+         *     or converting a segment, inserting one before another, and creating, changing
+         *     or dissolving a segment group. So is a publication made or withdrawn.
          * @example {
          *       "type": "itinerary.changed",
          *       "kind": "itinerary",
@@ -8670,7 +8737,12 @@ export interface components {
              * Format: int32
              * @description The itinerary's revision after the change, for a consumer holding an older
              *     copy. It is 0 on a delete, where no revision is read: a delete is terminal
-             *     for the resource, so the value is never something to compare against.
+             *     for the resource, so the value is never something to compare against. It
+             *     is 0 on an update as well when the write was made but the itinerary could
+             *     not be read back after it, so the request that made it was answered with
+             *     a failure: the change is announced whatever its request was answered. On
+             *     an update carrying 0, refetch the itinerary, and never skip a frame
+             *     because its revision is not above the one your copy holds.
              */
             revision: number;
             /**
@@ -8686,9 +8758,14 @@ export interface components {
             occurred_at: Date;
         };
         /**
-         * @description Stream frame reporting that a segment of an itinerary was created, updated, or
-         *     deleted. It names what changed, never how, so a consumer refetches the segment
-         *     or its parent itinerary rather than patching its copy from the frame.
+         * @description Stream frame reporting that a segment was appended to the end of an
+         *     itinerary's chain, or that one was updated. It names what changed, never
+         *     how, so a consumer refetches the segment or its parent itinerary rather than
+         *     patching its copy from the frame.
+         *
+         *     A segment deleted, merged, split, converted or inserted before another is
+         *     reported as `itinerary.changed`, an update of the whole itinerary, since the
+         *     chain it belongs to changes with it: this frame never carries `deleted`.
          *
          *     It reaches only the parent itinerary's editor stream: a segment moving is a
          *     concern for whoever has that itinerary open, not for the organization's list.
@@ -8719,8 +8796,8 @@ export interface components {
              */
             kind: components["schemas"]["CollabChangeKind"];
             /**
-             * @description Which mutation happened to the segment. This is the field that varies on
-             *     this frame: refetch on a create or an update, drop the local copy on a delete.
+             * @description Which mutation happened to the segment, `created` or `updated`. This is
+             *     the field that varies on this frame: refetch on either.
              */
             action: components["schemas"]["CollabChangeAction"];
             /**
@@ -8743,7 +8820,11 @@ export interface components {
             /**
              * Format: int32
              * @description The segment's revision after the change, for a consumer holding an older
-             *     copy. On a delete it is the revision the segment held when it was removed.
+             *     copy. It is 0 on an update whose write was made but whose segment could
+             *     not be read back after it, so the request that made it was answered with
+             *     a failure: the change is announced whatever its request was answered. On
+             *     a 0, refetch the itinerary, and never skip a frame because its revision
+             *     is not above the one your copy holds.
              */
             revision: number;
             /**
@@ -8894,7 +8975,12 @@ export interface components {
              * Format: int32
              * @description The zone's revision after the change, for a consumer holding an older
              *     copy. It is 0 on a delete, where no revision is read: a delete is terminal
-             *     for the resource, so the value is never something to compare against.
+             *     for the resource, so the value is never something to compare against. It
+             *     is 0 on an update as well when a publication was made or withdrawn but
+             *     the zone could not be read back after it, so the request that made it was
+             *     answered with a failure: the change is announced whatever its request was
+             *     answered. On an update carrying 0, refetch the zone, and never skip a
+             *     frame because its revision is not above the one your copy holds.
              */
             revision: number;
             /**
@@ -9931,7 +10017,13 @@ export interface components {
              *     ends differ, a ring of fewer than four positions, a polygon carrying no
              *     ring, and a position outside the angle ranges the feature's `geometry`
              *     states are each a `400` naming the ring or position at fault, and so is
-             *     an area of more than 10,000 positions in total, naming `geojson`.
+             *     an area of more than 10,000 positions in total, naming `geojson`. An
+             *     outline one meridian or one parallel crosses more than 512 times, every
+             *     ring counted, is too intricate to be stored, and one that is not a valid
+             *     polygon, in degrees as sent or once projected to Web Mercator, as a map
+             *     draws it (a ring that crosses itself or another ring, a ring that
+             *     touches itself, or a hole outside its shell), is refused too: each is a
+             *     `400` naming `geojson.geometry`, without saying where.
              */
             geojson?: components["schemas"]["ZoneFeature"] | undefined;
             /**
@@ -9975,7 +10067,9 @@ export interface components {
              * @description Provenance inputs for a computed zone. Provide exactly one of `geojson` or
              *     `source`; when `source` is given the zone's polygon is computed from these
              *     inputs and the source is kept, so the zone can be refreshed by sending it
-             *     again on an update.
+             *     again on an update. An area computed from the source is held to every
+             *     rule a drawn one is, its 10,000 positions included, and one that breaks
+             *     any is a `400` naming `source`, and nothing is created.
              *
              *     Optional and not nullable: send it for a computed zone, or leave it out
              *     and send `geojson`. The update operation types the same field nullable,
@@ -10252,7 +10346,13 @@ export interface components {
              *     ends differ, a ring of fewer than four positions, a polygon carrying no
              *     ring, and a position outside the angle ranges the feature's `geometry`
              *     states are each a `400` naming the ring or position at fault, and so is
-             *     an area of more than 10,000 positions in total, naming `geojson`.
+             *     an area of more than 10,000 positions in total, naming `geojson`. An
+             *     outline one meridian or one parallel crosses more than 512 times, every
+             *     ring counted, is too intricate to be stored, and one that is not a valid
+             *     polygon, in degrees as sent or once projected to Web Mercator, as a map
+             *     draws it (a ring that crosses itself or another ring, a ring that
+             *     touches itself, or a hole outside its shell), is refused too: each is a
+             *     `400` naming `geojson.geometry`, without saying where.
              */
             geojson?: components["schemas"]["ZoneFeature"] | undefined;
             /**
@@ -11414,8 +11514,8 @@ export interface components {
             /**
              * Format: date-time
              * @description Timestamp of the itinerary's last change, counting changes to its
-             *     segments and waypoints. Always present: it equals `created_at` until the
-             *     itinerary is first changed.
+             *     segments, segment groups and waypoints, a deletion among them. Always
+             *     present: it equals `created_at` until the itinerary is first changed.
              */
             updated_at: Date;
         };
@@ -11555,7 +11655,9 @@ export interface components {
          * @description Parameters for duplicating an itinerary into the key's organization,
          *     optionally keeping only part of its content. Omitting both `segment_ids` and
          *     `waypoint_ids` copies the itinerary whole, however many segments and
-         *     waypoints it holds; the lists are for a partial copy.
+         *     waypoints it holds; the lists are for a partial copy. Either way a source
+         *     holding more than 500,000 positions is not copied: `postItineraryDuplicate`
+         *     refuses it with a `413`.
          *
          *     Duplication is a pure copy: the selected segments keep their stored geometry
          *     and metrics verbatim and are never re-routed, so the copy is byte-identical to
@@ -13108,11 +13210,10 @@ export interface components {
             /**
              * @description Whether the draft has been edited since the last publish, so the public
              *     surfaces are serving something older than what the studio shows. Derived
-             *     server-side by comparing the itinerary's computed updated_at against its
-             *     latest publication; read-only and never accepted as an input. Because
-             *     updated_at counts only writes to the itinerary, its segments and its
-             *     waypoints, three edits leave it false: any change to a segment group,
-             *     deleting a waypoint, and deleting the last segment of the chain.
+             *     server-side by comparing the itinerary's updated_at against its latest
+             *     publication; read-only and never accepted as an input. Every write to
+             *     the itinerary, its segments, its segment groups and its waypoints moves
+             *     updated_at, a deletion among them, so each of those edits sets it.
              *     Always false while status is draft. status itself is on Itinerary, so a
              *     listing answers "is this live" without this read.
              */
@@ -18252,16 +18353,6 @@ export interface components {
                 "application/json": components["schemas"]["InternalErrorResponse"];
             };
         };
-        /** @description Bad Gateway */
-        BadGateway: {
-            headers: {
-                "X-Request-Id": components["headers"]["XRequestId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["BadGatewayResponse"];
-            };
-        };
         /** @description Gateway Timeout */
         GatewayTimeout: {
             headers: {
@@ -18793,6 +18884,19 @@ export interface components {
          * @example 17
          */
         LimitReachedRetryAfter: number;
+        /**
+         * @description The whole seconds to wait before opening the stream again, `1`. The stream
+         *     is answered no sooner, and a client that opens it again then, from the last
+         *     event it received, misses nothing.
+         * @example 1
+         */
+        StreamRetryAfter: number;
+        /**
+         * @description The whole seconds to wait before sending the write again, `5`. The outline
+         *     was neither accepted nor refused, and nothing was written.
+         * @example 5
+         */
+        OutlineTestRetryAfter: number;
         /**
          * @description `true` when this answer is the stored answer to an earlier request carrying
          *     the same `Idempotency-Key`, replayed rather than run again. Absent on an
@@ -19729,6 +19833,25 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            /**
+             * @description The stream cannot be opened right now: the run's events, or what the
+             *     caller's access to the run is checked against, could not be reached
+             *     for a moment on Mountaya's side, to check who owns the run and the
+             *     grant it acts under, or to follow it live. Nothing about the run changed and no event was
+             *     missed: open the stream again once `Retry-After` has passed, with the
+             *     `Last-Event-ID` of the last event received, or with none to read the
+             *     run from its start.
+             */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["StreamRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailableResponse"];
+                };
+            };
         };
     };
     postAgentRunFeedback: {
@@ -20851,7 +20974,9 @@ export interface operations {
              *     `5xx` after its write was made. Either way that write was made, and
              *     `extensions.metadata` is the `ResponseMetadataIdempotentAnswer` naming
              *     how it was answered, so read the resource again rather than sending the
-             *     write once more.
+             *     write once more. Its `location` names the itinerary made,
+             *     `/v1/itineraries/{itinerary_id}`, after a `5xx` as after a `201`, so
+             *     carry on with that one rather than confirming the draft again.
              */
             409: {
                 headers: {
@@ -24852,7 +24977,27 @@ export interface operations {
                     };
                 };
             };
-            413: components["responses"]["PayloadTooLarge"];
+            /**
+             * @description The request body is larger than this operation accepts, refused before
+             *     anything else. Or the source holds more than 500,000 positions, every
+             *     position of its segments' geometry, the vias of its routed lines
+             *     included, plus one per waypoint: more than one request copies. They are
+             *     counted over the whole source, for a partial copy as well, before any
+             *     of it is loaded, once the source is known to be one the credential
+             *     reads and before the selection is held to it and the organization the
+             *     copy goes to is looked at. That refusal's one entry names no field,
+             *     since what is too large is the source rather than anything the request
+             *     carries, and nothing is copied.
+             */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayloadTooLargeResponse"];
+                };
+            };
             429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -26693,6 +26838,24 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            /**
+             * @description The stream cannot be opened right now: the session's live events, or
+             *     what the member's access is checked against, could not be reached for
+             *     a moment on Mountaya's side. The user has not joined
+             *     the session and no event was missed: open the stream again once
+             *     `Retry-After` has passed, with the `Last-Event-ID` of the last event
+             *     received, or with none.
+             */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["StreamRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailableResponse"];
+                };
+            };
         };
     };
     postItineraryCollab: {
@@ -27267,7 +27430,9 @@ export interface operations {
              *     `5xx` after its write was made. Either way that write was made, and
              *     `extensions.metadata` is the `ResponseMetadataIdempotentAnswer` naming
              *     how it was answered, so read the resource again rather than sending the
-             *     write once more.
+             *     write once more. Its `location` names the zone made,
+             *     `/v1/zones/{zone_id}`, after a `5xx` as after a `201`, so carry on with
+             *     that one rather than creating it again.
              */
             409: {
                 headers: {
@@ -27295,6 +27460,22 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            /**
+             * @description The check of the outline sent could not finish in time on Mountaya's
+             *     side, under load: the outline was neither accepted nor refused, and
+             *     nothing was written. Send the write again once `Retry-After` has
+             *     passed. An outline the rules admit is checked in well under a second.
+             */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["OutlineTestRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailableResponse"];
+                };
+            };
             504: components["responses"]["GatewayTimeout"];
         };
     };
@@ -27879,6 +28060,22 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            /**
+             * @description The check of the outline sent could not finish in time on Mountaya's
+             *     side, under load: the outline was neither accepted nor refused, and
+             *     nothing was written. Send the write again once `Retry-After` has
+             *     passed. An outline the rules admit is checked in well under a second.
+             */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["OutlineTestRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailableResponse"];
+                };
+            };
             504: components["responses"]["GatewayTimeout"];
         };
     };
@@ -28459,6 +28656,24 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            /**
+             * @description The stream cannot be opened right now: the session's live events, or
+             *     what the member's access is checked against, could not be reached for
+             *     a moment on Mountaya's side. The user has not joined
+             *     the session and no event was missed: open the stream again once
+             *     `Retry-After` has passed, with the `Last-Event-ID` of the last event
+             *     received, or with none.
+             */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["StreamRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailableResponse"];
+                };
+            };
         };
     };
     postZoneCollab: {
@@ -29016,7 +29231,9 @@ export interface operations {
              *     `5xx` after its write was made. Either way that write was made, and
              *     `extensions.metadata` is the `ResponseMetadataIdempotentAnswer` naming
              *     how it was answered, so read the resource again rather than sending the
-             *     write once more.
+             *     write once more. Its `location` names the collection made,
+             *     `/v1/collections/{collection_id}`, after a `5xx` as after a `201`, so
+             *     carry on with that one rather than creating it again.
              */
             409: {
                 headers: {
@@ -33767,6 +33984,23 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            /**
+             * @description The stream cannot be opened right now: the organization's live events,
+             *     or what the member's access is checked against, could not be reached
+             *     for a moment on Mountaya's side. No event was missed: open the stream
+             *     again once `Retry-After` has passed, with the `Last-Event-ID` of the
+             *     last event received, or with none.
+             */
+            503: {
+                headers: {
+                    "Retry-After": components["headers"]["StreamRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailableResponse"];
+                };
+            };
         };
     };
     getMyOrganizations: {
@@ -34159,7 +34393,6 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
             504: components["responses"]["GatewayTimeout"];
         };
     };
@@ -38963,7 +39196,6 @@ export type ConflictResponse = _schemas["ConflictResponse"];
 export type PayloadTooLargeResponse = _schemas["PayloadTooLargeResponse"];
 export type TooManyRequestsResponse = _schemas["TooManyRequestsResponse"];
 export type InternalErrorResponse = _schemas["InternalErrorResponse"];
-export type BadGatewayResponse = _schemas["BadGatewayResponse"];
 export type ServiceUnavailableResponse = _schemas["ServiceUnavailableResponse"];
 export type GatewayTimeoutResponse = _schemas["GatewayTimeoutResponse"];
 export type Activity = _schemas["Activity"];

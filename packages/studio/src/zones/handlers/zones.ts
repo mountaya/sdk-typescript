@@ -1595,7 +1595,27 @@ export const zoneEditCommit: StudioToolDefinition<"studio.zone.editCommit"> = {
       };
     }
 
+    // The area is sent only where the shape on the map is not the one the zone was last saved
+    // with: a save of its name, its description, its window or its severity sends none, and the
+    // API carries the stored outline forward unjudged. Sent again, an outline saved before the
+    // API held outlines to its rule would refuse the rename. It is decided from the map, the
+    // shape the save stores and the baseline it settles on, and not from the store's draft,
+    // which a reshape made while the co-pilot drives leaves behind ({@link drawnAsSaved}).
+    const area = !drawnAsSaved(drawn, session.savedGeometry)
+      ? {
+          // Honor provenance on save: a still-computed session recomputes from its source
+          // (the server regenerates the polygon), a detached session persists the drawn
+          // geojson. Mutually exclusive on the wire: the source path sends no geojson.
+          geojson: session.source ? undefined : zoneFeature(drawn),
+          // The mode rides with the shape it describes, so a zone reshaped into a shape of
+          // another kind (a circle proposed onto a polygon) reopens in the editor of the kind it
+          // was saved as. The API refuses a mode sent without an area.
+          mode: session.mode,
+          source: session.source ?? undefined,
+        }
+      : {};
     const updated = await updateZoneRequest(ctx.api.client, input.zoneId, {
+      ...area,
       // The single Save persists the metadata the panel edited alongside the reshaped
       // geometry: the name, the description and the time window ride here (the level
       // rides the session below), so one commit reconciles every field the edit surface
@@ -1606,16 +1626,8 @@ export const zoneEditCommit: StudioToolDefinition<"studio.zone.editCommit"> = {
       // absent field is omitted (carried forward). A `?? undefined` here would collapse
       // a user's clear into an omission, so the server would keep the old value.
       end_at: input.endAt,
-      // Honor provenance on save: a still-computed session recomputes from its source
-      // (the server regenerates the polygon), a detached session persists the drawn
-      // geojson. Mutually exclusive on the wire: the source path sends no geojson.
-      geojson: session.source ? undefined : zoneFeature(drawn),
       level: session.level,
-      // The mode rides with the shape it describes, so a zone reshaped into a shape of another
-      // kind (a circle proposed onto a polygon) reopens in the editor of the kind it was saved as.
-      mode: session.mode,
       name: input.name,
-      source: session.source ?? undefined,
       start_at: input.startAt,
     });
     // Decided from the store as it stands now, after the write. The answer is written to the
@@ -1644,6 +1656,43 @@ export const zoneEditCommit: StudioToolDefinition<"studio.zone.editCommit"> = {
     return { ok: true, summary: `Saved zone ${input.zoneId}.` };
   },
 };
+
+/**
+ * DRAWN_PRECISION_DEGREES is how far a position the map answers may stand from the one it was
+ * handed: an editor draws a zone's positions at nine decimals of a degree.
+ */
+const DRAWN_PRECISION_DEGREES = 1e-9;
+
+/**
+ * drawnAsSaved reports whether the shape the map holds is the one the zone was last saved with,
+ * as the map draws it: the same rings of the same positions, each longitude and latitude within
+ * the precision the map draws at, and any ordinate past them aside.
+ *
+ * The map is what the person sees and what a save stores, so it is what says whether there is a
+ * shape to store. The store's draft can stand apart from it: a reshape made while the co-pilot
+ * drives is drawn and never recorded. A zone saved at more decimals, or with altitudes, is drawn
+ * rounded and flat, and is still the shape it was saved with. An edit with no saved shape has
+ * one to store.
+ */
+const drawnAsSaved = (drawn: Polygon, saved: Polygon | null): boolean =>
+  saved !== null &&
+  drawn.coordinates.length === saved.coordinates.length &&
+  drawn.coordinates.every((ring, index) => {
+    const savedRing = saved.coordinates[index] ?? [];
+
+    return (
+      ring.length === savedRing.length &&
+      ring.every((position, at) => {
+        const [lng = Number.NaN, lat = Number.NaN] = position;
+        const [savedLng = Number.NaN, savedLat = Number.NaN] = savedRing[at] ?? [];
+
+        return (
+          Math.abs(lng - savedLng) <= DRAWN_PRECISION_DEGREES &&
+          Math.abs(lat - savedLat) <= DRAWN_PRECISION_DEGREES
+        );
+      })
+    );
+  });
 
 /**
  * settleZoneCommit reconciles the session armed on `zoneId` with a write that just landed:

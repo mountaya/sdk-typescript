@@ -39,6 +39,7 @@ import {
   zoneSaveRequest,
   zoneSourceQuery,
 } from "../rules/zoneForm.js";
+import { zoneSourceRefused } from "../rules/zoneSourceRefusal.js";
 import type {
   ZoneCreateMethod,
   ZoneEditLevel,
@@ -203,6 +204,8 @@ export interface ZoneFormSnapshot {
    * method, whoever switches it, a create starts or stops inheriting from an itinerary or
    * inherits from another one, or the create surface is entered again. A refusal that lands
    * after a change of subject is dropped. Word it for a reader with `mapToolError`.
+   *
+   * A refusal of the query a reachability form states is no failed save: it is `sourceFailure`.
    */
   readonly saveFailure: ToolFailure | null;
   /**
@@ -222,11 +225,31 @@ export interface ZoneFormSnapshot {
    * save of this one.
    */
   readonly saving: boolean;
+  /**
+   * Why the latest save's reachability query was refused, or null: the API computed an area
+   * from the query and cannot store it as a zone, or refuses the query itself. A surface shows
+   * it where the query's fields are, since changing one of them is what answers it. Word it for
+   * a reader with `mapToolError`, which reads the API's own sentence.
+   *
+   * It answers for the query that was sent: it is read only while the fields state that query,
+   * so it leaves when the origin, the activity, the measure, the budget or the pace moves. The
+   * next save clears it, and so does every change of subject that clears `saveFailure`. A form
+   * that states no query, a drawn zone's, keeps such a refusal as its `saveFailure`.
+   */
+  readonly sourceFailure: ToolFailure | null;
   /** Whether the availability window is one the tools accept: no start after its end. */
   readonly windowValid: boolean;
   /** The saved zone the fields answer for, or null while the form creates one. */
   readonly zoneId: string | null;
 }
+
+/**
+ * queryKeyOf writes a reachability query as the text two readings of it are compared by, or
+ * null for no query. A refusal of a save's source is held under it, so it is read only while the
+ * fields state the query that was refused.
+ */
+const queryKeyOf = (source: ZoneSource | null): string | null =>
+  source === null ? null : JSON.stringify(source);
 
 /** One {@link ZoneFormEngine.subscribe} call, held by identity so each one leaves once. */
 interface Subscription {
@@ -411,7 +434,8 @@ const debounceFrom = (debounceMs: number | undefined): number => {
  *   saved.
  * - **Saving.** {@link ZoneFormEngine.save} runs the request {@link zoneSaveRequest} routes, one
  *   at a time for each zone, and keeps a refusal as the snapshot's `saveFailure` for as long as
- *   the form answers for the zone the save was sent for.
+ *   the form answers for the zone the save was sent for. A refusal of the reachability query the
+ *   fields state is kept apart, as the snapshot's `sourceFailure`, for as long as they state it.
  * - **Listeners.** Every listener is told of every change. One that throws stops neither the
  *   engine nor the listeners after it: its fault is raised apart, as an uncaught error, and
  *   never through the command that caused the change.
@@ -501,6 +525,11 @@ export class ZoneFormEngine {
   /** The origin the last seed read, which a pick that lands moves; undefined until the first. */
   private origin: readonly [number, number] | null | undefined = undefined;
   private saveFailure: ToolFailure | null = null;
+  /**
+   * The latest save's refusal of its reachability query, with the query it was sent with, as
+   * {@link queryKeyOf} writes it; null when the latest save met none.
+   */
+  private sourceRefusal: { readonly failure: ToolFailure; readonly query: string } | null = null;
   private previewFailure: ToolFailure | null = null;
   /** Whether the store's `zoneFormUnsaved` holds this engine's true, written by it. */
   private unsavedWritten = false;
@@ -884,9 +913,14 @@ export class ZoneFormEngine {
   private async switchMethod(method: ZoneCreateMethod): Promise<void> {
     // Read before the tool runs: a tool that switches at once moves the subject as it does.
     const epoch = this.subjectEpoch;
-    const held = { preview: this.previewFailure, save: this.saveFailure };
+    const held = {
+      preview: this.previewFailure,
+      save: this.saveFailure,
+      source: this.sourceRefusal,
+    };
     const answer = this.ask("studio.zone.setCreateMethod", { method });
     this.saveFailure = null;
+    this.sourceRefusal = null;
     this.previewFailure = null;
     this.reconcile();
 
@@ -898,6 +932,7 @@ export class ZoneFormEngine {
 
     // The method stands, and so does what it failed with, unless a later answer said otherwise.
     this.saveFailure ??= held.save;
+    this.sourceRefusal ??= held.source;
     this.previewFailure ??= held.preview;
     this.reconcile();
   }
@@ -1004,7 +1039,9 @@ export class ZoneFormEngine {
    * one more call. A refusal that lands once the form answers for another zone, or once a create
    * has switched method or changed the itinerary it inherits from, is dropped: it describes a
    * form nobody is looking at. One that lands once the form has come back to the zone or the
-   * create it was sent for is kept, since the snapshot read `saving` for it all along. A create
+   * create it was sent for is kept, since the snapshot read `saving` for it all along. A refusal
+   * of the reachability query the fields stated as the save left is kept as the snapshot's
+   * `sourceFailure` instead, for the surface to show at the query's fields. A create
    * that lost some of its collections raises a warning through `studio.alert.show`: the zone
    * exists, and the reader should know where it was not filed.
    *
@@ -1019,6 +1056,7 @@ export class ZoneFormEngine {
     }
 
     this.saveFailure = null;
+    this.sourceRefusal = null;
     const request = this.saveRequest();
     if (request === null) {
       this.reconcile();
@@ -1026,6 +1064,8 @@ export class ZoneFormEngine {
       return;
     }
 
+    // The query the fields state as the save leaves, which a refusal of its source answers for.
+    const query = queryKeyOf(this.statedSource());
     this.saving.add(subject);
     this.reconcile();
 
@@ -1040,7 +1080,15 @@ export class ZoneFormEngine {
         // zone and came back to it shows the save in flight the whole time, and is owed its
         // refusal. A save that binds its own zone changes the subject too, and succeeded, so
         // only a refusal is held to it.
-        if (subject === this.subject) {
+        if (subject !== this.subject) {
+          return;
+        }
+
+        // A refused source is about the query, and is kept where the query's fields are. A form
+        // that stated none shows no such field, so the refusal is its failed save.
+        if (query !== null && zoneSourceRefused(result)) {
+          this.sourceRefusal = { failure: result, query };
+        } else {
           this.saveFailure = result;
         }
 
@@ -1100,6 +1148,11 @@ export class ZoneFormEngine {
       source: this.sourceFor(facts, method),
       zone,
     });
+  }
+
+  /** statedSource is the reachability query the fields state as the store stands, or null. */
+  private statedSource(): ZoneSource | null {
+    return this.sourceFor(factsOf(this.ui.getState()), this.snapshot.method);
   }
 
   /**
@@ -1253,6 +1306,7 @@ export class ZoneFormEngine {
       this.drawFailure = null;
       this.pickFailure = null;
       this.saveFailure = null;
+      this.sourceRefusal = null;
       this.previewFailure = null;
       this.subjectEpoch += 1;
       this.previewEpoch += 1;
@@ -1544,6 +1598,10 @@ export class ZoneFormEngine {
     // A failure answers a query, so fields that state none carry none. A parked engine reads
     // it this way too, where nothing has dropped the one it holds.
     const previewFailure = source === null ? null : this.previewFailure;
+    // A refused source answers for the query it was sent with, and for no other.
+    const refused = this.sourceRefusal;
+    const sourceFailure =
+      refused !== null && refused.query === queryKeyOf(source) ? refused.failure : null;
     // A reachability create persists the query its preview proved computable; a drawn one
     // persists a shape, so it waits for one; an edit waits for something to have moved.
     const unsaved =
@@ -1582,6 +1640,7 @@ export class ZoneFormEngine {
         saveOffered: reachabilityCreate || armed || metadataDirty || sourceDirty,
         saveReady: !saving && nameValid && descriptionValid && windowValid && unsaved,
         saving,
+        sourceFailure,
         windowValid,
         zoneId: zone?.id ?? null,
       },

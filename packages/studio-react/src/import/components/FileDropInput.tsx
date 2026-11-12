@@ -88,8 +88,9 @@ interface FileDropInputProps {
  * the dropzone alone and the file decides its own provider. The dropzone is
  * disabled until an activity is chosen (the preview resolves against the activity)
  * or while the panel's `disabled` gate holds (the agreement's itinerary limit), and
- * shows a loading overlay while the preview request is in flight
- * (`status.kind === "previewing"`). A dropped file resolves its provider from the
+ * shows a loading overlay while a preview is pending: settling after a change of an option
+ * a preview of the held file depends on, or in flight (`status.kind` `settling` or
+ * `previewing`). A dropped file resolves its provider from the
  * name and dispatches `studio.itinerary.import.submitPreview` with the picked File,
  * the detected provider, the resolved activity, and the current granularity, all
  * through the bus, the one mutation surface. A drop whose extension matches no file
@@ -150,7 +151,9 @@ export const FileDropInput = ({
         // is what puts it in front of the user, at the step they are still on.
         previewFailure: session?.status.kind === "error" ? session.status.message : null,
         previewFailureReason: session?.status.kind === "error" ? session.status.reason : undefined,
-        previewing: session?.status.kind === "previewing",
+        // A change of activity previews the held file again once it settles, and the wait shows
+        // from the change, as the request's does.
+        previewing: session?.status.kind === "settling" || session?.status.kind === "previewing",
       };
     });
 

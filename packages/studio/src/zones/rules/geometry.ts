@@ -37,6 +37,54 @@ const ARC_POINTS_MAX = 512;
 const RING_POSITIONS_MIN = 4;
 
 /**
+ * OUTLINE_CLEARANCE_DEGREES is the least two parts of a built outline stand apart, on the plane
+ * of longitude and latitude a zone is stored on: a hundred-thousandth of a degree, about a meter
+ * on the ground.
+ *
+ * A zone's outline may not cross itself, retrace itself or repeat a position, and the API refuses
+ * one that does when the zone is saved. So the builders keep every part of a ring this far from
+ * every other: positions nearer than this are one position, a sweep whose two ends come this
+ * near each other is the whole turn, and a shape thinner than this encloses nothing a zone is
+ * stored as.
+ *
+ * The bound is set by the two readers a built outline goes through. An outline is drawn and
+ * saved at nine decimals of a degree, so two positions nearer than a billionth of one are one
+ * position by then. And the zone editor opens a circle, a sector or a sensor only if TerraDraw
+ * judges that its ring does not cross itself, which TerraDraw works out from the lines through
+ * its edges, written in whole degrees: under about a meter of edge the rounding of that
+ * arithmetic outweighs the edge, and a ring that crosses nothing is refused as one that does. At
+ * this clearance every shape a schema takes is one both readers take.
+ */
+const OUTLINE_CLEARANCE_DEGREES = 1e-5;
+
+/** planarSpan is how far two positions stand apart on the plane, in degrees. */
+const planarSpan = (first: LngLat, second: LngLat): number =>
+  Math.hypot(second[0] - first[0], second[1] - first[1]);
+
+/**
+ * offEdge is how far a position stands from the edge between `start` and `end`, on the plane and
+ * in degrees: from the nearest point of the edge, one of its ends where the position lies past
+ * it.
+ */
+const offEdge = (position: LngLat, start: LngLat, end: LngLat): number => {
+  const along = [end[0] - start[0], end[1] - start[1]] as const;
+  const length = along[0] ** 2 + along[1] ** 2;
+  if (length === 0) {
+    return planarSpan(position, start);
+  }
+
+  const reached = Math.min(
+    1,
+    Math.max(
+      0,
+      ((position[0] - start[0]) * along[0] + (position[1] - start[1]) * along[1]) / length,
+    ),
+  );
+
+  return planarSpan(position, [start[0] + reached * along[0], start[1] + reached * along[1]]);
+};
+
+/**
  * isPosition reports whether a value is a GeoJSON position: a longitude and a latitude at least,
  * every member a finite number.
  */
@@ -320,6 +368,60 @@ const refusePoleInReach = (
 };
 
 /**
+ * measured reports whether every value a builder measures a shape from is a finite number. A
+ * value that is none is refused by the schema that bounds its member, under that member's name,
+ * and nothing is built from it to judge.
+ */
+const measured = (...values: readonly number[]): boolean => values.every(Number.isFinite);
+
+/**
+ * holdsNoArea reports whether a built ring, as its positions before the closing one, encloses
+ * nothing a zone is stored as: fewer than three positions stand apart
+ * ({@link OUTLINE_CLEARANCE_DEGREES}), or the ring is thinner than that clearance, read as its
+ * area over its length, which for a sliver is a quarter of its width.
+ *
+ * It is what a circle of next to no radius, a sweep of next to no angle and a band of next to no
+ * width come to, and so does a sector that reaches the far side of the planet, where every
+ * bearing arrives at one place.
+ */
+const holdsNoArea = (ring: readonly LngLat[]): boolean => {
+  if (ring.length < RING_POSITIONS_MIN - 1) {
+    return true;
+  }
+
+  let doubledArea = 0;
+  let length = 0;
+  for (const [index, position] of ring.entries()) {
+    const next = ring[(index + 1) % ring.length] ?? position;
+    doubledArea += position[0] * next[1] - next[0] * position[1];
+    length += planarSpan(position, next);
+  }
+
+  return Math.abs(doubledArea) / 2 / length < OUTLINE_CLEARANCE_DEGREES / 4;
+};
+
+/**
+ * refuseNoArea refuses, on the member that states the reach, a parametric zone whose ring
+ * encloses nothing a zone is stored as ({@link holdsNoArea}). The sentence says what to change.
+ */
+const refuseNoArea = (
+  issueCtx: z.RefinementCtx,
+  member: "outerRadiusMeters" | "radiusMeters",
+  ring: readonly LngLat[],
+  remedy: string,
+): void => {
+  if (!holdsNoArea(ring)) {
+    return;
+  }
+
+  issueCtx.addIssue({
+    code: "custom",
+    message: `the shape is too small to enclose an area a zone is stored as: ${remedy}`,
+    path: [member],
+  });
+};
+
+/**
  * zoneCircleParamsSchema validates the parametric inputs to a circle zone: a center [lng, lat],
  * a positive radius in meters, and an optional edge count. It is the Zod source of truth shared
  * by the runtime builder, its TS type, and the JSON Schema the agent tool hands a model, so
@@ -327,7 +429,8 @@ const refusePoleInReach = (
  * shape end to end.
  *
  * A circle whose reach holds a pole is refused on `radiusMeters`, with the pole named
- * ({@link zoneReachPole}).
+ * ({@link zoneReachPole}), and so is one too small to enclose an area a zone is stored as, a
+ * circle under about a meter across.
  */
 export const zoneCircleParamsSchema = z
   .object({
@@ -336,7 +439,16 @@ export const zoneCircleParamsSchema = z
     segments: z.number().int().min(CIRCLE_SEGMENTS_MIN).max(CIRCLE_SEGMENTS_MAX).optional(),
   })
   .superRefine((params, issueCtx) => {
-    refusePoleInReach(issueCtx, "radiusMeters", zoneReachPole(params.center, params.radiusMeters));
+    const pole = zoneReachPole(params.center, params.radiusMeters);
+    refusePoleInReach(issueCtx, "radiusMeters", pole);
+    // A reach that holds a pole is refused above, and its ring is no shape to judge.
+    if (
+      pole === null &&
+      measured(...params.center, params.radiusMeters) &&
+      params.radiusMeters > 0
+    ) {
+      refuseNoArea(issueCtx, "radiusMeters", circleRing(params), "lengthen the radius");
+    }
   });
 
 /**
@@ -352,7 +464,9 @@ export type ZoneCircleParams = z.infer<typeof zoneCircleParamsSchema>;
  * search bearing / line-of-sight cone from a center + bearing range + radius".
  *
  * A sector whose reach holds a pole, the pole within its sweep and its radius, is refused on
- * `radiusMeters`, with the pole named ({@link zoneReachPole}).
+ * `radiusMeters`, with the pole named ({@link zoneReachPole}). So is one too small to enclose an
+ * area a zone is stored as: a radius or a sweep that leaves the slice under about a meter
+ * across, and a radius that reaches the far side of the planet, where the arc is one place.
  */
 export const zoneSectorParamsSchema = z
   .object({
@@ -363,11 +477,21 @@ export const zoneSectorParamsSchema = z
     radiusMeters: radiusMetersSchema,
   })
   .superRefine((params, issueCtx) => {
-    refusePoleInReach(
-      issueCtx,
-      "radiusMeters",
-      zoneReachPole(params.center, params.radiusMeters, params),
-    );
+    const pole = zoneReachPole(params.center, params.radiusMeters, params);
+    refusePoleInReach(issueCtx, "radiusMeters", pole);
+    // A reach that holds a pole is refused above, and its ring is no shape to judge.
+    if (
+      pole === null &&
+      measured(...params.center, params.radiusMeters, params.bearingStart, params.bearingEnd) &&
+      params.radiusMeters > 0
+    ) {
+      refuseNoArea(
+        issueCtx,
+        "radiusMeters",
+        sectorRing(params),
+        "lengthen the radius, or widen the sweep",
+      );
+    }
   });
 
 /**
@@ -385,7 +509,9 @@ export type ZoneSectorParams = z.infer<typeof zoneSectorParamsSchema>;
  * the agent can specify directly.
  *
  * A sensor whose reach holds a pole, the pole within its sweep and its outer radius, is refused
- * on `outerRadiusMeters`, with the pole named ({@link zoneReachPole}).
+ * on `outerRadiusMeters`, with the pole named ({@link zoneReachPole}). So is one too small to
+ * enclose an area a zone is stored as: an outer radius, a sweep or a band between the two radii
+ * that leaves the footprint under about a meter across.
  */
 export const zoneSensorParamsSchema = z
   .object({
@@ -400,11 +526,29 @@ export const zoneSensorParamsSchema = z
     message: "sensor outer radius must exceed inner radius",
   })
   .superRefine((params, issueCtx) => {
-    refusePoleInReach(
-      issueCtx,
-      "outerRadiusMeters",
-      zoneReachPole(params.center, params.outerRadiusMeters, params),
-    );
+    const pole = zoneReachPole(params.center, params.outerRadiusMeters, params);
+    refusePoleInReach(issueCtx, "outerRadiusMeters", pole);
+    // A reach that holds a pole, and a band whose outer radius does not exceed its inner one,
+    // are each refused above under their own sentence, and neither is a shape to judge.
+    if (
+      pole === null &&
+      measured(
+        ...params.center,
+        params.innerRadiusMeters,
+        params.outerRadiusMeters,
+        params.bearingStart,
+        params.bearingEnd,
+      ) &&
+      params.innerRadiusMeters > 0 &&
+      params.outerRadiusMeters > params.innerRadiusMeters
+    ) {
+      refuseNoArea(
+        issueCtx,
+        "outerRadiusMeters",
+        sensorRing(params),
+        "lengthen the outer radius, widen the sweep, or widen the band between the two radii",
+      );
+    }
   });
 
 /**
@@ -499,6 +643,228 @@ const closeRing = (coordinates: Position[]): Position[] => {
 };
 
 /**
+ * standingApart answers a ring's positions with every one that stands nearer than
+ * {@link OUTLINE_CLEARANCE_DEGREES} to the one kept before it left out, and so the last ones
+ * that stand that near the first, which the closing edge would run back onto.
+ *
+ * A shape sampled finer than it is wide lands several samples on one place: an arc swept through
+ * next to no angle, a circle a few meters across cut into hundreds of edges, the inner arc of a
+ * band whose inner radius is next to nothing. Left in, each would be a position repeating the
+ * one before it. A ring whose positions all stand apart is answered as it came.
+ */
+const standingApart = (positions: readonly LngLat[]): LngLat[] => {
+  const kept: LngLat[] = [];
+  for (const position of positions) {
+    const last = kept.at(-1);
+    if (last === undefined || planarSpan(last, position) >= OUTLINE_CLEARANCE_DEGREES) {
+      kept.push(position);
+    }
+  }
+
+  const [first] = kept;
+  let last = kept.at(-1);
+  while (
+    first !== undefined &&
+    last !== undefined &&
+    kept.length > 1 &&
+    planarSpan(first, last) < OUTLINE_CLEARANCE_DEGREES
+  ) {
+    kept.pop();
+    last = kept.at(-1);
+  }
+
+  return kept;
+};
+
+/**
+ * comesRound reports whether an arc swept from `bearingStart` through `span` degrees at
+ * `radiusMeters` comes back round to where it began: a whole turn, or a sweep whose far end
+ * lands within {@link OUTLINE_CLEARANCE_DEGREES} of the radius it set out along while the middle
+ * of the arc stands clear of it.
+ *
+ * The two radial edges of such a sweep lie along each other, so a ring that ran out along one
+ * and back along the other would retrace itself. The middle is read to tell that sweep from one
+ * of next to no angle, or at next to no radius, whose ends are near each other because the
+ * whole arc is one place.
+ */
+const comesRound = (
+  center: LngLat,
+  radiusMeters: number,
+  bearingStart: number,
+  span: number,
+): boolean => {
+  if (span === DEGREES_PER_TURN) {
+    return true;
+  }
+
+  const first = offsetPosition(center, radiusMeters, bearingStart);
+  const last = offsetPosition(center, radiusMeters, bearingStart + span);
+  const middle = offsetPosition(center, radiusMeters, bearingStart + span / 2);
+  const mouth = Math.min(offEdge(last, center, first), offEdge(first, center, last));
+
+  return (
+    mouth < OUTLINE_CLEARANCE_DEGREES && offEdge(middle, center, first) >= OUTLINE_CLEARANCE_DEGREES
+  );
+};
+
+/** arcOf samples an arc at `points` evenly spaced bearings, both of its ends among them. */
+const arcOf = (
+  center: LngLat,
+  radiusMeters: number,
+  bearingStart: number,
+  span: number,
+  points: number,
+): LngLat[] => {
+  const step = span / (points - 1);
+  const arc: LngLat[] = [];
+  for (let index = 0; index < points; index += 1) {
+    arc.push(offsetPosition(center, radiusMeters, bearingStart + index * step));
+  }
+
+  return arc;
+};
+
+/** circleRing is a circle's ring before its closing position ({@link zoneCircleGeometry}). */
+const circleRing = (params: ZoneCircleParams): LngLat[] => {
+  const segments = params.segments ?? CIRCLE_SEGMENTS_DEFAULT;
+  const step = DEGREES_PER_TURN / segments;
+  const ring: LngLat[] = [];
+  for (let index = 0; index < segments; index += 1) {
+    ring.push(offsetPosition(params.center, params.radiusMeters, index * step));
+  }
+
+  return standingApart(ring);
+};
+
+/** sectorRing is a sector's ring before its closing position ({@link zoneSectorGeometry}). */
+const sectorRing = (params: ZoneSectorParams): LngLat[] => {
+  const arcPoints = params.arcPoints ?? ARC_POINTS_DEFAULT;
+  const span = sweepDegrees(params.bearingStart, params.bearingEnd);
+  if (comesRound(params.center, params.radiusMeters, params.bearingStart, span)) {
+    return circleRing({
+      center: params.center,
+      radiusMeters: params.radiusMeters,
+      segments: Math.max(arcPoints, CIRCLE_SEGMENTS_MIN),
+    });
+  }
+
+  return standingApart([
+    params.center,
+    ...arcOf(params.center, params.radiusMeters, params.bearingStart, span, arcPoints),
+  ]);
+};
+
+/**
+ * SLIT_WIDTH_DEGREES is how far apart the two edges of a full-turn sensor's slit stand where
+ * they are nearest, at the inner radius: two clearances ({@link OUTLINE_CLEARANCE_DEGREES}),
+ * about two meters. The second clearance is the slit's margin: a slit cut exactly one clearance
+ * wide would be left short of it by the rounding of its own positions.
+ */
+const SLIT_WIDTH_DEGREES = 2 * OUTLINE_CLEARANCE_DEGREES;
+
+/**
+ * SLIT_HALF_ANGLE_MAX is the widest a slit opens to either side of the start bearing, in
+ * degrees. The edges of a slit converge on the center, so the nearer the inner circle is to the
+ * slit's own width, the wider the slit has to open to keep its edges apart there. An inner
+ * circle that asks for more than this is under a few meters across, and is no hole a ring goes
+ * round.
+ */
+const SLIT_HALF_ANGLE_MAX = 45;
+
+/** The most times {@link slitHalfAngle} widens a slit before it answers that none fits. */
+const SLIT_WIDENINGS_MAX = 8;
+
+/**
+ * slitHalfAngle is how far to either side of `bearingStart` a full-turn sensor's slit opens, in
+ * degrees, or null where its inner circle is too small to cut a slit beside.
+ *
+ * The slit's two edges run from the inner radius out to the outer one, at this angle to either
+ * side of the start bearing. They converge on the center, so they are nearest at the inner
+ * radius, and the angle is the least that keeps them {@link SLIT_WIDTH_DEGREES} apart there, on
+ * the plane the outline is stored on. A degree of longitude is shorter than one of latitude
+ * everywhere but on the equator, so the same slit measures differently by its bearing: the first
+ * angle is read off the sphere, and is widened until the edges, measured on the plane, stand
+ * that far apart.
+ */
+const slitHalfAngle = (
+  center: LngLat,
+  innerRadiusMeters: number,
+  outerRadiusMeters: number,
+  bearingStart: number,
+): number | null => {
+  const widthMeters = SLIT_WIDTH_DEGREES * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
+  let half = Math.asin(Math.min(1, widthMeters / (2 * innerRadiusMeters))) * RADIANS_TO_DEGREES;
+
+  for (
+    let widening = 0;
+    widening < SLIT_WIDENINGS_MAX && half <= SLIT_HALF_ANGLE_MAX;
+    widening += 1
+  ) {
+    const [near, far] = [bearingStart + half, bearingStart - half].map(
+      (bearing) =>
+        [
+          offsetPosition(center, innerRadiusMeters, bearing),
+          offsetPosition(center, outerRadiusMeters, bearing),
+        ] as const,
+    );
+    if (near === undefined || far === undefined) {
+      return null;
+    }
+
+    const gap = Math.min(offEdge(near[0], far[0], far[1]), offEdge(far[0], near[0], near[1]));
+    if (gap >= SLIT_WIDTH_DEGREES) {
+      return half;
+    }
+
+    if (gap === 0) {
+      return null;
+    }
+
+    half *= (SLIT_WIDTH_DEGREES / gap) * 1.01;
+  }
+
+  return null;
+};
+
+/** sensorRing is a sensor's ring before its closing position ({@link zoneSensorGeometry}). */
+const sensorRing = (params: ZoneSensorParams): LngLat[] => {
+  const { bearingStart, center, innerRadiusMeters, outerRadiusMeters } = params;
+  const arcPoints = params.arcPoints ?? ARC_POINTS_DEFAULT;
+  const span = sweepDegrees(bearingStart, params.bearingEnd);
+  // Outer arc, start to end, then the inner arc back, so the band closes on itself.
+  const band = (from: number, through: number, points: number): LngLat[] =>
+    standingApart([
+      ...arcOf(center, outerRadiusMeters, from, through, points),
+      ...arcOf(center, innerRadiusMeters, from, through, points).reverse(),
+    ]);
+
+  if (
+    !comesRound(center, outerRadiusMeters, bearingStart, span) &&
+    !comesRound(center, innerRadiusMeters, bearingStart, span)
+  ) {
+    return band(bearingStart, span, arcPoints);
+  }
+
+  // The band goes all the way round. It is cut by a slit along its start bearing where its
+  // inner circle is wide enough to cut one beside, and is the disc of its outer radius where
+  // the inner circle is one place on the map.
+  const half = slitHalfAngle(center, innerRadiusMeters, outerRadiusMeters, bearingStart);
+  if (half === null) {
+    return circleRing({
+      center,
+      radiusMeters: outerRadiusMeters,
+      segments: Math.max(arcPoints, CIRCLE_SEGMENTS_MIN),
+    });
+  }
+
+  return band(
+    bearingStart + half,
+    DEGREES_PER_TURN - 2 * half,
+    Math.max(arcPoints, CIRCLE_SEGMENTS_MIN + 1),
+  );
+};
+
+/**
  * zoneCircleGeometry builds a GeoJSON Polygon approximating a geodesic circle of radiusMeters
  * around center, sampled at `segments` evenly spaced bearings. The ring is closed: its last
  * position repeats its first. It is the geometry behind a circle zone (a blast, danger or
@@ -519,16 +885,10 @@ const closeRing = (coordinates: Position[]): Position[] => {
  * sensor's schemas refuse theirs ({@link zoneReachPole}), so a builder is handed parameters its
  * schema took and checks none of this again.
  */
-export const zoneCircleGeometry = (params: ZoneCircleParams): Polygon => {
-  const segments = params.segments ?? CIRCLE_SEGMENTS_DEFAULT;
-  const step = DEGREES_PER_TURN / segments;
-  const ring: Position[] = [];
-  for (let index = 0; index < segments; index += 1) {
-    ring.push(offsetPosition(params.center, params.radiusMeters, index * step));
-  }
-
-  return { coordinates: [closeRing(ring)], type: "Polygon" };
-};
+export const zoneCircleGeometry = (params: ZoneCircleParams): Polygon => ({
+  coordinates: [closeRing(circleRing(params))],
+  type: "Polygon",
+});
 
 /**
  * zoneSectorGeometry builds a GeoJSON Polygon pie-slice: the center, an arc of
@@ -539,30 +899,18 @@ export const zoneCircleGeometry = (params: ZoneCircleParams): Polygon => {
  * A full-turn sweep (equal bearings, or 0 and 360) is the disc, and answers the ring
  * {@link zoneCircleGeometry} builds, in `arcPoints` edges and never fewer than a circle takes.
  * Built as a slice it would run out to the arc along one radius and back along the same one,
- * a ring that touches itself.
+ * a ring that touches itself. A sweep that stops short of the whole turn by less than an outline
+ * can hold, its far end within about a meter of the radius it set out along, is the disc too,
+ * for the same reason.
+ *
+ * Arc positions that land on one place are one position of the ring, so a sweep of next to no
+ * angle is drawn in fewer positions than `arcPoints`. {@link zoneSectorParamsSchema} refuses a
+ * sector too small to enclose an area, and a builder is handed parameters its schema took.
  */
-export const zoneSectorGeometry = (params: ZoneSectorParams): Polygon => {
-  const arcPoints = params.arcPoints ?? ARC_POINTS_DEFAULT;
-  const span = sweepDegrees(params.bearingStart, params.bearingEnd);
-  if (span === DEGREES_PER_TURN) {
-    return zoneCircleGeometry({
-      center: params.center,
-      radiusMeters: params.radiusMeters,
-      segments: Math.max(arcPoints, CIRCLE_SEGMENTS_MIN),
-    });
-  }
-
-  const step = span / (arcPoints - 1);
-
-  const ring: Position[] = [params.center];
-  for (let index = 0; index < arcPoints; index += 1) {
-    ring.push(
-      offsetPosition(params.center, params.radiusMeters, params.bearingStart + index * step),
-    );
-  }
-
-  return { coordinates: [closeRing(ring)], type: "Polygon" };
-};
+export const zoneSectorGeometry = (params: ZoneSectorParams): Polygon => ({
+  coordinates: [closeRing(sectorRing(params))],
+  type: "Polygon",
+});
 
 /**
  * zoneSensorGeometry builds a GeoJSON Polygon annular sector (a swept-coverage
@@ -572,31 +920,27 @@ export const zoneSectorGeometry = (params: ZoneSectorParams): Polygon => {
  * antenna, a drone or an observation coverage footprint, the closed-form expression of the
  * swept polygon TerraDrawSensorMode draws interactively.
  *
- * A full-turn sweep answers one ring, cut by a slit along the start bearing: the outer circle,
- * in along that radius, the inner circle backwards, and out along the same radius. The ring
- * touches itself along the slit, and the band it encloses has no gap but that cut. It is not a
- * Polygon of two rings, the inner circle as a hole: a zone's shape is one ring, and the zone
- * editor holds no ring with a hole.
+ * A full-turn sweep (equal bearings, or 0 and 360) answers one ring, cut by a slit along the
+ * start bearing: the outer circle, in along one edge of the slit, the inner circle backwards, and
+ * out along the other edge. The area inside the inner radius is no part of the zone, and it is
+ * not stated as a Polygon of two rings, the inner circle as a hole: a zone's shape is one ring,
+ * and the zone editor holds no ring with a hole. The slit has a width, so the ring neither
+ * retraces nor touches itself, which the API refuses: its two edges open to either side of the
+ * start bearing by the least angle that keeps them about two meters apart at the inner radius,
+ * where they are nearest, and the band keeps the rest of its turn. Each circle is drawn in
+ * `arcPoints` positions, and in nine at least, the fewest that go round. A sweep that stops
+ * short of the whole turn by less than an outline can hold, on either arc, is that ring too.
+ *
+ * A full turn whose inner circle is too small to cut a slit beside, one under a few meters
+ * across, is the disc of the outer radius, the ring {@link zoneCircleGeometry} builds there, as
+ * a full-turn sector is: an inner circle that small is one place on the map, and no hole a ring
+ * goes round.
+ *
+ * Arc positions that land on one place are one position of the ring, so a band whose inner
+ * radius is next to nothing is drawn as the slice it is. {@link zoneSensorParamsSchema} refuses
+ * a sensor too small to enclose an area, and a builder is handed parameters its schema took.
  */
-export const zoneSensorGeometry = (params: ZoneSensorParams): Polygon => {
-  const arcPoints = params.arcPoints ?? ARC_POINTS_DEFAULT;
-  const span = sweepDegrees(params.bearingStart, params.bearingEnd);
-  const step = span / (arcPoints - 1);
-
-  const ring: Position[] = [];
-  // Outer arc, start → end.
-  for (let index = 0; index < arcPoints; index += 1) {
-    ring.push(
-      offsetPosition(params.center, params.outerRadiusMeters, params.bearingStart + index * step),
-    );
-  }
-
-  // Inner arc, end → start, so the band closes back on itself.
-  for (let index = arcPoints - 1; index >= 0; index -= 1) {
-    ring.push(
-      offsetPosition(params.center, params.innerRadiusMeters, params.bearingStart + index * step),
-    );
-  }
-
-  return { coordinates: [closeRing(ring)], type: "Polygon" };
-};
+export const zoneSensorGeometry = (params: ZoneSensorParams): Polygon => ({
+  coordinates: [closeRing(sensorRing(params))],
+  type: "Polygon",
+});

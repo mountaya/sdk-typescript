@@ -10,6 +10,7 @@ import type {
 
 import { type DeclaredFields, declaredBody } from "../../data/rules/requestBody.js";
 import { createdIdOf, reconcileMadeWrite } from "../../data/rules/restErrors.js";
+import { zoneSourceRefusalOf } from "../rules/zoneSourceRefusal.js";
 
 /** The members a zone's create declares. */
 const zoneCreateFields: DeclaredFields<ZoneCreateParams> = {
@@ -74,6 +75,24 @@ export const zoneFeature = (geometry: Polygon): ZoneFeature => ({
 });
 
 /**
+ * refusedSource runs a zone write and throws the API's refusal of its `source` under that
+ * refusal's own name (`zoneSourceRefusalOf`): the area the API computed from the query cannot be
+ * stored as a zone, or the query itself is refused. Every other failure is thrown as it came,
+ * a refused outline among them, which the API answers at the geometry and whose sentence is the
+ * failure's own.
+ *
+ * A tool's failure carries the sentence and no path, so this is where the two are told apart for
+ * a form that shows the first where a save failed and the second at the source's fields.
+ */
+const refusedSource = async <TAnswer>(write: () => Promise<TAnswer>): Promise<TAnswer> => {
+  try {
+    return await write();
+  } catch (error) {
+    throw zoneSourceRefusalOf(error) ?? error;
+  }
+};
+
+/**
  * createZone creates a new zone from its name, mode, level, privacy and geometry (and optional
  * description, temporal window and owning organization), answering the created zone the server
  * echoes so a caller can read its id/revision without a refetch. A zone is created as a draft:
@@ -86,33 +105,37 @@ export const zoneFeature = (geometry: Polygon): ZoneFeature => ({
  * the answer is null where that answer named none or the read fails. Null is a zone that was
  * saved and that the caller cannot name, so it reads its zone listings again rather than
  * creating it a second time.
+ *
+ * A 400 about the `source` is thrown as a `ZoneSourceRefusedError` ({@link refusedSource}).
  */
 export const createZone = async (
   client: Mountaya,
   params: ZoneCreateParams,
 ): Promise<Zone | null> =>
-  reconcileMadeWrite<Zone | null>(
-    async () => {
-      const { data } = await client.studio.zones.postZone({
-        body: declaredBody(params, zoneCreateFields),
-      });
+  refusedSource(() =>
+    reconcileMadeWrite<Zone | null>(
+      async () => {
+        const { data } = await client.studio.zones.postZone({
+          body: declaredBody(params, zoneCreateFields),
+        });
 
-      return data;
-    },
-    async (answer) => {
-      const zoneId = createdIdOf(answer);
-      if (zoneId === undefined) {
-        return null;
-      }
+        return data;
+      },
+      async (answer) => {
+        const zoneId = createdIdOf(answer);
+        if (zoneId === undefined) {
+          return null;
+        }
 
-      try {
-        return await fetchZone(client, zoneId);
-      } catch {
-        // The zone was made. A read of it that fails says nothing of the create, and reported as
-        // its failure it would send a create of the zone a second time.
-        return null;
-      }
-    },
+        try {
+          return await fetchZone(client, zoneId);
+        } catch {
+          // The zone was made. A read of it that fails says nothing of the create, and reported
+          // as its failure it would send a create of the zone a second time.
+          return null;
+        }
+      },
+    ),
   );
 
 /**
@@ -129,22 +152,26 @@ export const createZone = async (
  *
  * An update the API made and cannot answer again answers the zone read again, as the write left
  * it or newer, and is never sent a second time.
+ *
+ * A 400 about the `source` is thrown as a `ZoneSourceRefusedError` ({@link refusedSource}).
  */
 export const updateZone = async (
   client: Mountaya,
   zoneId: string,
   params: ZoneUpdateParams,
 ): Promise<Zone> =>
-  reconcileMadeWrite(
-    async () => {
-      const { data } = await client.studio.zones.patchZone({
-        body: declaredBody(params, zoneUpdateFields),
-        zone_id: zoneId,
-      });
+  refusedSource(() =>
+    reconcileMadeWrite(
+      async () => {
+        const { data } = await client.studio.zones.patchZone({
+          body: declaredBody(params, zoneUpdateFields),
+          zone_id: zoneId,
+        });
 
-      return data;
-    },
-    () => fetchZone(client, zoneId),
+        return data;
+      },
+      () => fetchZone(client, zoneId),
+    ),
   );
 
 /**

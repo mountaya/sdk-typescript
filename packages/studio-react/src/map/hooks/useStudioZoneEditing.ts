@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { ZONE_CREATE_CURSOR } from "@mountaya/elements";
 import type { MapClient, ZoneDraft } from "@mountaya/elements/editor";
@@ -48,10 +48,15 @@ const SECTIONS = ["editing"] as const;
  *   edit-session history one gesture at a time: a `live` frame of a drag only moves
  *   the draft, and the `settled` draft closing it records the step. The hook
  *   forwards every change that is not dropped to collaborators, and tracks whether
- *   a shape exists yet so the tooltip can switch its primary line;
+ *   a shape exists yet so the tooltip can switch its primary line. A person's
+ *   gesture dropped while the co-pilot drives is handed back as it ends: the map is
+ *   written the store's draft, so the shape on screen is the one the edit holds, the
+ *   one a save stores and a leave asks about;
  * - the tooltip is two-line ("click to draw the zone" / "drag the handles to
  *   reshape the zone", plus an Enter-to-finish hint) and its primary line follows
- *   the draft-present signal;
+ *   the draft-present signal. While the engine reports a gesture refused for an
+ *   outline that would cross itself, the second line says so instead, until the
+ *   next gesture is admitted;
  * - the commit input the keyboard dispatches carries the session's intent + zone
  *   id. A reshape (edit) commits fully from this: the geometry is read off the
  *   map and the level off the session. A create's metadata (description, window,
@@ -95,6 +100,18 @@ export const useStudioZoneEditing = (
   // The tooltip controller's setHintText seam, driven by the locale-refresh effect
   // so a language switch relabels the open tooltip's hint without remounting.
   const tooltipSetHintRef = useRef<((text: string | null) => void) | null>(null);
+  // Whether the engine last reported a gesture refused for an outline that would cross itself,
+  // and the words that say so, which the second line shows in place of the finish hint.
+  const refusedRef = useRef(false);
+  const crossingTextRef = useRef("");
+
+  // The engine reports a refusal when it starts and when it ends, so the second line follows
+  // the pointer while the gesture under it is refused and never flashes. Stable, so the arming
+  // effect hands the engine one listener for the life of the hook.
+  const onOutlineRefusedChange = useCallback((refused: boolean) => {
+    refusedRef.current = refused;
+    tooltipSetHintRef.current?.(refused ? crossingTextRef.current : textsRef.current.finishHint);
+  }, []);
 
   // Keep the captured tooltip strings current as the language changes, without
   // re-running the subscription effect: the controller reads textsRef per frame,
@@ -106,8 +123,11 @@ export const useStudioZoneEditing = (
       finishHint: words.editing.zoneFinishHint,
       reshape: words.editing.zoneReshape,
     };
+    crossingTextRef.current = words.editing.zoneOutlineCrossing;
 
-    tooltipSetHintRef.current?.(textsRef.current.finishHint);
+    tooltipSetHintRef.current?.(
+      refusedRef.current ? crossingTextRef.current : textsRef.current.finishHint,
+    );
   }, [words]);
 
   // The arming effect: drive the engine off the (client, session-identity) inputs.
@@ -134,9 +154,10 @@ export const useStudioZoneEditing = (
       color: zoneLevelColors[session?.level ?? DEFAULT_ZONE_LEVEL],
       featureId: zoneId,
       mode,
+      onOutlineRefusedChange,
       seedGeometry: seedGeometry ?? undefined,
     });
-  }, [client, context, editActive, mode, zoneId]);
+  }, [client, context, editActive, mode, onOutlineRefusedChange, zoneId]);
 
   // The live level recolor: a mid-edit severity change re-styles the engine's
   // drawn area/line + handles. The zone's tile copy is hidden during the edit, so
@@ -177,6 +198,7 @@ export const useStudioZoneEditing = (
       // re-open of the panel reads a clean state.
       disarm: () => {
         hasShapeRef.current = false;
+        refusedRef.current = false;
       },
       // The keymap reads the bound zone at key time: Escape is the panel's while a saved zone
       // is bound, and cancels the draw while one is being created.
@@ -189,6 +211,19 @@ export const useStudioZoneEditing = (
       subscribeDraft: (mapClient) =>
         mapClient.onZoneDraftChange((draft: ZoneDraft) => {
           if (recordZoneDraftChange(context.ui, draft) === "drop") {
+            // A person's gesture while the co-pilot drives is not taken, so the map is handed
+            // back the shape the edit holds as the gesture ends: what the person sees is what
+            // a save stores and a leave asks about. The write is programmatic, so its echo is
+            // recorded by nothing and dropped by nothing, and hands nothing back in turn. The
+            // co-pilot's own writes are in the store's draft already, and are never undone. A
+            // live frame is left alone: written back on every frame, the shape would fight the
+            // pointer still dragging it. A create with nothing recorded has no shape to hand
+            // back.
+            const held = context.ui.getState().zoneEditSession?.draft ?? null;
+            if (draft.phase === "settled" && held !== null) {
+              mapClient.applyZoneDraft(held);
+            }
+
             return;
           }
 
@@ -203,8 +238,9 @@ export const useStudioZoneEditing = (
           }
         }),
       // The zone tooltip carries the Enter-to-finish hint, refreshed live by the
-      // locale effect.
-      tooltipHint: () => textsRef.current.finishHint,
+      // locale effect, or why the gesture under the pointer is refused.
+      tooltipHint: () =>
+        refusedRef.current ? crossingTextRef.current : textsRef.current.finishHint,
       tooltipHintRef: tooltipSetHintRef,
       tooltipPrimaryText: () => zoneEditTooltipText(textsRef.current, hasShapeRef.current),
     }),

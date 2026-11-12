@@ -2608,3 +2608,169 @@ test("a bound zone with no reshape armed shows no Undo or Redo", () => {
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Redo" })).toBeNull();
 });
+
+// The refusals the API answers a zone whose outline it cannot store, as the bus hands them to
+// the form: its sentence in `detail`, and narration in `error` that no reader is shown. The
+// first two are about the outline the reader drew, the last about the source an area is
+// computed from.
+const outlineRefusals = [
+  [
+    "crosses itself",
+    {
+      code: "invalid-input",
+      detail: "Le contour de la zone se croise ou est invalide",
+      error: "postZone: 400 VALIDATION_FAILED",
+      ok: false,
+    },
+  ],
+  [
+    "is too intricate",
+    {
+      code: "invalid-input",
+      detail: "Le contour de la zone est trop complexe pour être enregistré : simplifiez-le",
+      error: "postZone: 400 VALIDATION_FAILED",
+      ok: false,
+    },
+  ],
+] as const;
+const sourceRefusal = {
+  code: "invalid-input",
+  detail:
+    "La surface calculée à partir de cette source ne peut pas être enregistrée comme zone : modifiez son lieu ou sa portée, ou dessinez la zone",
+  error: "zone source refused: postZone: 400 VALIDATION_FAILED",
+  ok: false,
+} as const;
+
+/** before reports whether `first` comes before `second` in the document. */
+const before = (first: Node, second: Node): boolean =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+test.each(outlineRefusals)(
+  "an outline that %s, refused on a create, reads the API's sentence where a failed save reads",
+  async (_what, outlineRefusal) => {
+    setup();
+    arm({ intent: "create", level: "danger", mode: "polygon", zoneId: "draft-1" });
+    fireEvent.change(nameField(), { target: { value: "Avalanche couloir" } });
+    act(() => {
+      store.getState().pushZoneDraft(polygon);
+    });
+    dispatch.mockImplementation(async (tool) =>
+      tool === "studio.zone.editCommit" ? outlineRefusal : { ok: true, summary: "" },
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create zone" }));
+    });
+
+    // The API's sentence as it wrote it, in the reader's language, and never a line of the
+    // studio's own for the code. It sits above the action, below the fields that describe the zone.
+    const sentence = screen.getByText(outlineRefusal.detail);
+    expect(before(nameField(), sentence)).toBe(true);
+    expect(before(sentence, screen.getByRole("button", { name: "Create zone" }))).toBe(true);
+    expect(screen.queryByText(outlineRefusal.error)).toBeNull();
+    expect(
+      screen.queryByText("Some details are invalid. Check the fields and try again."),
+    ).toBeNull();
+  },
+);
+
+test.each(outlineRefusals)(
+  "an outline that %s, refused on a reshape, reads the API's sentence where a failed save reads",
+  async (_what, outlineRefusal) => {
+    const zone = savedZone();
+    setup({ activeZone: zone });
+    arm({
+      intent: "edit",
+      level: zone.level,
+      mode: zone.mode,
+      seedGeometry: polygon,
+      zoneId: zone.id,
+    });
+    act(() => {
+      store.getState().pushZoneDraft(reshapedPolygon);
+    });
+    dispatch.mockImplementation(async (tool) =>
+      tool === "studio.zone.editCommit" ? outlineRefusal : { ok: true, summary: "" },
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save zone" }));
+    });
+
+    const sentence = screen.getByText(outlineRefusal.detail);
+    expect(before(nameField(), sentence)).toBe(true);
+    expect(before(sentence, screen.getByRole("button", { name: "Save zone" }))).toBe(true);
+    expect(screen.queryByText(outlineRefusal.error)).toBeNull();
+    expect(
+      screen.queryByText("Some details are invalid. Check the fields and try again."),
+    ).toBeNull();
+  },
+);
+
+test("a source the API refuses on a create reads its sentence at the source's fields, and no failed save", async () => {
+  setup({ reachability: true });
+  dispatch.mockImplementation(async (tool) =>
+    tool === "studio.zone.create" ? sourceRefusal : { ok: true, summary: "" },
+  );
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Create zone" }));
+  });
+
+  // Under the query the reader changes to answer it, and above the name: the location and the
+  // range are what the sentence asks them to change.
+  const sentences = screen.getAllByText(sourceRefusal.detail);
+  expect(sentences).toHaveLength(1);
+  const [sentence] = sentences;
+  if (sentence === undefined) {
+    throw new Error("the refusal is not on screen");
+  }
+  expect(before(screen.getByRole("textbox", { name: /Within/ }), sentence)).toBe(true);
+  expect(before(sentence, nameField())).toBe(true);
+  expect(screen.queryByText(sourceRefusal.error)).toBeNull();
+  expect(
+    screen.queryByText("Some details are invalid. Check the fields and try again."),
+  ).toBeNull();
+
+  // A new budget is another query: the refusal of the last one leaves.
+  await act(async () => {
+    setBudget("60");
+  });
+  expect(screen.queryByText(sourceRefusal.detail)).toBeNull();
+});
+
+test("a source the API refuses on an update reads its sentence at the source's fields", async () => {
+  setup({
+    activeZone: {
+      ...savedZone(),
+      source: {
+        activity: "hiking-and-trail",
+        kind: "isochrones",
+        location: [6, 45],
+        range: 1800,
+        range_type: "time",
+      },
+    },
+  });
+  // openForEdit seeds the authoring origin from the stored query; the panel is rendered
+  // directly here, so seed it the way that tool would.
+  act(() => {
+    store
+      .getState()
+      .resetZoneCreate({ inheritItinerary: false, method: "reachability", origin: [6, 45] });
+  });
+  dispatch.mockImplementation(async (tool) =>
+    tool === "studio.zone.update" ? sourceRefusal : { ok: true, summary: "" },
+  );
+
+  await act(async () => {
+    setBudget("60");
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save zone" }));
+  });
+
+  const sentence = screen.getByText(sourceRefusal.detail);
+  expect(before(screen.getByRole("textbox", { name: /Within/ }), sentence)).toBe(true);
+  expect(before(sentence, nameField())).toBe(true);
+});

@@ -1136,6 +1136,55 @@ test("staging leaves its fields live while another flow's create is out", () => 
   expect((screen.getByLabelText(/Name/) as HTMLInputElement).disabled).toBe(false);
 });
 
+test.each(["settling", "previewing"] as const)(
+  "staging leaves the activity chooser live while a changed option is %s, and says a preview is pending",
+  (kind) => {
+    const store = stagingStore("TRAIL RUN 102K");
+    store.getState().setImportName("Sella Ronda");
+    renderStaging(store);
+
+    act(() => store.getState().setImportStatus({ kind }));
+
+    // A second change joins the one settling, or stops the preview it sent and settles again, so
+    // nothing the reader needs is held while they wait.
+    expect(screen.getByPlaceholderText("Pick an activity").hasAttribute("disabled")).toBe(false);
+    expect((screen.getByLabelText(/Name/) as HTMLInputElement).disabled).toBe(false);
+    expect(screen.getByRole("status").textContent).toBe("Updating the segments for your changes…");
+
+    act(() => store.getState().setImportStatus({ kind: "ready" }));
+
+    expect(screen.queryByRole("status")).toBeNull();
+  },
+);
+
+test("staging shows the activity a pending preview was asked for, not the draft's it replaces", () => {
+  // Two activities, so the chooser can show one the draft does not carry yet.
+  const [foot] = bothEngineCatalog;
+  const [road] = directionsOnlyCatalog;
+  if (foot === undefined || road === undefined) {
+    throw new Error("the catalogs hold no category");
+  }
+  categories = [{ ...foot, children: [...foot.children, ...road.children] }];
+  const store = stagingStore("TRAIL RUN 102K");
+  store.getState().setImportName("Sella Ronda");
+  renderStaging(store);
+  const chooser = screen.getByPlaceholderText("Pick an activity") as HTMLInputElement;
+  expect(chooser.value).toBe("Hiking");
+
+  // The reader picks road cycling: the session holds it and its preview is settling.
+  act(() => {
+    store.getState().setImportActivity("activity-road");
+    store.getState().setImportStatus({ kind: "settling" });
+  });
+
+  expect(chooser.value).toBe("Road cycling");
+
+  // The preview is refused: the draft on screen is still the hike one, and the chooser says so.
+  act(() => store.getState().setImportStatus({ kind: "error", message: "Rate limit exceeded." }));
+
+  expect(chooser.value).toBe("Hiking");
+});
+
 test("staging leaves a name field the reader emptied empty", async () => {
   const store = stagingStore("TRAIL RUN 102K");
   renderStaging(store);

@@ -2,9 +2,15 @@ import { failureFromThrown } from "../../bus/rules/handlerErrors.js";
 import type { ToolFailure } from "../../bus/rules/types.js";
 import { selectImportSession } from "../../chrome/stores/uiStore.js";
 import { teardownActiveEditSession } from "../../edit/handlers/editLock.js";
+import type { ImportGranularity } from "../../rules/types.js";
+import { studioSeamAbsences } from "../../seams/rules/seams.js";
 import type { StudioToolContext, StudioToolDefinition } from "../../viewer/rules/context.js";
-import { draftSurfaceNames, holdDuringDraftCommit } from "../rules/draftSurface.js";
-import { type ImportSubmissionStatus, previewToDraft } from "../rules/import.js";
+import { draftSurfaceNames, holdDraftWrite, holdDuringDraftCommit } from "../rules/draftSurface.js";
+import {
+  type ImportSession,
+  type ImportSubmissionStatus,
+  previewToDraft,
+} from "../rules/import.js";
 import { dropDraftSelection } from "./itinerarySelection.js";
 import { previewItineraryImport } from "./restItineraryImport.js";
 import {
@@ -148,18 +154,195 @@ export const setProvider: StudioToolDefinition<"studio.itinerary.import.setProvi
 };
 
 /**
+ * PREVIEW_SETTLE_MS is how long the options of an open import stay unchanged before the preview
+ * they ask for is sent, in milliseconds.
+ *
+ * A preview is the costliest request the API takes and a counted one, and an option is seldom
+ * changed once: a reader steps through the choices, and a caller sets two of them in a row.
+ * Changes each made within this time of the one before are one request, sent this long after the
+ * last of them. A change made later than that comes after the preview of the ones before was
+ * sent: it stops that preview if it is still out, and its own is sent this long after it. Longer
+ * than the gap between two steps through the choices, and short against a preview, which takes
+ * seconds. The session reads `settling` for the wait, so the surface shows it from the change.
+ */
+const PREVIEW_SETTLE_MS = 750;
+
+/**
+ * supersededPreview is what a preview answers once another write of the session replaced it,
+ * before it was sent or before it answered: nothing of it was written.
+ */
+const supersededPreview = {
+  code: "no-session",
+  error:
+    "import preview: a later preview, a change of option or of provider, a step back or a discard replaced this one before it answered",
+  ok: false,
+} as const;
+
+/**
+ * previewFailureStatus is the status a refused preview leaves on the session: an `error` the
+ * import's surfaces say. The message is the API's own sentence where the refusal brought one, so
+ * a reader is told what to do rather than which operation failed, and a spent budget names its
+ * reason, which the surfaces answer with advice the API cannot give.
+ */
+const previewFailureStatus = (failure: ToolFailure): ImportSubmissionStatus => ({
+  kind: "error",
+  message: failure.detail ?? failure.error ?? "import preview failed",
+  reason: failure.code === "timeout" ? "timeout" : undefined,
+});
+
+/**
+ * previewAgain previews the open import again from its retained file, once its options have
+ * stopped changing. The verbs that change an option a preview depends on (the granularity, the
+ * activity) end here, each with its change already on the session.
+ *
+ * It marks the session `settling` at once, a status object of its own. That replaces whatever the
+ * change made stale: a preview in flight answers for options the session no longer holds, so it
+ * is told to stop (submitPreview ends a request whose status was replaced), and a change still
+ * settling sends nothing. The request itself is sent {@link PREVIEW_SETTLE_MS} after the change,
+ * with the options the session holds then, unless another change came first. So a run of changes
+ * each made within that time of the one before sends one preview, for where the run stops; a
+ * change made after a longer pause stops the preview the run sent, if it is still out, and
+ * settles again. A wait is chosen over sending at once and aborting on the next change, because
+ * an aborted preview has already been counted against the caller's rate and may have run part of
+ * its routing.
+ *
+ * `settling` is not `previewing`, so a surface can tell a change still open to another from a
+ * request already out. Both mean the staged draft is the one the pending preview replaces, and a
+ * confirm is refused with `conflict` through both.
+ *
+ * A change another one followed, or that a step back, a change of provider, another file or a
+ * discard overtook, sends nothing and answers `no-session`, as a preview replaced in flight does.
+ *
+ * The preview is dispatched through the bus, so it is the one submitPreview path (same API call,
+ * same draft projection, same map sync) rather than a parallel copy. A preview the bus refuses
+ * before its handler runs (a capability the context lacks, an input it refuses, a host's own
+ * refusal, a bus that throws) writes nothing, so the refusal is written here as a refused
+ * preview is ({@link previewFailureStatus}), while the session still carries this change's own
+ * `settling`: a status left pending would hold the confirm for good.
+ */
+export const previewAgain = async (
+  ctx: StudioToolContext,
+  bus: NonNullable<StudioToolContext["bus"]>,
+) => {
+  // The store keeps this exact object until something else writes the status, so it says
+  // whether this change is still the last one once the wait is over.
+  const settling: ImportSubmissionStatus = { kind: "settling" };
+  ctx.ui.getState().setImportStatus(settling);
+
+  await new Promise<void>((resolve) => {
+    (ctx.clock ?? studioSeamAbsences.clock).after(PREVIEW_SETTLE_MS, resolve);
+  });
+
+  const session = selectImportSession(ctx.ui.getState());
+  if (session?.status !== settling || !session.file) {
+    return supersededPreview;
+  }
+
+  const answer = await bus
+    .dispatch(ctx, "studio.itinerary.import.submitPreview", {
+      activityId: session.activityId,
+      file: session.file,
+      granularity: session.granularity,
+      provider: session.provider,
+    })
+    .catch(failureFromThrown);
+
+  // A handler that ran wrote its own status, `previewing` and then its answer, and a later write
+  // replaced this one: either way the status is no longer this change's, and stays as it is.
+  // Still this change's, the preview was refused before anything wrote one. An `error` rather
+  // than the status before the change: that one may be a preview this change stopped, which
+  // would stand pending for good in its turn, and the reader is told why the change did not
+  // land. The draft that stands is confirmed as it is, and the same option set again asks again.
+  if (!answer.ok && selectImportSession(ctx.ui.getState())?.status === settling) {
+    ctx.ui.getState().setImportStatus(previewFailureStatus(answer));
+  }
+
+  return answer;
+};
+
+/**
+ * ImportOptions are the options of an open import a preview is sent with, and that a staged
+ * draft was built from.
+ */
+interface ImportOptions {
+  readonly activityId: string | null;
+  readonly granularity: ImportGranularity;
+}
+
+/**
+ * OptionChange is what setting an option of the open import asks for: `nothing` (no write, no
+ * preview), `draft` (written, and the draft on screen stands for it with no preview) or `preview`
+ * (written, and previewed again).
+ */
+type OptionChange = "draft" | "nothing" | "preview";
+
+/**
+ * optionChange answers what setting an option of the open import asks for, from `next`, the
+ * options the session holds once the value is written.
+ *
+ * A value both the session and the draft on screen already say asks for nothing. A value the
+ * session already holds while a preview of it is pending asks for nothing either: that preview is
+ * for it. A value that brings the session back to the options the draft on screen was built from
+ * previews nothing: it is written, any preview still pending for the options it replaces ends,
+ * and the draft stands as it is, with what the reader changed on it. Any other value previews,
+ * and so does a value the session already holds while the draft on screen was built from other
+ * options: the draft does not match the choice, which is how a reader retries a refused preview.
+ * A refused confirm changes no option, so the same value asks for nothing after it.
+ *
+ * With no draft staged, the same value asks for nothing, except after a refused first preview,
+ * which it retries. The draft's activity is the one it carries, which a session naming none
+ * takes as it is; its granularity is the session's `draftGranularity`, and a draft staged
+ * without one answers for no granularity.
+ */
+export const optionChange = (session: ImportSession, next: ImportOptions): OptionChange => {
+  const same = next.activityId === session.activityId && next.granularity === session.granularity;
+  const draft = session.draft;
+  const answered =
+    draft !== null &&
+    (next.activityId === null || draft.activityId === next.activityId) &&
+    session.draftGranularity === next.granularity;
+
+  if (!same) {
+    return answered ? "draft" : "preview";
+  }
+
+  const pending = session.status.kind === "settling" || session.status.kind === "previewing";
+  if (answered || pending || (draft === null && session.status.kind !== "error")) {
+    return "nothing";
+  }
+
+  return "preview";
+};
+
+/**
+ * standDraft ends a preview pending for options the session no longer holds, the draft on screen
+ * answering for the ones it does: the session reads `ready` again, which stops a preview still
+ * settling and one already out, and clears the refusal of one that was refused.
+ */
+export const standDraft = (ctx: StudioToolContext): void => {
+  if (selectImportSession(ctx.ui.getState())?.status.kind !== "ready") {
+    ctx.ui.getState().setImportStatus({ kind: "ready" });
+  }
+};
+
+/**
  * setGranularity sets how the server slices the source into segments (`auto`
  * splits on the source's own structure, `single` collapses to one segment). The
  * granularity changes only the segmentation, not the underlying source, so it
  * RESHAPES rather than erases: it writes the new granularity onto the session, then
- * re-runs the preview against the RETAINED file (the name, activity,
+ * previews again from the RETAINED file (the name, activity,
  * and privacy on the session survive untouched), replacing only the segment list.
- * The re-preview is dispatched through the bus so it reuses the one submitPreview
- * path (same API call, same draft projection, same map sync) rather than a parallel
- * copy. When nothing has been submitted yet (no file) it just
+ * That preview is {@link previewAgain}'s: sent once the options have stopped changing, in place
+ * of the one in flight. When nothing has been submitted yet (no file) it just
  * records the granularity for the eventual first preview; absent the bus seam (a
- * render-free test) it likewise records the granularity without re-previewing,
+ * render-free test) it likewise records the granularity without previewing again,
  * never erasing the upload.
+ *
+ * Whether a value previews is {@link optionChange}'s rule. A granularity the session and the
+ * draft on screen already say answers `ok` and writes nothing, so a preview the session waits on
+ * goes on; one that brings the session back to the options the draft was built from is written
+ * and previews nothing; one the session holds while the draft was built from others (a refused
+ * preview) previews again, as a retry.
  */
 export const setGranularity: StudioToolDefinition<"studio.itinerary.import.setGranularity"> = {
   handler: async (ctx, input) => {
@@ -168,21 +351,32 @@ export const setGranularity: StudioToolDefinition<"studio.itinerary.import.setGr
       return closed;
     }
 
+    const held = selectImportSession(ctx.ui.getState());
+    const change = held
+      ? optionChange(held, { activityId: held.activityId, granularity: input.granularity })
+      : "preview";
+    if (change === "nothing") {
+      return { ok: true, summary: `The import granularity is already ${input.granularity}.` };
+    }
+
     const ui = ctx.ui.getState();
     ui.setImportGranularity(input.granularity);
 
+    if (change === "draft") {
+      standDraft(ctx);
+
+      return {
+        ok: true,
+        summary: `Set the import granularity to ${input.granularity}, which the staged draft was previewed under.`,
+      };
+    }
+
     const session = selectImportSession(ctx.ui.getState());
-    // Re-run the preview from the retained file so the upload survives the
-    // toggle. It re-supplies the held File handle and keeps the session's
-    // name/activity/privacy (submitPreview never touches them), replacing only the
-    // segment list.
+    // Preview again from the retained file so the upload survives the toggle: the held File
+    // handle and the session's name/activity/privacy are kept (submitPreview never touches
+    // them), and only the segment list is replaced.
     if (session?.file && ctx.bus) {
-      return ctx.bus.dispatch(ctx, "studio.itinerary.import.submitPreview", {
-        activityId: session.activityId,
-        file: session.file,
-        granularity: input.granularity,
-        provider: session.provider,
-      });
+      return previewAgain(ctx, ctx.bus);
     }
 
     return { ok: true, summary: `Set the import granularity to ${input.granularity}.` };
@@ -209,9 +403,20 @@ export const setGranularity: StudioToolDefinition<"studio.itinerary.import.setGr
  *
  * Only the latest preview lands. An answer, success or failure, is written only while
  * the session still carries the `previewing` status this request wrote: a later
- * preview writes its own, and a step back, a provider switch or a discard replaces it,
- * so a slow earlier answer can neither put one source's segments beside another's nor
- * undo a cancel. A superseded request writes nothing and answers `no-session`.
+ * preview writes its own, and a change of option, a step back, a provider switch or a discard
+ * replaces it, so a slow earlier answer can neither put one source's segments beside another's
+ * nor undo a cancel. A superseded request writes nothing and answers `no-session`.
+ *
+ * A superseded request is also told to stop: it is sent under a signal that aborts as soon as
+ * its status is replaced, so a preview nothing will read is not left running. The rejection an
+ * abort brings is the import's own doing and reads as the request superseded, never as a
+ * failure of the import. A late answer the transport still delivers lands nowhere, by the rule
+ * above.
+ *
+ * The request is sent once: a refusal for a spent rate (a 429), a gateway failure or a dropped
+ * connection is not waited on or sent again by the client. It comes back at once and is shown as
+ * every refusal is, with the API's sentence, and the reader asks again by setting the option
+ * again or picking the file again.
  */
 export const submitPreview: StudioToolDefinition<"studio.itinerary.import.submitPreview"> = {
   handler: async (ctx, input) => {
@@ -236,14 +441,19 @@ export const submitPreview: StudioToolDefinition<"studio.itinerary.import.submit
     // before writing anything.
     const previewing: ImportSubmissionStatus = { kind: "previewing" };
     const isLatest = () => selectImportSession(ctx.ui.getState())?.status === previewing;
-    const superseded = {
-      code: "no-session",
-      error:
-        "import preview: a later preview, a change of provider, a step back or a discard replaced this one before it answered",
-      ok: false,
-    } as const;
 
     ui.setImportStatus(previewing);
+
+    // The request lives as long as the status it wrote. Whatever replaces that status has no use
+    // for the answer, so the request is told to stop there, in one place for every way a
+    // preview is replaced: a later preview, a change of option or of provider, a step back, a
+    // discard, the surface leaving the screen.
+    const request = new AbortController();
+    const unwatch = ctx.ui.subscribe(() => {
+      if (!isLatest()) {
+        request.abort();
+      }
+    });
 
     // The owning organization rides on the session (the shell's OrganizationSelect wrote
     // it), not the per-call input, so a re-preview keeps the chosen owner; null
@@ -257,17 +467,20 @@ export const submitPreview: StudioToolDefinition<"studio.itinerary.import.submit
         granularity: input.granularity,
         organizationId,
         provider: input.provider,
+        signal: request.signal,
       });
+      unwatch();
 
       if (!isLatest()) {
-        return superseded;
+        return supersededPreview;
       }
 
       const after = ctx.ui.getState();
       after.setImportPreview(preview);
       // Staged, never set: a preview read again builds another draft under the same positional
       // ids, and the session's `draftId` is what tells the two apart.
-      after.stageImportDraft(previewToDraft(preview));
+      // The granularity it answers for: the contract reads a request that names none as `auto`.
+      after.stageImportDraft(previewToDraft(preview), input.granularity ?? "auto");
       after.setImportStatus({ kind: "ready" });
 
       const segmentCount = preview.segments.length;
@@ -286,8 +499,12 @@ export const submitPreview: StudioToolDefinition<"studio.itinerary.import.submit
         }.`,
       };
     } catch (error) {
+      unwatch();
+
+      // An aborted request rejects with the signal's reason, and only a replaced status aborts
+      // one: it is answered here, before anything reads the rejection as a failure.
       if (!isLatest()) {
-        return superseded;
+        return supersededPreview;
       }
 
       const failure = failureFromThrown(error);
@@ -300,11 +517,7 @@ export const submitPreview: StudioToolDefinition<"studio.itinerary.import.submit
       // A spent budget is the exception: its sentence is opaque by construction,
       // so the reason travels alongside and the step answers it with advice the
       // API has no way to give.
-      ctx.ui.getState().setImportStatus({
-        kind: "error",
-        message: failure.detail ?? failure.error ?? "import preview failed",
-        reason: failure.code === "timeout" ? "timeout" : undefined,
-      });
+      ctx.ui.getState().setImportStatus(previewFailureStatus(failure));
 
       return failure;
     }
@@ -319,6 +532,9 @@ export const submitPreview: StudioToolDefinition<"studio.itinerary.import.submit
  * segment's mode through setImportDraft; the map preview paints again reactively through the
  * preview-sync hook, so the handler never touches the map. It edits the in-memory draft, not the
  * server.
+ *
+ * While the draft is being committed, or a preview that replaces it is pending, it answers
+ * `conflict` and writes nothing ({@link holdDraftWrite}).
  */
 export const toggleMode: StudioToolDefinition<"studio.itinerary.import.toggleMode"> = {
   handler: (ctx, input) => {
@@ -327,7 +543,7 @@ export const toggleMode: StudioToolDefinition<"studio.itinerary.import.toggleMod
       return { code: "no-session", error: "toggle import mode: no import draft", ok: false };
     }
 
-    const held = holdDuringDraftCommit(ctx, "import", "toggle import mode");
+    const held = holdDraftWrite(ctx, "import", "toggle import mode");
     if (held) {
       return held;
     }
@@ -377,6 +593,9 @@ export const toggleMode: StudioToolDefinition<"studio.itinerary.import.toggleMod
  * half of it, so a restore either returns the draft to where it was or leaves it
  * untouched. Segments the batch does not name keep their mode. It edits the in-memory
  * draft, not the server.
+ *
+ * While the draft is being committed, or a preview that replaces it is pending, it answers
+ * `conflict` and writes nothing ({@link holdDraftWrite}).
  */
 export const setSegmentModes: StudioToolDefinition<"studio.itinerary.import.setSegmentModes"> = {
   handler: (ctx, input) => {
@@ -385,7 +604,7 @@ export const setSegmentModes: StudioToolDefinition<"studio.itinerary.import.setS
       return { code: "no-session", error: "set import segment modes: no import draft", ok: false };
     }
 
-    const held = holdDuringDraftCommit(ctx, "import", "set import segment modes");
+    const held = holdDraftWrite(ctx, "import", "set import segment modes");
     if (held) {
       return held;
     }

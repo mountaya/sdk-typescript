@@ -21,17 +21,28 @@ const PIXELS_PER_DEGREE = 10;
 /** recordingMap is the slice of a MapLibre map the adapter reads and writes, with what it was handed. */
 const recordingMap = (centerLongitude: number) => {
   const center = { lat: 0, lng: centerLongitude };
-  // Whether the renderer holds the style's sources, which it does not while its WebGL context
-  // is lost.
+  // Whether the renderer holds a style at all, which it does not while its WebGL context is
+  // lost: MapLibre drops the style, answers no source and no layer, and throws from a removal,
+  // which it makes through the style it no longer holds.
   const style = { lost: false };
   const sources = new Map<string, FeatureCollection[]>();
+  const layers = new Set<string>();
+  const removed: string[] = [];
+  /** heldStyle is the style a removal goes through, or MapLibre's own failure without one. */
+  const heldStyle = (member: string): void => {
+    if (style.lost) {
+      throw new TypeError(`Cannot read properties of null (reading '${member}')`);
+    }
+  };
   const projected: Array<{ lat: number; lng: number }> = [];
   const canvas = document.createElement("canvas");
   const container = document.createElement("div");
   const handler = { disable: () => {}, enable: () => {}, isEnabled: () => true };
 
   const map = {
-    addLayer: () => {},
+    addLayer: (layer: { id: string }) => {
+      layers.add(layer.id);
+    },
     addSource: (id: string) => {
       sources.set(id, []);
     },
@@ -41,8 +52,9 @@ const recordingMap = (centerLongitude: number) => {
     getCanvas: () => canvas,
     getCenter: () => ({ ...center }),
     getContainer: () => container,
+    getLayer: (id: string) => (style.lost || !layers.has(id) ? undefined : { id }),
     getSource: (id: string) =>
-      style.lost
+      style.lost || !sources.has(id)
         ? undefined
         : {
             setData: (data: FeatureCollection) => {
@@ -57,8 +69,21 @@ const recordingMap = (centerLongitude: number) => {
         y: (center.lat - lngLat.lat) * PIXELS_PER_DEGREE,
       };
     },
-    removeLayer: () => {},
-    removeSource: () => {},
+    // MapLibre reports a layer it does not hold as an error event, and throws for a source.
+    removeLayer: (id: string) => {
+      heldStyle("removeLayer");
+      if (layers.delete(id)) {
+        removed.push(id);
+      }
+    },
+    removeSource: (id: string) => {
+      heldStyle("removeSource");
+      if (!sources.delete(id)) {
+        throw new Error(`There is no source with this ID=${id}`);
+      }
+
+      removed.push(id);
+    },
     unproject: (point: { x: number; y: number }) => ({
       lat: center.lat - point.y / PIXELS_PER_DEGREE,
       lng: center.lng + point.x / PIXELS_PER_DEGREE,
@@ -66,7 +91,7 @@ const recordingMap = (centerLongitude: number) => {
     version: "5.0.0",
   } as unknown as MapLibreMap;
 
-  return { center, map, projected, sources, style };
+  return { center, layers, map, projected, removed, sources, style };
 };
 
 /** heldRing is the ring from 179.4 to 180.6 as the library holds it in the frame at 180. */
@@ -253,5 +278,61 @@ describe("a write while the map holds none of the edit's sources", () => {
     }).not.toThrow();
 
     expect([...sources.values()].map((list) => list.length)).toEqual(written);
+  });
+});
+
+describe("the library stopped as its edit ends", () => {
+  /** startedDraw starts the real TerraDraw over the framed adapter on a recording map. */
+  const startedDraw = () => {
+    const recorded = recordingMap(0);
+    const draw = new TerraDraw({
+      adapter: new FramedMapLibreAdapter(
+        { map: recorded.map, prefixId: "td-framed" },
+        { longitude: 0 },
+      ),
+      idStrategy: { getId: () => "drawn", isValidId: (id) => typeof id === "string" },
+      modes: [new TerraDrawPolygonMode()],
+    });
+    draw.start();
+
+    return { ...recorded, draw };
+  };
+
+  test("takes each of its layers and sources off the map that holds them", () => {
+    const { draw, layers, removed, sources } = startedDraw();
+    const added = [...layers, ...sources.keys()].sort();
+
+    draw.stop();
+
+    expect(removed.sort()).toEqual(added);
+    expect([...layers, ...sources.keys()]).toEqual([]);
+  });
+
+  test("throws nothing on a map that holds no style, and takes nothing off it", () => {
+    // MapLibre holds no style while the renderer's WebGL context is lost, and a client disposed
+    // then ends its edits on that map. The style kept aside for the context's return goes with
+    // the map: nothing of the edit is left on a style the map draws.
+    const { draw, removed, style } = startedDraw();
+    style.lost = true;
+
+    expect(() => draw.stop()).not.toThrow();
+    expect(removed).toEqual([]);
+    expect(draw.enabled).toBe(false);
+  });
+
+  test("throws nothing for a layer or a source the map no longer holds", () => {
+    const { draw, layers, removed, sources } = startedDraw();
+    const [layer] = [...layers];
+    const [source] = [...sources.keys()];
+    if (layer === undefined || source === undefined) {
+      throw new Error("the library drew no layer and no source");
+    }
+    layers.delete(layer);
+    sources.delete(source);
+
+    expect(() => draw.stop()).not.toThrow();
+    expect(removed).not.toContain(layer);
+    expect(removed).not.toContain(source);
+    expect([...layers, ...sources.keys()]).toEqual([]);
   });
 });

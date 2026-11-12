@@ -42,7 +42,7 @@ import { wrapLongitudePastRange } from "../../geo/rules/longitude.js";
 import { groundMetersPerPixel } from "../../geo/rules/webMercator.js";
 import type { IconProvider } from "../../icons/index.js";
 import { LayerRank, poiSourceLayers } from "../../layers/rules/order.js";
-import { notifyListeners } from "../../rules/listeners.js";
+import { notifyListeners, surfaceFault } from "../../rules/listeners.js";
 import { DEGREES_PER_TURN } from "../../units/rules/conversions.js";
 import type {
   RecordingCamera,
@@ -1072,9 +1072,11 @@ export class MapLibreViewClient implements MapClient {
     // the client. Drag-pan stays enabled (the guard never touches pan) so the
     // user can roam the map to the pick target before clicking. The engine
     // emits each click through the client-owned change sink.
+    // The pick's clicks are taken (takeMapClicks): a click is the pick's, and the line or the
+    // marker under it is not also selected, opened or armed for an edit.
     this.pointPickEngine = new PointPickEngine(
       (change) => this.emitPointPickChange(change),
-      { onMapClick: (cb) => this.onMapClick(cb) },
+      { onMapClick: (cb) => this.takeMapClicks(cb) },
       this.lock,
     );
   }
@@ -2646,6 +2648,25 @@ export class MapLibreViewClient implements MapClient {
     return this.events.on("click", handler);
   }
 
+  /**
+   * takeMapClicks hands `cb` every left-click on the map, as {@link onMapClick} does, and marks
+   * each one taken with `preventDefault`, so a feature-click subscriber (onFeatureClick) hears
+   * none of them.
+   *
+   * It is what a point pick listens through. A pick's click is aimed at a place, often a line
+   * because the place is on it: a split goes where the click projects onto the segment, a route
+   * starts or ends where it lands. Untaken, the same click would also reach the host's selection,
+   * which would select the segment under it and arm its edit, or open the details of the marker
+   * there. The pick's listener is attached after the host's, and a feature click reads the mark
+   * once the click has been dispatched to every listener, so the mark holds whichever came first.
+   */
+  private takeMapClicks(cb: (lngLat: [number, number]) => void): () => void {
+    return this.events.on("click", (event: MapMouseEvent) => {
+      event.preventDefault();
+      notifyListeners([cb], [wrapLongitudePastRange(event.lngLat.lng), event.lngLat.lat]);
+    });
+  }
+
   onPointerMove(cb: (move: MapPointerMove) => void): () => void {
     const handler = (event: MapMouseEvent) => {
       // The meridian as the range names it, as onMapClick hands it; the pixel as read.
@@ -3820,6 +3841,11 @@ export class MapLibreViewClient implements MapClient {
     return hue - GOOGLE_BLUE_HUE;
   }
 
+  // Whether dispose has run. The client's event scope cannot answer it: the scope reads as
+  // disposed once the map's own events are, and a client over a map destroyed first still holds
+  // its edits and its markers to release.
+  private released = false;
+
   /**
    * dispose tears the client down: it first disposes the active segment-edit
    * engine and the active waypoint-edit engine (each removing its rendered
@@ -3838,38 +3864,63 @@ export class MapLibreViewClient implements MapClient {
    * it: the import preview, the corridor band, the direction indicator and the styling of an
    * edit still open are taken off, and so is every `pointerleave` listener on the canvas. The
    * tile sources and the overlays stay, since they are slots of the map and its to replay.
+   *
+   * It never throws. Each part is released in a step of its own, so a part whose teardown
+   * fails, an edit's drawing library writing to a map that holds no style while its WebGL
+   * context is lost among them, keeps none of the others from being released: the listeners,
+   * every other edit, the overlay renderer and the markers. Each such failure is handed to the
+   * runtime as an uncaught error, on a microtask, as a listener's own fault is. A second call
+   * finds nothing left to release and does nothing.
    */
   dispose(): void {
+    if (this.released) {
+      return;
+    }
+
+    this.released = true;
+
+    // release runs one part's teardown, and hands what it throws to the runtime rather than
+    // through this method, so the parts after it are released all the same.
+    const release = (step: () => void): void => {
+      try {
+        step();
+      } catch (fault) {
+        surfaceFault(fault);
+      }
+    };
+
     // Tear down the video run before the listener sweep, mirroring how the edit
     // engines are torn down first: it aborts an in-flight run, restores the
     // pre-run camera + renderer clock, and removes a lingering focus dot. The
     // recorder's render-wait listener is held by the event engine, so aborting
     // here lets its loop bail and its finally restore the clock before dispose
     // detaches the render listener below.
-    this.video?.dispose();
+    release(() => this.video?.dispose());
 
     // A client disposed mid-edit hands back the tile layers as it found them. Each edit laid
     // its own styling over the persisted copy of what it edits (a ghost and a dash on the
     // segment, a filter on the zone or the waypoint), and a map that outlives the client
     // would keep drawing it for an edit nobody holds.
     if (this.segmentEditEngine) {
-      this.overlay.setEditedSegment(null);
+      release(() => this.overlay.setEditedSegment(null));
     }
 
     if (this.waypointEditEngine) {
-      this.overlay.setEditedWaypoint(null);
+      release(() => this.overlay.setEditedWaypoint(null));
     }
 
     if (this.zoneEditEngine) {
-      this.overlay.setEditedZone(null);
+      release(() => this.overlay.setEditedZone(null));
     }
 
-    this.segmentEditEngine?.dispose();
+    // Each engine is let go of whether or not its own teardown finishes: an edit whose library
+    // failed to stop is not one a later call could end.
+    release(() => this.segmentEditEngine?.dispose());
     this.segmentEditEngine = null;
     this.segmentEditEngineSegmentId = null;
     this.segmentEditEngineMode = null;
     this.segmentEditEngineSeed = null;
-    this.waypointEditEngine?.dispose();
+    release(() => this.waypointEditEngine?.dispose());
     this.waypointEditEngine = null;
     this.waypointEditEngineWaypointId = null;
     this.waypointEditEngineMode = null;
@@ -3878,7 +3929,7 @@ export class MapLibreViewClient implements MapClient {
     // detaches its change listener, and pops any vertex-hover override, so those
     // map writes + the cursor revert land while the shared listeners are still
     // attached.
-    this.zoneEditEngine?.dispose();
+    release(() => this.zoneEditEngine?.dispose());
     this.zoneEditEngine = null;
     this.zoneEditEngineZoneId = null;
     this.zoneEditEngineMode = null;
@@ -3886,51 +3937,53 @@ export class MapLibreViewClient implements MapClient {
     // reason: its dispose removes the TerraDraw layers + sources, detaches its
     // listeners, and releases the create-cursor lock it owns, so those map writes and
     // the cursor revert land while the shared listeners are still attached.
-    this.boundaryEditEngine?.dispose();
+    release(() => this.boundaryEditEngine?.dispose());
     this.boundaryEditEngine = null;
     this.boundaryEditEngineFeatureId = null;
     // Tear down an armed point pick before the listener sweep, mirroring the
     // edit engines above: its dispose detaches the click subscription and
     // releases the base-map-switch block, so the lock lands down on a client
     // dispose mid-pick.
-    this.pointPickEngine?.dispose();
+    release(() => this.pointPickEngine?.dispose());
     this.pointPickEngine = null;
     // What the client's own commands drew goes with it too: the import preview, the live
     // direction indicator of a segment edit and the Street View corridor band. Each owns a
     // source and its layers, removed layer first, and each removal finds nothing when the
     // command never ran.
-    this.itineraryPreview.clear();
-    this.clearSegmentEditArrows(this.mapEvents);
-    this.overlay.forgetLayerRank(SV_CORRIDOR_LAYER);
-    if (this.map.getSource(SV_CORRIDOR_SOURCE)) {
-      this.map.removeSource(SV_CORRIDOR_SOURCE);
-    }
+    release(() => this.itineraryPreview.clear());
+    release(() => this.clearSegmentEditArrows(this.mapEvents));
+    release(() => {
+      this.overlay.forgetLayerRank(SV_CORRIDOR_LAYER);
+      if (this.map.getSource(SV_CORRIDOR_SOURCE)) {
+        this.map.removeSource(SV_CORRIDOR_SOURCE);
+      }
+    });
 
     for (const detach of [...this.pointerLeaveDetachers]) {
-      detach();
+      release(detach);
     }
 
-    this.events.dispose();
+    release(() => this.events.dispose());
     for (const end of [...this.slotWriteWaits]) {
-      end();
+      release(end);
     }
     // The sprite warm pass the renderer put off to a later turn is withdrawn, so it never
     // reads the registry of a map the client let go of.
-    this.overlay.dispose();
+    release(() => this.overlay.dispose());
     // The streams that would answer a standing refusal went with the sweep above, so it is
     // forgotten with them, and nobody is left to tell.
     this.refusedSources.clear();
     this.tilesAccessRestoredSubscribers.clear();
-    this.profileMarker?.remove();
+    release(() => this.profileMarker?.remove());
     this.profileMarker = null;
     this.profileMarkerIconKey = null;
-    this.searchHighlight.dispose();
+    release(() => this.searchHighlight.dispose());
     // Sweep every peer-draft ghost so a client teardown leaves no orphaned source
     // or layer behind (synchronous, like searchHighlight's own dispose).
-    this.peerDraft.dispose();
+    release(() => this.peerDraft.dispose());
     // Stop the shared direction-flow rAF loop and detach its visibility listener, so
     // a client teardown leaves no frame scheduled and no listener leaked.
-    this.flowAnimator.dispose();
+    release(() => this.flowAnimator.dispose());
     // Cancel the frames a settled tile refresh is still waiting on, for the same reason.
     // Its idle listener already went with the event engine's sweep above.
     for (const handle of this.settleFrames) {
@@ -3940,14 +3993,14 @@ export class MapLibreViewClient implements MapClient {
     // The hover seam's two listeners went with the same sweep. Its waiting hit-test and its
     // subscriptions go here, so no frame queries a map that is gone and a late unsubscribe
     // finds nothing to end.
-    this.cancelHoverFrame();
-    this.cancelHoverTeardown();
+    release(() => this.cancelHoverFrame());
+    release(() => this.cancelHoverTeardown());
     this.hoverSubscriptions.clear();
     this.hoverLayerIds = [];
     this.detachHoverListeners = null;
     this.hoverPointer = false;
     this.hoverRestingPoint = null;
-    this.miniBearingMarker?.remove();
+    release(() => this.miniBearingMarker?.remove());
     this.miniBearingMarker = null;
   }
 }

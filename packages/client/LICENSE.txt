@@ -1,5 +1,5 @@
 MOUNTAYA SDK LICENSE
-Version 1.0 — 2 November 2026
+Version 1.0 · 11 November 2026
 
 Copyright (c) 2026 Mountaya SAS. All rights reserved.
 
@@ -12,29 +12,36 @@ distributed and is not applied retroactively to releases already distributed.
 
 This software is SOURCE-AVAILABLE, NOT OPEN SOURCE. You may read it, bundle it
 and ship it inside your own application, but only while you have an agreement
-with Mountaya and only in conjunction with the Mountaya Services. Displaying
-third-party layers alongside Mountaya data is allowed — see section 2. Please
+with Mountaya (a signed agreement, or the general terms accepted when opening a
+self-serve account) and only in conjunction with the Mountaya Services. Displaying
+third-party layers alongside Mountaya data is allowed (see section 2). Please
 read this License before installing.
 
 
 1. DEFINITIONS
 
-"Software" means this library, including its source code, build artifacts and
-accompanying documentation, but excluding Third-Party Components.
+"Software" means the Mountaya SDK this License is distributed with: for
+TypeScript, the packages @mountaya/client, @mountaya/client-react,
+@mountaya/elements, @mountaya/elements-react, @mountaya/studio and
+@mountaya/studio-react; for Swift and Kotlin, the libraries of the Mountaya SDK
+for that language. It includes their source code, build artifacts and
+accompanying documentation, but excludes Third-Party Components.
 
 "Mountaya Services" means the hosted services and programming interfaces
-operated by Mountaya SAS, including Outdoor Intelligence, Outdoor Tiles and
-Map Studio.
+operated by Mountaya SAS, including Map Studio, Map Publishing, the Embedded
+Studio, the Data API, the MCP Server and the Tile API.
 
-"Agreement" means, whichever applies to you: (i) a written services agreement,
-contract or order form in force between you and Mountaya SAS; or (ii) the
-Mountaya general terms of service you accepted when opening your account and
-subscribing online. Either way, an Agreement in force is what makes this
-License effective.
+"Agreement" means either (i) the signed services agreement (convention de
+services) in force between you and Mountaya SAS, together with its order forms
+and the Mountaya general terms of service it incorporates, or (ii) the Mountaya
+general terms of service you accepted online when opening a self-serve account
+for the Data API and the MCP Server, for as long as that account is open. An
+Agreement in force is what makes this License effective. Using the Embedded
+Studio further requires that your Agreement grant it.
 
 "Your Application" means the application, website or product you develop and
-operate — identified in the Agreement where it names one, and otherwise the
-application for which you registered your API keys and authorised domains.
+operate, as identified in the Agreement or, for a self-serve account, declared
+in your organization.
 
 "Third-Party Components" means the components listed in THIRD-PARTY-NOTICES.txt,
 which are licensed under their own terms.
@@ -53,7 +60,7 @@ continuous integration environments.
 
 THIRD-PARTY LAYERS ARE ALLOWED. The Software is designed to display data,
 layers, basemaps, overlays and points of interest coming from sources other
-than the Mountaya Services — public sources, your own data, your partners'
+than the Mountaya Services: public sources, your own data, your partners'
 data or your end users' data. You may do so, and doing so is not a breach of
 this License. You are responsible for the rights, licenses, terms of use and
 attribution notices attached to any third-party data you display, and for its
@@ -103,7 +110,7 @@ You may not:
       with the Mountaya Services. Building your own map experience, route
       editor or outdoor application with the Software, for Your Application, is
       the very purpose of this License and is not a competing product under
-      this paragraph — including where it offers features comparable to Map
+      this paragraph, including where it offers features comparable to Map
       Studio. What is prohibited is marketing to third parties a component
       library, a software development kit, a packaged integration service or an
       API substituting for the Software or the Mountaya Services;
@@ -143,6 +150,11 @@ out in your Agreement plus fifteen (15) days, and will not use this mechanism
 as a commercial lever. You must
 install security releases within the periods set out in your Agreement.
 
+From version 1.0 of a given SDK, Mountaya removes an operation only after it
+has been marked as deprecated for at least one hundred and eighty (180) days
+and across at least two minor versions. Versions before 1.0, and SDKs released
+in early access, carry no such commitment.
+
 
 6. THIRD-PARTY COMPONENTS
 
@@ -155,8 +167,11 @@ Application.
 7. TERM AND TERMINATION
 
 This License is effective for as long as an Agreement is in force between you
-and Mountaya. It terminates automatically, without notice and without
-formality, if the Agreement ends or if you breach this License.
+and Mountaya. It terminates automatically, without notice and without formality,
+when the Agreement ends. A breach of this License is a breach of the Agreement,
+and Mountaya may terminate on that ground only under the conditions the
+Agreement sets for termination for breach, including the formal notice and the
+period to remedy the breach that it provides.
 
 On termination you must, within thirty (30) days: (i) stop using the Software
 in your development and production environments; (ii) stop publishing,
@@ -219,8 +234,8 @@ conflict, including as to governing law and jurisdiction.
 
 11. CONTRIBUTIONS
 
-If you submit to Mountaya a contribution — code, patch, pull request,
-documentation, translation or other material — you grant Mountaya SAS, in
+If you submit to Mountaya a contribution (code, patch, pull request,
+documentation, translation or other material), you grant Mountaya SAS, in
 respect of that contribution and at the time of its submission, a
 non-exclusive, worldwide, royalty-free, sublicensable and irrevocable licence,
 for the whole legal term of protection, to reproduce, adapt, translate,
@@ -243,5 +258,5 @@ bot); installing the Software does not by itself constitute a submission.
 
 12. CONTACT
 
-Mountaya SAS — 8 Allée le Bouchon, 74940 Annecy, France
+Mountaya SAS, 8 allée le Bouchon, 74940 Annecy, France
 legal@mountaya.com

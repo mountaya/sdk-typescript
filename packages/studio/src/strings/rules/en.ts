@@ -361,6 +361,7 @@ Try again when they're done.`,
     waypointClickToMove: "Click to move the waypoint",
     zoneDraw: "Click to draw the zone",
     zoneFinishHint: "Press Enter to finish, Esc to cancel",
+    zoneOutlineCrossing: "The outline can't cross itself",
     zonePickOrigin: "Click on the map to set the origin",
     zoneReshape: "Drag the handles to reshape the zone",
   },
@@ -879,6 +880,12 @@ Try again when they're done.`,
       "Meadow",
       "Gorge",
     ],
+    /**
+     * What a staged import says while a change of its options waits for its preview, settling or
+     * out: beside the form the change was made in, and as the reason Create is held. The draft on
+     * screen is the one that preview replaces.
+     */
+    previewPending: "Updating the segments for your changes…",
   },
   layers: {
     baseMapLocked: "Finish editing the segment to switch the terrain.",

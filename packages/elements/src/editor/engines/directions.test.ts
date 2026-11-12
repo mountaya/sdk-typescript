@@ -29,6 +29,17 @@ import { SEGMENT_ROUTE_REFUSED } from "../rules/contract.js";
  */
 
 type DirectionsEventListener = (event?: unknown) => void;
+
+/** PluginMap is what the SDK double reaches for on the map it is handed. */
+interface PluginMap {
+  addLayer(layer: { readonly id: string }): unknown;
+  addSource(id: string): unknown;
+  removeLayer(id: string): unknown;
+  removeSource(id: string): unknown;
+}
+
+/** DIRECTIONS_SOURCE is the source the SDK draws into, its `sourceName` when none is given. */
+const DIRECTIONS_SOURCE = "maplibre-gl-directions";
 type FetchRequest = { method: "get" | "post"; payload: URLSearchParams; url: string };
 
 /**
@@ -55,9 +66,29 @@ class FakeDirections {
   // click registers as an insert) without reaching into the SDK's internals.
   readonly configuration: Record<string, unknown>;
 
-  constructor(_map: unknown, configuration: Record<string, unknown> = {}) {
+  // The map the SDK was handed, which its `destroy()` removes its layers and its source through.
+  private readonly map: PluginMap;
+
+  constructor(map: PluginMap, configuration: Record<string, unknown> = {}) {
     FakeDirections.instances.push(this);
+    this.map = map;
     this.configuration = configuration;
+    // The library adds its source and its configured layers as it is built.
+    map.addSource(DIRECTIONS_SOURCE);
+    for (const layer of this.configuredLayers()) {
+      map.addLayer(layer);
+    }
+  }
+
+  /** configuredLayers reads the layers the SDK was configured with, each by its id. */
+  private configuredLayers(): Array<{ readonly id: string }> {
+    const layers = this.configuration.layers;
+
+    return (Array.isArray(layers) ? layers : []).flatMap((layer: unknown) =>
+      typeof layer === "object" && layer !== null && "id" in layer
+        ? [{ id: String(layer.id) }]
+        : [],
+    );
   }
 
   on(type: string, listener: DirectionsEventListener): this {
@@ -89,10 +120,15 @@ class FakeDirections {
 
   destroy(): void {
     // The library's own `destroy()` aborts the in-flight request, calls `clear()`, and
-    // then removes its layers and source. The clear is the half with a consequence for
-    // the engine, so it is modelled; the layer removal has none here.
+    // then removes each configured layer and its source through the map it was handed,
+    // unguarded, in that order. Both halves are modelled: the clear for what it does to the
+    // engine's vias, the removals for what a map that holds no style does to them.
     this.destroyed = true;
     this.clear();
+    for (const layer of this.configuredLayers()) {
+      this.map.removeLayer(layer.id);
+    }
+    this.map.removeSource(DIRECTIONS_SOURCE);
   }
 
   /** addWaypointInteractive simulates a user click adding a waypoint, firing the addwaypoint event the engine reads. */
@@ -204,11 +240,17 @@ const denseVias = (count: number): Position[] =>
  * detach) stays observable.
  */
 class FakeMap {
-  readonly layers = new Set<string>([
-    "maplibre-gl-directions-routeline",
-    "maplibre-gl-directions-routeline-casing",
-    "maplibre-gl-directions-waypoint",
-  ]);
+  // What the SDK adds as it is built: its configured layers and its source.
+  readonly layers = new Set<string>();
+  readonly sources = new Set<string>();
+  /** Every layer and source removed, in order. */
+  readonly removed: string[] = [];
+  /**
+   * Whether the map holds a style, which MapLibre does not while the renderer's WebGL context is
+   * lost: it answers no layer and no source then, and a removal, made through the style it no
+   * longer holds, throws.
+   */
+  styleLost = false;
   readonly paintProps = new Map<string, Record<string, unknown>>();
   readonly canvas = { style: { cursor: "" } };
   // The container whose dataset the cursor engine mirrors the held lock
@@ -291,8 +333,51 @@ class FakeMap {
     return this.container;
   }
 
+  addLayer(layer: { readonly id: string }): this {
+    this.layers.add(layer.id);
+
+    return this;
+  }
+
+  addSource(id: string): this {
+    this.sources.add(id);
+
+    return this;
+  }
+
   getLayer(id: string): unknown {
-    return this.layers.has(id) ? { id } : undefined;
+    return !this.styleLost && this.layers.has(id) ? { id } : undefined;
+  }
+
+  getSource(id: string): unknown {
+    return !this.styleLost && this.sources.has(id) ? { id, setData: () => {} } : undefined;
+  }
+
+  removeLayer(id: string): this {
+    if (this.styleLost) {
+      throw new TypeError("Cannot read properties of null (reading 'removeLayer')");
+    }
+
+    // MapLibre reports a layer it does not hold as an error event and goes on.
+    if (this.layers.delete(id)) {
+      this.removed.push(id);
+    }
+
+    return this;
+  }
+
+  removeSource(id: string): this {
+    if (this.styleLost) {
+      throw new TypeError("Cannot read properties of null (reading 'removeSource')");
+    }
+
+    if (!this.sources.delete(id)) {
+      throw new Error(`There is no source with this ID=${id}`);
+    }
+
+    this.removed.push(id);
+
+    return this;
   }
 
   setPaintProperty(layerId: string, name: string, value: unknown): void {
@@ -1089,6 +1174,55 @@ test("dispose destroys the SDK instance", () => {
   engine.dispose();
 
   expect(sdk.destroyed).toBe(true);
+});
+
+test("dispose destroys the SDK, which takes each of its layers and its source off the map", () => {
+  const { engine, fakeMap, sdk } = harness();
+
+  engine.dispose();
+
+  expect(sdk.destroyed).toBe(true);
+  expect(fakeMap.removed).toEqual([
+    "maplibre-gl-directions-routeline",
+    "maplibre-gl-directions-routeline-casing",
+    "maplibre-gl-directions-waypoint",
+    DIRECTIONS_SOURCE,
+  ]);
+});
+
+test("dispose over a map that holds no style destroys the SDK quietly: nothing thrown, nothing surfaced", () => {
+  // MapLibre holds no style while the renderer's WebGL context is lost, and a mount torn down
+  // then ends its edit on that map. The SDK still lets go of its waypoints and its listeners.
+  const surfaced: Array<() => void> = [];
+  vi.stubGlobal("queueMicrotask", (task: () => void) => {
+    surfaced.push(task);
+  });
+
+  try {
+    const { engine, fakeMap, sdk } = harness();
+    fakeMap.styleLost = true;
+
+    expect(() => engine.dispose()).not.toThrow();
+
+    expect(sdk.destroyed).toBe(true);
+    expect(fakeMap.removed).toEqual([]);
+    expect(surfaced).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("dispose after a base-map switch took the SDK's layers and source off destroys it quietly", () => {
+  // A style swap removes every layer and source of the style it replaces. MapLibre reports each
+  // layer it no longer holds as an error event, and throws for the source.
+  const { engine, fakeMap, sdk } = harness();
+  fakeMap.layers.clear();
+  fakeMap.sources.clear();
+
+  expect(() => engine.dispose()).not.toThrow();
+
+  expect(sdk.destroyed).toBe(true);
+  expect(fakeMap.removed).toEqual([]);
 });
 
 test("dispose pushes no draft of its own at the sink", () => {
