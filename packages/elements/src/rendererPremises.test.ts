@@ -101,12 +101,28 @@ describe("the renderer this package brings", () => {
     // `contextmenu` event (compose/engines/mountayaMap.ts) call no `preventDefault`: a mark of
     // their own would read as another listener having taken the gesture, which is what
     // `event.defaultPrevented` says. The browser's menu stays closed only because MapLibre
-    // prevents the DOM event while anything listens for `contextmenu`. A release that stops
-    // doing so opens the browser's menu over the application's.
+    // prevents the DOM event while anything listens for `contextmenu`. The handler asks itself,
+    // and a listener on the map answers because `listens` climbs the evented parents: the
+    // handler's parent is the handler manager, and the manager's is the map. A release that
+    // stops preventing the event, or breaks a link of that chain, opens the browser's menu over
+    // the application's.
     const handler = rendererFile("src/ui/handler/map_event.ts");
 
+    expect(handler).toMatch(/export class BlockableMapEventHandler extends Evented</);
     expect(handler).toMatch(
-      /if \(this\._map\.listens\('contextmenu'\)\) \{\s*e\.preventDefault\(\);\s*\}/,
+      /if \(this\.listens\('contextmenu'\)\) \{\s*e\.preventDefault\(\);\s*\}/,
+    );
+    expect(rendererFile("src/ui/handler/create_map_handlers.ts")).toMatch(
+      /add\('blockableMapEvent', new BlockableMapEventHandler\(/,
+    );
+    expect(rendererFile("src/ui/handler_manager.ts")).toMatch(
+      /if \(handler instanceof Evented\) handler\.setEventedParent\(this\);/,
+    );
+    expect(rendererFile("src/ui/map.ts")).toMatch(
+      /this\._handlerManager = new HandlerManager\(\{[^}]*\}\)\.setEventedParent\(this\);/,
+    );
+    expect(rendererFile("src/util/evented.ts")).toMatch(
+      /listens\(type: [^)]*\): boolean \{\s*return Boolean\([^;]*this\._eventedParent\?\.listens\(type\)/,
     );
   });
 
