@@ -880,6 +880,41 @@ const BILLING_STEP =
 const CEILING_STEP =
   "No wait lifts a ceiling, so this call is not repeated: free a place in what the error's metadata names, or change the organization's agreement with Mountaya (https://mountaya.com/en/contact/) where it sets that ceiling.";
 
+/** A whole count of a unit, in the singular for one: `1 second`, `12 days`. */
+const countOf = (count: number, unit: string): string =>
+  `${count} ${unit}${count === 1 ? "" : "s"}`;
+
+/**
+ * What a 429 of a spent monthly allowance asks a caller to do: nothing lifts it before the
+ * organization's next billing period begins but a larger allowance in its agreement, so the step
+ * names when that is, in days as well as seconds, rather than a wait a caller would sit out.
+ */
+const monthlyAllowanceStep = (retryAfterSeconds: number | undefined): string => {
+  const days = Math.round((retryAfterSeconds ?? 0) / 86_400);
+  const when =
+    retryAfterSeconds === undefined || retryAfterSeconds === 0
+      ? ""
+      : ` in ${countOf(retryAfterSeconds, "second")}${days >= 1 ? ` (about ${countOf(days, "day")})` : ""}`;
+
+  return `The organization's monthly allowance on this API is spent: it renews when the next billing period begins${when}, so this call is not repeated before then. A larger allowance is set in the organization's agreement with Mountaya (https://mountaya.com/en/contact/).`;
+};
+
+/**
+ * spendsMonthlyAllowance reports whether a 429's rate-limit state says it was refused for a spent
+ * monthly allowance: its `month` policy has nothing left, and no other policy it lists is spent.
+ * A refusal for the allowance is weighed before every per-minute bound, so it lists none of
+ * them; a per-minute refusal while the allowance is spent to its last unit lists that bound spent
+ * too, and stays a wait.
+ */
+const spendsMonthlyAllowance = (rateLimit: RateLimitInfo | undefined): boolean => {
+  const policies = rateLimit?.policies ?? [];
+
+  return (
+    policies.some((policy) => policy.name === "month" && policy.remaining === 0) &&
+    policies.every((policy) => policy.name === "month" || policy.remaining !== 0)
+  );
+};
+
 /** What a 401 asks a caller to check, whatever the call. */
 const CREDENTIAL_STEP =
   "Check the credential this client sends: a key that is unknown, rotated or disabled, and a session token that has expired, are refused.";
@@ -966,6 +1001,9 @@ export interface FailureDeclaration {
  * and a 5xx is the API's. A 429 coded `LIMIT_REACHED` is a ceiling, which no wait lifts, so its
  * step names what does rather than a wait.
  *
+ * A 429 whose rate-limit state says the monthly allowance is spent names when the next billing
+ * period begins rather than a wait, since no retry within it is answered otherwise.
+ *
  * What the operation declares sharpens the step. A call that acts as a member is told which user
  * its session token has to name, and `postSession`, authenticated by a secret key, is told about
  * the secret key, the publishable key and the user it mints for.
@@ -974,6 +1012,7 @@ const nextStepFor = (
   status: number,
   code: unknown,
   retryAfterSeconds: number | undefined,
+  monthlyAllowanceSpent: boolean,
   declaration: FailureDeclaration,
 ): string | undefined => {
   const mints = declaration.requiresSecretKey === true;
@@ -1007,6 +1046,10 @@ const nextStepFor = (
         return CEILING_STEP;
       }
 
+      if (monthlyAllowanceSpent) {
+        return monthlyAllowanceStep(retryAfterSeconds);
+      }
+
       // A wait of none is still a wait for the limit's window, so it is named without a number.
       const wait =
         retryAfterSeconds === undefined || retryAfterSeconds === 0
@@ -1031,6 +1074,8 @@ export interface FailureFacts {
   readonly requestId?: string | undefined;
   /** The whole seconds a 429's `Retry-After` names, which its next step spells. */
   readonly retryAfterSeconds?: number | undefined;
+  /** The answer's rate-limit state, which tells a 429 of a spent monthly allowance apart. */
+  readonly rateLimit?: RateLimitInfo | undefined;
 }
 
 /**
@@ -1069,6 +1114,7 @@ export const failureMessage = (
           status,
           first.extensions?.code,
           facts.retryAfterSeconds,
+          spendsMonthlyAllowance(facts.rateLimit),
           facts.declaration ?? {},
         );
   const sentence =
@@ -1258,6 +1304,7 @@ const errorOfBody = (
   return errorForStatus(
     failureMessage(context, answer.status, entries, {
       declaration,
+      rateLimit: details.rateLimit,
       requestId: details.requestId,
       retryAfterSeconds,
     }),

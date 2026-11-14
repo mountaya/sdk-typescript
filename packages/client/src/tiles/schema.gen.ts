@@ -3993,9 +3993,9 @@ export interface components {
          * @description The limits this request was counted against, as an HTTP structured-field
          *     list: one entry per limit. A request of the organization's own clients,
          *     and on the Tile API one of its hosted embed, is counted against
-         *     `"minute"`, the per-minute limit, and `"month"`, a monthly allowance,
-         *     which is listed only where the organization's agreement sets one and whose
-         *     window is the organization's current billing period, 28 to 31 days, and, on
+         *     `"minute"`, the per-minute limit, and `"month"`, the monthly allowance,
+         *     which is listed unless the organization's agreement leaves it unlimited and
+         *     whose window is the organization's current billing period, 28 to 31 days, and, on
          *     the Tile API alone, `"address"`, the per-minute bound of one calling
          *     address, which a request under a key sent without a session token, or with
          *     one naming nobody, is held to. A request of a surface that is never counted is held to bounds of its

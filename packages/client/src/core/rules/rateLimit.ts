@@ -17,13 +17,13 @@
 
 /**
  * RateLimitPolicy is one limit an answer was counted against. `minute`, a limit per minute, and
- * `month`, a monthly allowance where an agreement sets one, hold the organization's own clients
- * and, on the Tile API, Mountaya's hosted embed. `address` is the bound on one calling address: on
- * the Tile API a key sent with no session token, the hosted embed and a share token are held to
- * it, and on both APIs a session token minted for `studio-embedded` naming nobody. `member` and
- * `studio-embedded` are the bounds a session token minted for `studio-embedded` naming a member is
- * held to, its member's and its organization's. `share` is the bound every share link of one
- * organization shares, on the Tile API.
+ * `month`, the monthly allowance unless an agreement leaves it unlimited, hold the organization's
+ * own clients and, on the Tile API, Mountaya's hosted embed. `address` is the bound on one calling
+ * address: on the Tile API a key sent with no session token, the hosted embed and a share token
+ * are held to it, and on both APIs a session token minted for `studio-embedded` naming nobody.
+ * `member` and `studio-embedded` are the bounds a session token minted for `studio-embedded` naming
+ * a member is held to, its member's and its organization's. `share` is the bound every share link
+ * of one organization shares, on the Tile API.
  */
 export interface RateLimitPolicy {
   /** The policy's name, as `RateLimit-Policy` names it. */

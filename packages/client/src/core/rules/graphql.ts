@@ -433,6 +433,7 @@ const unwrap = async <TResult>(
 
       throw errorForStatus(
         failureMessage(operationId, response.status, entries, {
+          rateLimit: details.rateLimit,
           requestId: details.requestId,
           retryAfterSeconds,
         }),

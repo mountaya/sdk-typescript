@@ -628,8 +628,8 @@ publication included, since its read answers them all.
 ## Rate limits
 
 The Data API and the Tile API describe the limits an answer was counted against in its
-`RateLimit-Policy` and `RateLimit` fields. `minute`, and `month` where an agreement sets a monthly
-allowance, hold the organization's own clients and, on the Tile API, Mountaya's hosted embed.
+`RateLimit-Policy` and `RateLimit` fields. `minute`, and `month`, the monthly allowance unless an
+agreement leaves it unlimited, hold the organization's own clients and, on the Tile API, Mountaya's hosted embed.
 `address` is the bound on one calling address, which on the Tile API a key with no session token,
 the hosted embed and a share token are held to, and on both APIs a session token minted for
 `studio-embedded` naming nobody. `member` and `studio-embedded` are the bounds a session token

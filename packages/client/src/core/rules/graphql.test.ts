@@ -179,6 +179,29 @@ describe("runOperation", () => {
     expect((error as MountayaApiError).code).toBe(code);
   });
 
+  it("names a spent monthly allowance on an enveloped 429, as REST does", async () => {
+    const error = await run(
+      transportAnswering(
+        { errors: [{ extensions: { code: "TOO_MANY_REQUESTS" }, message: "Allowance used." }] },
+        {
+          headers: {
+            "content-type": "application/json",
+            "Retry-After": "86400",
+            RateLimit: '"month";r=0;t=86400',
+            "RateLimit-Policy": '"month";q=300000;w=2678400',
+          },
+          status: 429,
+        },
+      ),
+    ).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(MountayaRateLimitError);
+    expect((error as MountayaRateLimitError).retryAfter).toBe(86400);
+    expect((error as MountayaRateLimitError).message).toMatch(
+      /monthly allowance on this API is spent: it renews when the next billing period begins in 86400 seconds \(about 1 day\)/,
+    );
+  });
+
   it("reads a 504 coded INTERNAL_ERROR as the server class, and asks again", async () => {
     // The Data API's `ErrorCode` has no GATEWAY_TIMEOUT: a request that outlived its time budget
     // is answered 504 with its code clamped to INTERNAL_ERROR. The status classifies it, as it

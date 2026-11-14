@@ -516,7 +516,7 @@ export type ErrorCode =
   | "PAYMENT_REQUIRED"
   /** Never sent by this API. Part of the shared vocabulary. */
   | "SERVICE_UNAVAILABLE"
-  /** A limit on the organization's requests to this API is spent, and the response carries `Retry-After`, the whole seconds until it lifts. Either its per-minute limit, 60 requests a minute unless its agreement sets another figure, which every key of the organization draws on: wait out the minute. Or the monthly allowance its agreement may set, which counts the root fields answered without an error over the organization's current billing period, the MCP server's included: every request of the organization's own clients is refused until the next billing period begins. A request made with a session token minted for studio-embedded counts toward neither, and is refused instead once a bound of its own is spent, as this API's introduction states. So is a request from Mountaya's web application, made signed in to it rather than with a key, whose session cannot be checked yet because too many sessions sent from the calling address have been refused within the minute: the session may be perfectly valid, which is why it is not a 401, and `Retry-After` names the seconds until the minute's window turns. */
+  /** A limit on the organization's requests to this API is spent, and the response carries `Retry-After`, the whole seconds until it lifts. Either its per-minute limit, 60 requests a minute unless its agreement sets another figure, which every key of the organization draws on: wait out the minute. Or its monthly allowance, 300,000 unless its agreement sets another figure or leaves it unlimited, which counts the root fields answered without an error over the organization's current billing period, the MCP server's included: every request of the organization's own clients is refused until the next billing period begins. A request made with a session token minted for studio-embedded counts toward neither, and is refused instead once a bound of its own is spent, as this API's introduction states. So is a request from Mountaya's web application, made signed in to it rather than with a key, whose session cannot be checked yet because too many sessions sent from the calling address have been refused within the minute: the session may be perfectly valid, which is why it is not a 401, and `Retry-After` names the seconds until the minute's window turns. */
   | "TOO_MANY_REQUESTS"
   /** No publishable key, a secret key sent in its place, or an unknown or revoked key, including any key of a canceled organization; or a session token that is absent, invalid, expired or minted for another key. */
   | "UNAUTHORIZED"
@@ -1688,7 +1688,9 @@ export type PoisResult = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -1728,8 +1730,8 @@ export type PoisResult = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -2280,7 +2282,9 @@ export type Query = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -2320,8 +2324,8 @@ export type Query = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -2604,7 +2608,9 @@ export type QueryAnalyzeGeometryArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -2644,8 +2650,8 @@ export type QueryAnalyzeGeometryArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -2928,7 +2934,9 @@ export type QueryDirectionsArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -2968,8 +2976,8 @@ export type QueryDirectionsArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -3252,7 +3260,9 @@ export type QueryExportItineraryArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -3292,8 +3302,8 @@ export type QueryExportItineraryArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -3576,7 +3586,9 @@ export type QueryGeocodeArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -3616,8 +3628,8 @@ export type QueryGeocodeArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -3900,7 +3912,9 @@ export type QueryIsochronesArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -3940,8 +3954,8 @@ export type QueryIsochronesArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -4224,7 +4238,9 @@ export type QueryItineraryArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -4264,8 +4280,8 @@ export type QueryItineraryArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -4548,7 +4564,9 @@ export type QueryMatrixArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -4588,8 +4606,8 @@ export type QueryMatrixArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -4872,7 +4890,9 @@ export type QueryPoisArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -4912,8 +4932,8 @@ export type QueryPoisArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -5196,7 +5216,9 @@ export type QueryReverseGeocodeArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -5236,8 +5258,8 @@ export type QueryReverseGeocodeArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -5520,7 +5542,9 @@ export type QuerySearchArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -5560,8 +5584,8 @@ export type QuerySearchArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -5844,7 +5868,9 @@ export type QuerySuggestionsArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -5884,8 +5910,8 @@ export type QuerySuggestionsArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -6168,7 +6194,9 @@ export type QueryTerrainGridArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -6208,8 +6236,8 @@ export type QueryTerrainGridArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
@@ -6492,7 +6520,9 @@ export type QueryTerrainProfileArgs = {
  *   per-minute limit, 60 a minute unless the organization's agreement sets
  *   another figure, and it counts HTTP requests: one request is one unit
  *   however many root fields it asks, and a request carries at most four. The
- *   agreement may also set a monthly allowance, which counts something else:
+ *   organization is also held to a monthly allowance, 300,000 unless its
+ *   agreement sets another figure or leaves it unlimited, which counts
+ *   something else:
  *   root fields answered without an error over the organization's current
  *   billing period, the MCP server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
@@ -6532,8 +6562,8 @@ export type QueryTerrainProfileArgs = {
  * names each limit the request was counted against, each with its quota q and
  * window w in seconds: for the organization's own clients, "minute" for the
  * per-minute limit, counted in requests, and "month" for the monthly allowance
- * where the agreement sets one, counted in root fields answered without an
- * error; for a session token minted for studio-embedded, "member" for the bound
+ * unless the agreement leaves it unlimited, counted in root fields answered
+ * without an error; for a session token minted for studio-embedded, "member" for the bound
  * of the member it names, or "address" for a token naming nobody, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
