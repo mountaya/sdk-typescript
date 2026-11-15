@@ -67,6 +67,7 @@ export const createMapClientStub = (overrides: Partial<MapClient> = {}): MapClie
   applyCursor: () => {},
   applySegmentDraft: () => {},
   applyWaypointDraft: () => {},
+  clearWaypointDraft: () => {},
   applyZoneDraft: () => {},
   beginBoundaryEdit: () => {},
   beginPointPick: () => {},

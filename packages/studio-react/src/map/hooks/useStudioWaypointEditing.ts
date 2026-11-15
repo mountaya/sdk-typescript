@@ -87,11 +87,10 @@ export const useStudioWaypointEditing = (client: MapClient | null): void => {
     clickToDrop: "",
     clickToMove: "",
   });
-  // The active session's mode + hasDraft are read by the tooltip's per-frame
-  // text closure. Held in refs so a draft landing does not re-attach the
-  // controller; the engine writes the latest state through this seam.
+  // The active session's mode is read by the tooltip's per-frame text closure. Held in a ref so a
+  // draft landing does not re-attach the controller. Whether anything is placed is read off the
+  // store on the same frame, so an undo back past the first placement is followed too.
   const modeRef = useRef<"point" | "poi-pick">("point");
-  const hasDraftRef = useRef(false);
   // Whether the pointer is over a POI a click would capture, as the `poi-pick` engine reports
   // it through the seam its edit begins with. The tooltip reads it on its own frame, so its
   // line follows the hover with no render. It starts at false, as the engine does.
@@ -126,7 +125,6 @@ export const useStudioWaypointEditing = (client: MapClient | null): void => {
   useEffect(() => {
     const draft = context.ui.getState().waypointEditSession?.draft ?? null;
     modeRef.current = mode ?? "point";
-    hasDraftRef.current = (draft?.lngLat ?? null) !== null;
     poiHoverRef.current = false;
 
     if (
@@ -200,12 +198,9 @@ export const useStudioWaypointEditing = (client: MapClient | null): void => {
       // one, so it shows the native `"pointer"`: its engine paints no DOM cursor,
       // and the draft marker only lands once a POI is clicked.
       cursor: mode === "poi-pick" ? "pointer" : "none",
-      // disarm is the waypoint family's teardown that does NOT touch the engine
-      // (the tool path owns disposal): it only resets the per-frame draft flag so
-      // a re-open reads a clean state.
-      disarm: () => {
-        hasDraftRef.current = false;
-      },
+      // disarm is the waypoint family's teardown that does NOT touch the engine (the tool path
+      // owns disposal), and it holds nothing of its own to reset.
+      disarm: () => {},
       family: "waypoint",
       // A save that left the session open says so, as the segment family's does. The family
       // states no sentence for a refused save, so that press stays silent.
@@ -216,9 +211,7 @@ export const useStudioWaypointEditing = (client: MapClient | null): void => {
       // co-pilot drives. The bus is the sole mutation surface; the hook never writes the store.
       subscribeDraft: (mapClient) =>
         mapClient.onWaypointDraftChange((change: WaypointEngineDraftChange) => {
-          if (recordWaypointDraftChange(bus, context, change) !== "drop") {
-            hasDraftRef.current = true;
-          }
+          recordWaypointDraftChange(bus, context, change);
         }),
       // The waypoint tooltip is single-line: no secondary hint.
       tooltipHintRef,
@@ -226,7 +219,7 @@ export const useStudioWaypointEditing = (client: MapClient | null): void => {
         waypointEditTooltipText(
           textsRef.current,
           modeRef.current,
-          hasDraftRef.current,
+          (context.ui.getState().waypointEditSession?.draft.lngLat ?? null) !== null,
           poiHoverRef.current,
         ),
     }),

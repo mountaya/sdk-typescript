@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 
 import type { CollabResource, ItineraryViewSource } from "@mountaya/studio";
-import { synthesizeDraftWaypoint } from "@mountaya/studio";
 
 import { usePeerLockHolderIds } from "./useCollabResources.js";
+import { useLiveAwareWaypoints } from "./useLiveAwareWaypoints.js";
 import { useUiStore } from "./useUiStore.js";
 
 /**
@@ -66,39 +66,21 @@ export const useWaypointList = ({
   const agentDriving = useUiStore((state) => state.agentDriving);
   const sessionIntent = useUiStore((state) => state.waypointEditSession?.intent ?? null);
   const sessionWaypointId = useUiStore((state) => state.waypointEditSession?.waypointId ?? null);
-  const sessionDraft = useUiStore((state) => state.waypointEditSession?.draft ?? null);
   const itineraryResource = useMemo<CollabResource>(
     () => ({ id: itineraryId, kind: "itineraries" }),
     [itineraryId],
   );
   const lockHolderIds = usePeerLockHolderIds(itineraryResource, "waypoint", waypoints);
 
-  const { draftWaypointId, rows } = useMemo(() => {
-    const isFromScratch =
-      sessionIntent === "create" &&
-      sessionWaypointId !== null &&
-      sessionDraft !== null &&
-      !waypoints.some((waypoint) => waypoint.id === sessionWaypointId);
-
-    if (!isFromScratch || sessionWaypointId === null || sessionDraft === null) {
-      // The saved chain flows back BY REFERENCE when no draft is open, so a memoised consumer
-      // sees no change on every unrelated session field that moves.
-      return { draftWaypointId: null, rows: waypoints };
-    }
-
-    const draft = synthesizeDraftWaypoint({
-      draft: {
-        color: sessionDraft.color,
-        icon: sessionDraft.icon,
-        lngLat: sessionDraft.lngLat,
-        name: sessionDraft.name === "" ? null : sessionDraft.name,
-      },
-      itineraryId,
-      waypointId: sessionWaypointId,
-    });
-
-    return { draftWaypointId: sessionWaypointId, rows: [...waypoints, draft] };
-  }, [itineraryId, sessionDraft, sessionIntent, sessionWaypointId, waypoints]);
+  // Every row as the open session's draft stands: a moved, renamed or restyled waypoint shows its
+  // draft, and a create shows its own row after the saved ones.
+  const rows = useLiveAwareWaypoints(waypoints, itineraryId);
+  const draftWaypointId =
+    sessionIntent === "create" &&
+    sessionWaypointId !== null &&
+    !waypoints.some((waypoint) => waypoint.id === sessionWaypointId)
+      ? sessionWaypointId
+      : null;
 
   return useMemo(
     () => ({ agentDriving, draftWaypointId, lockHolderIds, rows }),

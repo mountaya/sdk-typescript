@@ -747,3 +747,35 @@ test("adopting a segment of another itinerary than the one open, or with no sess
   expect(ui.getState().segmentEditSession?.segmentId).toBe("seg-saved");
   expect(ui.getState().activeItinerary).toBe(itinerary);
 });
+
+test("a route that lands after a later gesture is paired with the step whose handles it answers", () => {
+  // The second gesture recorded its step before the first one's route returned, so that step
+  // holds the first handles with the route before them. The route, when it lands, names the
+  // handles it was computed for, and an undo back to them restores the profile they route to.
+  const ui = store();
+  ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-a" });
+  ui.getState().pushSegmentDraft(lineAt(6));
+  ui.getState().pushSegmentDraft(lineAt(7));
+
+  const firstRoute = routedAs(1_000);
+  ui.getState().setSegmentEditLiveSegment(firstRoute, [
+    [6, 45],
+    [6.1, 45.1],
+  ]);
+
+  ui.getState().undoSegmentDraft();
+
+  expect(ui.getState().segmentEditSession?.draft).toEqual(lineAt(6));
+  expect(ui.getState().segmentEditSession?.liveSegment).toBe(firstRoute);
+});
+
+test("a route that names no handles touches no step of the history", () => {
+  const ui = store();
+  ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-a" });
+  ui.getState().pushSegmentDraft(lineAt(6));
+  const before = ui.getState().segmentEditSession?.past;
+
+  ui.getState().setSegmentEditLiveSegment(routedAs(1_000));
+
+  expect(ui.getState().segmentEditSession?.past).toBe(before);
+});

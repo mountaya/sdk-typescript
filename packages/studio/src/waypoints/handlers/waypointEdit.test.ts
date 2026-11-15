@@ -1287,6 +1287,42 @@ test("studio.itinerary.waypoint.editUndo + editRedo step the draft history and r
   });
 });
 
+test("an undo back past a create's first placement takes the marker off the map, and a redo puts it back", async () => {
+  const bus = studioToolBus();
+  const ctx = makeApiCtx(["authenticated", "editor"], fakeStudioCache());
+  ctx.ui.getState().setActiveItinerary(makeItinerary());
+  ctx.ui.getState().beginWaypointEdit({
+    initialColor: "#1971c2",
+    initialIcon: "map-pin",
+    initialLngLat: null,
+    initialName: "",
+    intent: "create",
+    mode: "point",
+    waypointId: "wp-new",
+  });
+  ctx.ui.getState().pushWaypointDraft({
+    color: "#1971c2",
+    icon: "map-pin",
+    lngLat: [6, 45],
+    name: "",
+    poiSeed: null,
+  });
+
+  await bus.dispatch(ctx, "studio.itinerary.waypoint.editUndo", {});
+
+  // The store holds nothing placed, and so does the map: no marker is left standing where the
+  // undone placement was.
+  expect(ctx.ui.getState().waypointEditSession?.draft.lngLat).toBeNull();
+  expect(ctx.map?.clearWaypointDraft).toHaveBeenCalledTimes(1);
+
+  await bus.dispatch(ctx, "studio.itinerary.waypoint.editRedo", {});
+  expect(ctx.map?.applyWaypointDraft).toHaveBeenLastCalledWith({
+    color: "#1971c2",
+    icon: "map-pin",
+    lngLat: [6, 45],
+  });
+});
+
 test("the waypoint authoring tools are editor-gated", async () => {
   const bus = studioToolBus();
   const viewer = makeApiCtx(["authenticated"], fakeStudioCache());

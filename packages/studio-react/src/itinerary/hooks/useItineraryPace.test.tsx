@@ -60,6 +60,7 @@ interface PaceProps {
   readonly itineraryId: string | null;
   readonly speedKmh: number | null;
   readonly surface?: ItinerarySurface;
+  readonly revision?: string;
 }
 
 /** contextFor is a host's tool context carrying `client` as its API client. */
@@ -81,8 +82,8 @@ const mount = (initialProps: PaceProps, client: Mountaya, reactStrictMode = fals
   );
 
   const hook = renderHook(
-    ({ itineraryId, speedKmh, surface }: PaceProps) => {
-      const pace = useItineraryPace(itineraryId, speedKmh, surface);
+    ({ itineraryId, revision, speedKmh, surface }: PaceProps) => {
+      const pace = useItineraryPace(itineraryId, speedKmh, surface, revision);
       rendered.push(pace?.durationSeconds ?? null);
 
       return pace;
@@ -139,6 +140,23 @@ test("asks again when only the surface changes, because the two surfaces answer 
     { signal: expect.any(AbortSignal) },
   );
   expect(hook.result.current?.durationSeconds).toBe(5_000);
+});
+
+test("asks again when the itinerary was saved under the same id, and never shows the stale figures", async () => {
+  // A segment saved since is another route at the same rate: the figures the earlier route was
+  // re-timed to are not this one's.
+  vi.useFakeTimers();
+  const { client, getItineraryPace } = paceClient();
+  const hook = mount({ itineraryId: "itin-1", revision: "seg-1:1", speedKmh: 5 }, client);
+
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(getItineraryPace).toHaveBeenCalledTimes(1);
+
+  hook.rerender({ itineraryId: "itin-1", revision: "seg-1:2", speedKmh: 5 });
+  expect(hook.result.current).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  expect(getItineraryPace).toHaveBeenCalledTimes(2);
 });
 
 test("asks through the client the host hands over while the rate settles", async () => {

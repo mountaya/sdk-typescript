@@ -675,6 +675,14 @@ export interface MapClient {
    */
   applyWaypointDraft: (snapshot: WaypointDraftSnapshot) => void;
   /**
+   * clearWaypointDraft takes the active waypoint engine's dropped marker off the map, for an undo
+   * back past a create's first placement: the store's draft holds no position, and the map shows
+   * none either. The engine stays armed, so the next click places again. A programmatic write,
+   * like {@link applyWaypointDraft}: it fires no `onWaypointDraftChange`. A no-op when no waypoint
+   * edit is active or nothing is placed.
+   */
+  clearWaypointDraft: () => void;
+  /**
    * reseedWaypointEdit moves the armed waypoint engine's rendered marker to a new coordinate,
    * keeping its current icon and color.
    *

@@ -16,16 +16,21 @@ import { useStudioToolContext } from "../../headless/providers/studio.js";
 const serverSnapshot = (): null => null;
 
 /**
- * PaceRoute is the route a pace answer is for: the client asked, the itinerary and the surface
- * it is read on. The rate is no part of it, since an answer is kept on screen across a rate step.
+ * PaceRoute is the route a pace answer is for: the client asked, the itinerary, the state of it
+ * the answer was asked about and the surface it is read on. The rate is no part of it, since an
+ * answer is kept on screen across a rate step.
  */
-type PaceRoute = Pick<ItineraryPaceConfig, "client" | "itineraryId" | "surface">;
+type PaceRoute = Pick<ItineraryPaceConfig, "client" | "itineraryId" | "revision" | "surface">;
 
 /**
- * sameRoute says whether two routes ask about one itinerary, through one client, on one surface.
+ * sameRoute says whether two routes ask about one state of one itinerary, through one client, on
+ * one surface.
  */
 const sameRoute = (a: PaceRoute, b: PaceRoute): boolean =>
-  a.client === b.client && a.itineraryId === b.itineraryId && a.surface === b.surface;
+  a.client === b.client &&
+  a.itineraryId === b.itineraryId &&
+  a.revision === b.revision &&
+  a.surface === b.surface;
 
 /**
  * useItineraryPace resolves the reader's OWN pace into the re-timed figures the profile
@@ -53,18 +58,20 @@ export const useItineraryPace = (
   itineraryId: string | null,
   speedKmh: number | null,
   surface?: ItinerarySurface,
+  revision?: string | number,
 ): ItineraryPaceResult | null => {
   const context = useStudioToolContext<StudioToolContext>();
   const client = context.api?.client;
 
   const [engine] = useState(
-    () => new ItineraryPaceEngine({ client, itineraryId, speedKmh, surface }),
+    () => new ItineraryPaceEngine({ client, itineraryId, revision, speedKmh, surface }),
   );
   // The route the engine was last handed: the one it was built with, then the one the effect
   // below hands it.
   const [configured, setConfigured] = useState<PaceRoute>(() => ({
     client,
     itineraryId,
+    revision,
     surface,
   }));
 
@@ -78,10 +85,10 @@ export const useItineraryPace = (
   );
 
   useEffect(() => {
-    engine.configure({ client, itineraryId, speedKmh, surface });
+    engine.configure({ client, itineraryId, revision, speedKmh, surface });
     // The state answers the previous route while it stands, so a rate step writes nothing.
     setConfigured((previous) => {
-      const next: PaceRoute = { client, itineraryId, surface };
+      const next: PaceRoute = { client, itineraryId, revision, surface };
 
       return sameRoute(previous, next) ? previous : next;
     });
@@ -90,7 +97,7 @@ export const useItineraryPace = (
   // The engine's answer is for the route it was last asked about. A render asking about that
   // route at another rate reads it, as the engine keeps it on screen across a rate step; a render
   // asking about another route, or about none, reads null.
-  const asked = sameRoute(configured, { client, itineraryId, surface });
+  const asked = sameRoute(configured, { client, itineraryId, revision, surface });
 
   return asked && speedKmh !== null ? pace : null;
 };

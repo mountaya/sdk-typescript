@@ -182,6 +182,16 @@ interface ListenKey {
   readonly segmentId: string;
 }
 
+/**
+ * RoutedDraft is one route a draft carried, with the handles it was routed for when the draft says
+ * so: a programmatic draft re-applies the route its own handles resolved to, where an interactive
+ * one carries the route of the handles before it until a new one resolves.
+ */
+interface RoutedDraft {
+  readonly route: SegmentRoute;
+  readonly routedFor: readonly (readonly number[])[] | undefined;
+}
+
 /** Listening is one subscription to a map's drafts, with the throttle pacing its routes. */
 interface Listening extends ListenKey {
   /**
@@ -193,7 +203,7 @@ interface Listening extends ListenKey {
   /** Ends the subscription. */
   release: () => void;
   /** The throttle pacing its routes, or null under a zero window, which writes each at once. */
-  readonly throttle: TrailingThrottle<SegmentRoute> | null;
+  readonly throttle: TrailingThrottle<RoutedDraft> | null;
 }
 
 /** sameArming reports whether two armings would hand the map client the same inputs. */
@@ -670,9 +680,9 @@ export class SegmentDraftEngine {
       throttle:
         this.throttleMs === 0
           ? null
-          : new TrailingThrottle<SegmentRoute>(
+          : new TrailingThrottle<RoutedDraft>(
               this.throttleMs,
-              (route) => this.project(listening, route),
+              (routed) => this.project(listening, routed),
               // The first route of a burst is the one the reader is waiting on: a drag whose
               // profile appears one window late reads as lag.
               { leading: true },
@@ -753,10 +763,14 @@ export class SegmentDraftEngine {
         return;
       }
 
+      const routed: RoutedDraft = {
+        route: draft.route,
+        routedFor: draft.programmatic ? draft.vias : undefined,
+      };
       if (listening.throttle === null) {
-        this.project(listening, draft.route);
+        this.project(listening, routed);
       } else {
-        listening.throttle.push(draft.route);
+        listening.throttle.push(routed);
       }
 
       return;
@@ -779,7 +793,7 @@ export class SegmentDraftEngine {
    * project writes one route onto the live segment the profile reads, and hands the same segment
    * to the collaboration session.
    */
-  private project(listening: Listening, route: SegmentRoute): void {
+  private project(listening: Listening, { route, routedFor }: RoutedDraft): void {
     // A defence rather than a path: receive stops at a left subscription before it pushes a
     // route, and unlisten cancels the throttle, so no route of a left edit reaches this line.
     if (this.listening !== listening) {
@@ -799,7 +813,7 @@ export class SegmentDraftEngine {
       session?.draftColor ?? null,
     );
     listening.projected = { liveSegment, route };
-    state.setSegmentEditLiveSegment(liveSegment);
+    state.setSegmentEditLiveSegment(liveSegment, routedFor);
     this.config.collab?.sendDraft({ id: listening.segmentId, kind: "segment" }, liveSegment);
   }
 

@@ -320,6 +320,16 @@ export class TerraDrawPointWaypointEngine implements WaypointEditEngine {
     return this.marker.read();
   }
 
+  clearDraft(): void {
+    this.marker.clear();
+    // The point TerraDraw holds for the placement goes with the marker, so the next click is a
+    // first placement again. A stopped instance holds none to remove.
+    if (this.draftFeatureId !== null && this.draw.enabled) {
+      this.draw.removeFeatures([this.draftFeatureId]);
+    }
+    this.draftFeatureId = null;
+  }
+
   applyDraft(snapshot: WaypointDraftSnapshot): void {
     this.currentColor = snapshot.color;
     this.currentIcon = snapshot.icon;

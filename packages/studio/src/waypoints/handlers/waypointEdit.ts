@@ -97,12 +97,19 @@ const buildWaypointCommitPayload = (
 
 /**
  * applyWaypointDraftFromStore re-seeds the map's waypoint draft marker from the store's current
- * draft after an undo/redo. A draft with no lngLat (the initial create-mode state) clears nothing:
- * the map keeps the previous paint until a placement lands. A no-op against a null map.
+ * draft after an undo/redo. A draft with no lngLat, a create undone back past its first placement,
+ * takes the marker off the map, so the map shows what the store holds: nothing placed. A no-op
+ * against a null map.
  */
 const applyWaypointDraftFromStore = (ctx: StudioToolContext): void => {
   const draft = ctx.ui.getState().waypointEditSession?.draft;
-  if (!draft?.lngLat) {
+  if (draft === undefined) {
+    return;
+  }
+
+  if (draft.lngLat === null) {
+    ctx.map?.clearWaypointDraft();
+
     return;
   }
 

@@ -440,9 +440,14 @@ export interface SegmentEditSliceActions {
   /**
    * setSegmentEditLiveSegment writes the live segment the elevation panel plots, or null to show
    * the segment as saved, and bumps the dirty tick. `SegmentDraftEngine` writes it as routes
-   * resolve. A no-op when no segment session is active.
+   * resolve. `routedFor`, when stated, is the handles the segment was routed for: every undo or
+   * redo step holding those handles is paired with it, so a route that lands after a later
+   * gesture still reaches the step it answers. A no-op when no segment session is active.
    */
-  setSegmentEditLiveSegment: (segment: ItinerarySegment | null) => void;
+  setSegmentEditLiveSegment: (
+    segment: ItinerarySegment | null,
+    routedFor?: readonly (readonly number[])[] | undefined,
+  ) => void;
   /**
    * setSegmentViaPrompt opens (a value) or dismisses (null) the ask-the-user prompt for a clicked
    * handle. Opening is refused when no segment session is armed (a prompt targets a draft that must
@@ -838,15 +843,40 @@ export const createSegmentEditSlice: StateCreator<
       };
     }),
 
-  setSegmentEditLiveSegment: (segment) =>
-    set((state) =>
-      state.segmentEditSession
-        ? {
-            editDirtyTick: state.editDirtyTick + 1,
-            segmentEditSession: { ...state.segmentEditSession, liveSegment: segment },
-          }
-        : {},
-    ),
+  setSegmentEditLiveSegment: (segment, routedFor) =>
+    set((state) => {
+      const session = state.segmentEditSession;
+      if (!session) {
+        return {};
+      }
+
+      if (routedFor === undefined || segment === null) {
+        return {
+          editDirtyTick: state.editDirtyTick + 1,
+          segmentEditSession: { ...session, liveSegment: segment },
+        };
+      }
+
+      // A route answers the handles it was computed for, which a later gesture may have left
+      // behind by the time it lands: the step that recorded those handles took the route before
+      // it, so it is paired with this one now, and an undo back to it restores the profile those
+      // handles route to.
+      const pair = (step: SegmentDraftSnapshot): SegmentDraftSnapshot =>
+        sameHandles(segmentDraftHandles(step.draft, session.seedVias), routedFor)
+          ? { ...step, liveSegment: segment }
+          : step;
+
+      return {
+        editDirtyTick: state.editDirtyTick + 1,
+        segmentEditSession: {
+          ...session,
+          future: session.future.map(pair),
+          gestureStart: session.gestureStart && pair(session.gestureStart),
+          liveSegment: segment,
+          past: session.past.map(pair),
+        },
+      };
+    }),
 
   setSegmentViaPrompt: (segmentViaPrompt) =>
     set((state) =>

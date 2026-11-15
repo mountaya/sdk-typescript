@@ -960,6 +960,7 @@ export {
   waypointSavePlan,
 } from "./waypoints/rules/detailsSave.js";
 export { userWaypointIconSchema, waypointIconSchema } from "./waypoints/rules/icons.js";
+export { substituteLiveWaypoint } from "./waypoints/rules/liveWaypoint.js";
 export {
   defaultWaypointName,
   nextWaypointDefaultName,

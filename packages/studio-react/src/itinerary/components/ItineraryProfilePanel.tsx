@@ -24,6 +24,7 @@ import { ProfileMarkerEngine } from "@mountaya/studio/engines";
 
 import { useAgentDriving } from "../../headless/hooks/useAgentDriving.js";
 import { useLiveAwareSegments } from "../../headless/hooks/useLiveAwareSegments.js";
+import { useLiveAwareWaypoints } from "../../headless/hooks/useLiveAwareWaypoints.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useStudioEntitlement } from "../../headless/hooks/useStudioEntitlement.js";
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";
@@ -392,7 +393,18 @@ export const ItineraryProfilePanel = ({
   // same model would not.
   const paceItineraryId = isPersisted ? source.id : null;
   const paceKmh = useUiStore(selectProfilePaceKmh(paceItineraryId));
-  const pace = useItineraryPace(showPaceControl ? paceItineraryId : null, paceKmh, surface);
+  // Which state of the route the figures are for: a segment saved under the same id is another
+  // route at the same rate, so its figures are asked again rather than kept.
+  const paceRevision = useMemo(
+    () => source.segments.map((segment) => `${segment.id}:${segment.revision}`).join(","),
+    [source.segments],
+  );
+  const pace = useItineraryPace(
+    showPaceControl ? paceItineraryId : null,
+    paceKmh,
+    surface,
+    paceRevision,
+  );
 
   const onPaceKmhChange = useCallback(
     (speedKmh: number | null) => {
@@ -432,6 +444,8 @@ export const ItineraryProfilePanel = ({
   // while no local edit is open. A preview's chain takes the same swap, so a started-from
   // suggestion or an import draft live-follows its own directions drag.
   const liveSegments = useLiveAwareSegments(source.segments);
+  // The waypoints as the open session's draft stands, so a mark follows a move and its undo live.
+  const liveWaypoints = useLiveAwareWaypoints(source.waypoints, source.id ?? "");
 
   const selectedSegmentId = isPersisted && selection?.kind === "segment" ? selection.id : null;
 
@@ -621,7 +635,7 @@ export const ItineraryProfilePanel = ({
       // the height the snap exists to give it.
       showPaceControl={showPaceControl && (!compact || snap !== "peek")}
       unitFormat={unitFormat}
-      waypoints={source.waypoints}
+      waypoints={liveWaypoints}
       withInsights={withInsights}
     />
   );

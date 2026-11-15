@@ -176,6 +176,10 @@ export class PoiPickWaypointEngine implements WaypointEditEngine {
     return this.marker.read();
   }
 
+  clearDraft(): void {
+    this.marker.clear();
+  }
+
   applyDraft(snapshot: WaypointDraftSnapshot): void {
     this.currentColor = snapshot.color;
     this.currentIcon = snapshot.icon;

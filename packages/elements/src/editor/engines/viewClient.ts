@@ -1368,6 +1368,10 @@ export class MapLibreViewClient implements MapClient {
     this.waypointEditEngine?.applyDraft(snapshot);
   }
 
+  clearWaypointDraft(): void {
+    this.waypointEditEngine?.clearDraft();
+  }
+
   reseedWaypointEdit(lngLat: [number, number]): void {
     // Move the armed engine's marker to the new coordinate, keeping its current
     // icon + color. The waypoint editing hook holds the seed out of its arming

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { MantineProvider } from "@mantine/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { ItineraryWaypoint, ItineraryWithDetails } from "@mountaya/elements/data";
@@ -288,14 +288,46 @@ test("one persisted waypoint + open create session for a new id shows two rows (
 });
 
 test("an update session keyed on the persisted waypoint shows ONE row (no draft duplicate)", () => {
+  // An edit of a saved waypoint opens with its saved name, as the edit's begin seeds it.
   renderWith(
     seed({
-      session: { initialLngLat: [6, 45], intent: "update", waypointId: "wp-a" },
+      session: {
+        initialLngLat: [6, 45],
+        initialName: "Spring",
+        intent: "update",
+        waypointId: "wp-a",
+      },
       waypoints: [persistedWaypoint("wp-a", 0, "Spring")],
     }),
   );
 
   expect(screen.getAllByRole("button", { name: "Waypoint actions" })).toHaveLength(1);
+  expect(screen.getByText("Spring")).toBeTruthy();
+});
+
+test("an update session's row shows the draft as it stands, a rename and its undo included", () => {
+  const ui = seed({
+    session: {
+      initialLngLat: [6, 45],
+      initialName: "Spring",
+      intent: "update",
+      waypointId: "wp-a",
+    },
+    waypoints: [persistedWaypoint("wp-a", 0, "Spring")],
+  });
+  renderWith(ui);
+
+  act(() => {
+    const draft = ui.getState().waypointEditSession?.draft;
+    if (draft) {
+      ui.getState().pushWaypointDraft({ ...draft, name: "Source" });
+    }
+  });
+  expect(screen.getByText("Source")).toBeTruthy();
+
+  act(() => {
+    ui.getState().undoWaypointDraft();
+  });
   expect(screen.getByText("Spring")).toBeTruthy();
 });
 

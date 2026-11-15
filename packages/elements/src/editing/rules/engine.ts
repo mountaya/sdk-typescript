@@ -227,14 +227,20 @@ export interface SegmentEditEngine extends EditEngine<Position[], { color: strin
  * the rendered snapshot (the dropped coordinate plus the icon + color the
  * symbol layer paints) and its style is the icon + color the side panel drives.
  *
- * It adds no members over the shared {@link EditEngine} base. Both waypoint
- * engines render through a shared `DraftWaypointMarker` helper so `setDraftStyle`
- * behaves identically across modes: changing the icon or color in the side
- * panel updates the visible marker the same way during a point session as
+ * Both waypoint engines render through a shared `DraftWaypointMarker` helper so
+ * `setDraftStyle` behaves identically across modes: changing the icon or color in
+ * the side panel updates the visible marker the same way during a point session as
  * during a POI-pick session.
  */
 export interface WaypointEditEngine
-  extends EditEngine<WaypointDraftSnapshot, { color: string; icon: string }> {}
+  extends EditEngine<WaypointDraftSnapshot, { color: string; icon: string }> {
+  /**
+   * clearDraft takes the dropped marker off the map, returning a create to the nothing it opened
+   * with: an undo back past the first placement. The engine stays armed and the next click places
+   * again. A programmatic write, so it emits no draft. A no-op with nothing placed.
+   */
+  clearDraft: () => void;
+}
 
 /**
  * ZoneEditEngine is the zone-family contract: the TerraDraw zone engine implements it. Its
