@@ -16,6 +16,7 @@ import {
   itineraryClickTarget,
   itineraryLayerIdsOf,
   itineraryTileFeature,
+  mapInteractionScope,
   zoneClickTarget,
 } from "./clickTargets.js";
 
@@ -101,7 +102,7 @@ describe("itineraryClickTarget, read as a segment", () => {
   test("a segment of the open itinerary is selected and opened for editing", () => {
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-1" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
       studio().getState(),
       false,
     );
@@ -133,14 +134,20 @@ describe("itineraryClickTarget, read as a segment", () => {
     const state = studio().getState();
     const read = (hit: FeatureHit) => itineraryClickTarget("segment", hit, state, false);
 
-    expect(read({ id: 7, properties: { segment_id: "seg-1" } })).toEqual({
+    expect(
+      read({ id: 7, properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } }),
+    ).toEqual({
       edit: true,
       kind: "segment",
       segmentId: "seg-1",
     });
-    expect(read({ id: "seg-1", properties: { segment_id: "" } })).toBeNull();
+    expect(
+      read({ id: "seg-1", properties: { itinerary_id: ITINERARY_ID, segment_id: "" } }),
+    ).toBeNull();
     // An attribute that is no string is no id: the tiles state a segment's id as text.
-    expect(read({ id: "seg-1", properties: { segment_id: 7 } })).toBeNull();
+    expect(
+      read({ id: "seg-1", properties: { itinerary_id: ITINERARY_ID, segment_id: 7 } }),
+    ).toBeNull();
   });
 
   test("a feature with neither a `segment_id` nor a feature id is aimed at no segment", () => {
@@ -170,7 +177,7 @@ describe("itineraryClickTarget, read as a segment", () => {
 
       const target = itineraryClickTarget(
         "segment",
-        { properties: { segment_id: "seg-1" } },
+        { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
         ui.getState(),
         false,
       );
@@ -192,7 +199,7 @@ describe("itineraryClickTarget, read as a segment", () => {
       expect(
         itineraryClickTarget(
           "segment",
-          { properties: { segment_id: "seg-1" } },
+          { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
           ui.getState(),
           false,
         ),
@@ -200,10 +207,10 @@ describe("itineraryClickTarget, read as a segment", () => {
     }
   });
 
-  test("a segment of another itinerary is selected and never edited", () => {
+  test("a segment the open itinerary does not hold is selected and never edited", () => {
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-elsewhere" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-elsewhere" } },
       studio().getState(),
       false,
     );
@@ -211,21 +218,46 @@ describe("itineraryClickTarget, read as a segment", () => {
     expect(target).toEqual({ edit: false, kind: "segment", segmentId: "seg-elsewhere" });
   });
 
-  test("with no itinerary open, a segment is selected and never edited", () => {
-    const target = itineraryClickTarget(
-      "segment",
-      { properties: { segment_id: "seg-1" } },
-      createUiStore().getState(),
-      false,
-    );
+  test("a segment of another itinerary selects nothing: the click opens that itinerary alone", () => {
+    const hit = { properties: { itinerary_id: "itin-other", segment_id: "seg-9" } };
+    const state = studio().getState();
 
-    expect(target).toEqual({ edit: false, kind: "segment", segmentId: "seg-1" });
+    expect(itineraryClickTarget("segment", hit, state, false)).toBeNull();
+    expect(itineraryClickTarget("itinerary", hit, state, false)).toEqual({
+      itineraryId: "itin-other",
+      kind: "itinerary",
+    });
+  });
+
+  test("with no itinerary open, a segment selects nothing and the click opens its itinerary", () => {
+    // Picking the itinerary from a list opens it with nothing selected, and a click on its line
+    // is the same gesture: a selection made first would survive the open and dim every marker
+    // but the clicked leg's.
+    const hit = { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } };
+    const state = createUiStore().getState();
+
+    expect(itineraryClickTarget("segment", hit, state, false)).toBeNull();
+    expect(itineraryClickTarget("itinerary", hit, state, false)).toEqual({
+      itineraryId: ITINERARY_ID,
+      kind: "itinerary",
+    });
+  });
+
+  test("a read-only surface selects a segment of any itinerary it shows", () => {
+    expect(
+      itineraryClickTarget(
+        "segment",
+        { properties: { itinerary_id: "itin-other", segment_id: "seg-9" } },
+        createUiStore().getState(),
+        true,
+      ),
+    ).toEqual({ edit: false, kind: "segment", segmentId: "seg-9" });
   });
 
   test("a read-only surface selects and never edits", () => {
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-1" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
       studio().getState(),
       true,
     );
@@ -244,7 +276,7 @@ describe("itineraryClickTarget, read as a segment", () => {
 
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-1" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
       ui.getState(),
       false,
     );
@@ -275,7 +307,7 @@ describe("itineraryClickTarget, read as a segment", () => {
 
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-1" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
       ui.getState(),
       false,
     );
@@ -289,7 +321,7 @@ describe("itineraryClickTarget, read as a segment", () => {
 
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-1" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
       ui.getState(),
       false,
     );
@@ -303,7 +335,7 @@ describe("itineraryClickTarget, read as a segment", () => {
 
     const target = itineraryClickTarget(
       "segment",
-      { properties: { segment_id: "seg-1" } },
+      { properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } },
       ui.getState(),
       false,
     );
@@ -328,12 +360,18 @@ describe("itineraryClickTarget, read as a waypoint", () => {
     const state = studio().getState();
     const read = (hit: FeatureHit) => itineraryClickTarget("waypoint", hit, state, false);
 
-    expect(read({ id: 7, properties: { waypoint_id: "wp-1" } })).toMatchObject({
+    expect(
+      read({ id: 7, properties: { itinerary_id: ITINERARY_ID, waypoint_id: "wp-1" } }),
+    ).toMatchObject({
       waypointId: "wp-1",
     });
     expect(read({ id: 7, properties: {} })).toBeNull();
-    expect(read({ id: "wp-2", properties: { waypoint_id: "" } })).toBeNull();
-    expect(read({ id: "wp-3", properties: { waypoint_id: 12 } })).toBeNull();
+    expect(
+      read({ id: "wp-2", properties: { itinerary_id: ITINERARY_ID, waypoint_id: "" } }),
+    ).toBeNull();
+    expect(
+      read({ id: "wp-3", properties: { itinerary_id: ITINERARY_ID, waypoint_id: 12 } }),
+    ).toBeNull();
   });
 
   test("a feature naming no waypoint is aimed at none", () => {
@@ -347,7 +385,7 @@ describe("itineraryClickTarget, read as a waypoint", () => {
     expect(target).toBeNull();
   });
 
-  test("another itinerary's marker is selected, and its details stay closed", () => {
+  test("another itinerary's marker selects nothing: the click opens that itinerary alone", () => {
     const target = itineraryClickTarget(
       "waypoint",
       { properties: { itinerary_id: "itin-other", waypoint_id: "wp-9" } },
@@ -355,26 +393,30 @@ describe("itineraryClickTarget, read as a waypoint", () => {
       false,
     );
 
-    expect(target).toEqual({ details: false, kind: "waypoint", waypointId: "wp-9" });
+    expect(target).toBeNull();
   });
 
-  test("with no itinerary open, no marker's details open, whatever the marker carries", () => {
-    // The details are read out of the open itinerary. With none open there is nothing to read
-    // them from, and a marker that names no itinerary is not "the open one" for lack of both.
+  test("with no itinerary open, no marker is selected, whatever the marker carries", () => {
+    // The details are read out of the open itinerary, and a selection made before it opened
+    // would narrow the map's emphasis to one marker. With none open the click opens the
+    // itinerary and nothing more, and a marker that names no itinerary opens none either.
     const state = createUiStore().getState();
     const read = (properties: FeatureHit["properties"]) =>
       itineraryClickTarget("waypoint", { properties }, state, false);
 
-    expect(read({ waypoint_id: "wp-1" })).toEqual({
-      details: false,
-      kind: "waypoint",
-      waypointId: "wp-1",
-    });
-    expect(read({ itinerary_id: ITINERARY_ID, waypoint_id: "wp-1" })).toEqual({
-      details: false,
-      kind: "waypoint",
-      waypointId: "wp-1",
-    });
+    expect(read({ waypoint_id: "wp-1" })).toBeNull();
+    expect(read({ itinerary_id: ITINERARY_ID, waypoint_id: "wp-1" })).toBeNull();
+  });
+
+  test("a read-only surface selects another itinerary's marker, with its details closed", () => {
+    expect(
+      itineraryClickTarget(
+        "waypoint",
+        { properties: { itinerary_id: "itin-other", waypoint_id: "wp-9" } },
+        studio().getState(),
+        true,
+      ),
+    ).toEqual({ details: false, kind: "waypoint", waypointId: "wp-9" });
   });
 
   test("a read-only surface still opens the details, which are a read", () => {
@@ -720,7 +762,9 @@ describe("itineraryTileFeature", () => {
       id: "wp-1",
       kind: "waypoint",
     });
-    expect(itineraryTileFeature({ properties: { segment_id: "seg-1" } })).toEqual({
+    expect(
+      itineraryTileFeature({ properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } }),
+    ).toEqual({
       id: "seg-1",
       kind: "segment",
     });
@@ -728,14 +772,18 @@ describe("itineraryTileFeature", () => {
 
   test("a flag, an empty attribute and an attribute that is no string draw nothing", () => {
     expect(itineraryTileFeature({ properties: { itinerary_id: ITINERARY_ID } })).toBeNull();
-    expect(itineraryTileFeature({ properties: { segment_id: "" } })).toBeNull();
+    expect(
+      itineraryTileFeature({ properties: { itinerary_id: ITINERARY_ID, segment_id: "" } }),
+    ).toBeNull();
     expect(itineraryTileFeature({ properties: { waypoint_id: 7 } })).toBeNull();
   });
 });
 
 describe("drawnByItinerary", () => {
   test("a line, a marker and a flag are the itinerary's, and a zone's feature is not", () => {
-    expect(drawnByItinerary({ properties: { segment_id: "seg-1" } })).toBe(true);
+    expect(
+      drawnByItinerary({ properties: { itinerary_id: ITINERARY_ID, segment_id: "seg-1" } }),
+    ).toBe(true);
     expect(drawnByItinerary({ properties: { waypoint_id: "wp-1" } })).toBe(true);
     expect(drawnByItinerary({ properties: { itinerary_id: "itin-1", marker_role: "end" } })).toBe(
       true,

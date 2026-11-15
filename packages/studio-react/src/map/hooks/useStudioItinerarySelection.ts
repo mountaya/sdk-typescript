@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo } from "react";
 
 import type { TileSource } from "@mountaya/elements";
-import type { FeatureHit, MapClient } from "@mountaya/elements/editor";
-import {
-  ITINERARY_LINE_SOURCE_LAYER,
-  ITINERARY_POINT_SOURCE_LAYER,
-} from "@mountaya/elements/layers";
+import type { FeatureHit, FeatureSubscriptionOptions, MapClient } from "@mountaya/elements/editor";
 import { useMountayaLayersManifest } from "@mountaya/elements-react";
-import { itineraryClickTarget, selectBaseMapLocked, type ToolResult } from "@mountaya/studio";
+import {
+  type ItineraryTileFeature,
+  itineraryClickTarget,
+  itineraryLayerIdsOf,
+  itineraryTileFeature,
+  mapInteractionScope,
+  type ToolResult,
+} from "@mountaya/studio";
 
 import { useBeginSegmentEdit } from "../../headless/hooks/useBeginSegmentEdit.js";
 import { useStudioFailureAlert } from "../../headless/hooks/useStudioFailureAlert.js";
@@ -118,13 +121,14 @@ const dispatchItineraryClick = (
   { beginSegmentEdit, bus, context, editable, readOnly, reportBeginRefusal }: ItineraryClickSeams,
 ): void => {
   const state = context.ui.getState();
-  const feature = itineraryFeatureOf(hit);
+  const feature = itineraryTileFeature(hit);
 
   if (feature?.kind === "segment") {
-    // A segment line selects its segment, and a segment of the OPEN itinerary also opens for
-    // editing, so the route on the map is as direct a way in as the sidenav row: the same
-    // assembler the row uses builds the payload, so both arm the engine with byte-identical
-    // arguments. The rule reads `segment_id` off the hit itself.
+    // A segment line of the OPEN itinerary selects its segment and also opens it for editing,
+    // so the route on the map is as direct a way in as the sidenav row: the same assembler the
+    // row uses builds the payload, so both arm the engine with byte-identical arguments. The
+    // rule reads `segment_id` off the hit itself, and answers nothing for a closed itinerary's
+    // line, whose click opens that itinerary below and selects nothing.
     const target = itineraryClickTarget("segment", hit, state, readOnly);
     if (target?.kind === "segment") {
       void bus.dispatch(context, "studio.itinerary.segment.select", {
@@ -165,8 +169,10 @@ const dispatchItineraryClick = (
     }
   }
 
-  // A click also opens the itinerary the feature belongs to, when it is not the one already
-  // open. That holds for a start or end flag too, which is neither a segment nor a waypoint.
+  // A click on a closed itinerary opens it, and does nothing more: no segment and no waypoint
+  // is selected first, so the itinerary opens exactly as picking it in the side panel opens it,
+  // with every marker and both flags at full strength. That holds for a start or end flag too,
+  // which is neither a segment nor a waypoint.
   const opened = itineraryClickTarget("itinerary", hit, state, readOnly);
   if (opened?.kind === "itinerary") {
     void bus.dispatch(context, "studio.itinerary.openForEdit", {
@@ -193,7 +199,8 @@ const dispatchItineraryClick = (
  *
  * Only the OPEN itinerary's features are reported: a studio can show many itineraries, and
  * there is no row to light for one that is not open. The feature is read as a click reads it,
- * through `itineraryFeatureOf`.
+ * through `itineraryTileFeature`. `options` is the subscription's own narrowing, the one the
+ * click takes too, so the pointer cursor shows exactly where a click would do something.
  *
  * The seam re-reports on every hit-test, at most once per animation frame, so sliding from one
  * segment onto the next is followed, which means the dispatch has to be de-duplicated here:
@@ -206,9 +213,10 @@ const followItineraryHover = (
   client: MapClient,
   layerIds: string[],
   { bus, context }: Pick<StudioMapSeams, "bus" | "context">,
+  options: FeatureSubscriptionOptions,
 ): (() => void) => {
   let hovered: string | null = null;
-  const setHovered = (next: ItineraryFeature | null) => {
+  const setHovered = (next: ItineraryTileFeature | null) => {
     const key = next ? `${next.kind}:${next.id}` : null;
     if (key === hovered) {
       return;
@@ -218,27 +226,31 @@ const followItineraryHover = (
     void bus.dispatch(context, "studio.itinerary.hover.set", { hovered: next });
   };
 
-  const detach = client.onFeatureHover(layerIds, {
-    onEnter: (hit: FeatureHit) => {
-      const feature = itineraryFeatureOf(hit);
-      const open = context.ui.getState().activeItinerary;
-      if (feature === null || open === null || hit.properties.itinerary_id !== open.id) {
-        // Clear rather than return: another itinerary's geometry sits on the SAME
-        // layer, so sliding onto it fires no leave for the feature just left, and
-        // an early return would strand the previous row lit while the pointer is
-        // demonstrably somewhere else. With no itinerary open there is no row at all, so a
-        // feature that names no itinerary is not the open one's for lack of both.
+  const detach = client.onFeatureHover(
+    layerIds,
+    {
+      onEnter: (hit: FeatureHit) => {
+        const feature = itineraryTileFeature(hit);
+        const open = context.ui.getState().activeItinerary;
+        if (feature === null || open === null || hit.properties.itinerary_id !== open.id) {
+          // Clear rather than return: a flag of the open itinerary is no segment and no
+          // waypoint, and sliding onto it fires no leave for the feature just left, so an
+          // early return would strand the previous row lit while the pointer is demonstrably
+          // somewhere else. With no itinerary open there is no row at all, so a feature that
+          // names no itinerary is not the open one's for lack of both.
+          setHovered(null);
+
+          return;
+        }
+
+        setHovered(feature);
+      },
+      onLeave: () => {
         setHovered(null);
-
-        return;
-      }
-
-      setHovered(feature);
+      },
     },
-    onLeave: () => {
-      setHovered(null);
-    },
-  });
+    options,
+  );
 
   return () => {
     // The pointer can leave with the subscription rather than through a mouseleave (an edit
@@ -298,13 +310,13 @@ export interface UseStudioItinerarySelectionOptions {
 }
 
 /**
- * useStudioItinerarySelection wires clicks on the rendered itinerary tile geometry to the bus:
- * clicking a segment line selects that segment AND, when the segment belongs to the itinerary
- * already open and the reader may edit it, begins editing its geometry (a member whose role reads
- * only selects and goes no further, as the segment list offers them no edit); clicking a waypoint
- * marker selects that waypoint
- * AND opens its details dialog; and clicking either also opens its parent itinerary for
- * editing. It is the human counterpart to the agent's select tools, and both drive the one
+ * useStudioItinerarySelection wires clicks on the rendered itinerary tile geometry to the bus.
+ * A click on a closed itinerary's line, marker or flag opens that itinerary for editing and
+ * selects nothing, as picking it in the side panel does. On the itinerary that is open, clicking
+ * a segment line selects that segment AND, when the reader may edit it, begins editing its
+ * geometry (a member whose role reads only selects and goes no further, as the segment list
+ * offers them no edit); clicking a waypoint marker selects that waypoint AND opens its details
+ * dialog. It is the human counterpart to the agent's select tools, and both drive the one
  * mutation surface, so it dispatches the existing studio.itinerary.segment.select /
  * segment.editBegin / waypoint.select / openForEdit tools rather than touching the store or
  * the map directly.
@@ -312,7 +324,7 @@ export interface UseStudioItinerarySelectionOptions {
  * One click is one feature, the topmost under the point: a click on a marker that stands on its
  * leg selects the waypoint and leaves the segment alone. A segment and a waypoint are each read
  * by the attribute the tiles state (`segment_id`, `waypoint_id`), by a click and a hover alike,
- * and a feature that states neither (a start or end flag) only opens its itinerary. While the
+ * and a feature that states neither (a start or end flag) selects nothing. While the
  * import or the suggest surface shows, a click on a line of the itinerary behind it selects the
  * segment and begins no edit.
  *
@@ -331,13 +343,18 @@ export interface UseStudioItinerarySelectionOptions {
  * and it rides its own store slot so the two directions cannot overwrite each other
  * (see the note in the effect below).
  *
- * NOTHING is subscribed while an authoring engine is armed (selectBaseMapLocked).
- * A geometry edit owns the map for its whole duration: the rest of the map must
- * read as inert, so unrelated geometry gets no pointer cursor and swallows no
- * click. Dropping the subscription, rather than refusing inside the handler,
- * removes the click and the hover affordance in one move, and it holds only while
- * an engine is armed: an itinerary open in the panel with no geometry session
- * still selects and opens normally.
+ * What answers the pointer follows `mapInteractionScope`. With nothing open, every itinerary's
+ * geometry shows the pointer cursor and a click opens its itinerary. With one open, its own lines
+ * and markers answer and no other itinerary's does: the subscription narrows to the open
+ * itinerary's features (`FeatureSubscriptionOptions.accepts`), so another itinerary's line under
+ * the pointer shows no cursor and swallows no click, and reaching it is the side panel's job.
+ * With a zone open, or any geometry edit armed, NOTHING is subscribed: the zone or the edit owns
+ * the map until it closes. Dropping or narrowing the subscription, rather than refusing inside
+ * the handler, removes the click and the hover affordance in one move. The scope changes only
+ * when something opens, closes, arms or disarms, so a draft push never re-binds a listener.
+ *
+ * A read-only surface shows the itineraries it was built for and opens none, so it narrows
+ * nothing: every itinerary it draws answers, and only an armed edit takes the map from it.
  *
  * The itinerary layer ids are NOT statically known: every tile source prefixes its layer
  * ids with its OWN source id at runtime. The hook resolves them out of the sources the
@@ -382,9 +399,13 @@ export const useStudioItinerarySelection = (
   const editable = grantsEditor && granted;
   const { manifest: layers } = useMountayaLayersManifest();
 
-  // Narrow selector: the subscription mounts and tears down on the armed-engine
-  // flip only, never on a draft push inside a session.
-  const editLocked = useUiStore(selectBaseMapLocked);
+  // Narrow selector, a string: the subscription mounts and tears down when something opens,
+  // closes, arms or disarms, never on a draft push inside a session.
+  const scope = useUiStore(mapInteractionScope);
+  // What is open, so a subscription narrowed to it is made again when another takes its place
+  // under the same scope: the client then tests what a resting pointer is over, and a cursor
+  // promising a click the new subject no longer answers is cleared without waiting for a move.
+  const openId = useUiStore((state) => state.activeItinerary?.id ?? null);
 
   // The shared begin-edit assembler, so a click on a segment's line arms the engine with the
   // exact arguments the sidenav row's "Edit" does. It reads the chain at dispatch time and
@@ -424,12 +445,25 @@ export const useStudioItinerarySelection = (
   );
 
   useEffect(() => {
-    // An armed authoring engine owns the map: subscribe nothing, so unrelated
-    // geometry neither shows the pointer cursor nor answers a click until the
-    // session commits or cancels.
-    if (!client || editLocked) {
+    // Read so a new open subject makes the subscription again, as its selector says.
+    void openId;
+
+    // An armed authoring engine owns the map, and so does an open zone on an editing surface:
+    // subscribe nothing, so no itinerary shows the pointer cursor or answers a click until the
+    // edit ends or the zone closes.
+    if (!client || scope === "locked" || (!readOnly && scope === "zone")) {
       return;
     }
+
+    // With an itinerary open on an editing surface, only its own features answer. The open id
+    // is read at hit time, so opening another itinerary from the side panel needs no re-bind.
+    const options: FeatureSubscriptionOptions =
+      !readOnly && scope === "itinerary"
+        ? {
+            accepts: (hit) =>
+              hit.properties.itinerary_id === context.ui.getState().activeItinerary?.id,
+          }
+        : {};
 
     // One click is one feature, the topmost under the point, and `itineraryClickTarget` is what
     // reads it: as the segment or the waypoint it draws, and as the itinerary it belongs to. A
@@ -438,18 +472,22 @@ export const useStudioItinerarySelection = (
     // store rather than subscribed: a `useShallow` lock subscription here would detach and
     // re-attach this MapLibre listener on every peer lock frame, which is both wasted work and a
     // window in which a click lands on nothing.
-    const detachClick = client.onFeatureClick(itineraryLayerIds, (hit) => {
-      dispatchItineraryClick(hit, {
-        beginSegmentEdit,
-        bus,
-        context,
-        editable,
-        readOnly,
-        reportBeginRefusal,
-      });
-    });
+    const detachClick = client.onFeatureClick(
+      itineraryLayerIds,
+      (hit) => {
+        dispatchItineraryClick(hit, {
+          beginSegmentEdit,
+          bus,
+          context,
+          editable,
+          readOnly,
+          reportBeginRefusal,
+        });
+      },
+      options,
+    );
 
-    const releaseHover = followItineraryHover(client, itineraryLayerIds, { bus, context });
+    const releaseHover = followItineraryHover(client, itineraryLayerIds, { bus, context }, options);
 
     return () => {
       releaseHover();
@@ -461,9 +499,10 @@ export const useStudioItinerarySelection = (
     bus,
     context,
     editable,
-    editLocked,
     itineraryLayerIds,
     readOnly,
     reportBeginRefusal,
+    openId,
+    scope,
   ]);
 };

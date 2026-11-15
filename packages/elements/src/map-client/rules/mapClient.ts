@@ -178,6 +178,28 @@ export interface FeatureHoverHandlers {
 }
 
 /**
+ * FeatureSubscriptionOptions narrow a feature subscription below the layers it names: which of
+ * the features on those layers it answers.
+ *
+ * A layer often draws features a surface treats differently. One layer draws every itinerary
+ * the map shows, and a surface with one of them open answers that one's lines and markers and
+ * none of the others, though all of them sit on the same layer.
+ */
+export interface FeatureSubscriptionOptions {
+  /**
+   * Whether the subscription answers the feature under the pointer: true to answer it, false to
+   * treat it as if it were not on the subscription's layers at all.
+   *
+   * The pointer is read as hitting the topmost feature this accepts, so a feature it refuses
+   * drawn over one it accepts never hides it. A refused feature sets no pointer cursor and
+   * fires no click and no hover. It is asked on every hit-test, so it reads the surface's state
+   * as it stands when the pointer moves, and it should be cheap. Left out, every feature on the
+   * layers is answered.
+   */
+  readonly accepts?: ((hit: FeatureHit) => boolean) | undefined;
+}
+
+/**
  * TileRequest is the platform-agnostic shape a {@link TileRequestTransform} returns for a request
  * URL: the url, rewritten or not, and optional auth, either headers (an API key or a session token
  * for an embed) or `credentials: "include"` (the session cookie an authenticated studio carries).
@@ -1232,12 +1254,19 @@ export interface MapClient {
    * runs a microtask after the click, in the same task. An armed point pick
    * ({@link MapClient.beginPointPick}) takes every click it captures.
    *
+   * `options.accepts` narrows the subscription to some of its layers' features: the click
+   * reports the topmost one it accepts, and a click on none of them does not fire.
+   *
    * Returns an unsubscribe that detaches the listener. The listener survives a base-map switch
    * (the event engine holds it and attaches nothing again on a restyle) and is swept on dispose
    * even if a caller never unsubscribes. An empty list of layer ids is a subscription that does
    * nothing, and its unsubscribe does nothing either.
    */
-  onFeatureClick: (layerIds: string[], cb: (hit: FeatureHit) => void) => () => void;
+  onFeatureClick: (
+    layerIds: string[],
+    cb: (hit: FeatureHit) => void,
+    options?: FeatureSubscriptionOptions | undefined,
+  ) => () => void;
   /**
    * onFeatureHover subscribes to the pointer entering and leaving the features of the given layers,
    * firing `onEnter` with the `FeatureHit` under the pointer and `onLeave` when it moves off them
@@ -1253,13 +1282,20 @@ export interface MapClient {
    * A subscription made while the pointer rests over the map is told what is under it on the next
    * frame, with no pointer move.
    *
+   * `options.accepts` narrows the subscription to some of its layers' features: a feature it
+   * refuses is read as no feature, so it fires no enter and sets no pointer cursor.
+   *
    * Returns an unsubscribe that ends this subscription, and reports no leave to it. When the last
    * subscription ends with the pointer cursor set, the cursor is cleared one animation frame
    * later, unless a subscription is made before that frame: a caller that remakes its subscription
    * in one task keeps the cursor, with no flicker. Subscriptions survive a base-map switch and are
    * swept on dispose. An empty list of layer ids is a subscription that does nothing.
    */
-  onFeatureHover: (layerIds: string[], handlers: FeatureHoverHandlers) => () => void;
+  onFeatureHover: (
+    layerIds: string[],
+    handlers: FeatureHoverHandlers,
+    options?: FeatureSubscriptionOptions | undefined,
+  ) => () => void;
   /**
    * onContextMenu subscribes to right-clicks on the map, emitting the `[lng, lat]` under the cursor
    * and the container pixel it sits at. The browser's native context menu is suppressed for as

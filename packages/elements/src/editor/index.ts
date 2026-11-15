@@ -44,6 +44,7 @@ export type {
   DraftPhase,
   FeatureHit,
   FeatureHoverHandlers,
+  FeatureSubscriptionOptions,
   FitBoundsPadding,
   GeolocateResult,
   ItineraryEmphasis,

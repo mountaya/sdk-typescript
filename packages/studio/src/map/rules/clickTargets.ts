@@ -131,6 +131,14 @@ export const itineraryLayerIdsOf = (sources: readonly TileSchema.TileSource[]): 
  * drops the ones that change what the surface shows (a geometry edit, opening another
  * itinerary).
  *
+ * **A closed itinerary's line or marker.** On a surface that is not read-only, a segment or a
+ * waypoint of an itinerary that is not the open one answers null under both readings: a click
+ * on it opens its itinerary and selects nothing, which is exactly what picking the itinerary
+ * from a list does. A selection made before the itinerary opened would survive the open and
+ * narrow the map's emphasis to one leg, dimming the waypoints and the start and end flags the
+ * reader opened it to see. A read-only surface shows the itinerary it was built for, opens none,
+ * and keeps selecting what it is clicked on.
+ *
  * **As a segment.** The id is the feature's `segment_id` attribute, read through
  * {@link itineraryTileFeature}, and a feature that states none answers null: a marker and a
  * start or end flag are aimed at no segment, and neither is a feature whose only id is the
@@ -209,7 +217,7 @@ export const itineraryClickTarget = (
   if (kind === "waypoint") {
     return feature?.kind === "waypoint"
       ? {
-          details: itinerary !== null && hit.properties.itinerary_id === itinerary.id,
+          details: ofTheOpenItinerary,
           kind,
           waypointId: feature.id,
         }
@@ -325,4 +333,66 @@ export const zoneClickTarget = (
   );
 
   return { kind: editable ? "edit" : "view", zoneId };
+};
+
+/**
+ * MapInteractionScope is which of the map's itineraries and zones answer the pointer.
+ *
+ * - `free`: nothing is open, so every itinerary and every zone answers a click and shows the
+ *   pointer cursor, and a click opens what it lands on.
+ * - `itinerary`: an itinerary is open, so its own lines and markers answer and nothing else
+ *   does: no other itinerary and no zone.
+ * - `zone`: a zone is open, so it alone answers (a click on it resumes its reshape), and no
+ *   itinerary and no other zone does.
+ * - `locked`: a segment, a waypoint or a zone is being edited, and the edit owns the map until
+ *   it is saved or cancelled: no itinerary and no zone answers.
+ */
+export type MapInteractionScope = "free" | "itinerary" | "locked" | "zone";
+
+/**
+ * mapInteractionScope reads which of the map's itineraries and zones answer the pointer, off the
+ * studio's state.
+ *
+ * Something open, or something being edited, keeps every other itinerary and zone off the
+ * pointer: no click on one reaches it and no cursor promises it would. Reaching another one is
+ * the side panel's job, which leaves the open one first and asks about unsaved work on the way.
+ * An edit in progress takes precedence over what is open, and an open zone over an open
+ * itinerary, since a zone can be opened from inside an itinerary and is then the thing on
+ * screen.
+ *
+ * It changes only when something opens, closes, arms or disarms, never on a draft change, so a
+ * surface that subscribes its listeners by it re-binds them that rarely.
+ *
+ * @example
+ * ```ts
+ * declare const state: UiState;
+ *
+ * if (mapInteractionScope(state) === "free") {
+ *   console.log("Every itinerary and zone on the map answers a click.");
+ * }
+ * ```
+ */
+export const mapInteractionScope = (
+  state: Pick<
+    UiState,
+    | "activeItinerary"
+    | "activeZone"
+    | "segmentEditSession"
+    | "waypointEditSession"
+    | "zoneEditSession"
+  >,
+): MapInteractionScope => {
+  if (
+    state.segmentEditSession !== null ||
+    state.waypointEditSession !== null ||
+    state.zoneEditSession !== null
+  ) {
+    return "locked";
+  }
+
+  if (state.activeZone !== null) {
+    return "zone";
+  }
+
+  return state.activeItinerary === null ? "free" : "itinerary";
 };

@@ -515,6 +515,8 @@ export {
   itineraryClickTarget,
   itineraryLayerIdsOf,
   itineraryTileFeature,
+  type MapInteractionScope,
+  mapInteractionScope,
   type ZoneClickTarget,
   zoneClickTarget,
 } from "./map/rules/clickTargets.js";

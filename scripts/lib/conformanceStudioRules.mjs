@@ -371,6 +371,20 @@ export const studioRuleRunners = {
     return code;
   },
 
+  "studio.map.interaction-scope": async ({ input }) => {
+    const { mapInteractionScope } = await import("@mountaya/studio");
+    // The rule reads whether each slot holds anything, so a slot that does holds a stand-in.
+    const held = (flag) => (flag ? {} : null);
+
+    return mapInteractionScope({
+      activeItinerary: held(input.itineraryOpen),
+      activeZone: held(input.zoneOpen),
+      segmentEditSession: held(input.segmentEditing),
+      waypointEditSession: held(input.waypointEditing),
+      zoneEditSession: held(input.zoneEditing),
+    });
+  },
+
   "studio.drafts.disposition": async ({ input }) => {
     const { draftChangeDisposition } = await import("@mountaya/studio");
 

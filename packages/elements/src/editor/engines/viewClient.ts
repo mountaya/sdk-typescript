@@ -60,6 +60,7 @@ import type {
   ContextMenuZone,
   FeatureHit,
   FeatureHoverHandlers,
+  FeatureSubscriptionOptions,
   FitBoundsPadding,
   GeolocateResult,
   ItineraryEmphasis,
@@ -405,11 +406,12 @@ const refusedSourceOf = (event: ErrorEvent): string | null =>
   "sourceId" in event && typeof event.sourceId === "string" ? event.sourceId : null;
 
 /**
- * HoverSubscription is one `onFeatureHover` caller: the layers it reads, the callbacks it
- * fires, and whether the last hit-test found a feature on those layers, which is what makes
- * the next miss a leave.
+ * HoverSubscription is one `onFeatureHover` caller: the layers it reads, which of their features
+ * it answers, the callbacks it fires, and whether the last hit-test found a feature it answers,
+ * which is what makes the next miss a leave.
  */
 interface HoverSubscription {
+  readonly accepts: ((hit: FeatureHit) => boolean) | undefined;
   readonly handlers: FeatureHoverHandlers;
   inside: boolean;
   readonly layerIds: ReadonlySet<string>;
@@ -2321,7 +2323,11 @@ export class MapLibreViewClient implements MapClient {
     return null;
   }
 
-  onFeatureClick(layerIds: string[], cb: (hit: FeatureHit) => void): () => void {
+  onFeatureClick(
+    layerIds: string[],
+    cb: (hit: FeatureHit) => void,
+    options?: FeatureSubscriptionOptions,
+  ): () => void {
     // An empty list is a subscription that does nothing, and registers nothing.
     if (layerIds.length === 0) {
       return () => {};
@@ -2339,10 +2345,15 @@ export class MapLibreViewClient implements MapClient {
         return;
       }
 
-      // The renderer lists the features under the click topmost-first, so the first is the
-      // one the user meant. A click that found none on these layers is dropped.
-      const [feature] = this.map.queryRenderedFeatures(event.point, { layers });
-      if (feature === undefined) {
+      // The renderer lists the features under the click topmost-first, so the first the
+      // subscription answers is the one the user meant: a feature it refuses, drawn over one it
+      // answers, never hides it. A click that found none it answers is dropped.
+      const accepts = options?.accepts;
+      const hit = this.map
+        .queryRenderedFeatures(event.point, { layers })
+        .map(featureToHit)
+        .find((candidate) => accepts === undefined || accepts(candidate));
+      if (hit === undefined) {
         return;
       }
 
@@ -2351,7 +2362,7 @@ export class MapLibreViewClient implements MapClient {
       // from a listener attached after this one, and a click it took selects nothing.
       queueMicrotask(() => {
         if (subscribed && !this.events.disposed && !event.defaultPrevented) {
-          cb(featureToHit(feature));
+          cb(hit);
         }
       });
     };
@@ -2367,7 +2378,11 @@ export class MapLibreViewClient implements MapClient {
     };
   }
 
-  onFeatureHover(layerIds: string[], handlers: FeatureHoverHandlers): () => void {
+  onFeatureHover(
+    layerIds: string[],
+    handlers: FeatureHoverHandlers,
+    options?: FeatureSubscriptionOptions,
+  ): () => void {
     // An empty list is a subscription that does nothing. So is one made on a disposed client:
     // the event engine sweeps its listeners once, at dispose, and one attached afterwards
     // would sit on the map with nothing left to take it off.
@@ -2376,6 +2391,7 @@ export class MapLibreViewClient implements MapClient {
     }
 
     const subscription: HoverSubscription = {
+      accepts: options?.accepts,
       handlers,
       inside: false,
       layerIds: new Set(layerIds),
@@ -2544,18 +2560,30 @@ export class MapLibreViewClient implements MapClient {
   private reportHover(features: MapGeoJSONFeature[]): void {
     // Read before anything is told, so a handler that ends a subscription or writes the
     // cursor cannot change what the others hear about this hit-test.
-    const hits = [...this.hoverSubscriptions].map((subscription) => ({
+    const hits = [...this.hoverSubscriptions].map((subscription) => {
       // The renderer lists the features topmost-first, so the first on a subscription's
-      // layers is the one the pointer is on.
-      feature: features.find((candidate) => subscription.layerIds.has(candidate.layer.id)),
-      subscription,
-    }));
+      // layers that it answers is the one the pointer is on for it. Each feature is read as a
+      // hit once, whether the subscription filters or not, and that one hit is what it hears.
+      const { accepts } = subscription;
+      for (const candidate of features) {
+        if (!subscription.layerIds.has(candidate.layer.id)) {
+          continue;
+        }
+
+        const hit = featureToHit(candidate);
+        if (accepts === undefined || accepts(hit)) {
+          return { hit, subscription };
+        }
+      }
+
+      return { hit: undefined, subscription };
+    });
 
     // The cursor goes through applyCursor, not the canvas directly, so an active edit's
     // pinned cursor lock is honored. It is the pointer while any subscription has a feature
     // and the base cursor once none has, so one subscription leaving while another still has
     // a feature never drops it.
-    if (hits.some(({ feature }) => feature !== undefined)) {
+    if (hits.some(({ hit }) => hit !== undefined)) {
       this.applyCursor("pointer");
       this.hoverPointer = true;
     } else if (this.hoverPointer) {
@@ -2568,8 +2596,8 @@ export class MapLibreViewClient implements MapClient {
     // both in one hit-test: a leave told last would empty the slot the enter had just filled.
     // Each handler is called only while its subscription still stands, since one told earlier
     // in this report may have ended it.
-    for (const { feature, subscription } of hits) {
-      if (feature === undefined && subscription.inside) {
+    for (const { hit, subscription } of hits) {
+      if (hit === undefined && subscription.inside) {
         subscription.inside = false;
         if (this.hoverSubscriptions.has(subscription)) {
           notifyListeners([() => subscription.handlers.onLeave()]);
@@ -2577,10 +2605,10 @@ export class MapLibreViewClient implements MapClient {
       }
     }
 
-    for (const { feature, subscription } of hits) {
-      if (feature !== undefined && this.hoverSubscriptions.has(subscription)) {
+    for (const { hit, subscription } of hits) {
+      if (hit !== undefined && this.hoverSubscriptions.has(subscription)) {
         subscription.inside = true;
-        notifyListeners([() => subscription.handlers.onEnter(featureToHit(feature))]);
+        notifyListeners([() => subscription.handlers.onEnter(hit)]);
       }
     }
   }

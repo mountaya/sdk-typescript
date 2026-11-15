@@ -14,6 +14,7 @@ import type {
   ToolBusDispatch,
   ToolCapability,
   ToolResult,
+  Zone,
 } from "@mountaya/studio";
 import { createUiStore, itineraryClickTarget, type UiStoreApi } from "@mountaya/studio";
 import { fakeStudioToolContext } from "@mountaya/studio/testing";
@@ -63,9 +64,7 @@ vi.mock("@mountaya/studio", async (importOriginal) => {
   return { ...studio, itineraryClickTarget: vi.fn(studio.itineraryClickTarget) };
 });
 
-const { drawnByItinerary, itineraryLayerIdsOf, useStudioItinerarySelection } = await import(
-  "./useStudioItinerarySelection.js"
-);
+const { useStudioItinerarySelection } = await import("./useStudioItinerarySelection.js");
 
 const dispatch = vi.fn(async (..._args: unknown[]) => ({ ok: true }));
 
@@ -114,19 +113,42 @@ interface Drawn {
  * exactly the shape of "the route does not read as clickable".
  */
 interface Recorder {
-  clicks: { layerIds: string[]; cb: (hit: FeatureHit) => void }[];
-  hovers: { handlers: FeatureHoverHandlers; inside: boolean; layerIds: string[] }[];
+  clicks: {
+    accepts: ((hit: FeatureHit) => boolean) | undefined;
+    cb: (hit: FeatureHit) => void;
+    detached: boolean;
+    layerIds: string[];
+  }[];
+  hovers: {
+    accepts: ((hit: FeatureHit) => boolean) | undefined;
+    handlers: FeatureHoverHandlers;
+    inside: boolean;
+    layerIds: string[];
+  }[];
 }
 
 const fakeClient = (recorder: Recorder): MapClient =>
   createMapClientSpy(vi.fn, {
-    onFeatureClick: (layerIds: string[], cb: (hit: FeatureHit) => void) => {
-      recorder.clicks.push({ cb, layerIds });
+    onFeatureClick: (
+      layerIds: string[],
+      cb: (hit: FeatureHit) => void,
+      options?: FeatureSubscriptionOptions,
+    ) => {
+      const entry = { accepts: options?.accepts, cb, detached: false, layerIds };
+      recorder.clicks.push(entry);
 
-      return () => {};
+      // Kept in the record once detached, so a case can count every subscription ever made, and
+      // never heard again, as the map client hears it no more.
+      return () => {
+        entry.detached = true;
+      };
     },
-    onFeatureHover: (layerIds: string[], handlers: FeatureHoverHandlers) => {
-      const entry = { handlers, inside: false, layerIds };
+    onFeatureHover: (
+      layerIds: string[],
+      handlers: FeatureHoverHandlers,
+      options?: FeatureSubscriptionOptions,
+    ) => {
+      const entry = { accepts: options?.accepts, handlers, inside: false, layerIds };
       recorder.hovers.push(entry);
 
       return () => {
@@ -136,13 +158,24 @@ const fakeClient = (recorder: Recorder): MapClient =>
   });
 
 /**
+ * answers is whether a subscription answers one drawn feature, as the map client reads it: the
+ * feature is on one of its layers and the subscription accepts it.
+ */
+const answers = (
+  subscription: { accepts: ((hit: FeatureHit) => boolean) | undefined; layerIds: string[] },
+  drawn: Drawn,
+): boolean =>
+  subscription.layerIds.includes(drawn.layerId) &&
+  (subscription.accepts === undefined || subscription.accepts(drawn.hit));
+
+/**
  * clickAt delivers one click the way the map client does: `features` are what the renderer finds
- * under the point, topmost first, and each subscription hears the first one drawn on its own
- * layers, or nothing when none is.
+ * under the point, topmost first, and each subscription hears the first one it answers, or
+ * nothing when it answers none.
  */
 const clickAt = (recorder: Recorder, features: readonly Drawn[]): void => {
-  for (const click of recorder.clicks) {
-    const feature = features.find((drawn) => click.layerIds.includes(drawn.layerId));
+  for (const click of recorder.clicks.filter((entry) => !entry.detached)) {
+    const feature = features.find((drawn) => answers(click, drawn));
     if (feature !== undefined) {
       click.cb(feature.hit);
     }
@@ -156,7 +189,7 @@ const clickAt = (recorder: Recorder, features: readonly Drawn[]): void => {
  */
 const hoverAt = (recorder: Recorder, features: readonly Drawn[]): void => {
   const hits = recorder.hovers.map((hover) => ({
-    feature: features.find((drawn) => hover.layerIds.includes(drawn.layerId)),
+    feature: features.find((drawn) => answers(hover, drawn)),
     hover,
   }));
 
@@ -308,25 +341,18 @@ test("the waypoint id comes off the tile PROPERTIES, which is where the tiles pu
   expect(dispatch).toHaveBeenCalled();
 });
 
-test("a marker belonging to ANOTHER itinerary opens no dialog", () => {
-  // The dialog reads its place out of the itinerary that is OPEN, so opening it on a foreign
-  // marker would set a slot nothing resolves, and the dialog would then appear later, when that
-  // itinerary was opened for an unrelated reason. The click opens the itinerary instead.
-  const { ctx, recorder } = mount();
+test("a marker belonging to ANOTHER itinerary answers nothing while one is open", () => {
+  // With an itinerary open, its own markers and lines are the only ones on the map that answer:
+  // another itinerary's marker is not selected, opens no dialog and opens no itinerary. Reaching
+  // that itinerary is the side panel's job.
+  const { recorder } = mount();
 
   clickWaypoint(recorder, {
     id: null,
     properties: { itinerary_id: "itin-other", waypoint_id: "wp-z" },
   });
 
-  expect(dispatch).toHaveBeenCalledWith(ctx, "studio.itinerary.waypoint.select", {
-    waypointId: "wp-z",
-  });
-  expect(dispatch).not.toHaveBeenCalledWith(
-    ctx,
-    "studio.itinerary.waypoint.detailsOpen",
-    expect.anything(),
-  );
+  expect(dispatch).not.toHaveBeenCalled();
 });
 
 test("a read-only surface still opens the place: it is a read, not an edit", () => {
@@ -501,8 +527,11 @@ test("clicking the open itinerary's own geometry opens nothing", () => {
   expect(dispatched()).not.toContain("studio.itinerary.openForEdit");
 });
 
-test("clicking another itinerary's geometry opens that itinerary", () => {
-  const { ctx, recorder } = mount();
+test("with no itinerary open, clicking an itinerary's geometry opens that itinerary", () => {
+  const { ctx, recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
 
   clickSegment(recorder, lineOf("seg-1", "itin-other"));
 
@@ -511,8 +540,11 @@ test("clicking another itinerary's geometry opens that itinerary", () => {
   });
 });
 
-test("a start or end flag of another itinerary opens that itinerary and selects nothing", () => {
-  const { recorder } = mount();
+test("with no itinerary open, a start or end flag opens its itinerary and selects nothing", () => {
+  const { recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
 
   // A flag is drawn on the marker layer and is no waypoint: it states a role and no id.
   clickWaypoint(recorder, {
@@ -572,16 +604,106 @@ test("a click begins the edit under the routing profile the surface states", asy
   );
 });
 
-test("clicking a segment of a DIFFERENT itinerary selects it and begins no edit", async () => {
+test("clicking a segment of a DIFFERENT itinerary does nothing while one is open", async () => {
   const { recorder, ui } = mount();
   ui.getState().setActiveItinerary(editableItinerary("seg-1"));
 
-  // A foreign feature belongs to the open-that-itinerary path, not to an edit of a chain the
-  // store does not hold.
+  // Another itinerary's line is not this surface's to answer while one is open: no selection, no
+  // edit and no open.
   clickSegment(recorder, lineOf("seg-elsewhere", "itin-other"));
   await settle();
 
-  expect(dispatched()).toEqual(["studio.itinerary.segment.select", "studio.itinerary.openForEdit"]);
+  expect(dispatched()).toEqual([]);
+});
+
+test("with no itinerary open, a click on a line opens its itinerary and selects nothing", async () => {
+  // The sidenav opens an itinerary with nothing selected, so its waypoints and flags show at
+  // full strength; a click on its line on the map is the same gesture and opens it the same way.
+  const { ctx, recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+
+  clickSegment(recorder, lineOf("seg-1", "itin-other"));
+  clickWaypoint(recorder, {
+    id: null,
+    properties: { itinerary_id: "itin-other", waypoint_id: "wp-z" },
+  });
+  await settle();
+
+  expect(dispatched()).toEqual(["studio.itinerary.openForEdit", "studio.itinerary.openForEdit"]);
+  expect(dispatch).toHaveBeenCalledWith(ctx, "studio.itinerary.openForEdit", {
+    itineraryId: "itin-other",
+  });
+});
+
+test("with an itinerary open, another itinerary's line shows no pointer and the open one's does", () => {
+  const { recorder } = mount();
+  const enters: unknown[] = [];
+  const foreign: Drawn = { hit: lineOf("seg-9", "itin-other"), layerId: LINE_LAYER_ID };
+  const own: Drawn = { hit: lineOf("seg-1"), layerId: LINE_LAYER_ID };
+
+  // The map client sets the pointer cursor for a subscription that answers the feature under the
+  // pointer, so a hover subscription that refuses the other itinerary's line is no cursor there.
+  const hover = recorder.hovers[0];
+  expect(hover?.accepts?.(foreign.hit)).toBe(false);
+  expect(hover?.accepts?.(own.hit)).toBe(true);
+
+  hoverAt(recorder, [foreign]);
+  expect(recorder.hovers.some((entry) => entry.inside)).toBe(false);
+  hoverAt(recorder, [foreign, own]);
+  enters.push(...recorder.hovers.filter((entry) => entry.inside));
+  expect(enters).toHaveLength(1);
+});
+
+/** The zone a panel is open for: a hand-drawn polygon. */
+const openZone = (): Zone => ({
+  created_at: new Date("2024-01-01T00:00:00Z"),
+  created_by: { id: "user-1" },
+  description: null,
+  end_at: null,
+  etag: '"d1"',
+  geojson: {
+    geometry: {
+      coordinates: [
+        [
+          [6, 45],
+          [6.1, 45],
+          [6.1, 45.1],
+          [6, 45],
+        ],
+      ],
+      type: "Polygon",
+    },
+    properties: {},
+    type: "Feature",
+  },
+  has_unpublished_changes: false,
+  id: "zone-1",
+  is_private: false,
+  level: "danger",
+  mode: "polygon",
+  name: "Test zone",
+  organization_id: "org-1",
+  published_at: null,
+  revision: 1,
+  source: null,
+  start_at: null,
+  status: "draft",
+  updated_at: new Date("2024-01-01T00:00:00Z"),
+});
+
+test("with a zone open, no itinerary subscription stands", () => {
+  const { recorder, ui } = mount();
+  const live = () => recorder.clicks.filter((click) => !click.detached);
+  expect(live().length).toBeGreaterThan(0);
+
+  act(() => {
+    ui.setState({ activeZone: openZone() });
+  });
+
+  expect(live()).toEqual([]);
+  expect(recorder.hovers).toEqual([]);
 });
 
 test("clicking a segment a peer holds selects it and begins no edit", async () => {
@@ -652,18 +774,17 @@ test("a peer lock landing does not re-bind the map listeners", () => {
   expect(recorder.clicks.length).toBe(subscriptions);
 });
 
-test("with no itinerary open, a marker that names no itinerary opens no dialog", () => {
-  // The dialog reads the place out of the open itinerary. With none open, a marker carrying no
-  // itinerary id is not "the open one" for lack of both: the click selects it and stops there.
-  const { ctx, recorder, ui } = mount();
-  ui.getState().setActiveItinerary(null);
+test("with no itinerary open, a marker that names no itinerary does nothing", () => {
+  // A marker carrying no itinerary id has no itinerary to open, and with none open there is no
+  // itinerary to select it in.
+  const { recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
 
   clickWaypoint(recorder, { id: null, properties: { waypoint_id: "wp-a" } });
 
-  expect(dispatched()).toEqual(["studio.itinerary.waypoint.select"]);
-  expect(dispatch).toHaveBeenCalledWith(ctx, "studio.itinerary.waypoint.select", {
-    waypointId: "wp-a",
-  });
+  expect(dispatched()).toEqual([]);
 });
 
 test("a line that states its segment as an attribute, as the tiles do, is selected on click", () => {
@@ -967,41 +1088,4 @@ test("an attribute the tiles state empty is no id, to a click and to a hover", (
   hoverAt(recorder, [{ hit, layerId: LINE_LAYER_ID }]);
 
   expect(dispatch).not.toHaveBeenCalled();
-});
-
-test("a line, a marker and a flag are the itinerary's, and a zone's feature is not", () => {
-  expect(drawnByItinerary({ id: null, properties: { segment_id: "seg-1" } })).toBe(true);
-  expect(drawnByItinerary({ id: null, properties: { waypoint_id: "wp-1" } })).toBe(true);
-  expect(
-    drawnByItinerary({ id: null, properties: { itinerary_id: "itin-1", marker_role: "end" } }),
-  ).toBe(true);
-
-  // A zone states its own id, its creator and its organization, and names no itinerary.
-  expect(
-    drawnByItinerary({
-      id: null,
-      properties: { created_by: "user-1", id: "zone-1", organization_id: "org-1" },
-    }),
-  ).toBe(false);
-  // A feature id is no attribute, and an attribute stated empty names no itinerary.
-  expect(drawnByItinerary({ id: "seg-1", properties: {} })).toBe(false);
-  expect(drawnByItinerary({ id: 7, properties: { itinerary_id: "" } })).toBe(false);
-});
-
-test("the layers that draw an itinerary are found by their source layer, lines ahead of markers", () => {
-  const sources: TileSource[] = [
-    {
-      ...scopedSource(),
-      id: "a",
-      layers: [
-        scopedLayer("a/points", "itinerary_points", "symbol"),
-        scopedLayer("a/lines", "itinerary_lines", "line"),
-        scopedLayer("a/fills", "fills", "line"),
-      ],
-    },
-    { ...scopedSource(), id: "b", layers: [scopedLayer("b/lines", "itinerary_lines", "line")] },
-  ];
-
-  expect(itineraryLayerIdsOf(sources)).toEqual(["a/lines", "b/lines", "a/points"]);
-  expect(itineraryLayerIdsOf([])).toEqual([]);
 });

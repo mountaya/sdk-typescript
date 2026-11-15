@@ -85,6 +85,7 @@ export type {
   ContextMenuZone,
   FeatureHit,
   FeatureHoverHandlers,
+  FeatureSubscriptionOptions,
   GeolocateResult,
   ItineraryEmphasis,
   ItineraryExclusions,

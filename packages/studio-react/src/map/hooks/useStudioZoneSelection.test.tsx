@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { TileSource } from "@mountaya/elements";
-import type { FeatureHit, MapClient } from "@mountaya/elements/editor";
+import type { FeatureHit, FeatureSubscriptionOptions, MapClient } from "@mountaya/elements/editor";
 import type {
   StudioToolContext,
   ToolBusContext,
@@ -20,6 +20,7 @@ import {
   StudioOrganizationsProvider,
 } from "../../headless/providers/organizations.js";
 import { StudioProvider } from "../../headless/providers/studio.js";
+import { makeItineraryFixture } from "../../testing/itinerary.js";
 
 /**
  * The layers manifest the hook resolves its layer ids from, stubbed rather than stood up. A
@@ -79,16 +80,28 @@ const ZONE_ID = "5b1f7c3e-2a4d-4c8e-9f10-1a2b3c4d5e6f";
 
 /** The subscriptions the hook registered, by the layer ids it scoped each to. */
 interface Recorder {
-  clicks: { layerIds: string[]; cb: (hit: FeatureHit) => void }[];
+  clicks: {
+    accepts: ((hit: FeatureHit) => boolean) | undefined;
+    cb: (hit: FeatureHit) => void;
+    detached: boolean;
+    layerIds: string[];
+  }[];
   hovers: string[][];
 }
 
 const fakeClient = (recorder: Recorder): MapClient =>
   ({
-    onFeatureClick: (layerIds: string[], cb: (hit: FeatureHit) => void) => {
-      recorder.clicks.push({ cb, layerIds });
+    onFeatureClick: (
+      layerIds: string[],
+      cb: (hit: FeatureHit) => void,
+      options?: FeatureSubscriptionOptions,
+    ) => {
+      const entry = { accepts: options?.accepts, cb, detached: false, layerIds };
+      recorder.clicks.push(entry);
 
-      return () => {};
+      return () => {
+        entry.detached = true;
+      };
     },
     onFeatureHover: (layerIds: string[]) => {
       recorder.hovers.push(layerIds);
@@ -545,4 +558,50 @@ test("a click on a line of an itinerary drawn from sources of its own, over a zo
   ]);
 
   expect(dispatch).not.toHaveBeenCalled();
+});
+
+/** The click subscriptions still standing. */
+const liveClicks = (recorder: Recorder) => recorder.clicks.filter((click) => !click.detached);
+
+test("with an itinerary open, no zone answers the pointer", () => {
+  const { recorder, ui } = mountStudio("user-1", ["org-other"]);
+  expect(liveClicks(recorder)).toHaveLength(1);
+
+  act(() => {
+    ui.getState().setActiveItinerary({ ...makeItineraryFixture(), segments: [], waypoints: [] });
+  });
+
+  // What is open owns the map: a zone under the pointer neither shows the cursor nor opens.
+  expect(liveClicks(recorder)).toEqual([]);
+});
+
+test("with a zone open, it alone answers, and only where a click resumes its reshape", () => {
+  const { recorder, ui } = mountStudio("user-1", ["org-other"]);
+  drawnItineraries.value = undefined;
+
+  act(() => {
+    ui.getState().setActiveZone(boundZone());
+  });
+
+  const [click] = liveClicks(recorder);
+  // Over the zones alone: no itinerary's line takes part in the hit-test while a zone is open.
+  expect(click?.layerIds).toEqual(["zones/fills", "zones/fills-outline"]);
+  const open = { id: null, properties: { created_by: "user-1", id: ZONE_ID } };
+  const other = {
+    id: null,
+    properties: { created_by: "user-1", id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" },
+  };
+  expect(click?.accepts?.(open)).toBe(true);
+  expect(click?.accepts?.(other)).toBe(false);
+});
+
+test("with a read-only zone open, no zone answers, since there is no reshape to resume", () => {
+  const { recorder, ui } = mountStudio("user-2");
+
+  act(() => {
+    ui.getState().setActiveZone(boundZone());
+  });
+
+  const [click] = liveClicks(recorder);
+  expect(click?.accepts?.({ id: null, properties: { id: ZONE_ID } })).toBe(false);
 });

@@ -69,10 +69,11 @@ export const dropDraftSelection = (ctx: StudioToolContext, draft: ItineraryDraft
  *
  * - The co-pilot reads its ids off the open itinerary, so one it does not hold is a mistake.
  *   The verb answers `not-found`, writes nothing, and the selection that stood stands.
- * - A reader's click on another itinerary's line selects the segment and opens that itinerary,
- *   in that order, so the selection is made before the itinerary that holds it is open. It is
- *   written, the activation keeps it by {@link editorHolds}, asked of the itinerary it opens,
- *   and drops it otherwise, and the summary says the open itinerary does not hold it.
+ * - Any other caller may name an entity of an itinerary that is not open yet, ahead of opening
+ *   it. It is written, the activation keeps it by {@link editorHolds}, asked of the itinerary it
+ *   opens, and drops it otherwise, and the summary says the open itinerary does not hold it. A
+ *   reader's click on the map of an editing surface is never such a caller: it opens a closed
+ *   itinerary with nothing selected, as picking it from the side panel does.
  *
  * The answer's `held` says which happened: true for a selection of an entity the editor shows,
  * and false for one that stands for the itinerary opened next, and for a cleared selection.

@@ -5980,6 +5980,27 @@ test("onFeatureClick emits the topmost feature's id and properties as a neutral 
   expect(fake.lastQueryPoint).toEqual({ x: 320, y: 240 });
 });
 
+test("onFeatureClick with `accepts` reports the topmost feature it accepts, through one it refuses", async () => {
+  const hits: unknown[] = [];
+  hoverLayers("lines");
+  client.onFeatureClick(["lines"], (hit) => hits.push(hit.properties.itinerary_id), {
+    accepts: (hit) => hit.properties.itinerary_id === "open",
+  });
+
+  // Another itinerary's line is drawn over the open one's on the same layer: the click reaches
+  // the open one under it, as if the other were not there.
+  fake.queryFeatures = [
+    rendered("lines", { itinerary_id: "other" }),
+    rendered("lines", { itinerary_id: "open" }),
+  ];
+  await clickAt();
+  // A click on refused features alone reports nothing.
+  fake.queryFeatures = [rendered("lines", { itinerary_id: "other" })];
+  await clickAt();
+
+  expect(hits).toEqual(["open"]);
+});
+
 test("onFeatureClick reports a null id when the feature carries none", async () => {
   const hits: Array<{ id: string | number | null }> = [];
   hoverLayers("points");
@@ -6456,6 +6477,42 @@ test("onFeatureHover sets the pointer cursor and reports the feature on enter", 
 
   expect(fake.canvas.style.cursor).toBe("pointer");
   expect(enters).toEqual(["seg-1"]);
+});
+
+test("onFeatureHover with `accepts` sets no cursor and reports nothing over a feature it refuses", () => {
+  const frames = captureFrames();
+  const events: string[] = [];
+  hoverLayers("lines");
+  client.onFeatureHover(
+    ["lines"],
+    {
+      onEnter: (hit) => events.push(`enter:${String(hit.properties.itinerary_id)}`),
+      onLeave: () => events.push("leave"),
+    },
+    { accepts: (hit) => hit.properties.itinerary_id === "open" },
+  );
+
+  // Over another itinerary's line: no pointer, which would promise a click that does nothing.
+  fake.queryFeatures = [rendered("lines", { itinerary_id: "other" })];
+  fake.emitMouseMove();
+  frames.run();
+  expect(fake.canvas.style.cursor).toBe("");
+
+  // Onto the open one's line: the pointer and the enter.
+  fake.queryFeatures = [
+    rendered("lines", { itinerary_id: "other" }),
+    rendered("lines", { itinerary_id: "open" }),
+  ];
+  fake.emitMouseMove();
+  frames.run();
+  expect(fake.canvas.style.cursor).toBe("pointer");
+
+  // Back onto the other alone: a leave, and the cursor cleared.
+  fake.queryFeatures = [rendered("lines", { itinerary_id: "other" })];
+  fake.emitMouseMove();
+  frames.run();
+  expect(fake.canvas.style.cursor).toBe("");
+  expect(events).toEqual(["enter:open", "leave"]);
 });
 
 test("onFeatureHover clears the cursor and reports the leave when the pointer moves off", () => {
