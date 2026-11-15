@@ -180,26 +180,31 @@ describe("runOperation", () => {
   });
 
   it("names a spent monthly allowance on an enveloped 429, as REST does", async () => {
-    const error = await run(
-      transportAnswering(
-        { errors: [{ extensions: { code: "TOO_MANY_REQUESTS" }, message: "Allowance used." }] },
-        {
-          headers: {
-            "content-type": "application/json",
-            "Retry-After": "86400",
-            RateLimit: '"month";r=0;t=86400',
-            "RateLimit-Policy": '"month";q=300000;w=2678400',
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 25), toFake: ["Date"] });
+    try {
+      const error = await run(
+        transportAnswering(
+          { errors: [{ extensions: { code: "TOO_MANY_REQUESTS" }, message: "Allowance used." }] },
+          {
+            headers: {
+              "content-type": "application/json",
+              "Retry-After": "86400",
+              RateLimit: '"month";r=0;t=86400',
+              "RateLimit-Policy": '"month";q=300000;w=2678400',
+            },
+            status: 429,
           },
-          status: 429,
-        },
-      ),
-    ).catch((e: unknown) => e);
+        ),
+      ).catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(MountayaRateLimitError);
-    expect((error as MountayaRateLimitError).retryAfter).toBe(86400);
-    expect((error as MountayaRateLimitError).message).toMatch(
-      /monthly allowance on this API is spent: it renews when the next billing period begins in 86400 seconds \(about 1 day\)/,
-    );
+      expect(error).toBeInstanceOf(MountayaRateLimitError);
+      expect((error as MountayaRateLimitError).retryAfter).toBe(86400);
+      expect((error as MountayaRateLimitError).message).toMatch(
+        /monthly allowance on this API is spent: it renews when the next billing period begins in 86400 seconds \(at 2026-11-26T00:00:00Z\), so this call is not repeated before then\./,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads a 504 coded INTERNAL_ERROR as the server class, and asks again", async () => {

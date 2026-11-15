@@ -320,62 +320,81 @@ describe("errorFromResponse", () => {
 
   it("names a spent monthly allowance and when it renews, never a wait to sit out", async () => {
     // A refusal for the allowance is weighed before every per-minute bound, so its state lists the
-    // month alone, spent; its Retry-After runs to the next billing period, days away.
-    const refusal = (headers: Record<string, string>) =>
-      errorFromResponse(
-        envelope(429, [{ code: "TOO_MANY_REQUESTS", message: "Allowance used." }], headers),
-        "directions",
+    // month alone, spent; its Retry-After runs to the next billing period, days away. The moment
+    // it renews is placed on the clock the answer is read at, a quarter of a second past midnight
+    // here, which the moment truncates to its second.
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 14, 0, 0, 0, 250), toFake: ["Date"] });
+    try {
+      const refusal = (headers: Record<string, string>) =>
+        errorFromResponse(
+          envelope(429, [{ code: "TOO_MANY_REQUESTS", message: "Allowance used." }], headers),
+          "directions",
+        );
+
+      const spent = await refusal({
+        "Retry-After": "1036800",
+        RateLimit: '"month";r=0;t=1036800',
+        "RateLimit-Policy": '"month";q=300000;w=2678400',
+      });
+
+      expect(spent).toBeInstanceOf(MountayaRateLimitError);
+      expect(spent.message).toBe(
+        "directions: 429 TOO_MANY_REQUESTS Allowance used. The organization's monthly allowance on this API is spent: it renews when the next billing period begins in 1036800 seconds (at 2026-11-26T00:00:00Z), so this call is not repeated before then. A larger allowance is set in the organization's agreement with Mountaya (https://mountaya.com/en/contact/).",
+      );
+      expect(spent.message).not.toMatch(/Wait/);
+      expect((spent as MountayaRateLimitError).retryAfter).toBe(1036800);
+
+      // In the last seconds of a period the wait is shorter than a minute's: the state, not the
+      // wait, says it is the allowance.
+      expect(
+        (
+          await refusal({
+            "Retry-After": "1",
+            RateLimit: '"month";r=0;t=1',
+            "RateLimit-Policy": '"month";q=300000;w=2678400',
+          })
+        ).message,
+      ).toMatch(
+        /monthly allowance on this API is spent: it renews when the next billing period begins in 1 second \(at 2026-11-14T00:00:01Z\), so/,
       );
 
-    const spent = await refusal({
-      "Retry-After": "1036800",
-      RateLimit: '"month";r=0;t=1036800',
-      "RateLimit-Policy": '"month";q=300000;w=2678400',
-    });
+      // A wait past the last moment a date holds names its seconds and no moment, rather than
+      // throwing from the message it is spelled into.
+      expect(
+        (
+          await refusal({
+            "Retry-After": "9999999999999",
+            RateLimit: '"month";r=0;t=9999999999999',
+            "RateLimit-Policy": '"month";q=300000;w=2678400',
+          })
+        ).message,
+      ).toMatch(/begins in 9999999999999 seconds, so this call is not repeated before then\./);
 
-    expect(spent).toBeInstanceOf(MountayaRateLimitError);
-    expect(spent.message).toBe(
-      "directions: 429 TOO_MANY_REQUESTS Allowance used. The organization's monthly allowance on this API is spent: it renews when the next billing period begins in 1036800 seconds (about 12 days), so this call is not repeated before then. A larger allowance is set in the organization's agreement with Mountaya (https://mountaya.com/en/contact/).",
-    );
-    expect(spent.message).not.toMatch(/Wait/);
-    expect((spent as MountayaRateLimitError).retryAfter).toBe(1036800);
+      // A per-minute refusal lists its own bound spent beside the month, which may be at its last
+      // unit: it stays a wait.
+      expect(
+        (
+          await refusal({
+            "Retry-After": "23",
+            RateLimit: '"month";r=0;t=1036800, "minute";r=0;t=23',
+            "RateLimit-Policy": '"month";q=300000;w=2678400, "minute";q=60;w=60',
+          })
+        ).message,
+      ).toMatch(/Wait 23 seconds before calling again\.$/);
 
-    // In the last seconds of a period the wait is shorter than a minute's: the state, not the
-    // wait, says it is the allowance.
-    expect(
-      (
-        await refusal({
-          "Retry-After": "1",
-          RateLimit: '"month";r=0;t=1',
-          "RateLimit-Policy": '"month";q=300000;w=2678400',
-        })
-      ).message,
-    ).toMatch(
-      /monthly allowance on this API is spent: it renews when the next billing period begins in 1 second, so/,
-    );
-
-    // A per-minute refusal lists its own bound spent beside the month, which may be at its last
-    // unit: it stays a wait.
-    expect(
-      (
-        await refusal({
-          "Retry-After": "23",
-          RateLimit: '"month";r=0;t=1036800, "minute";r=0;t=23',
-          "RateLimit-Policy": '"month";q=300000;w=2678400, "minute";q=60;w=60',
-        })
-      ).message,
-    ).toMatch(/Wait 23 seconds before calling again\.$/);
-
-    // A month with something left is not spent.
-    expect(
-      (
-        await refusal({
-          "Retry-After": "23",
-          RateLimit: '"month";r=41;t=1036800',
-          "RateLimit-Policy": '"month";q=300000;w=2678400',
-        })
-      ).message,
-    ).toMatch(/Wait 23 seconds before calling again\.$/);
+      // A month with something left is not spent.
+      expect(
+        (
+          await refusal({
+            "Retry-After": "23",
+            RateLimit: '"month";r=41;t=1036800',
+            "RateLimit-Policy": '"month";q=300000;w=2678400',
+          })
+        ).message,
+      ).toMatch(/Wait 23 seconds before calling again\.$/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("adds nothing to a message whose status names no step to take", async () => {

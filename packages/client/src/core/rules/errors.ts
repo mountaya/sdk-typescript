@@ -880,21 +880,34 @@ const BILLING_STEP =
 const CEILING_STEP =
   "No wait lifts a ceiling, so this call is not repeated: free a place in what the error's metadata names, or change the organization's agreement with Mountaya (https://mountaya.com/en/contact/) where it sets that ceiling.";
 
-/** A whole count of a unit, in the singular for one: `1 second`, `12 days`. */
-const countOf = (count: number, unit: string): string =>
-  `${count} ${unit}${count === 1 ? "" : "s"}`;
+/** A whole count of seconds, in the singular for one: `1 second`, `23 seconds`. */
+const secondsSpelled = (count: number): string => `${count} ${count === 1 ? "second" : "seconds"}`;
+
+/**
+ * The moment a wait of `seconds` from now ends, as an instant in UTC to the second
+ * (`2026-11-26T00:00:00Z`), or undefined where it lies past the last moment a `Date` holds.
+ */
+const momentAfter = (seconds: number): string | undefined => {
+  // A `Retry-After` delay counts from the answer's receipt (RFC 9110, section 10.2.3), so it is
+  // placed on this reader's clock rather than on the `Date` the answer states, which a browser
+  // hides from a cross-origin caller. Placing protocol time on the clock converts no measurement.
+  const end = new Date(Date.now() + seconds * 1000);
+
+  return Number.isNaN(end.getTime()) ? undefined : end.toISOString().replace(/\.\d{3}Z$/, "Z");
+};
 
 /**
  * What a 429 of a spent monthly allowance asks a caller to do: nothing lifts it before the
  * organization's next billing period begins but a larger allowance in its agreement, so the step
- * names when that is, in days as well as seconds, rather than a wait a caller would sit out.
+ * names when that is, in the seconds its `Retry-After` names and the moment in UTC they end,
+ * rather than a wait a caller would sit out.
  */
 const monthlyAllowanceStep = (retryAfterSeconds: number | undefined): string => {
-  const days = Math.round((retryAfterSeconds ?? 0) / 86_400);
+  const moment = retryAfterSeconds === undefined ? undefined : momentAfter(retryAfterSeconds);
   const when =
     retryAfterSeconds === undefined || retryAfterSeconds === 0
       ? ""
-      : ` in ${countOf(retryAfterSeconds, "second")}${days >= 1 ? ` (about ${countOf(days, "day")})` : ""}`;
+      : ` in ${secondsSpelled(retryAfterSeconds)}${moment === undefined ? "" : ` (at ${moment})`}`;
 
   return `The organization's monthly allowance on this API is spent: it renews when the next billing period begins${when}, so this call is not repeated before then. A larger allowance is set in the organization's agreement with Mountaya (https://mountaya.com/en/contact/).`;
 };
@@ -1054,7 +1067,7 @@ const nextStepFor = (
       const wait =
         retryAfterSeconds === undefined || retryAfterSeconds === 0
           ? "Wait before calling again."
-          : `Wait ${retryAfterSeconds} ${retryAfterSeconds === 1 ? "second" : "seconds"} before calling again.`;
+          : `Wait ${secondsSpelled(retryAfterSeconds)} before calling again.`;
 
       return mints ? `${wait} ${MINT_LIMIT_STEP}` : wait;
     }
