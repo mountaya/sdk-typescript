@@ -24,77 +24,6 @@ import { type StudioMapSeams, useStudioMapEditSeams } from "./useStudioMapEditSe
 const SECTIONS = ["segmentEditor"] as const;
 
 /**
- * ItineraryFeature is what one feature of the itinerary's layers draws: a segment's line or a
- * waypoint's marker, with the id the tiles state for it.
- */
-interface ItineraryFeature {
-  readonly id: string;
-  readonly kind: "segment" | "waypoint";
-}
-
-/** attributeOf reads one string attribute off a tile feature, or null where it states none. */
-const attributeOf = (hit: FeatureHit, name: string): string | null => {
-  const value = hit.properties[name];
-
-  return typeof value === "string" && value !== "" ? value : null;
-};
-
-/**
- * itineraryFeatureOf reads a tile feature as the segment or the waypoint it draws, or null for a
- * feature that draws neither, which is what the start and end flags are.
- *
- * The id is the attribute the tiles carry, `waypoint_id` on a marker and `segment_id` on a line.
- * A vector tile's own feature id is a number, which no id of an itinerary is, and the tiles leave
- * it unset, so it is never read. A click and a hover both read a feature through this function,
- * so the row a hover lights is the one a click selects.
- */
-const itineraryFeatureOf = (hit: FeatureHit): ItineraryFeature | null => {
-  const waypointId = attributeOf(hit, "waypoint_id");
-  if (waypointId !== null) {
-    return { id: waypointId, kind: "waypoint" };
-  }
-
-  const segmentId = attributeOf(hit, "segment_id");
-
-  return segmentId === null ? null : { id: segmentId, kind: "segment" };
-};
-
-/**
- * drawnByItinerary reads whether a tile feature is one the itinerary's layers draw: a line, a
- * marker, or a start or end flag.
- *
- * Each states the itinerary it belongs to (`itinerary_id`), and a line or a marker states its
- * own id beside it. A feature that states none of them is another overlay's, a zone's among
- * them. The zone's selection reads a click through it, to leave the itinerary's own features
- * to this module's hook.
- */
-export const drawnByItinerary = (hit: FeatureHit): boolean =>
-  attributeOf(hit, "itinerary_id") !== null || itineraryFeatureOf(hit) !== null;
-
-/**
- * itineraryLayerIdsOf answers the ids of the layers that draw an itinerary's lines and markers
- * among `sources`, found by their stable source layer.
- *
- * One list for both kinds. The map client hit-tests a subscription's layers together and reports
- * the topmost feature, so a marker standing on its leg is one answer, the marker.
- */
-export const itineraryLayerIdsOf = (sources: readonly TileSource[]): string[] => {
-  const lines: string[] = [];
-  const points: string[] = [];
-  for (const source of sources) {
-    for (const layer of source.layers) {
-      if (layer.source_layer === ITINERARY_LINE_SOURCE_LAYER) {
-        lines.push(layer.id);
-      } else if (layer.source_layer === ITINERARY_POINT_SOURCE_LAYER) {
-        points.push(layer.id);
-      }
-    }
-  }
-
-  return [...lines, ...points];
-};
-
-/**
  * ItineraryClickSeams is what a click on the itinerary's geometry is dispatched through: the bus
  * and its context, the begin-edit assembler the sidenav row shares, the reporter of a begin that
  * was refused, whether the surface is read-only, and whether the reader may edit the open
@@ -147,6 +76,14 @@ const dispatchItineraryClick = (
         void beginSegmentEdit(target.segmentId).then(reportBeginRefusal);
       }
     }
+  }
+
+  // A warning icon on the route tells about the restricted stretch it marks, in a dialog that
+  // only reads. Read as a segment above, the same click selected the segment the stretch lies on
+  // and opened nothing for editing: the icon is a warning to read, not a handle on the route.
+  const restricted = itineraryClickTarget("roadAccess", hit, state, readOnly);
+  if (restricted?.kind === "roadAccess") {
+    void bus.dispatch(context, "studio.itinerary.segment.roadAccessOpen", restricted.stretch);
   }
 
   if (feature?.kind === "waypoint") {
@@ -322,7 +259,10 @@ export interface UseStudioItinerarySelectionOptions {
  * the map directly.
  *
  * One click is one feature, the topmost under the point: a click on a marker that stands on its
- * leg selects the waypoint and leaves the segment alone. A segment and a waypoint are each read
+ * leg selects the waypoint and leaves the segment alone. A click on the warning icon of a
+ * restricted stretch selects the segment it lies on, opens no edit, and opens the dialog telling
+ * about the stretch (`studio.itinerary.segment.roadAccessOpen`), on every surface that draws it,
+ * read-only ones included: the warning is a read. A segment and a waypoint are each read
  * by the attribute the tiles state (`segment_id`, `waypoint_id`), by a click and a hover alike,
  * and a feature that states neither (a start or end flag) selects nothing. While the
  * import or the suggest surface shows, a click on a line of the itinerary behind it selects the

@@ -3,6 +3,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { expect, test, vi } from "vitest";
 
+import { ROAD_ACCESS_KINDS } from "../../data/rules/roadAccess.js";
 import { ZONE_LEVELS } from "../../data/rules/zones.js";
 import { describeWaypointSvg } from "../../editing/rules/waypointCursor.js";
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
@@ -14,12 +15,15 @@ import {
 import { WAYPOINT_GLYPHS } from "../../icons/rules/waypoints.js";
 import { poiCategoryStyles } from "../../layers/rules/pois.js";
 import { zoneLevelColors } from "../../layers/rules/zones.js";
+import { roadAccessColors } from "../../style/rules/roadAccessColors.js";
+import { roadAccessIconImageId } from "../../style/rules/roadAccessLine.js";
 import {
   DIRECTION_ARROW_IMAGE_ID,
   hasMarkerIconPath,
   loadDirectionArrowIcon,
   loadMissingIcon,
   loadPoiIcon,
+  loadRoadAccessIcons,
   loadWaypointIcon,
   loadZoneClockIcon,
   loadZoneStripeIcons,
@@ -1170,6 +1174,145 @@ test("loadZoneStripeIcons answers one stripe per level of the zone vocabulary, i
     expect(loadZoneStripeIcons(registryMap().map)).toEqual(
       ZONE_LEVELS.map((level) => `zone-stripe-${level}`),
     );
+  } finally {
+    restore();
+  }
+});
+
+/**
+ * stubPatternCanvas stubs a canvas that draws both kinds of image a restricted stretch is drawn
+ * with: the stripe tile, stroked and filled straight onto the context, and the marker sprite,
+ * decoded from its SVG. It records each fill the stripe rasterizer paints, so a test reads what
+ * shows between the stripes.
+ */
+const stubPatternCanvas = () => {
+  const fills: string[] = [];
+  const decode = vi
+    .spyOn(HTMLImageElement.prototype, "decode")
+    .mockImplementation(() => Promise.resolve());
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => {
+    const context = {
+      beginPath: () => {},
+      drawImage: () => {},
+      fillRect: () => {
+        fills.push(context.fillStyle);
+      },
+      fillStyle: "",
+      getImageData: () => ({
+        colorSpace: "srgb" as const,
+        data: new Uint8ClampedArray(4),
+        height: 1,
+        width: 1,
+      }),
+      lineCap: "butt",
+      lineTo: () => {},
+      lineWidth: 1,
+      moveTo: () => {},
+      stroke: () => {},
+      strokeStyle: "",
+    };
+
+    return context as unknown as CanvasRenderingContext2D;
+  });
+
+  return {
+    fills,
+    restore: () => {
+      decode.mockRestore();
+      getContext.mockRestore();
+    },
+  };
+};
+
+test("loadRoadAccessIcons registers the stripe and the warning sprite of every kind", async () => {
+  const { restore } = stubPatternCanvas();
+  try {
+    const { images, map } = registryMap();
+
+    const ids = await loadRoadAccessIcons(map, lucideIconProvider);
+
+    // The stripes first, then the sprites, each in the kind vocabulary's order: the ids the
+    // stripe layer's pattern and the icon layer's image name.
+    expect(ids).toEqual([
+      ...ROAD_ACCESS_KINDS.map((kind) => `road-access-stripe-${kind}`),
+      ...ROAD_ACCESS_KINDS.map((kind) => roadAccessIconImageId(kind)),
+    ]);
+    for (const id of ids) {
+      expect(images.has(id), id).toBe(true);
+    }
+  } finally {
+    restore();
+  }
+});
+
+test("loadRoadAccessIcons resolves its ids on a removed map, as its siblings do", async () => {
+  await expect(loadRoadAccessIcons(removedMap(), lucideIconProvider)).resolves.toHaveLength(
+    ROAD_ACCESS_KINDS.length * 2,
+  );
+});
+
+test("a restricted stretch's stripes are drawn on a white ground, and a zone's over nothing", async () => {
+  const { fills, restore } = stubPatternCanvas();
+  try {
+    // A fresh copy of the module, so no stripe a sibling case rasterized answers from its cache.
+    vi.resetModules();
+    const fresh = await import("./icons.js");
+
+    fresh.loadZoneStripeIcons(registryMap().map);
+    // Terrain shows between a zone's stripes: nothing is filled under them.
+    expect(fills).toEqual([]);
+
+    await fresh.loadMissingIcon(
+      registryMap().map,
+      "road-access-stripe-private",
+      lucideIconProvider,
+    );
+    // A route of any colour, the kind's own included, shows white between a stretch's stripes.
+    expect(fills).toEqual(["#ffffff"]);
+  } finally {
+    restore();
+  }
+});
+
+test("loadMissingIcon registers the stripe pattern for a road-access-stripe-<kind> id", async () => {
+  const { restore } = stubPatternCanvas();
+  try {
+    const { images, map } = registryMap();
+
+    await loadMissingIcon(map, "road-access-stripe-forbidden", lucideIconProvider);
+
+    expect(images.has("road-access-stripe-forbidden")).toBe(true);
+    expect((map.triggerRepaint as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0);
+  } finally {
+    restore();
+  }
+});
+
+test("loadMissingIcon ignores a road-access-stripe id whose kind is outside the vocabulary", async () => {
+  const { restore } = stubPatternCanvas();
+  try {
+    const { calls, map } = fakeIconMap(false);
+
+    // The prefix matches, but `military` is no kind: nothing is drawn in a colour that does not
+    // exist.
+    await loadMissingIcon(map, "road-access-stripe-military", lucideIconProvider);
+
+    expect(calls.addImage).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
+});
+
+test("loadMissingIcon answers a stretch's warning sprite as it answers a waypoint's", async () => {
+  const { restore } = stubPatternCanvas();
+  try {
+    const { images, map } = registryMap();
+    const id = roadAccessIconImageId("permit");
+
+    await loadMissingIcon(map, id, lucideIconProvider);
+
+    expect(id).toBe(`section-icon-road-access-permit-${roadAccessColors.permit.slice(1)}`);
+    expect(images.has(id)).toBe(true);
   } finally {
     restore();
   }

@@ -32,6 +32,7 @@ const segment = (): ItinerarySegment => ({
   name: "Approach",
   position: 0,
   revision: 0,
+  road_access_info: null,
   slope_info: [],
   speed: null,
   start_at: null,

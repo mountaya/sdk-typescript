@@ -974,6 +974,7 @@ test("a preview draft live-follows the directions edit, swapping in the live seg
     name: "Suggested leg",
     position: 0,
     revision: 0,
+    road_access_info: null,
     slope_info: [],
     speed: null,
     start_at: null,

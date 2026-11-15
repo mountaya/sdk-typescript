@@ -1405,6 +1405,8 @@ describe("@mountaya/studio-react never-rules", () => {
       "the editor root a mounted studio states to its own map hooks, a context this package declares",
     "/itinerary/hooks/useProfileVisibility.ts":
       "which tier of the studio's docked profile fits beside its open panel, measured on the studio's root",
+    "/map/hooks/useAccessRestrictions.ts":
+      "whether a studio viewer's configuration draws the restricted stretches of its routes",
     "/map/hooks/useHeldTileSources.ts":
       "the hold the studio's tile-layer hooks share, so two of its overlays may name one source",
     "/map/hooks/useSegmentColor.ts": "the one-colour tint a studio viewer's configuration states",

@@ -234,7 +234,8 @@ test("a route is asked about whichever call brought it: the engine reads an earl
 
   expect(await first).toMatchObject({ distance: 1200 });
   expect(confirmHazards).toHaveBeenCalledTimes(1);
-  expect(confirmHazards).toHaveBeenCalledWith(["restrictedAccess"]);
+  // The way is private, and the reader is asked about it as one.
+  expect(confirmHazards).toHaveBeenCalledWith(["private"]);
 });
 
 test("two routes over one restricted way ask once: the second reads what the first answer accepted", async () => {
@@ -446,4 +447,183 @@ test("a seed stated on a world copy is the opening shape when the engine routes 
 
   expect(await opening).toMatchObject({ distance: 1200 });
   expect(confirmHazards).not.toHaveBeenCalled();
+});
+
+/** A line of five positions about 800 m apart, each in a hazard cell of its own. */
+const FIVE_POSITIONS: Position[] = [
+  [6, 45],
+  [6.01, 45],
+  [6.02, 45],
+  [6.03, 45],
+  [6.04, 45],
+];
+
+/** One stretch of `FIVE_POSITIONS` and the access values the router reports on it. */
+interface AccessStretch {
+  readonly fromIndex: number;
+  readonly toIndex: number;
+  readonly values: readonly string[];
+}
+
+/**
+ * A router that answers the line above with the restricted-access advisory each call is handed
+ * in turn: its flag, and the stretches it places the flag with.
+ */
+const accessRouter = (
+  ...answers: { readonly restrictedAccess: boolean; readonly stretches: AccessStretch[] }[]
+) => {
+  let call = 0;
+  const directions = vi.fn(async () => {
+    const answer = answers[call] ?? answers.at(-1);
+    call += 1;
+
+    return {
+      routes: [
+        {
+          analysis: {
+            advisories: {
+              restrictedAccess: answer?.restrictedAccess ?? false,
+              roadAccessInfo: (answer?.stretches ?? []).map((stretch) => ({
+                ...stretch,
+                values: [...stretch.values],
+              })),
+              tollway: false,
+              tollwayInfo: [],
+            },
+            slopeInfo: [],
+            speedInfo: [],
+            surfaceInfo: [],
+            trailDifficultyInfo: [],
+            wayTypeInfo: [],
+          },
+          avoidance: "NOT_REQUESTED",
+          distance: 3200,
+          duration: 2400,
+          elevation: null,
+          geometry: { coordinates: FIVE_POSITIONS, type: "LineString" },
+          steps: [],
+          summary: "",
+        },
+      ],
+    };
+  });
+
+  return dataClientStub({ directions });
+};
+
+test("each restricted stretch is asked about as the kind its values are grouped into, most severe first", async () => {
+  const confirmHazards = vi.fn(async () => true);
+  const route = buildRouteFn(
+    accessRouter({
+      restrictedAccess: true,
+      stretches: [
+        { fromIndex: 2, toIndex: 3, values: ["SERVICE"] },
+        // A destination-only way that is private as well is told as private, the more severe.
+        { fromIndex: 0, toIndex: 1, values: ["DESTINATION", "PRIVATE"] },
+      ],
+    }),
+    { confirmHazards },
+  );
+
+  await route("hiking-and-trail", PLACED_VIAS);
+
+  expect(confirmHazards).toHaveBeenCalledWith(["private", "service"]);
+});
+
+test("a stretch over an agricultural, forestry or permissive way is never asked about", async () => {
+  const confirmHazards = vi.fn(async () => true);
+  const route = buildRouteFn(
+    accessRouter(
+      { restrictedAccess: true, stretches: [{ fromIndex: 0, toIndex: 1, values: ["PRIVATE"] }] },
+      // The same private way, accepted already, and farm and forest tracks the reader has not
+      // seen: ordinary terrain on foot, and no question to put.
+      {
+        restrictedAccess: true,
+        stretches: [
+          { fromIndex: 0, toIndex: 1, values: ["PRIVATE"] },
+          { fromIndex: 2, toIndex: 3, values: ["AGRICULTURAL"] },
+          { fromIndex: 3, toIndex: 4, values: ["FORESTRY", "PERMISSIVE"] },
+        ],
+      },
+    ),
+    { confirmHazards },
+  );
+
+  await route("hiking-and-trail", PLACED_VIAS);
+  expect(confirmHazards).toHaveBeenCalledTimes(1);
+
+  await route("hiking-and-trail", PLACED_AGAIN_VIAS);
+  expect(confirmHazards).toHaveBeenCalledTimes(1);
+});
+
+test("a flag no stretch places is asked about as a restricted way, once per edit", async () => {
+  const confirmHazards = vi.fn(async () => true);
+  const route = buildRouteFn(
+    accessRouter(
+      // The routing graph raised the warning and carries no per-stretch data.
+      { restrictedAccess: true, stretches: [] },
+      // Its only stretch names no kind: there is still a flag, and nothing says which way.
+      { restrictedAccess: true, stretches: [{ fromIndex: 0, toIndex: 1, values: ["FORESTRY"] }] },
+    ),
+    { confirmHazards },
+  );
+
+  await route("hiking-and-trail", PLACED_VIAS);
+  expect(confirmHazards).toHaveBeenCalledWith(["restricted"]);
+
+  await route("hiking-and-trail", PLACED_AGAIN_VIAS);
+  expect(confirmHazards).toHaveBeenCalledTimes(1);
+});
+
+test("a way accepted as one kind is asked about again when it reads as another", async () => {
+  const confirmHazards = vi.fn(async () => true);
+  const route = buildRouteFn(
+    accessRouter(
+      { restrictedAccess: true, stretches: [{ fromIndex: 0, toIndex: 1, values: ["PERMIT"] }] },
+      { restrictedAccess: true, stretches: [{ fromIndex: 0, toIndex: 1, values: ["NO"] }] },
+    ),
+    { confirmHazards },
+  );
+
+  await route("hiking-and-trail", PLACED_VIAS);
+  await route("hiking-and-trail", PLACED_AGAIN_VIAS);
+
+  // The keys name the kind as well as the place, so a yes to a permit is no yes to a way closed
+  // to everyone over the same ground.
+  expect(confirmHazards.mock.calls).toEqual([[["permit"]], [["forbidden"]]]);
+});
+
+test("a freehand line's analysis carries its restricted stretches in the REST spelling", async () => {
+  const analyzeGeometry = vi.fn(async (input: { coordinates: number[][] }) => ({
+    analysis: {
+      advisories: {
+        restrictedAccess: true,
+        roadAccessInfo: [{ fromIndex: 0, toIndex: 1, values: ["PRIVATE", "PERMISSIVE"] }],
+        tollway: false,
+        tollwayInfo: [],
+      },
+      elevation: {
+        altitude: { max: 1200, min: 1100 },
+        ascent: 100,
+        descent: 0,
+        gradient: { max: 5, min: 0 },
+      },
+      elevations: input.coordinates.map(() => 1100),
+      slopeInfo: [],
+      speedInfo: [],
+      surfaceInfo: [],
+      trailDifficultyInfo: [],
+      wayTypeInfo: [],
+    },
+    duration: 600,
+  }));
+
+  const analyzed = await buildAnalyzeFn(dataClientStub({ analyzeGeometry }))(
+    "hiking-and-trail",
+    FIVE_POSITIONS,
+  );
+
+  expect(analyzed?.roadAccessInfo).toEqual([
+    { from_index: 0, to_index: 1, values: ["private", "permissive"] },
+  ]);
 });

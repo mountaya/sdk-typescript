@@ -29,6 +29,7 @@ const makeSegment = (id: string, geojson: ItinerarySegment["geojson"]): Itinerar
   name: id,
   position: 0,
   revision: 1,
+  road_access_info: null,
   slope_info: [],
   speed: null,
   start_at: null,

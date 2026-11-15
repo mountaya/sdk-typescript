@@ -78,11 +78,12 @@ describe("embed section grouping", () => {
       "with_streetview_control",
     ]);
     // The layers section owns the layers-button toggle plus the terrain + overlay
-    // allowlists it governs.
+    // allowlists it governs, then whether the routes are drawn with their restricted stretches.
     expect(sectionDefaultPropsFields("layers")).toEqual([
       "with_overlays_control",
       "with_terrains",
       "with_overlays",
+      "with_access_restrictions",
     ]);
   });
 });

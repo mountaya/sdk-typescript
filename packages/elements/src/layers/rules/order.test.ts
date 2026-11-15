@@ -1,7 +1,11 @@
 import { expect, expectTypeOf, test } from "vitest";
 
 import type { TileLayer } from "../../rules/types.js";
-import { ITINERARY_LINE_SOURCE_LAYER, ITINERARY_POINT_SOURCE_LAYER } from "./itineraries.js";
+import {
+  ITINERARY_LINE_SOURCE_LAYER,
+  ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
+} from "./itineraries.js";
 import {
   LayerRank,
   POI_SOURCE_LAYER_NAMES,
@@ -33,9 +37,11 @@ test("the ranks order bottom to top from hillshade up to itinerary points", () =
   expect(LayerRank.OVERLAY).toBeLessThan(LayerRank.STREETVIEW_COVERAGE);
   expect(LayerRank.STREETVIEW_COVERAGE).toBeLessThan(LayerRank.ZONE);
   expect(LayerRank.ZONE).toBeLessThan(LayerRank.ITINERARY_LINE);
-  // The direction indicator (flow + chevrons) bands directly above the itinerary lines so
-  // the arrows draw on top of their own itineraries, yet below POIs and waypoint symbols.
-  expect(LayerRank.ITINERARY_LINE).toBeLessThan(LayerRank.ITINERARY_DIRECTION);
+  // A restricted stretch's stripes and icons draw over the line they mark, and below the
+  // direction indicator, which bands above both so the arrows draw on top of their own
+  // itineraries, yet below POIs and waypoint symbols.
+  expect(LayerRank.ITINERARY_LINE).toBeLessThan(LayerRank.ITINERARY_RESTRICTION);
+  expect(LayerRank.ITINERARY_RESTRICTION).toBeLessThan(LayerRank.ITINERARY_DIRECTION);
   // The Street View corridor band draws above the itinerary line + direction so it reads over
   // the itinerary, yet below POI and itinerary point symbols so those stay legible.
   expect(LayerRank.ITINERARY_DIRECTION).toBeLessThan(LayerRank.STREETVIEW_CORRIDOR);
@@ -69,6 +75,7 @@ test("consecutive ranks leave room between them for a band added later", () => {
     LayerRank.STREETVIEW_COVERAGE,
     LayerRank.ZONE,
     LayerRank.ITINERARY_LINE,
+    LayerRank.ITINERARY_RESTRICTION,
     LayerRank.ITINERARY_DIRECTION,
     LayerRank.STREETVIEW_CORRIDOR,
     LayerRank.POI,
@@ -99,6 +106,12 @@ test("rankForTileLayer ranks hillshade at the bottom whatever its source-layer s
 test("rankForTileLayer ranks the itinerary line source-layer as ITINERARY_LINE", () => {
   expect(rankForTileLayer(tileLayer("line", ITINERARY_LINE_SOURCE_LAYER))).toBe(
     LayerRank.ITINERARY_LINE,
+  );
+});
+
+test("rankForTileLayer ranks the itinerary restriction source-layer as ITINERARY_RESTRICTION", () => {
+  expect(rankForTileLayer(tileLayer("line", ITINERARY_RESTRICTION_SOURCE_LAYER))).toBe(
+    LayerRank.ITINERARY_RESTRICTION,
   );
 });
 
@@ -154,6 +167,7 @@ test("the rank table bands exactly the itinerary, zone and POI source-layers", (
   const known = [
     ITINERARY_LINE_SOURCE_LAYER,
     ITINERARY_POINT_SOURCE_LAYER,
+    ITINERARY_RESTRICTION_SOURCE_LAYER,
     ZONE_FILL_SOURCE_LAYER,
     ...POI_SOURCE_LAYER_NAMES,
   ];
@@ -200,9 +214,9 @@ test("a layer takes the rank the table it is handed states, and no other table's
 });
 
 test("a rank between two of LayerRank's is any number, and draws between them", () => {
-  // A consumer's band above the itinerary line and below its direction indicator, written as the
+  // A consumer's band above the itinerary line and below its restricted stretches, written as the
   // number it is. The literal is typed against the parameter, so a rank type narrower than a
   // number refuses it at compile time.
-  expect(rankForTileLayer(tileLayer("line", "mine"), { mine: 55 })).toBe(55);
+  expect(rankForTileLayer(tileLayer("line", "mine"), { mine: 52 })).toBe(52);
   expectTypeOf(rankForTileLayer).returns.toEqualTypeOf<number>();
 });

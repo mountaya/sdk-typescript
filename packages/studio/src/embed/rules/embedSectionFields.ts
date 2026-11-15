@@ -69,7 +69,12 @@ export const embedSectionFieldKeys: Record<EmbedSectionId, ReadonlySet<EmbedConf
     "withDirectionsControl",
     "withStreetviewControl",
   ]),
-  layers: new Set<EmbedConfigFieldKey>(["withOverlaysControl", "withTerrains", "withOverlays"]),
+  layers: new Set<EmbedConfigFieldKey>([
+    "withOverlaysControl",
+    "withTerrains",
+    "withOverlays",
+    "withAccessRestrictions",
+  ]),
   profile: new Set<EmbedConfigFieldKey>([
     "withProfileCharacteristics",
     "withProfileElevation",

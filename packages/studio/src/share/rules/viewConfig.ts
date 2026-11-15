@@ -73,6 +73,9 @@ export const buildShareViewConfig = (
     segmentsColor: "",
     terrain: DEFAULT_TERRAIN,
     terrainVariant: "light",
+    // A share link always warns where its route's access is restricted: no organization
+    // default reaches a share view to turn it off.
+    withAccessRestrictions: true,
     // Left to the server, which resolves the share link's organization's own defaults.
     withCollectionItineraries: null,
     withCollectionZones: null,

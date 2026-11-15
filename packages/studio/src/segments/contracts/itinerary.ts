@@ -30,6 +30,7 @@ import {
 } from "../../itinerary/contracts/itinerary.js";
 import { SEGMENT_SPEED_MIN_KMH } from "../../itinerary/rules/import.js";
 import { hexColorSchema } from "../rules/colors.js";
+import { roadAccessDialogTargetSchema } from "../stores/roadAccessDialog.js";
 import { segmentEditModeSchema, segmentInsertAnchorSchema } from "../stores/segmentEdit.js";
 import { segmentGroupEditTargetSchema } from "../stores/segmentGroupEdit.js";
 import { segmentSplitPickSchema } from "../stores/segmentSplit.js";
@@ -308,6 +309,22 @@ export const itinerarySegmentsToolContracts = {
     capability: "editor",
     description: "Change a segment's display color, persisting the new hex color.",
     input: z.object({ color: hexColorSchema, itineraryId: z.string(), segmentId: z.string() }),
+    output: toolNoDataSchema,
+  },
+  "studio.itinerary.segment.roadAccessClose": {
+    capability: "embedding",
+    description: "Close the dialog telling about a restricted stretch of a segment's route.",
+    input: emptyInput,
+    output: toolNoDataSchema,
+  },
+  "studio.itinerary.segment.roadAccessOpen": {
+    // `embedding` rather than `editor`, on the waypoint details dialog's reasoning: the dialog
+    // only reads, and an embed or share visitor who meets a warning on the route is the reader
+    // it is for.
+    capability: "embedding",
+    description:
+      "Open the dialog telling about a restricted stretch of a segment's route: who the way it goes through is open to, by the kind of restriction the map draws it with.",
+    input: roadAccessDialogTargetSchema,
     output: toolNoDataSchema,
   },
   "studio.itinerary.segment.setMode": {

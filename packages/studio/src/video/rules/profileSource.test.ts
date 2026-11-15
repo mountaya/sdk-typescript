@@ -38,6 +38,7 @@ const segment = (id: string, coordinates: Position[]): ItinerarySegment => {
     name: `Leg ${id}`,
     position: 0,
     revision: 1,
+    road_access_info: null,
     slope_info: [{ ...whole, value: id === "a" ? 3 : 7 }],
     speed: 18,
     speed_info: [],

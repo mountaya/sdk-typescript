@@ -120,8 +120,9 @@ test("a hazardous route the user accepts is adopted, naming every hazard it carr
   const result = await route("hiking-and-trail", viasA);
 
   // Both hazards are reported in one prompt, in a stable order, so the copy does
-  // not reshuffle between two routes carrying the same pair.
-  expect(confirmHazards).toHaveBeenCalledWith(["restrictedAccess", "tollway"]);
+  // not reshuffle between two routes carrying the same pair. A restricted-access flag no stretch
+  // places is told as a restricted way, which promises nothing about who it is for.
+  expect(confirmHazards).toHaveBeenCalledWith(["restricted", "tollway"]);
   expect(result).not.toBe(SEGMENT_ROUTE_REFUSED);
 });
 
@@ -206,9 +207,9 @@ test("a SECOND restricted way is put to the user after the first was accepted", 
   await route("hiking-and-trail", viasB);
 
   expect(confirmHazards).toHaveBeenCalledTimes(2);
-  // The sentence still names the KIND: two restricted ways in one round-trip are one question,
-  // and the copy says "a restricted way" either way.
-  expect(confirmHazards).toHaveBeenLastCalledWith(["restrictedAccess"]);
+  // The prompt names the kind of the way it asks about, and only that one: the second way is
+  // open to destination traffic alone, which is told as local access.
+  expect(confirmHazards).toHaveBeenLastCalledWith(["local-access"]);
 });
 
 test("the SAME restricted way is not put to the user again as the route grows past it", async () => {
@@ -424,7 +425,7 @@ test("the seed pre-acceptance covers only the WAYS the opening shape crossed", a
   await route("hiking-and-trail", viasB);
 
   expect(confirmHazards).toHaveBeenCalledTimes(1);
-  expect(confirmHazards).toHaveBeenCalledWith(["restrictedAccess"]);
+  expect(confirmHazards).toHaveBeenCalledWith(["local-access"]);
 });
 
 test("float noise on a round-tripped via does not re-prompt", async () => {
@@ -472,7 +473,8 @@ test("a stretch named at indices the geometry does not hold is placed nowhere, s
   await route("hiking-and-trail", viasB);
 
   expect(confirmHazards).toHaveBeenCalledTimes(1);
-  expect(confirmHazards).toHaveBeenCalledWith(["restrictedAccess"]);
+  // Its values still say which kind of way it is.
+  expect(confirmHazards).toHaveBeenCalledWith(["private"]);
 });
 
 test("a stretch that runs past the end of the geometry is placed by the coordinates it does hold", async () => {
@@ -490,7 +492,10 @@ test("a stretch that runs past the end of the geometry is placed by the coordina
   // The same way named by its own indices is the place already accepted, and another way is
   // still a question: the first was placed, and did not stand for its whole kind.
   dataSpies.directions.mockResolvedValue(
-    routeWith(true, false, { coordinates: LONG_LINE, roadAccessInfo: [wayTwo] }),
+    routeWith(true, false, {
+      coordinates: LONG_LINE,
+      roadAccessInfo: [{ fromIndex: 2, toIndex: 3, values: ["PRIVATE"] }],
+    }),
   );
   await route("hiking-and-trail", viasB);
   expect(confirmHazards).toHaveBeenCalledTimes(1);

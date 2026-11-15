@@ -446,6 +446,7 @@ class StudioViewerHarnessImpl implements StudioViewerHarness {
             terrainVariant: "light",
             // Every control off: the subject is the camera and the ready event, and a control
             // is one more thing between a failure and its cause.
+            withAccessRestrictions: true,
             withCollectionItineraries: null,
             withCollectionZones: null,
             withDirectionsControl: false,

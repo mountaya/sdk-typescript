@@ -32,6 +32,7 @@ const embedConfig: EmbedConfig = {
   segmentsColor: "#336699",
   terrain: "satellite",
   terrainVariant: "dark",
+  withAccessRestrictions: true,
   withCollectionItineraries: true,
   withCollectionZones: true,
   withDirectionsControl: false,

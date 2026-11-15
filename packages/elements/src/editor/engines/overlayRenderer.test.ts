@@ -10,8 +10,11 @@ import {
   ITINERARY_CASING_LAYER_SUFFIX,
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
 } from "../../layers/rules/itineraries.js";
+import { LayerRank } from "../../layers/rules/order.js";
 import { ZONE_FILL_SOURCE_LAYER } from "../../layers/rules/zones.js";
+import { ROAD_ACCESS_STRIPE_OPACITY } from "../../style/rules/roadAccessLine.js";
 import { createMountayaMapDouble } from "../../testing/mountayaMap.js";
 import type { ItineraryEmphasis } from "../rules/contract.js";
 import { DIRECTION_CHEVRON_ICON_SIZE, DIRECTION_CHEVRON_OPACITY } from "./directionArrows.js";
@@ -1026,6 +1029,177 @@ describe("OverlayRenderer segment edit ghost", () => {
     // named the ghost, so the teardown reaches it by the line's id.
     expect(fake.layers.has(GHOST_ID)).toBe(false);
     expect(fake.sources.has("itinerary")).toBe(false);
+  });
+});
+
+describe("OverlayRenderer restricted stretches", () => {
+  let fake: FakeMap;
+  let renderer: OverlayRenderer;
+
+  const STRIPES = "line-a__road-access-stripe";
+  const ICONS = "line-a__road-access-icon";
+  const EDITED = ["==", ["get", "segment_id"], "seg-1"];
+
+  /** The dashed line layer a source draws its provisional segments with, beside the solid one. */
+  const dashedLayer = (id: string): TileSchema.TileLayer => ({
+    ...lineLayer(id),
+    paint: { "line-color": "#ff0000", "line-dasharray": [2, 2], "line-width": 4 },
+  });
+
+  beforeEach(async () => {
+    fake = new FakeMap();
+    renderer = new OverlayRenderer(
+      createMountayaMapDouble(asMap(fake)),
+      asEvents(new FakeEvents()),
+    );
+    renderer.addTileSources([
+      itinerarySource([
+        casingLayer(`line-a${ITINERARY_CASING_LAYER_SUFFIX}`),
+        lineLayer("line-a"),
+        dashedLayer("line-a-dashed"),
+        pointLayer("point-a", 11, 22),
+      ]),
+    ]);
+    await settle(renderer);
+  });
+
+  test("draws one stripe and one icon layer per source, over its restriction source-layer", () => {
+    const stripes = fake.layers.get(STRIPES);
+    const icons = fake.layers.get(ICONS);
+
+    // The stripes bind the line's own vector source, on the source-layer no specification
+    // declares a layer for, and take its width and zoom bounds.
+    expect(stripes?.type).toBe("line");
+    expect(stripes?.source).toBe("itinerary");
+    expect(stripes?.["source-layer"]).toBe(ITINERARY_RESTRICTION_SOURCE_LAYER);
+    expect(stripes?.minzoom).toBe(6);
+    expect(stripes?.maxzoom).toBe(22);
+    // The icons appear with the waypoints, as the chevrons do.
+    expect(icons?.type).toBe("symbol");
+    expect(icons?.["source-layer"]).toBe(ITINERARY_RESTRICTION_SOURCE_LAYER);
+    expect(icons?.minzoom).toBe(11);
+    // One pair, beside the first line that is no casing: a pair per line layer would draw every
+    // stretch twice, once for the solid line and once for the dashed one.
+    const restrictionLayers = [...fake.layers.values()].filter(
+      (layer) => layer["source-layer"] === ITINERARY_RESTRICTION_SOURCE_LAYER,
+    );
+    expect(restrictionLayers.map((layer) => layer.id)).toEqual([STRIPES, ICONS]);
+  });
+
+  test("an emphasis dims and thickens the stretches with the segments they mark", () => {
+    renderer.setItineraryEmphasis({ id: "seg-2", mode: "segment" });
+
+    const focus = ["case", ["==", ["get", "segment_id"], "seg-2"], 1, 0.25];
+    expect(fake.layers.get(STRIPES)?.paint?.["line-opacity"]).toEqual([
+      "*",
+      focus,
+      ROAD_ACCESS_STRIPE_OPACITY,
+    ]);
+    expect(fake.layers.get(STRIPES)?.paint?.["line-width"]).toEqual(
+      fake.layers.get("line-a")?.paint?.["line-width"],
+    );
+    expect(fake.layers.get(ICONS)?.paint?.["icon-opacity"]).toEqual(focus);
+  });
+
+  test("an exclusion filters the excluded segment's stretches off both layers", () => {
+    renderer.setItineraryExclusions({ segmentIds: ["seg-9"], waypointIds: [] });
+
+    const excluded = ["all", ["!", ["in", ["get", "segment_id"], ["literal", ["seg-9"]]]]];
+    expect(fake.layers.get(STRIPES)?.filter).toEqual(excluded);
+    expect(fake.layers.get(ICONS)?.filter).toEqual(excluded);
+
+    renderer.setItineraryExclusions({ segmentIds: [], waypointIds: [] });
+    expect(fake.layers.get(STRIPES)?.filter).toBeNull();
+  });
+
+  test("a segment under edit hides its saved stretches, and they come back with the edit's end", () => {
+    renderer.setEditedSegment("seg-1");
+
+    // The live edit stripes the draft route; saved stripes left under it would mark a line the
+    // edit may already have moved off.
+    expect(fake.layers.get(STRIPES)?.paint?.["line-opacity"]).toEqual([
+      "*",
+      ["case", EDITED, 0, 1],
+      ROAD_ACCESS_STRIPE_OPACITY,
+    ]);
+    expect(fake.layers.get(ICONS)?.paint?.["icon-opacity"]).toEqual(["case", EDITED, 0, 1]);
+
+    renderer.reapplyItineraryPaint();
+    renderer.setEditedSegment(null);
+
+    expect(fake.layers.get(STRIPES)?.paint?.["line-opacity"]).toEqual([
+      "*",
+      1,
+      ROAD_ACCESS_STRIPE_OPACITY,
+    ]);
+    expect(fake.layers.get(ICONS)?.paint?.["icon-opacity"]).toBe(1);
+  });
+
+  test("an emphasis written during an edit keeps the edited segment's stretches hidden", () => {
+    renderer.setEditedSegment("seg-1");
+    renderer.setItineraryEmphasis({ id: "itinerary-1", mode: "itinerary" });
+
+    expect(fake.layers.get(ICONS)?.paint?.["icon-opacity"]).toEqual([
+      "case",
+      EDITED,
+      0,
+      ["case", ["==", ["get", "itinerary_id"], "itinerary-1"], 1, 0.25],
+    ]);
+  });
+
+  test("the stripes band over the lines and the icons with the points", async () => {
+    const map = new FakeMap();
+    const double = createMountayaMapDouble(asMap(map));
+    const adds = vi.spyOn(double, "addLayer");
+    const ranked = new OverlayRenderer(double, asEvents(new FakeEvents()));
+    ranked.addTileSources([itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)])]);
+    await settle(ranked);
+
+    const rankOf = (id: string) => adds.mock.calls.find(([spec]) => spec.id === id)?.[1];
+    // Over the line they mark, under the chevrons; and a warning is a symbol that must not be
+    // the one giving way to a chevron, so it is stacked with the points, above them.
+    expect(rankOf(STRIPES)).toBe(LayerRank.ITINERARY_RESTRICTION);
+    expect(rankOf(ICONS)).toBe(LayerRank.ITINERARY_POINT);
+  });
+
+  test("hiding the stretches hides both layers in place, and showing them draws them again", () => {
+    renderer.setAccessRestrictionsVisibility(false);
+
+    expect(fake.layers.get(STRIPES)?.layout?.visibility).toBe("none");
+    expect(fake.layers.get(ICONS)?.layout?.visibility).toBe("none");
+    // Hidden rather than removed: showing them again fetches nothing.
+    expect(fake.layers.has(STRIPES)).toBe(true);
+
+    renderer.setAccessRestrictionsVisibility(true);
+
+    expect(fake.layers.get(STRIPES)?.layout?.visibility).toBe("visible");
+    expect(fake.layers.get(ICONS)?.layout?.visibility).toBe("visible");
+  });
+
+  test("stretches drawn after they were hidden are drawn hidden, as a base-map switch draws them again", async () => {
+    const map = new FakeMap();
+    const hidden = new OverlayRenderer(
+      createMountayaMapDouble(asMap(map)),
+      asEvents(new FakeEvents()),
+    );
+    hidden.setAccessRestrictionsVisibility(false);
+    hidden.addTileSources([itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)])]);
+    await settle(hidden);
+
+    expect(map.layers.get(STRIPES)?.layout?.visibility).toBe("none");
+    expect(map.layers.get(ICONS)?.layout?.visibility).toBe("none");
+    // The route itself is no part of the choice.
+    expect(map.layers.get("line-a")?.layout?.visibility).toBeUndefined();
+  });
+
+  test("removing the source takes the stretches off before the source they bind", async () => {
+    renderer.removeTileSources(["itinerary"]);
+    await settle(renderer);
+
+    expect(fake.layers.has(STRIPES)).toBe(false);
+    expect(fake.layers.has(ICONS)).toBe(false);
+    expect(fake.sources.has("itinerary")).toBe(false);
+    expect(fake.firedEvents).toEqual([]);
   });
 });
 

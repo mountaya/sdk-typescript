@@ -41,6 +41,13 @@ beforeEach(() => {
     // assertion on it cannot be satisfied by a distance/speed estimate computed locally.
     async (params: { activity: string; coordinates: number[][] }) => ({
       analysis: {
+        // The advisory block the query always selects, here crossing nothing.
+        advisories: {
+          restrictedAccess: false,
+          roadAccessInfo: [],
+          tollway: false,
+          tollwayInfo: [],
+        },
         elevation: {
           altitude: { max: 1900, min: 1200 },
           ascent: 350,
@@ -462,6 +469,12 @@ test("buildAnalyzeFn leaves a sample flat where the answer holds no elevation fo
   dataSpies.analyzeGeometry.mockImplementationOnce(
     async (params: { activity: string; coordinates: number[][] }) => ({
       analysis: {
+        advisories: {
+          restrictedAccess: false,
+          roadAccessInfo: [],
+          tollway: false,
+          tollwayInfo: [],
+        },
         elevation: {
           altitude: { max: 1900, min: 1200 },
           ascent: 0,

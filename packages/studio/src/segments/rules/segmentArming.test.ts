@@ -67,9 +67,9 @@ const directionsAnswer = (tollway: boolean) => ({
 
 /** The words the English bundle gives the hazard prompt. */
 const texts: RouteHazardPromptTexts = {
-  description: enStrings.editing.routeHazardDescription,
-  restrictedAccess: enStrings.editing.routeHazardRestrictedAccess,
-  tollway: enStrings.editing.routeHazardTollway,
+  closing: enStrings.editing.routeHazardClosing,
+  hazards: enStrings.editing.routeHazards,
+  severalTitle: enStrings.editing.routeHazardsTitle,
 };
 
 test("the options carry the session's segment, mode, colour, activity, pins and seed", () => {
@@ -184,22 +184,39 @@ test("the opening shape's own hazards are adopted without asking", async () => {
   expect(confirmHazards).not.toHaveBeenCalled();
 });
 
-test("the hazard prompt names each hazard in the reader's words, in the order asked", () => {
-  const request = routeHazardConfirmation(["restrictedAccess", "tollway"], texts);
-  const hazards = "an access-restricted way, a tollway";
+test("the hazard prompt tells each hazard in its own sentence, in the order asked, then closes", () => {
+  const request = routeHazardConfirmation(["private", "tollway"], texts);
 
   expect(request).toEqual({
     confirmLabel: "editing.routeHazardConfirm",
-    description: enStrings.editing.routeHazardDescription(hazards),
+    description: [
+      enStrings.editing.routeHazards.private.sentence,
+      enStrings.editing.routeHazards.tollway.sentence,
+      enStrings.editing.routeHazardClosing,
+    ].join(" "),
     descriptionLabel: "editing.routeHazardDescription",
-    input: { hazards: ["restrictedAccess", "tollway"] },
+    input: { hazards: ["private", "tollway"] },
     name: "studio.segment.route.hazard",
     titleLabel: "editing.routeHazardTitle",
     tone: "cautionary",
-    values: { hazards },
+    // The codes, so a confirm gate builds the words in its own reader's language.
+    values: { hazards: "private,tollway" },
   });
 });
 
-test("a single hazard is named alone", () => {
-  expect(routeHazardConfirmation(["tollway"], texts).values).toEqual({ hazards: "a tollway" });
+test.each([
+  ["forbidden", "Route through a closed way", "closed to everyone"],
+  ["private", "Route through private land", "its owner and their guests"],
+  ["permit", "Route needs a permit", "holders of a permit"],
+  ["service", "Route through a service way", "premises along it"],
+  ["local-access", "Route through a local-access way", "residents, customers or deliveries"],
+  ["restricted", "Route through a restricted way", "does not say to whom"],
+  ["tollway", "Route through a tollway", "charges a toll"],
+] as const)("a %s way is titled and told as one", (hazard, title, whoFor) => {
+  const request = routeHazardConfirmation([hazard], texts);
+
+  expect(request.values).toEqual({ hazards: hazard });
+  expect(request.description).toContain(whoFor);
+  expect(request.description.endsWith(enStrings.editing.routeHazardClosing)).toBe(true);
+  expect(enStrings.editing.routeHazards[hazard].title).toBe(title);
 });

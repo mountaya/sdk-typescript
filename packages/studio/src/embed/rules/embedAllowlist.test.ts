@@ -25,6 +25,7 @@ const defaultProps: EmbeddedStudioDefaultProps = {
   segments_color: "",
   terrain: "topo",
   terrain_variant: "light",
+  with_access_restrictions: true,
   with_collection_itineraries: true,
   with_collection_zones: true,
   with_directions_control: true,

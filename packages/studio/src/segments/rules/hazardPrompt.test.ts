@@ -22,9 +22,9 @@ test("concurrent asks about the same hazard set raise ONE dialog", async () => {
   const ask = vi.fn(() => pending.promise);
   const gate = createHazardPromptGate(ask);
 
-  const first = gate(["restrictedAccess"]);
-  const second = gate(["restrictedAccess"]);
-  const third = gate(["restrictedAccess"]);
+  const first = gate(["private"]);
+  const second = gate(["private"]);
+  const third = gate(["private"]);
 
   expect(ask).toHaveBeenCalledTimes(1);
 
@@ -40,8 +40,8 @@ test("the hazard set's ORDER does not open a second dialog", async () => {
   const ask = vi.fn(() => pending.promise);
   const gate = createHazardPromptGate(ask);
 
-  const first = gate(["restrictedAccess", "tollway"]);
-  const second = gate(["tollway", "restrictedAccess"]);
+  const first = gate(["private", "tollway"]);
+  const second = gate(["tollway", "private"]);
 
   // One question, however the router happened to order the pair.
   expect(ask).toHaveBeenCalledTimes(1);
@@ -60,14 +60,14 @@ test("a DIFFERENT hazard set gets its own dialog", async () => {
   });
   const gate = createHazardPromptGate(ask);
 
-  const restricted = gate(["restrictedAccess"]);
+  const restricted = gate(["private"]);
   const toll = gate(["tollway"]);
 
   // Two questions the user has not been asked are two dialogs; collapsing them would answer
   // one of them on the other's behalf.
   expect(ask).toHaveBeenCalledTimes(2);
 
-  answers.get("restrictedAccess")?.resolve(true);
+  answers.get("private")?.resolve(true);
   answers.get("tollway")?.resolve(false);
   await expect(restricted).resolves.toBe(true);
   await expect(toll).resolves.toBe(false);

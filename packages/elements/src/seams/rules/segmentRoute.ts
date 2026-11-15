@@ -13,7 +13,7 @@
 
 import type { LineString, Position } from "geojson";
 
-import type { SurfaceType, TrailDifficultyType, WayType } from "@mountaya/client";
+import type { RoadAccessInfo, SurfaceType, TrailDifficultyType, WayType } from "@mountaya/client";
 
 import type { IndexedInfo } from "../../profile/rules/routeProfile.js";
 
@@ -65,13 +65,15 @@ export interface SegmentRouteElevation {
 /**
  * SegmentRoute is the routed result a {@link SegmentRouteFn} returns for a set of vias: the
  * routed line geometry an engine renders plus its distance (meters) and duration (seconds),
- * and, when the router computed them, the elevation summary and the surface/way-type/slope
- * analysis.
+ * and, when the router computed them, the elevation summary, the surface/way-type/slope
+ * analysis and the restricted stretches the line follows.
  *
- * The renderer reads only the geometry and the metrics; the optional blocks ride the same
- * response so a live elevation panel can project them onto the segment shape while the edit is
- * open, without a second round trip. The authoritative analysis still rides the whole-itinerary
- * refetch on commit, so the live values are a preview and not a persist source.
+ * The renderer reads the geometry, the metrics and the restricted stretches, which it stripes
+ * over the live line as the itinerary's tiles stripe them over a saved one; the other optional
+ * blocks ride the same response so a live elevation panel can project them onto the segment
+ * shape while the edit is open, without a second round trip. The authoritative analysis still
+ * rides the whole-itinerary refetch on commit, so the live values are a preview and not a
+ * persist source.
  *
  * One value crosses this whole seam: the router computes it, the engine renders it, and the
  * elevation panel projects it onto the segment. So it is declared once, here, beside the engine
@@ -84,6 +86,13 @@ export interface SegmentRoute {
   duration: number;
   elevation?: SegmentRouteElevation | undefined;
   geometry: LineString;
+  /**
+   * The stretches of the line that follow a way restricting who may pass, in the shape a
+   * segment's `road_access_info` takes: each an inclusive window into the line's coordinates and
+   * the raw access values tagged on it, which the renderer groups into the kind it shows.
+   * Undefined when the router reports none, which draws no stretch.
+   */
+  roadAccessInfo?: readonly RoadAccessInfo[] | undefined;
 }
 
 /**

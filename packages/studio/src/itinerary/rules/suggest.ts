@@ -502,6 +502,7 @@ export const suggestionCandidateToView = (candidate: SuggestionCandidate): Itine
     name: "",
     position: 0,
     revision: 0,
+    road_access_info: null,
     slope_info: [],
     speed: null,
     speed_info: [],

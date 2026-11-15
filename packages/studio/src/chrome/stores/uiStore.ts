@@ -89,6 +89,12 @@ import {
   directionsInitialState,
 } from "../../segments/stores/directions.js";
 import {
+  createRoadAccessDialogSlice,
+  type RoadAccessDialogSliceActions,
+  type RoadAccessDialogSliceState,
+  roadAccessDialogInitialState,
+} from "../../segments/stores/roadAccessDialog.js";
+import {
   createSegmentEditSlice,
   type SegmentEditSliceActions,
   type SegmentEditSliceState,
@@ -173,6 +179,7 @@ export interface UiState
     ItineraryDuplicateSliceState,
     ItinerarySliceState,
     LayersSliceState,
+    RoadAccessDialogSliceState,
     SearchSliceState,
     SegmentEditSliceState,
     SegmentGroupEditSliceState,
@@ -205,6 +212,7 @@ export interface UiActions
     ItineraryDuplicateSliceActions,
     ItinerarySliceActions,
     LayersSliceActions,
+    RoadAccessDialogSliceActions,
     SearchSliceActions,
     SegmentEditSliceActions,
     SegmentGroupEditSliceActions,
@@ -235,6 +243,7 @@ const initialState: UiState = {
   ...itineraryDuplicateInitialState,
   ...itineraryInitialState,
   ...layersInitialState,
+  ...roadAccessDialogInitialState,
   ...searchInitialState,
   ...segmentEditInitialState,
   ...segmentGroupEditInitialState,
@@ -306,6 +315,7 @@ export const createUiStore = (overrides?: Partial<UiState>) =>
       ...createItineraryDuplicateSlice(set, get, store),
       ...createItinerarySlice(set, get, store),
       ...createLayersSlice(set, get, store),
+      ...createRoadAccessDialogSlice(set, get, store),
       ...createSearchSlice(set, get, store),
       ...createSegmentEditSlice(set, get, store),
       ...createSegmentGroupEditSlice(set, get, store),

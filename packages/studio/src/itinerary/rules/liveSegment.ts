@@ -12,6 +12,7 @@ import type {
   WayType as DataWayType,
   ElevationSummary,
   GeometryAnalysis,
+  RouteAdvisories,
   SlopeInfo,
   SpeedInfo,
   SurfaceInfo,
@@ -215,10 +216,10 @@ export const liveSegmentRouteElevationSchema = z.object({
 /**
  * LiveSegmentRoute is the renderer-free shape buildLiveSegment projects onto a segment: the 3D
  * routed line (lng/lat/elevation), the route distance and duration (meters/seconds), and, when
- * the router computed them, the elevation summary and the surface/way-type/slope analysis. It
- * mirrors `SegmentRoute` of `@mountaya/elements/seams`: the directions engine emits a
- * SegmentRoute, and the hook hands it through here as a LiveSegmentRoute to project onto the
- * panel's ItinerarySegment.
+ * the router computed them, the elevation summary, the surface/way-type/slope analysis and the
+ * restricted stretches the line follows. It mirrors `SegmentRoute` of `@mountaya/elements/seams`:
+ * the directions engine emits a SegmentRoute, and the hook hands it through here as a
+ * LiveSegmentRoute to project onto the panel's ItinerarySegment.
  */
 export interface LiveSegmentRoute {
   analysis?: LiveSegmentRouteAnalysis | undefined;
@@ -226,6 +227,12 @@ export interface LiveSegmentRoute {
   duration: number;
   elevation?: LiveSegmentRouteElevation | undefined;
   geometry: LineString;
+  /**
+   * The stretches of the line that follow a way restricting who may pass, in the shape a
+   * segment's `road_access_info` takes: an inclusive window into the line's coordinates and the
+   * access values tagged on it, in the REST spelling. Undefined when the router reports none.
+   */
+  roadAccessInfo?: readonly RestSchema.RoadAccessInfo[] | undefined;
 }
 
 /**
@@ -442,6 +449,47 @@ export const toRestTrailDifficulty = (value: DataTrailDifficultyType): TrailDiff
   dataToRestTrailDifficulty[value];
 
 /**
+ * dataToRestRoadAccess maps each Data-API access restriction to the REST `road_access_info`
+ * value a persisted segment carries (SCREAMING → lower case). An exhaustive Record keyed on the
+ * generated Data-API enum and valued in the generated REST one, so a member added or dropped on
+ * either side fails the type check.
+ */
+const dataToRestRoadAccess: Record<
+  DataSchema.RoadAccessRestrictionType,
+  RestSchema.RoadAccessRestrictionType
+> = {
+  AGRICULTURAL: "agricultural",
+  CUSTOMERS: "customers",
+  DELIVERY: "delivery",
+  DESTINATION: "destination",
+  FORESTRY: "forestry",
+  NO: "no",
+  PERMISSIVE: "permissive",
+  PERMIT: "permit",
+  PRIVATE: "private",
+  RESTRICTED: "restricted",
+  SERVICE: "service",
+  UNKNOWN: "unknown",
+};
+
+/**
+ * graphqlRoadAccessToInfo projects the stretches a Data-API advisory block reports over a
+ * restricted way onto the `road_access_info` shape a persisted segment carries: snake_case
+ * indexes, and every access value in the REST spelling. Every stretch is carried, the permissive,
+ * agricultural and forestry ones included, as the persisted segment carries them: what a stretch
+ * is shown as is decided where it is shown, by `roadAccessKindOf` of `@mountaya/elements/data`.
+ *
+ * @param advisories - The advisory block of a routed or analysed line.
+ * @returns The stretches, in the order the block lists them.
+ */
+export const graphqlRoadAccessToInfo = (advisories: RouteAdvisories): RestSchema.RoadAccessInfo[] =>
+  advisories.roadAccessInfo.map((info) => ({
+    from_index: info.fromIndex,
+    to_index: info.toIndex,
+    values: info.values.map((value) => dataToRestRoadAccess[value]),
+  }));
+
+/**
  * toAnalysisEntries maps a list of Data-API indexed-info entries into the
  * coordinate-index-ranged shape the segment analysis arrays carry: snake_case
  * indices and a (string-)enum value normalized to the REST vocabulary. The
@@ -527,8 +575,9 @@ export const routeLineOf = (geometry: Geometry): LineString => {
  * summary and the surface/way-type/slope/trail-difficulty analysis, normalized to the snake_case
  * indices + REST-vocabulary values the persisted segment carries so the projection lands without
  * a second translation. The elevation/analysis blocks stay optional: a 2D-only response leaves
- * them undefined, which buildLiveSegment renders as the base segment's own values. It is the
- * shared wire→live-route conversion the segment editor's directions routing and the suggest
+ * them undefined, which buildLiveSegment renders as the base segment's own values. The restricted
+ * stretches ride the analysis block's advisories, so a route with no analysis carries none. It is
+ * the shared wire→live-route conversion the segment editor's directions routing and the suggest
  * start-from both reuse, so the two cannot drift.
  */
 export const graphqlRouteToLiveRoute = (itinerary: GraphqlRouteShape): LiveSegmentRoute => ({
@@ -537,14 +586,19 @@ export const graphqlRouteToLiveRoute = (itinerary: GraphqlRouteShape): LiveSegme
   duration: itinerary.duration,
   elevation: itinerary.elevation ? graphqlElevationToSummary(itinerary.elevation) : undefined,
   geometry: itinerary.geometry,
+  roadAccessInfo: itinerary.analysis
+    ? graphqlRoadAccessToInfo(itinerary.analysis.advisories)
+    : undefined,
 });
 
 /**
  * overlayRouteAnalysis overlays a route's elevation summary + surface/way-type/
- * slope/trail-difficulty/speed analysis onto a base segment, the field-by-field projection
- * buildLiveSegment and the suggestion-candidate view share. A missing elevation
- * block keeps the base values (the persisted summary survives a 2D-only routed
- * response); a missing analysis block keeps the base analysis bands. It does NOT
+ * slope/trail-difficulty/speed analysis and its restricted stretches onto a base segment, the
+ * field-by-field projection buildLiveSegment and the suggestion-candidate view share. A missing
+ * elevation block keeps the base values (the persisted summary survives a 2D-only routed
+ * response); a missing analysis block keeps the base analysis bands. Missing stretches read as
+ * not analysed (`road_access_info: null`): a stretch is a window of indexes into one line, so the
+ * base's own would point into a geometry the route has replaced. It does NOT
  * touch the geometry or the distance/duration metrics: those vary by caller (a
  * live edit overlays the routed line, the candidate view keeps the candidate
  * geometry), so each caller spreads the result and sets them itself.
@@ -554,6 +608,7 @@ export const overlayRouteAnalysis = (
   itinerary: {
     analysis?: LiveSegmentRouteAnalysis | undefined;
     elevation?: LiveSegmentRouteElevation | undefined;
+    roadAccessInfo?: readonly RestSchema.RoadAccessInfo[] | undefined;
   },
 ): ItinerarySegment => ({
   ...base,
@@ -563,6 +618,7 @@ export const overlayRouteAnalysis = (
   descent: itinerary.elevation?.descent ?? base.descent,
   gradient_max: itinerary.elevation?.gradientMax ?? base.gradient_max,
   gradient_min: itinerary.elevation?.gradientMin ?? base.gradient_min,
+  road_access_info: itinerary.roadAccessInfo ? [...itinerary.roadAccessInfo] : null,
   slope_info: itinerary.analysis?.slopeInfo ?? base.slope_info,
   speed_info: itinerary.analysis?.speedInfo ?? base.speed_info,
   surface_info: itinerary.analysis?.surfaceInfo ?? base.surface_info,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 
+import { ROAD_ACCESS_KINDS } from "@mountaya/elements/data";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 
 import type { ActivitySlug, RouteHazard } from "../../data/rules/dataTypes.js";
@@ -53,18 +54,17 @@ describe("the activity vocabulary", () => {
 });
 
 describe("the route advisory vocabulary", () => {
-  it("is the Data API's hazard enum in the advisory block's spelling", () => {
-    // The pin the doc comment promises. The two are the same set of hazards written twice
-    // (SCREAMING on the enum an `avoid` input takes, camelCase on the booleans a computed route
-    // carries), and only the second is what this module reads. Deriving one from the other by
-    // hand is what would drift, so the correspondence is asserted as a transformation.
-    const screamed = routeAdvisorySchema.options.map((advisory) =>
-      advisory.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase(),
-    );
+  it("tells each of the Data API's hazards, and nothing else", () => {
+    // The pin the doc comment promises. Each hazard of the wire is told by the advisories it
+    // maps to: a restricted way by the kind of its restriction, a tollway as one. The record is
+    // keyed by the wire's own enum, so a hazard the wire gains is a missing key here and fails
+    // the type-check rather than going unraised.
+    const toldAs = {
+      RESTRICTED_ACCESS: ROAD_ACCESS_KINDS,
+      TOLLWAY: ["tollway"],
+    } satisfies Record<RouteHazard, readonly string[]>;
 
-    expect(screamed.sort()).toEqual(
-      (["RESTRICTED_ACCESS", "TOLLWAY"] satisfies RouteHazard[]).sort(),
-    );
+    expect(Object.values(toldAs).flat()).toEqual(routeAdvisorySchema.options);
   });
 });
 

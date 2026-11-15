@@ -878,6 +878,7 @@ const draftSegmentToItinerary = (segment: ItineraryDraftSegment): ItinerarySegme
     name: segment.name,
     position: 0,
     revision: 0,
+    road_access_info: null,
     slope_info: [],
     speed: segment.speed,
     speed_info: [],

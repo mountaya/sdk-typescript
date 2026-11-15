@@ -363,12 +363,43 @@ Réessayez une fois la modification terminée.`,
       y: "Y",
       z: "Z",
     },
-    routeHazardDescription: (hazards: string): string =>
-      `Cet itinéraire passe par ${hazards}. Ajoutez quand même le point, ou placez-le ailleurs pour le contourner.`,
+    routeHazardClosing: "Ajoutez quand même le point, ou placez-le ailleurs pour le contourner.",
     routeHazardConfirm: "Utiliser cet itinéraire",
-    routeHazardRestrictedAccess: "une voie à accès réglementé",
-    routeHazardTitle: "Passage par une voie réglementée",
-    routeHazardTollway: "une voie à péage",
+    routeHazards: {
+      forbidden: {
+        sentence: "Cet itinéraire passe par une voie fermée à tous.",
+        title: "Passage par une voie interdite",
+      },
+      "local-access": {
+        sentence:
+          "Cet itinéraire passe par une voie réservée aux personnes qui se rendent sur place, comme les riverains, les clients ou les livraisons.",
+        title: "Passage par une voie de desserte",
+      },
+      permit: {
+        sentence: "Cet itinéraire passe par une voie réservée aux titulaires d'une autorisation.",
+        title: "Passage soumis à autorisation",
+      },
+      private: {
+        sentence:
+          "Cet itinéraire passe par une voie privée, réservée à son propriétaire et à ses invités.",
+        title: "Passage par une voie privée",
+      },
+      restricted: {
+        sentence:
+          "Cet itinéraire passe par une voie à accès réglementé, sans que la carte précise pour qui.",
+        title: "Passage par une voie réglementée",
+      },
+      service: {
+        sentence:
+          "Cet itinéraire passe par une voie de service, réservée à l'accès et à l'entretien des propriétés qui la bordent.",
+        title: "Passage par une voie de service",
+      },
+      tollway: {
+        sentence: "Cet itinéraire passe par une voie à péage.",
+        title: "Passage par une voie à péage",
+      },
+    },
+    routeHazardsTitle: "Passage par des voies réglementées",
     segmentAddPoint: "Cliquez pour ajouter un point",
     segmentEditBeginFailed: "Ce segment n'a pas pu être ouvert pour l'édition.",
     segmentFinishHint: "Entrée pour enregistrer, Échap pour annuler",
@@ -457,6 +488,7 @@ Réessayez une fois la modification terminée.`,
       segments_color_placeholder: "Chaque segment garde sa couleur",
       terrain: "Terrain",
       terrain_variant: "Teinte de la carte",
+      with_access_restrictions: "Restrictions d'accès",
       with_directions_control: "Bouton de directions",
       with_download_control: "Bouton de téléchargement",
       with_navigation_control: "Boutons de zoom",
@@ -471,6 +503,8 @@ Réessayez une fois la modification terminée.`,
       with_terrains: "Terrains",
     },
     fieldsDesc: {
+      with_access_restrictions:
+        "Afficher les tronçons d'un itinéraire fermés ou réglementés, avec leur icône d'avertissement.",
       with_directions_control: "Laisser imprimer les directions du parcours.",
       with_download_control: "Laisser télécharger l'itinéraire.",
       with_navigation_control: "Afficher les boutons de zoom et la boussole.",
@@ -1303,6 +1337,41 @@ Réessayez une fois la modification terminée.`,
       failed: "Cette zone n'a pas pu être publiée.",
       personalHint: "Seules les zones d'une organisation peuvent être publiées.",
       unpublish: "Dépublier la zone",
+    },
+  },
+  roadAccess: {
+    caution:
+      "L'accès provient des données de la carte et peut être périmé. Suivez la signalisation sur place.",
+    kinds: {
+      forbidden: {
+        sentence: "Ce tronçon de l'itinéraire passe par une voie fermée à tous.",
+        title: "Voie interdite",
+      },
+      "local-access": {
+        sentence:
+          "Ce tronçon de l'itinéraire passe par une voie réservée aux personnes qui se rendent sur place, comme les riverains, les clients ou les livraisons.",
+        title: "Voie de desserte",
+      },
+      permit: {
+        sentence:
+          "Ce tronçon de l'itinéraire passe par une voie réservée aux titulaires d'une autorisation.",
+        title: "Autorisation requise",
+      },
+      private: {
+        sentence:
+          "Ce tronçon de l'itinéraire passe par une voie privée, réservée à son propriétaire et à ses invités.",
+        title: "Voie privée",
+      },
+      restricted: {
+        sentence:
+          "Ce tronçon de l'itinéraire passe par une voie à accès réglementé, sans que la carte précise pour qui.",
+        title: "Voie réglementée",
+      },
+      service: {
+        sentence:
+          "Ce tronçon de l'itinéraire passe par une voie de service, réservée à l'accès et à l'entretien des propriétés qui la bordent.",
+        title: "Voie de service",
+      },
     },
   },
   search: {

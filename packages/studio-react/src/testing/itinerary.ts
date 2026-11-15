@@ -126,6 +126,7 @@ export const makeLineSegment = ({
     name: "Segment",
     position: 0,
     revision: 1,
+    road_access_info: null,
     slope_info: [],
     speed: null,
     speed_info: [],

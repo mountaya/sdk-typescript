@@ -562,6 +562,7 @@ test("studio.itinerary.segment.setSpeed writes through to REST and patches the a
         name: "seg-a",
         position: 0,
         revision: 1,
+        road_access_info: null,
         slope_info: [],
         speed: 5,
         start_at: null,

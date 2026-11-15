@@ -346,12 +346,51 @@ Try again when they're done.`,
       y: "Y",
       z: "Z",
     },
-    routeHazardDescription: (hazards: string): string =>
-      `This route goes through ${hazards}. Add the point anyway, or place it elsewhere to route around.`,
+    /**
+     * The line the route-hazard prompt's body closes on, after the sentence of each hazard the
+     * route crosses.
+     */
+    routeHazardClosing: "Add the point anyway, or place it elsewhere to route around.",
     routeHazardConfirm: "Use this route",
-    routeHazardRestrictedAccess: "an access-restricted way",
-    routeHazardTitle: "Route through a restricted way",
-    routeHazardTollway: "a tollway",
+    /**
+     * Each hazard a route can cross, as the route-hazard prompt tells it: the prompt's title when
+     * it is the only kind the route crosses, and the sentence saying who the way is for.
+     */
+    routeHazards: {
+      forbidden: {
+        sentence: "This route goes through a way closed to everyone.",
+        title: "Route through a closed way",
+      },
+      "local-access": {
+        sentence:
+          "This route goes through a way open only to people going to a place on it, such as residents, customers or deliveries.",
+        title: "Route through a local-access way",
+      },
+      permit: {
+        sentence: "This route goes through a way open only to holders of a permit.",
+        title: "Route needs a permit",
+      },
+      private: {
+        sentence: "This route goes through private land, open only to its owner and their guests.",
+        title: "Route through private land",
+      },
+      restricted: {
+        sentence:
+          "This route goes through a way whose access is restricted, though the map does not say to whom.",
+        title: "Route through a restricted way",
+      },
+      service: {
+        sentence:
+          "This route goes through a service way, meant for reaching or maintaining the premises along it.",
+        title: "Route through a service way",
+      },
+      tollway: {
+        sentence: "This route goes through a way that charges a toll.",
+        title: "Route through a tollway",
+      },
+    },
+    /** The route-hazard prompt's title when the route crosses more than one kind of hazard. */
+    routeHazardsTitle: "Route through restricted ways",
     segmentAddPoint: "Click to add the next point",
     segmentEditBeginFailed: "This segment could not be opened for editing.",
     segmentFinishHint: "Press Enter to save, Esc to cancel",
@@ -443,6 +482,7 @@ Try again when they're done.`,
       segments_color_placeholder: "Each segment keeps its own color",
       terrain: "Terrain",
       terrain_variant: "Map tint",
+      with_access_restrictions: "Access restrictions",
       with_directions_control: "Directions button",
       with_download_control: "Download button",
       with_navigation_control: "Zoom buttons",
@@ -457,6 +497,8 @@ Try again when they're done.`,
       with_terrains: "Terrains",
     },
     fieldsDesc: {
+      with_access_restrictions:
+        "Show the stretches of a route closed or restricted to the public, with their warning icon.",
       with_directions_control: "Let viewers print the route directions.",
       with_download_control: "Let viewers download the itinerary.",
       with_navigation_control: "Show the zoom buttons and the compass.",
@@ -1365,6 +1407,44 @@ Try again when they're done.`,
       failed: "This zone could not be published.",
       personalHint: "Only an organization's zones can be published.",
       unpublish: "Unpublish zone",
+    },
+  },
+  roadAccess: {
+    /** The note under every kind: where the access comes from, and what to trust over it. */
+    caution: "Access comes from map data and may be out of date. Follow the signs on the ground.",
+    /**
+     * Each kind of restricted stretch the map draws, as the dialog opened from its warning icon
+     * tells it: the title, and the sentence saying who the way is open to.
+     */
+    kinds: {
+      forbidden: {
+        sentence: "This stretch of the route goes through a way closed to everyone.",
+        title: "Closed way",
+      },
+      "local-access": {
+        sentence:
+          "This stretch of the route goes through a way open only to people going to a place on it, such as residents, customers or deliveries.",
+        title: "Local-access way",
+      },
+      permit: {
+        sentence: "This stretch of the route goes through a way open only to holders of a permit.",
+        title: "Permit required",
+      },
+      private: {
+        sentence:
+          "This stretch of the route goes through private land, open only to its owner and their guests.",
+        title: "Private land",
+      },
+      restricted: {
+        sentence:
+          "This stretch of the route goes through a way whose access is restricted, though the map does not say to whom.",
+        title: "Restricted way",
+      },
+      service: {
+        sentence:
+          "This stretch of the route goes through a service way, meant for reaching or maintaining the premises along it.",
+        title: "Service way",
+      },
     },
   },
   search: {

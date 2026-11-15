@@ -594,9 +594,10 @@ test("a route's hazard is asked about once per question, and not again once acce
   await Promise.all([first, second]);
 
   expect(confirm.mock.calls[0]?.[0]).toMatchObject({
-    description: editing.routeHazardDescription(editing.routeHazardTollway),
+    description: `${editing.routeHazards.tollway.sentence} ${editing.routeHazardClosing}`,
     name: "studio.segment.route.hazard",
     tone: "cautionary",
+    values: { hazards: "tollway" },
   });
   // The answer is the session's, so the same hazard on a later placement is not asked again.
   expect(store.getState().segmentEditSession?.acknowledgedRouteHazards).not.toEqual([]);

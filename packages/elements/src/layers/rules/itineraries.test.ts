@@ -10,8 +10,13 @@ import {
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_LINE_WIDTH_STOPS,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
   isItineraryCasingLayer,
   itineraryLineLayout,
+  roadAccessIconLayerId,
+  roadAccessIconLayerIdOf,
+  roadAccessLineLayerOf,
+  roadAccessStripeLayerId,
 } from "./itineraries.js";
 
 /**
@@ -102,4 +107,34 @@ test("isItineraryCasingLayer matches the suffix at the end only", () => {
   // out of the colour and dash folds: an itinerary that silently renders white and solid.
   expect(isItineraryCasingLayer({ id: `${ITINERARY_CASING_LAYER_SUFFIX}-itinerary` })).toBe(false);
   expect(isItineraryCasingLayer({ id: `a${ITINERARY_CASING_LAYER_SUFFIX}b` })).toBe(false);
+});
+
+test("the restricted stretches are drawn beside a source's first line layer that is no casing", () => {
+  const casing = {
+    id: `a${ITINERARY_CASING_LAYER_SUFFIX}`,
+    source_layer: ITINERARY_LINE_SOURCE_LAYER,
+    type: "line",
+  };
+  const solid = { id: "a", source_layer: ITINERARY_LINE_SOURCE_LAYER, type: "line" };
+  const dashed = { id: "b", source_layer: ITINERARY_LINE_SOURCE_LAYER, type: "line" };
+  const points = { id: "p", source_layer: ITINERARY_POINT_SOURCE_LAYER, type: "symbol" };
+
+  expect(roadAccessLineLayerOf({ layers: [points, casing, solid, dashed] })).toBe(solid);
+  expect(roadAccessStripeLayerId("a")).not.toBe(roadAccessIconLayerId("a"));
+});
+
+test("roadAccessIconLayerIdOf names the icon layer a map draws beside the source's line, or none", () => {
+  const solid = { id: "a", source_layer: ITINERARY_LINE_SOURCE_LAYER, type: "line" };
+  const points = { id: "p", source_layer: ITINERARY_POINT_SOURCE_LAYER, type: "symbol" };
+
+  expect(roadAccessIconLayerIdOf({ layers: [points, solid] })).toBe(roadAccessIconLayerId("a"));
+  // A source that draws no itinerary line draws no restricted stretch, and has no icon layer.
+  expect(roadAccessIconLayerIdOf({ layers: [points] })).toBeNull();
+  expect(roadAccessIconLayerIdOf({ layers: [] })).toBeNull();
+  // The stretches are their own source-layer, which no layer of the specification draws.
+  expect(
+    roadAccessIconLayerIdOf({
+      layers: [{ id: "r", source_layer: ITINERARY_RESTRICTION_SOURCE_LAYER, type: "line" }],
+    }),
+  ).toBeNull();
 });

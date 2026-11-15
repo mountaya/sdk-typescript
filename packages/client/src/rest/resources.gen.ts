@@ -216,6 +216,8 @@ export type {
   ResponseMetadataPostItinerary,
   ResponseMetadataPostOrganizationInvitation,
   ResponseMetadataPostZone,
+  RoadAccessInfo,
+  RoadAccessRestrictionType,
   SegmentConvertParams,
   SegmentCreateParams,
   SegmentGroupCreateParams,

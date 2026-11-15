@@ -163,6 +163,13 @@ export interface MapPointerMove {
 export interface FeatureHit {
   id: string | number | null;
   properties: Record<string, string | number | boolean | null>;
+  /**
+   * The vector source-layer the feature was drawn from (`itinerary_lines`, `itinerary_points`,
+   * `itinerary_restrictions`), so a subscription over layers that draw several of them tells
+   * the features apart by what the tiles state they are. Absent for a feature of a GeoJSON
+   * source, which has no source-layer.
+   */
+  sourceLayer?: string | undefined;
 }
 
 /**
@@ -1754,6 +1761,18 @@ export interface MapClient {
    * marker sprite id, and an unchanged value is a no-op.
    */
   setItinerarySegmentColor: (color: string | null) => void;
+  /**
+   * setAccessRestrictionsVisibility shows or hides the restricted stretches of every itinerary the
+   * map draws from its tiles: the stripes over a route where its access is restricted, and their
+   * warning icons. A hidden icon answers no click.
+   *
+   * This is the embedded studio's `with_access_restrictions`: a publisher may draw their routes
+   * without the warnings, while the studio and a shared view always draw them. The choice is kept
+   * across a base-map switch, the layers stay in the style while hidden so showing them again
+   * fetches nothing, and an unchanged value is a no-op. The stretches of a segment under edit are
+   * the edit's, and are drawn whatever this says.
+   */
+  setAccessRestrictionsVisibility: (visible: boolean) => void;
   /**
    * setActiveItinerarySegments registers the LineString coordinate arrays the waypoint magnet
    * snaps onto (the active itinerary's segment geometries), so a click near one of them lands the

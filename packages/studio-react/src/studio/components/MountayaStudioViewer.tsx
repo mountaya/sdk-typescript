@@ -74,6 +74,16 @@ const LazyWaypointDetailsModal = lazy(() =>
 );
 
 /**
+ * LazyRoadAccessModal is the dialog a restricted stretch's warning icon opens, code-split behind
+ * the flag that opens it: a reader who never clicks a warning never downloads it.
+ */
+const LazyRoadAccessModal = lazy(() =>
+  import("../../itinerary/components/RoadAccessModal.js").then((module) => ({
+    default: module.RoadAccessModal,
+  })),
+);
+
+/**
  * LazyExportModal is the export dialog, code-split behind the flag that opens it: an embed whose
  * visitor never downloads the itinerary never requests the dialog. Named apart from the
  * component it loads, as every lazy mount here is.
@@ -722,6 +732,7 @@ const ViewerDialogs = ({
 }: ViewerDialogsProps): ReactElement => {
   const exportOpen = useUiStore((state) => state.exportTarget !== null);
   const waypointDetailsOpen = useUiStore((state) => state.waypointDetailsDialog !== null);
+  const roadAccessOpen = useUiStore((state) => state.roadAccessDialog !== null);
   const contextMenuOpen = useUiStore((state) => state.contextMenu !== null);
 
   return (
@@ -734,6 +745,11 @@ const ViewerDialogs = ({
       {waypointDetailsOpen ? (
         <Suspense fallback={null}>
           <LazyWaypointDetailsModal />
+        </Suspense>
+      ) : null}
+      {roadAccessOpen ? (
+        <Suspense fallback={null}>
+          <LazyRoadAccessModal />
         </Suspense>
       ) : null}
       {contextMenuOpen ? (

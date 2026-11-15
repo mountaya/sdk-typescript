@@ -11,6 +11,7 @@ import {
   type RouteAdvisory,
   type RouteHazardMemo,
 } from "../../itinerary/rules/routing.js";
+import { HAZARD_CODE_SEPARATOR, routeHazardBody } from "../../strings/rules/routeHazardCopy.js";
 import type { SegmentEditSession } from "../stores/segmentEdit.js";
 
 /**
@@ -85,35 +86,45 @@ export const buildSegmentEditOptions = (
 
 /**
  * RouteHazardPromptTexts are the words the route-hazard prompt is written in, resolved once per
- * language: the sentence, and how it names each hazard.
+ * language: how it tells each hazard, its title for several, and the line its body closes on.
  */
 export interface RouteHazardPromptTexts {
-  /** The prompt's sentence, handed the hazards it names, in these words and joined. */
-  readonly description: (hazards: string) => string;
-  /** How the sentence names an access-restricted way. */
-  readonly restrictedAccess: string;
-  /** How the sentence names a tollway. */
-  readonly tollway: string;
+  /** The line the prompt's body closes on, after the sentence of each hazard it names. */
+  readonly closing: string;
+  /**
+   * Each hazard a route can cross: the prompt's title when it is the only kind the route
+   * crosses, and the sentence its body tells it in, saying who the way is for.
+   */
+  readonly hazards: Readonly<
+    Record<RouteAdvisory, { readonly sentence: string; readonly title: string }>
+  >;
+  /** The prompt's title when the route crosses more than one kind of hazard. */
+  readonly severalTitle: string;
 }
 
 /**
  * routeHazardConfirmation is the question a confirm gate is asked when a routed segment crosses a
  * hazard the session has not accepted: whether to adopt the line anyway.
  *
- * The hazards are named in the order given and joined with a comma, which is also the `hazards`
- * value the studio's `editing.routeHazard*` copy interpolates. The tone is `cautionary`: nothing is
- * lost, but the line may cross a way the person is not allowed on. It is a question rather than a
- * tool's confirmation policy because whether to ask depends on the route that came back.
+ * The prompt is titled by the one kind of hazard the route crosses (a private way, a tollway), or
+ * by the title for several kinds, and its body tells each hazard in its own sentence, in the order
+ * given, then closes on what the reader can do. The request carries the hazards as their codes,
+ * joined with a comma, under the `hazards` value the studio's `editing.routeHazard*` labels read,
+ * so a confirm gate builds the title and the body in its own reader's language; `description`
+ * holds the body in the words given here, for a gate that resolves no label. The tone is
+ * `cautionary`: nothing is lost, but the line may cross a way the person is not allowed on. It is
+ * a question rather than a tool's confirmation policy because whether to ask depends on the route
+ * that came back.
  *
  * @example
  * ```ts
  * declare const strings: StudioStrings;
  *
  * const approved = await ctx.confirm?.(
- *   routeHazardConfirmation(["tollway"], {
- *     description: strings.editing.routeHazardDescription,
- *     restrictedAccess: strings.editing.routeHazardRestrictedAccess,
- *     tollway: strings.editing.routeHazardTollway,
+ *   routeHazardConfirmation(["private"], {
+ *     closing: strings.editing.routeHazardClosing,
+ *     hazards: strings.editing.routeHazards,
+ *     severalTitle: strings.editing.routeHazardsTitle,
  *   }),
  * );
  * ```
@@ -121,23 +132,13 @@ export interface RouteHazardPromptTexts {
 export const routeHazardConfirmation = (
   hazards: readonly RouteAdvisory[],
   texts: RouteHazardPromptTexts,
-): ConfirmationRequest => {
-  // Keyed by the advisory itself, so a hazard the wire adds is a missing key here rather than a
-  // sentence that names the wrong way.
-  const nouns = {
-    restrictedAccess: texts.restrictedAccess,
-    tollway: texts.tollway,
-  } satisfies Record<RouteAdvisory, string>;
-  const named = hazards.map((hazard) => nouns[hazard]).join(", ");
-
-  return {
-    confirmLabel: "editing.routeHazardConfirm",
-    description: texts.description(named),
-    descriptionLabel: "editing.routeHazardDescription",
-    input: { hazards },
-    name: "studio.segment.route.hazard",
-    titleLabel: "editing.routeHazardTitle",
-    tone: "cautionary",
-    values: { hazards: named },
-  };
-};
+): ConfirmationRequest => ({
+  confirmLabel: "editing.routeHazardConfirm",
+  description: routeHazardBody(hazards, texts),
+  descriptionLabel: "editing.routeHazardDescription",
+  input: { hazards },
+  name: "studio.segment.route.hazard",
+  titleLabel: "editing.routeHazardTitle",
+  tone: "cautionary",
+  values: { hazards: hazards.join(HAZARD_CODE_SEPARATOR) },
+});

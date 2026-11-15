@@ -11,7 +11,11 @@
  */
 
 import type { TileLayer } from "../../rules/types.js";
-import { ITINERARY_LINE_SOURCE_LAYER, ITINERARY_POINT_SOURCE_LAYER } from "./itineraries.js";
+import {
+  ITINERARY_LINE_SOURCE_LAYER,
+  ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
+} from "./itineraries.js";
 import { ZONE_FILL_SOURCE_LAYER } from "./zones.js";
 
 /**
@@ -50,8 +54,8 @@ export const poiSourceLayers: ReadonlySet<string> = new Set<string>(POI_SOURCE_L
  * the values are spaced rather than consecutive so a band added between two neighbours takes
  * a number between them instead of renumbering everything above it. A rank is any number, so a
  * consumer's own band is written as the number it sits at:
- * `layerRanks: { my_overlay: LayerRank.ITINERARY_LINE + 5 }` reads the same as `55`, between the
- * itinerary line and its direction indicator.
+ * `layerRanks: { my_overlay: LayerRank.ITINERARY_LINE + 2 }` reads the same as `52`, between the
+ * itinerary line and its restricted stretches.
  *
  * This is the single most valuable convention in the package, because it is the one an
  * integrator would otherwise rediscover as a bug report: layers added in the order the user
@@ -59,7 +63,13 @@ export const poiSourceLayers: ReadonlySet<string> = new Set<string>(POI_SOURCE_L
  *
  * `ZONE` bands the zones overlay (each polygon and its outline) between the Street View
  * coverage and itinerary line ranks, so zones draw above terrain and generic overlays but
- * beneath routed segments and waypoint symbols. `ITINERARY_DIRECTION` bands the synthetic
+ * beneath routed segments and waypoint symbols. `ITINERARY_RESTRICTION` bands the restricted
+ * stretches of a route (the stripes drawn along a stretch that follows a way restricting who may
+ * pass) directly over the itinerary lines they mark, and below the direction indicator, so a
+ * restriction is never painted under the line it qualifies and the arrows still read across it.
+ * A stretch's warning icon takes `ITINERARY_POINT` instead: symbols give way to the symbols
+ * stacked above them, and a warning must not be the one that gives way to a chevron.
+ * `ITINERARY_DIRECTION` bands the synthetic
  * direction indicator (the animated flow line plus the chevron symbols) directly above the
  * itinerary lines, so the arrows and flow draw on top of their own itineraries yet below POIs
  * and waypoint symbols. `STREETVIEW_CORRIDOR` bands the Street View droppable-zone band
@@ -85,6 +95,7 @@ export enum LayerRank {
   STREETVIEW_COVERAGE = 30,
   ZONE = 40,
   ITINERARY_LINE = 50,
+  ITINERARY_RESTRICTION = 55,
   ITINERARY_DIRECTION = 60,
   STREETVIEW_CORRIDOR = 70,
   POI = 80,
@@ -101,6 +112,7 @@ export enum LayerRank {
 type KnownRankedSourceLayer =
   | typeof ITINERARY_LINE_SOURCE_LAYER
   | typeof ITINERARY_POINT_SOURCE_LAYER
+  | typeof ITINERARY_RESTRICTION_SOURCE_LAYER
   | typeof ZONE_FILL_SOURCE_LAYER
   | (typeof POI_SOURCE_LAYER_NAMES)[number];
 
@@ -113,6 +125,7 @@ type KnownRankedSourceLayer =
 const rankByKnownSourceLayer: Record<KnownRankedSourceLayer, LayerRank> = {
   [ITINERARY_LINE_SOURCE_LAYER]: LayerRank.ITINERARY_LINE,
   [ITINERARY_POINT_SOURCE_LAYER]: LayerRank.ITINERARY_POINT,
+  [ITINERARY_RESTRICTION_SOURCE_LAYER]: LayerRank.ITINERARY_RESTRICTION,
   [ZONE_FILL_SOURCE_LAYER]: LayerRank.ZONE,
   parking: LayerRank.POI,
   poi_accommodation: LayerRank.POI,
@@ -127,10 +140,10 @@ const rankByKnownSourceLayer: Record<KnownRankedSourceLayer, LayerRank> = {
  * tileSourceLayerRanks maps each known source-layer to the band its layers draw in.
  *
  * Among the layers added above the base style, each family has source-layer names only it
- * uses (itineraries `itinerary_lines`/`itinerary_points`, zones `fills`, POIs the set
- * above), so the source-layer alone classifies a manifest layer unambiguously. A zone's area
- * and its outline band together, because the geometry kind that paints a source-layer never
- * changes its rank.
+ * uses (itineraries `itinerary_lines`/`itinerary_points`/`itinerary_restrictions`, zones
+ * `fills`, POIs the set above), so the source-layer alone classifies a manifest layer
+ * unambiguously. A zone's area and its outline band together, because the geometry kind that
+ * paints a source-layer never changes its rank.
  *
  * A RECORD rather than a `ReadonlyMap`, because it is not only a constant.
  * `MapPaint.layerRanks` lets a consumer patch it (a product whose own overlay has to draw above

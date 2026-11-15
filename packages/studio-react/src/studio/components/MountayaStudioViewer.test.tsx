@@ -270,6 +270,7 @@ const fullEmbedConfig = embedConfigSchema.parse({
   segmentsColor: "",
   terrain: "topo",
   terrainVariant: "light",
+  withAccessRestrictions: true,
   withCollectionItineraries: null,
   withCollectionZones: null,
   withDirectionsControl: true,

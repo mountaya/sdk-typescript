@@ -6,6 +6,7 @@ import type { TileSpecification } from "@mountaya/elements/style";
 import { useMapLanguage } from "@mountaya/elements-react/editor";
 import type { EmbedConfig } from "@mountaya/studio";
 
+import { useAccessRestrictions } from "../../map/hooks/useAccessRestrictions.js";
 import { useEmbedConstraints } from "../../map/hooks/useEmbedConstraints.js";
 import { useSegmentColor } from "../../map/hooks/useSegmentColor.js";
 import { useSpecificationLayers } from "../../map/hooks/useSpecificationLayers.js";
@@ -88,6 +89,9 @@ export const useViewerMapBindings = (
   // The organization's one embed colour, when it set one. The share view resolves it empty, so
   // both it and the in-app studio keep the colours each segment's author picked.
   useSegmentColor(client, config.segmentsColor);
+  // The restricted stretches of the routes, which an embed may leave out. The share view always
+  // draws them.
+  useAccessRestrictions(client, config.withAccessRestrictions);
   // Overlays and the enrichment stack the layers panel switches are an organization member's:
   // each reads the host viewer's `map-overlays` answer for the organization that published this.
   useStudioOverlay(client);

@@ -868,9 +868,9 @@ export class SegmentDraftEngine {
 
     return context.confirm(
       routeHazardConfirmation(hazards, {
-        description: strings.editing.routeHazardDescription,
-        restrictedAccess: strings.editing.routeHazardRestrictedAccess,
-        tollway: strings.editing.routeHazardTollway,
+        closing: strings.editing.routeHazardClosing,
+        hazards: strings.editing.routeHazards,
+        severalTitle: strings.editing.routeHazardsTitle,
       }),
     );
   }

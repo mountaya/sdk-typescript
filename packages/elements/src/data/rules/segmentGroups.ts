@@ -91,6 +91,12 @@ export const segmentIdsForOption = (
  * durations were integrated over, and the duration folded above is the sum of those
  * same member durations, unrescaled. Rescaling the bands here would put them out of
  * agreement with the very number they have to reproduce.
+ *
+ * `road_access_info` is rebased the same way, but it keeps the difference between "not
+ * analysed" and "analysed, nothing found" that the wire draws with `null` and `[]`. A member
+ * stating `null` adds no range, and the group is `null` only where no member states a list, as a
+ * figure no member states stays null: a group with one analysed member reads as analysed
+ * rather than as a group nothing is known about.
  */
 const collapseGroup = (
   group: ItinerarySegmentGroup,
@@ -103,6 +109,7 @@ const collapseGroup = (
   const surfaceInfo: NonNullable<ItinerarySegment["surface_info"]> = [];
   const trailDifficulty: NonNullable<ItinerarySegment["trail_difficulty_info"]> = [];
   const wayTypeInfo: NonNullable<ItinerarySegment["way_type_info"]> = [];
+  let roadAccessInfo: ItinerarySegment["road_access_info"] = null;
 
   let altitudeMax: number | null = null;
   let altitudeMin: number | null = null;
@@ -165,6 +172,19 @@ const collapseGroup = (
       });
     }
 
+    // A member that predates the field, or a projection that leaves it out, states nothing.
+    const memberRoadAccess = member.road_access_info ?? null;
+    if (memberRoadAccess !== null) {
+      roadAccessInfo ??= [];
+      for (const info of memberRoadAccess) {
+        roadAccessInfo.push({
+          ...info,
+          from_index: info.from_index + offset,
+          to_index: info.to_index + offset,
+        });
+      }
+    }
+
     offset += memberCoordinates;
 
     altitudeMax = maxOrNull(altitudeMax, member.altitude_max);
@@ -198,6 +218,7 @@ const collapseGroup = (
     name: group.name,
     position: head.position,
     revision: group.revision,
+    road_access_info: roadAccessInfo,
     slope_info: slopeInfo,
     speed: group.speed,
     speed_info: speedInfo,

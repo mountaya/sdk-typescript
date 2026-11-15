@@ -103,6 +103,7 @@ const lineSegment = (id: string, coordinates: GeoJSON.Position[]): ItinerarySegm
     name: id,
     position: 0,
     revision: 1,
+    road_access_info: null,
     slope_info: [],
     speed: null,
     start_at: null,

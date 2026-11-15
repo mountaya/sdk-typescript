@@ -553,6 +553,16 @@ export const geoRunners = {
     return applySegmentGroups(input.segments, input.groups);
   },
 
+  "geo.data.road-access-kinds": async ({ fixtureBody, input }) => {
+    const { ROAD_ACCESS_KINDS, roadAccessKindOf } = await import("@mountaya/elements/data");
+
+    expect(ROAD_ACCESS_KINDS, "the kinds, most severe first").toStrictEqual(
+      fixtureBody.constants.kinds,
+    );
+
+    return roadAccessKindOf(input.values);
+  },
+
   "geo.search.query": async ({ fixtureBody, input }) => {
     const { MountayaElementsError } = await import("@mountaya/elements/errors");
     const { SEARCH_LIMIT_MAX, SearchEngine } = await import("@mountaya/elements/search");

@@ -69,6 +69,9 @@ export const applyEmbedOverrides = (config: EmbedConfig, content: EmbedContent):
     next.withTerrains = overrides.withTerrains;
   }
 
+  if (overrides.withAccessRestrictions !== undefined) {
+    next.withAccessRestrictions = overrides.withAccessRestrictions;
+  }
   if (overrides.withDirectionsControl !== undefined) {
     next.withDirectionsControl = overrides.withDirectionsControl;
   }

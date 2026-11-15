@@ -130,3 +130,55 @@ test("an absent label asks for the generic prompt rather than failing", () => {
   expect(confirmSentence(studioStrings.en, undefined)).toBeUndefined();
   expect(confirmSentence(studioStrings.en, "confirm.notAWording")).toBeUndefined();
 });
+
+test("the route-hazard prompt names the kind of way it asks about, in the reader's language", () => {
+  const privateWay = { hazards: "private" };
+
+  expect(confirmSentence(studioStrings.en, "editing.routeHazardTitle", privateWay)).toBe(
+    "Route through private land",
+  );
+  expect(confirmSentence(frStudioStrings, "editing.routeHazardTitle", privateWay)).toBe(
+    "Passage par une voie privée",
+  );
+  expect(confirmSentence(frStudioStrings, "editing.routeHazardDescription", privateWay)).toBe(
+    `${frStudioStrings.editing.routeHazards.private.sentence} ${frStudioStrings.editing.routeHazardClosing}`,
+  );
+});
+
+test("a route-hazard prompt about several kinds takes the title for several and tells each", () => {
+  const several = { hazards: "forbidden,tollway" };
+
+  expect(confirmSentence(studioStrings.en, "editing.routeHazardTitle", several)).toBe(
+    "Route through restricted ways",
+  );
+  expect(confirmSentence(frStudioStrings, "editing.routeHazardTitle", several)).toBe(
+    "Passage par des voies réglementées",
+  );
+  expect(confirmSentence(studioStrings.en, "editing.routeHazardDescription", several)).toBe(
+    [
+      studioStrings.en.editing.routeHazards.forbidden.sentence,
+      studioStrings.en.editing.routeHazards.tollway.sentence,
+      studioStrings.en.editing.routeHazardClosing,
+    ].join(" "),
+  );
+});
+
+test("every kind of hazard has its own title and sentence in both languages", () => {
+  for (const language of ["en", "fr"] as const) {
+    const told = Object.values(translated[language].editing.routeHazards);
+
+    expect(new Set(told.map((hazard) => hazard.title)).size, language).toBe(told.length);
+    expect(new Set(told.map((hazard) => hazard.sentence)).size, language).toBe(told.length);
+  }
+});
+
+test("a hazard code no language tells is left out of the prompt rather than echoed", () => {
+  const values = { hazards: "military,private" };
+
+  expect(confirmSentence(studioStrings.en, "editing.routeHazardTitle", values)).toBe(
+    "Route through private land",
+  );
+  expect(confirmSentence(studioStrings.en, "editing.routeHazardDescription", values)).not.toContain(
+    "military",
+  );
+});

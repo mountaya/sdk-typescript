@@ -78,8 +78,10 @@ export {
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_LINE_WIDTH_STOPS,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
   isItineraryCasingLayer,
   itineraryLineLayout,
+  roadAccessIconLayerIdOf,
 } from "./rules/itineraries.js";
 export {
   LayerRank,

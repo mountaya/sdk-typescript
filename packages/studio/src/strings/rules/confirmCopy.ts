@@ -1,5 +1,6 @@
 import type { ConfirmationValues } from "../../bus/rules/types.js";
 import type { StudioStrings } from "./en.js";
+import { HAZARD_CODE_SEPARATOR, routeHazardBody, routeHazardTitle } from "./routeHazardCopy.js";
 
 /**
  * A tool's confirmation policy NAMES its wording rather than carrying it: `@mountaya/elements`
@@ -14,8 +15,8 @@ import type { StudioStrings } from "./en.js";
  * naming the prompt that lost its sentence.
  *
  * Some sentences take values: a merge names the pair it is about to fold together, a split
- * names the segment and where it is cut, and the route-hazard prompt lists the hazards it
- * found. Without them the card would describe the act in the abstract. The bundle spells them
+ * names the segment and where it is cut, and the route-hazard prompt is built from the hazards
+ * it found. Without them the card would describe the act in the abstract. The bundle spells them
  * as functions, so the order of the arguments is fixed here, next to the names the tool
  * produces them under.
  */
@@ -35,6 +36,19 @@ type ConfirmSentenceStrings = Pick<StudioStrings, "confirm" | "editing" | "edito
 /** text reads one interpolation value, tolerating the number form the contract also allows. */
 const text = (value: string | number | undefined): string =>
   value === undefined ? "" : `${value}`;
+
+/**
+ * routeHazardWords reads the words a route-hazard prompt is built from out of the copy, and the
+ * hazards it asks about out of its values, where `routeHazardConfirmation` joins their codes.
+ */
+const routeHazardWords = (copy: ConfirmSentenceStrings, values: ConfirmationValues) => ({
+  codes: text(values.hazards).split(HAZARD_CODE_SEPARATOR),
+  words: {
+    closing: copy.editing.routeHazardClosing,
+    hazards: copy.editing.routeHazards,
+    severalTitle: copy.editing.routeHazardsTitle,
+  },
+});
 
 const confirmCopy: ReadonlyMap<string, ConfirmSentence> = new Map<string, ConfirmSentence>([
   ["confirm.delete", (copy) => copy.confirm.delete],
@@ -80,14 +94,25 @@ const confirmCopy: ReadonlyMap<string, ConfirmSentence> = new Map<string, Confir
   // ask depends on the computed route rather than on which tool ran. It names its wording the
   // same way, so it needs entries here like any other: without them `confirmSentence` would
   // answer undefined and the dialog would fall back to the generic "Confirm?" title and
-  // "Confirm" button over a body that IS specific. The description carries an interpolated
-  // hazard list, so it takes values.
+  // "Confirm" button over a body that IS specific. The title and the description are built from
+  // the hazards' codes, so the prompt names the kind of way in the reader's own language.
   [
     "editing.routeHazardDescription",
-    (copy, values) => copy.editing.routeHazardDescription(text(values.hazards)),
+    (copy, values) => {
+      const { codes, words } = routeHazardWords(copy, values);
+
+      return routeHazardBody(codes, words);
+    },
   ],
   ["editing.routeHazardConfirm", (copy) => copy.editing.routeHazardConfirm],
-  ["editing.routeHazardTitle", (copy) => copy.editing.routeHazardTitle],
+  [
+    "editing.routeHazardTitle",
+    (copy, values) => {
+      const { codes, words } = routeHazardWords(copy, values);
+
+      return routeHazardTitle(codes, words);
+    },
+  ],
   ["editor.unsavedEdits.body", (copy) => copy.editor.unsavedEdits.body],
   ["editor.unsavedEdits.continue", (copy) => copy.editor.unsavedEdits.continue],
   ["editor.unsavedEdits.discard", (copy) => copy.editor.unsavedEdits.discard],

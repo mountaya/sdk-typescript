@@ -22,6 +22,7 @@ const defaultProps: EmbeddedStudioDefaultProps = {
   segments_color: "",
   terrain: "topo",
   terrain_variant: "light",
+  with_access_restrictions: true,
   with_collection_itineraries: true,
   with_collection_zones: true,
   with_directions_control: true,
@@ -72,6 +73,22 @@ test("applyEmbedOverrides switches the itinerary and applies only the provided f
   // A field the command did not carry stays exactly as the base config resolved it.
   expect(next.withStreetviewControl).toBe(baseConfig.withStreetviewControl);
   expect(next.withTerrains).toEqual(baseConfig.withTerrains);
+});
+
+test("applyEmbedOverrides lets a host turn the restricted stretches off and on again", () => {
+  expect(baseConfig.withAccessRestrictions).toBe(true);
+
+  const off = applyEmbedOverrides(baseConfig, {
+    itineraryId: "itin-9",
+    overrides: { withAccessRestrictions: false },
+  });
+  expect(off.withAccessRestrictions).toBe(false);
+
+  const on = applyEmbedOverrides(off, {
+    itineraryId: "itin-9",
+    overrides: { withAccessRestrictions: true },
+  });
+  expect(on.withAccessRestrictions).toBe(true);
 });
 
 test("applyEmbedOverrides names no itinerary for a content command that carries none", () => {

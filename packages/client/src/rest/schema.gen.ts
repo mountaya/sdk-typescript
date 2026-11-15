@@ -10439,6 +10439,7 @@ export interface components {
          *       "segments_color": "",
          *       "terrain": "topo",
          *       "terrain_variant": "light",
+         *       "with_access_restrictions": true,
          *       "with_collection_itineraries": true,
          *       "with_collection_zones": true,
          *       "with_directions_control": false,
@@ -10505,6 +10506,13 @@ export interface components {
              *     and a dark rendering.
              */
             terrain_variant: components["schemas"]["TerrainVariant"];
+            /**
+             * @description Whether the stretches of an itinerary's route whose access is restricted
+             *     are drawn, as stripes and a warning icon per kind, read from the
+             *     `itinerary_restrictions` layer of the itinerary tiles. No safety rule
+             *     governs it.
+             */
+            with_access_restrictions: boolean;
             /**
              * @description Whether a collection embed draws the itineraries the collection contains.
              *     It is the default a collection tile request without `with_itineraries`
@@ -10865,9 +10873,9 @@ export interface components {
              *     itinerary's segments: `surface_info`, `way_type_info` and
              *     `trail_difficulty_info`. When false those three are null in the itinerary
              *     payload served to embeds: they are removed from the response, not merely
-             *     hidden by the client. `slope_info`, `speed_info` and the durations are
-             *     always served. Whether a share-token view receives the three does not
-             *     depend on this rule.
+             *     hidden by the client. `road_access_info`, `slope_info`, `speed_info` and
+             *     the durations are always served. Whether a share-token view receives the
+             *     three does not depend on this rule.
              */
             with_profile_analysis: boolean;
             /**
@@ -12432,6 +12440,15 @@ export interface components {
          *           "exit_number": null
          *         }
          *       ],
+         *       "road_access_info": [
+         *         {
+         *           "from_index": 1,
+         *           "to_index": 2,
+         *           "values": [
+         *             "private"
+         *           ]
+         *         }
+         *       ],
          *       "revision": 7,
          *       "created_by": {
          *         "id": "7a3e5d18-4c60-49b2-8f75-e2d1c9a4b607"
@@ -12518,10 +12535,10 @@ export interface components {
              *     routed LineString is stored at the full length the route was computed
              *     at, whatever its number of positions: a write reads and counts only the
              *     MultiPoint beside it, so the 10,000 positions a write takes never
-             *     refuse a routed segment sent back as read. The indexes in `slope_info`,
-             *     `speed_info`, `surface_info`, `trail_difficulty_info` and
-             *     `way_type_info` count positions of the LineString. Null when the segment
-             *     has no geometry yet.
+             *     refuse a routed segment sent back as read. The indexes in
+             *     `road_access_info`, `slope_info`, `speed_info`, `surface_info`,
+             *     `trail_difficulty_info` and `way_type_info` count positions of the
+             *     LineString. Null when the segment has no geometry yet.
              */
             geojson: components["schemas"]["GeoJSONGeometry"] | null;
             /**
@@ -12586,6 +12603,22 @@ export interface components {
              *     request takes it.
              */
             revision: number;
+            /**
+             * @description The stretches of the segment geometry that follow a way carrying an
+             *     access restriction, each with every restriction tagged there. Each entry
+             *     references a coordinate index range. `permissive`, `agricultural` and
+             *     `forestry` stretches are listed too, as information. An empty array when
+             *     the geometry was analysed and no way along it carries a restriction. Null
+             *     when it was never analysed: a segment with no geometry, a segment of an
+             *     activity the routing engine does not classify, and, until Mountaya has
+             *     analysed it, a segment stored before its access restrictions were
+             *     recorded. Unlike the terrain analysis it is answered to every reader, a
+             *     share token and a publishable key of an organization whose safety rules
+             *     disable profile analysis included, because it is a safety notice the
+             *     itinerary tiles draw as well, in their `itinerary_restrictions` source
+             *     layer.
+             */
+            road_access_info: components["schemas"]["RoadAccessInfo"][] | null;
             /**
              * @description Slope angle segments along the segment geometry in degrees. Each entry
              *     references a coordinate index range. Positive values indicate uphill,
@@ -13125,6 +13158,15 @@ export interface components {
          *               "exit_number": null
          *             }
          *           ],
+         *           "road_access_info": [
+         *             {
+         *               "from_index": 1,
+         *               "to_index": 2,
+         *               "values": [
+         *                 "private"
+         *               ]
+         *             }
+         *           ],
          *           "revision": 7,
          *           "created_by": {
          *             "id": "7a3e5d18-4c60-49b2-8f75-e2d1c9a4b607"
@@ -13634,6 +13676,7 @@ export interface components {
          *         "segments_color": "",
          *         "terrain": "topo",
          *         "terrain_variant": "light",
+         *         "with_access_restrictions": true,
          *         "with_collection_itineraries": true,
          *         "with_collection_zones": true,
          *         "with_directions_control": false,
@@ -13807,6 +13850,7 @@ export interface components {
          *           "segments_color": "",
          *           "terrain": "topo",
          *           "terrain_variant": "light",
+         *           "with_access_restrictions": true,
          *           "with_collection_itineraries": true,
          *           "with_collection_zones": true,
          *           "with_directions_control": false,
@@ -16274,6 +16318,44 @@ export interface components {
              */
             id: string;
         };
+        /**
+         * @description A coordinate index range with the access restrictions tagged on the ways it
+         *     follows.
+         * @example {
+         *       "from_index": 3,
+         *       "to_index": 9,
+         *       "values": [
+         *         "private"
+         *       ]
+         *     }
+         */
+        RoadAccessInfo: {
+            /**
+             * Format: int32
+             * @description Start index in the route coordinates array (inclusive).
+             */
+            from_index: number;
+            /**
+             * Format: int32
+             * @description End index in the route coordinates array (inclusive).
+             */
+            to_index: number;
+            /**
+             * @description Every access restriction tagged on this stretch, for the activity's mode
+             *     of travel. A way can carry several at once. Never empty: a stretch with no
+             *     restriction is not listed at all.
+             */
+            values: components["schemas"]["RoadAccessRestrictionType"][];
+        };
+        /**
+         * @description An access restriction tagged in OpenStreetMap on a way a segment follows, for
+         *     the itinerary activity's mode of travel. A way can carry several at once.
+         *     `permissive`, `agricultural` and `forestry` are reported as information and are
+         *     not hazards; every other member restricts who may pass.
+         * @example private
+         * @enum {string}
+         */
+        RoadAccessRestrictionType: "no" | "customers" | "destination" | "delivery" | "private" | "permissive" | "permit" | "restricted" | "unknown" | "service" | "agricultural" | "forestry";
         /**
          * @description Response metadata returned when creating a collection results in a name
          *     conflict. Carries the identifier of the existing collection that conflicts
@@ -39429,6 +39511,8 @@ export type ProposedCandidate = _schemas["ProposedCandidate"];
 export type ProposedSegment = _schemas["ProposedSegment"];
 export type ProposedWaypoint = _schemas["ProposedWaypoint"];
 export type RelationToUser = _schemas["RelationToUser"];
+export type RoadAccessInfo = _schemas["RoadAccessInfo"];
+export type RoadAccessRestrictionType = _schemas["RoadAccessRestrictionType"];
 export type ResponseMetadataPostCollection = _schemas["ResponseMetadataPostCollection"];
 export type ResponseMetadataPostItinerary = _schemas["ResponseMetadataPostItinerary"];
 export type ResponseMetadataPostZone = _schemas["ResponseMetadataPostZone"];

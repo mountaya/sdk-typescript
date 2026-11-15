@@ -55,6 +55,12 @@ export {
 } from "./rules/itinerary.js";
 export { maxOrNull, minOrNull, sumOrNull } from "./rules/nullable.js";
 export {
+  ROAD_ACCESS_KINDS,
+  type RoadAccessKind,
+  roadAccessFeatures,
+  roadAccessKindOf,
+} from "./rules/roadAccess.js";
+export {
   applySegmentGroups,
   groupIdForSegment,
   SEGMENT_GROUP_ID_PREFIX,

@@ -38,6 +38,7 @@ const makeSegment = (overrides: Partial<ItinerarySegment> = {}): ItinerarySegmen
   name: "Segment 1",
   position: 0,
   revision: 1,
+  road_access_info: null,
   slope_info: null,
   speed: null,
   start_at: null,

@@ -40,6 +40,7 @@ const segment = (id: string, coordinates: Position[], speed: number | null): Iti
     name: `Leg ${id}`,
     position: 0,
     revision: 1,
+    road_access_info: null,
     slope_info: [{ from_index: 0, to_index: Math.max(0, coordinates.length - 1), value: 3 }],
     speed,
     speed_info: [],

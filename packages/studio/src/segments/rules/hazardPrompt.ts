@@ -19,7 +19,7 @@ import type { RouteAdvisory } from "../../itinerary/rules/routing.js";
 
 /**
  * promptKey identifies the question a hazard set asks, independent of the order the advisories
- * arrived in: `["tollway", "restrictedAccess"]` and `["restrictedAccess", "tollway"]` are one
+ * arrived in: `["tollway", "private"]` and `["private", "tollway"]` are one
  * question, and keying on the raw order would open two dialogs for it.
  */
 const promptKey = (hazards: readonly RouteAdvisory[]): string => [...hazards].sort().join("|");

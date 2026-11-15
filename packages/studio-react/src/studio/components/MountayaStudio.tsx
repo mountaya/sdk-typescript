@@ -162,6 +162,16 @@ const LazyWaypointDetailsModal = lazy(() =>
 );
 
 /**
+ * LazyRoadAccessModal is the dialog a restricted stretch's warning icon opens, code-split behind
+ * the flag that opens it: a reader who never clicks a warning never downloads it.
+ */
+const LazyRoadAccessModal = lazy(() =>
+  import("../../itinerary/components/RoadAccessModal.js").then((module) => ({
+    default: module.RoadAccessModal,
+  })),
+);
+
+/**
  * LazyLocationPermissionModal is code-split behind the flag that opens it, on the
  * `LazyShareModal` precedent.
  *
@@ -939,6 +949,7 @@ const StudioDialogs = (): ReactElement => {
   const editCollectionOpen = useUiStore((state) => state.collectionToEdit !== null);
   const geolocatePromptOpen = useUiStore((state) => state.geolocatePromptOpen);
   const waypointDetailsOpen = useUiStore((state) => state.waypointDetailsDialog !== null);
+  const roadAccessOpen = useUiStore((state) => state.roadAccessDialog !== null);
 
   return (
     <>
@@ -994,6 +1005,11 @@ const StudioDialogs = (): ReactElement => {
       {waypointDetailsOpen ? (
         <Suspense fallback={null}>
           <LazyWaypointDetailsModal />
+        </Suspense>
+      ) : null}
+      {roadAccessOpen ? (
+        <Suspense fallback={null}>
+          <LazyRoadAccessModal />
         </Suspense>
       ) : null}
     </>

@@ -122,6 +122,18 @@ const GLYPHS = {
   // A point on the map with no category of its own: the pin a place a search found is drawn with.
   point: "circle-dot",
 
+  // The warning icon a restricted stretch of a route carries, one per kind of restriction
+  // (`ROAD_ACCESS_KINDS` of `@mountaya/elements/data`). Prefixed with `road-access-` rather than
+  // sharing the names beside them: `house` already draws a hut, and a stretch open only to its
+  // residents is a different fact about the way. The icon layer applies the prefix to the kind,
+  // so no renderer spells it.
+  "road-access-forbidden": "ban",
+  "road-access-local-access": "house",
+  "road-access-permit": "ticket",
+  "road-access-private": "lock",
+  "road-access-restricted": "triangle-alert",
+  "road-access-service": "wrench",
+
   shop: "store",
   shower: "shower-head",
   signal: "radio-tower",

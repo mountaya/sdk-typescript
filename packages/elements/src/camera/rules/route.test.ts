@@ -67,6 +67,7 @@ const lineSegment = (id: string, coordinates: Position[]): ItinerarySegment => (
   name: `Segment ${id}`,
   position: 0,
   revision: 1,
+  road_access_info: null,
   slope_info: [],
   speed: null,
   start_at: null,

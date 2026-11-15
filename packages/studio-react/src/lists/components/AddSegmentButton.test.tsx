@@ -95,6 +95,7 @@ const itinerary = (segmentCount: number): OpenItinerary => ({
     name: `Segment #${index + 1}`,
     position: index,
     revision: 1,
+    road_access_info: null,
     slope_info: [],
     speed: null,
     start_at: null,

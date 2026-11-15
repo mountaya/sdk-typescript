@@ -1,7 +1,10 @@
 import type { TileSchema } from "@mountaya/client";
+import { ROAD_ACCESS_KINDS } from "@mountaya/elements/data";
 import {
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
+  roadAccessIconLayerIdOf,
 } from "@mountaya/elements/layers";
 import type { FeatureHit } from "@mountaya/elements/map-client";
 
@@ -11,6 +14,7 @@ import { collabLockKey, collabResourceKey } from "../../collab/stores/collab.js"
 import { hasUuidShape } from "../../data/rules/uuid.js";
 import { showingDraftSurface } from "../../itinerary/rules/draftSurface.js";
 import type { Zone } from "../../rules/types.js";
+import type { RoadAccessDialogTarget } from "../../segments/stores/roadAccessDialog.js";
 import { canEditOwnedResource } from "../../viewer/rules/ownership.js";
 
 /**
@@ -23,11 +27,14 @@ import { canEditOwnedResource } from "../../viewer/rules/ownership.js";
  *   click also opens the waypoint's details.
  * - `itinerary`: the itinerary the clicked feature belongs to, which the click opens for
  *   editing.
+ * - `roadAccess`: the restricted stretch whose warning icon was clicked, which the click tells
+ *   about (`studio.itinerary.segment.roadAccessOpen`).
  */
 export type ItineraryClickTarget =
   | { readonly edit: boolean; readonly kind: "segment"; readonly segmentId: string }
   | { readonly details: boolean; readonly kind: "waypoint"; readonly waypointId: string }
-  | { readonly itineraryId: string; readonly kind: "itinerary" };
+  | { readonly itineraryId: string; readonly kind: "itinerary" }
+  | { readonly kind: "roadAccess"; readonly stretch: RoadAccessDialogTarget };
 
 /**
  * ItineraryTileFeature is what one feature of an itinerary's tiles draws: a segment's line or a
@@ -91,16 +98,21 @@ export const drawnByItinerary = (hit: Pick<FeatureHit, "properties">): boolean =
   attributeOf(hit, "itinerary_id") !== null || itineraryTileFeature(hit) !== null;
 
 /**
- * itineraryLayerIdsOf answers the ids of the layers that draw an itinerary's lines and markers
- * among `sources`, found by their source layer (`ITINERARY_LINE_SOURCE_LAYER` and
- * `ITINERARY_POINT_SOURCE_LAYER` of `@mountaya/elements/layers`), the lines first.
+ * itineraryLayerIdsOf answers the ids of the layers that draw an itinerary's lines, its markers
+ * and the warning icons of its restricted stretches among `sources`: the lines and the markers
+ * found by their source layer (`ITINERARY_LINE_SOURCE_LAYER` and `ITINERARY_POINT_SOURCE_LAYER`
+ * of `@mountaya/elements/layers`), and the icons by the layer the map draws them on beside each
+ * source's line (`roadAccessIconLayerIdOf`). The lines come first, then the markers, then the
+ * icons.
  *
- * One list for both kinds. A map client hit-tests a subscription's layers together and reports
- * the topmost feature, so a marker standing on its leg is one answer, the marker.
+ * One list for every kind. A map client hit-tests a subscription's layers together and reports
+ * the topmost feature, so a marker standing on its leg is one answer, the marker, and so is a
+ * warning icon standing on the line it marks.
  */
 export const itineraryLayerIdsOf = (sources: readonly TileSchema.TileSource[]): string[] => {
   const lines: string[] = [];
   const points: string[] = [];
+  const icons: string[] = [];
   for (const source of sources) {
     for (const layer of source.layers) {
       if (layer.source_layer === ITINERARY_LINE_SOURCE_LAYER) {
@@ -109,9 +121,41 @@ export const itineraryLayerIdsOf = (sources: readonly TileSchema.TileSource[]): 
         points.push(layer.id);
       }
     }
+
+    const icon = roadAccessIconLayerIdOf(source);
+    if (icon !== null) {
+      icons.push(icon);
+    }
   }
 
-  return [...lines, ...points];
+  return [...lines, ...points, ...icons];
+};
+
+/**
+ * roadAccessStretchOf reads a tile feature as the restricted stretch its warning icon marks, or
+ * answers null for a feature of any other source-layer, or one that names no segment or no
+ * itinerary.
+ *
+ * A kind the vocabulary does not name reads as `restricted`, the kind the map draws such a
+ * stretch with, so the dialog tells about what the reader saw.
+ */
+const roadAccessStretchOf = (
+  hit: Pick<FeatureHit, "properties" | "sourceLayer">,
+): RoadAccessDialogTarget | null => {
+  if (hit.sourceLayer !== ITINERARY_RESTRICTION_SOURCE_LAYER) {
+    return null;
+  }
+
+  const segmentId = attributeOf(hit, "segment_id");
+  const itineraryId = attributeOf(hit, "itinerary_id");
+  if (segmentId === null || itineraryId === null) {
+    return null;
+  }
+
+  const stated = hit.properties.kind;
+  const kind = ROAD_ACCESS_KINDS.find((known) => known === stated) ?? "restricted";
+
+  return { itineraryId, kind, segmentId };
 };
 
 /**
@@ -160,6 +204,16 @@ export const itineraryLayerIdsOf = (sources: readonly TileSchema.TileSource[]): 
  * a read-only surface, for a feature that carries no such id, and for the itinerary that is
  * already open, which a click would otherwise refetch and reframe.
  *
+ * **As a restricted stretch.** A feature of the restrictions' icons (source-layer
+ * `itinerary_restrictions`) is read as the stretch it marks: its kind, its segment and its
+ * itinerary. Read as a segment, the same click selects the segment it lies on and never opens
+ * it for editing, `edit` being false: the icon is a warning to read, not a handle on the route.
+ * Any other feature answers null, as a closed itinerary's icon does, its click opening the
+ * itinerary like any other of its features.
+ *
+ * Every reading takes the feature's source-layer as well as its attributes, so a map client
+ * reports it on every hit (`FeatureHit.sourceLayer`).
+ *
  * @example
  * ```ts
  * declare const client: MapClient;
@@ -177,7 +231,7 @@ export const itineraryLayerIdsOf = (sources: readonly TileSchema.TileSource[]): 
  */
 export const itineraryClickTarget = (
   kind: ItineraryClickTarget["kind"],
-  hit: Pick<FeatureHit, "properties">,
+  hit: Pick<FeatureHit, "properties" | "sourceLayer">,
   state: Pick<
     UiState,
     | "activeItinerary"
@@ -192,6 +246,17 @@ export const itineraryClickTarget = (
 ): ItineraryClickTarget | null => {
   const itinerary = state.activeItinerary;
   const feature = itineraryTileFeature(hit);
+  const ofTheOpenItinerary = itinerary !== null && hit.properties.itinerary_id === itinerary.id;
+
+  if (kind !== "itinerary" && !readOnly && !ofTheOpenItinerary) {
+    return null;
+  }
+
+  if (kind === "roadAccess") {
+    const stretch = roadAccessStretchOf(hit);
+
+    return stretch === null ? null : { kind, stretch };
+  }
 
   if (kind === "segment") {
     if (feature?.kind !== "segment") {
@@ -204,6 +269,7 @@ export const itineraryClickTarget = (
       !readOnly &&
       itinerary !== null &&
       itinerary.segments.some((segment) => segment.id === segmentId) &&
+      hit.sourceLayer !== ITINERARY_RESTRICTION_SOURCE_LAYER &&
       showingDraftSurface(state) === null &&
       !state.agentDriving &&
       state.segmentSplitPick === null &&

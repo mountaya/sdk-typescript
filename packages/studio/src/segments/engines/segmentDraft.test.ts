@@ -1186,10 +1186,43 @@ describe("the prompts the editor raises", () => {
 
     expect(confirm).toHaveBeenCalledOnce();
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({
-      description: enStrings.editing.routeHazardDescription(enStrings.editing.routeHazardTollway),
+      description: `${enStrings.editing.routeHazards.tollway.sentence} ${enStrings.editing.routeHazardClosing}`,
       name: "studio.segment.route.hazard",
+      values: { hazards: "tollway" },
     });
     expect(store.getState().segmentEditSession?.acknowledgedRouteHazards).not.toEqual([]);
+  });
+
+  test("a route through a private way is put to the gate as a private way", async () => {
+    const answer = {
+      routes: directionsAnswer(false).routes.map((route) => ({
+        ...route,
+        analysis: {
+          ...route.analysis,
+          advisories: {
+            restrictedAccess: true,
+            // The stretch carries a destination value too; the most severe one names it.
+            roadAccessInfo: [{ fromIndex: 0, toIndex: 1, values: ["DESTINATION", "PRIVATE"] }],
+            tollway: false,
+            tollwayInfo: [],
+          },
+        },
+      })),
+    };
+    const data = dataClientStub({ directions: vi.fn(async () => answer) });
+    const confirm = vi.fn(async (_request: ConfirmationRequest) => true);
+    const { engine, map, store } = harness({ confirm, data });
+    begin(store);
+    engine.subscribe(() => {});
+    const routeFn = vi.mocked(map.client.beginSegmentEdit).mock.calls[0]?.[0].routeFn;
+
+    await routeFn?.("hiking-and-trail", viasOf(2));
+
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({
+      description: `${enStrings.editing.routeHazards.private.sentence} ${enStrings.editing.routeHazardClosing}`,
+      input: { hazards: ["private"] },
+      values: { hazards: "private" },
+    });
   });
 
   test("with no confirm gate a hazardous route is adopted", async () => {

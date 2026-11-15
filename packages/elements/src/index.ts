@@ -161,6 +161,12 @@ export {
 } from "./data/rules/itinerary.js";
 export { maxOrNull, minOrNull, sumOrNull } from "./data/rules/nullable.js";
 export {
+  ROAD_ACCESS_KINDS,
+  type RoadAccessKind,
+  roadAccessFeatures,
+  roadAccessKindOf,
+} from "./data/rules/roadAccess.js";
+export {
   applySegmentGroups,
   groupIdForSegment,
   SEGMENT_GROUP_ID_PREFIX,
@@ -396,8 +402,10 @@ export {
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_LINE_WIDTH_STOPS,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
   isItineraryCasingLayer,
   itineraryLineLayout,
+  roadAccessIconLayerIdOf,
 } from "./layers/rules/itineraries.js";
 export {
   LayerRank,
@@ -792,6 +800,7 @@ export {
   type MapPaintOverrides,
   resolveMapPaint,
 } from "./style/rules/paint.js";
+export { roadAccessColors, roadAccessGlyph } from "./style/rules/roadAccessColors.js";
 export {
   assignDistinctColors,
   DEFAULT_SEGMENT_COLOR,

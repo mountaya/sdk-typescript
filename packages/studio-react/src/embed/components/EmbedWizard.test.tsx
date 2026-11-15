@@ -296,6 +296,7 @@ const makeOrganization = (overrides?: { requireSessionToken?: boolean }) => ({
     preferred_unit_temperature: "celsius",
     terrain: "topo",
     terrain_variant: "light",
+    with_access_restrictions: true,
     with_collection_itineraries: true,
     with_collection_zones: true,
     with_directions_control: false,
@@ -529,6 +530,23 @@ test("toggling a control updates the generated snippet", async () => {
   await settleSnippet();
 
   expect(codeBlock()?.textContent).toContain("with_streetview_control=true");
+});
+
+test("turning the access restrictions off in Layers writes them off into the snippet", async () => {
+  renderWizard();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Layers" }));
+  const codeBlock = () => document.querySelector("pre");
+  await waitFor(() => expect(codeBlock()?.textContent).toContain("/studio/embed"));
+  // On by default, so the snippet carries nothing until the publisher turns them off.
+  expect(codeBlock()?.textContent).not.toContain("with_access_restrictions");
+
+  const toggle = await screen.findByRole("switch", { name: /Access restrictions/i });
+  expect((toggle as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(toggle);
+  await settleSnippet();
+
+  expect(codeBlock()?.textContent).toContain("with_access_restrictions=false");
 });
 
 test("a section reset returns only that section's fields to the org defaults", async () => {

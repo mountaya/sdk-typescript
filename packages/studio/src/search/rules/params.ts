@@ -511,6 +511,7 @@ export const embedConfigSearchSchema = z.object({
   // undefined.
   segments_color: segmentsColorSchema.optional().catch(undefined),
   terrain_variant: terrainVariantSchema.optional().catch(undefined),
+  with_access_restrictions: urlBoolean,
   with_directions_control: urlBoolean,
   with_download_control: urlBoolean,
   with_navigation_control: urlBoolean,
@@ -652,6 +653,9 @@ export const embedConfigSchema = z.object({
   segmentsColor: segmentsColorSchema.catch(""),
   terrain: z.string(),
   terrainVariant: terrainVariantSchema,
+  // Whether the map draws the restricted stretches of the itineraries: the stripes over a route
+  // where its access is restricted, and their warning icons.
+  withAccessRestrictions: z.boolean(),
   // Whether a collection embed draws the collection's itineraries: the organization's own
   // default, held to its safety rule, which the specification is read with. Null leaves it to the
   // default the server resolves for the credential, which is what a surface that holds no
@@ -684,8 +688,8 @@ export type EmbedConfig = z.infer<typeof embedConfigSchema>;
  * the URL nor the organization's stored defaults answer it: the baseline a new organization
  * carries. Navigation and preferences on, the elevation and characteristics profile sections on
  * with analysis off, street view, directions, download and the overlay time slider off, no
- * allowlist, the light topographic base map, no segment tint, and a collection's itineraries and
- * zones drawn.
+ * allowlist, the light topographic base map, no segment tint, the restricted stretches of a route
+ * drawn, and a collection's itineraries and zones drawn.
  *
  * `embed/rules/defaults.ts` states the same baseline for an organization with no stored
  * defaults at all, and `params.test.ts` holds the two equal member by member.
@@ -697,6 +701,7 @@ const embedConfigFallbacks = {
   preferred_unit_slope: "degrees",
   preferred_unit_temperature: "celsius",
   terrain_variant: "light",
+  with_access_restrictions: true,
   with_collection_itineraries: true,
   with_collection_zones: true,
   with_directions_control: false,
@@ -840,6 +845,11 @@ export const resolveEmbedConfig = (
     terrainVariant:
       search.terrain_variant ??
       storedOr(terrainVariantSchema, orgDefaultProps.terrain_variant, fallbacks.terrain_variant),
+    withAccessRestrictions: resolveBoolean(
+      search.with_access_restrictions,
+      orgDefaultProps.with_access_restrictions,
+      fallbacks.with_access_restrictions,
+    ),
     // No URL spells either: what a collection embed may draw of its contents is the
     // organization's setting, which the server clamps to its safety rule for a key. The rule is
     // applied here too, so a read under the publisher's own session, which the server does not

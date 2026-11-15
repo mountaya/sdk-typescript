@@ -4,7 +4,7 @@ import type { Polygon } from "geojson";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { TileSchema } from "@mountaya/client";
+import type { RoadAccessInfo, TileSchema } from "@mountaya/client";
 
 import { MapEventEngine } from "../../compose/engines/events.js";
 import { ZOOM_EASE_MS } from "../../compose/engines/mountayaMap.js";
@@ -21,6 +21,7 @@ import {
 } from "../../geo/rules/camera.js";
 import { createIconProvider, type IconProvider } from "../../icons/rules/provider.js";
 import { ZONE_FILL_SOURCE_LAYER } from "../../layers/rules/zones.js";
+import type { SegmentRoute } from "../../seams/rules/segmentRoute.js";
 import { createMountayaMapDouble } from "../../testing/mountayaMap.js";
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
 import type { BaseTerrainConfig, MapClient, SegmentRouteFn, VideoSeam } from "../rules/contract.js";
@@ -4474,6 +4475,23 @@ test("setItinerarySegmentColor paints every itinerary line layer in the one colo
   expect(fake.paintProps.get("zones-src/zones-lines")?.["line-color"]).toBeUndefined();
 });
 
+test("setAccessRestrictionsVisibility hides the restricted stretches of the itinerary tiles", async () => {
+  client.addTileSources([itinerariesSourceWithManifestPaint()]);
+  await settle();
+
+  client.setAccessRestrictionsVisibility(false);
+
+  const restrictionLayers = [...fake.layoutProps.keys()].filter((id) =>
+    id.includes("__road-access-"),
+  );
+  expect(restrictionLayers.length).toBeGreaterThan(0);
+  for (const id of restrictionLayers) {
+    expect(fake.layoutProps.get(id)?.visibility).toBe("none");
+  }
+  // The route is no part of the choice.
+  expect(fake.layoutProps.get("itineraries/itineraries-src/lines")?.visibility).toBeUndefined();
+});
+
 test("an untinted surface writes no itinerary color at all", async () => {
   // The studio and share-view guarantee: those surfaces never set a color, so
   // the renderer must issue zero line-color / icon-image writes and the manifest's
@@ -5963,8 +5981,12 @@ const clickAt = async (x = 0, y = 0): Promise<void> => {
   await Promise.resolve();
 };
 
-test("onFeatureClick emits the topmost feature's id and properties as a neutral hit", async () => {
-  const hits: Array<{ id: string | number | null; properties: Record<string, unknown> }> = [];
+test("onFeatureClick emits the topmost feature's id, source-layer and properties as a neutral hit", async () => {
+  const hits: Array<{
+    id: string | number | null;
+    properties: Record<string, unknown>;
+    sourceLayer?: string | undefined;
+  }> = [];
   hoverLayers("lines");
   client.onFeatureClick(["lines"], (hit) => hits.push(hit));
 
@@ -5976,7 +5998,9 @@ test("onFeatureClick emits the topmost feature's id and properties as a neutral 
   ];
   await clickAt(320, 240);
 
-  expect(hits).toEqual([{ id: "segment-1", properties: { kind: "segment", length_m: 4200 } }]);
+  expect(hits).toEqual([
+    { id: "segment-1", properties: { kind: "segment", length_m: 4200 }, sourceLayer: "lines" },
+  ]);
   expect(fake.lastQueryPoint).toEqual({ x: 320, y: 240 });
 });
 
@@ -10855,5 +10879,139 @@ describe("a client disposed with an edit open", () => {
     owned.dispose();
 
     expect(library.stopped).toBe(true);
+  });
+});
+
+describe("the live restricted stretches of a segment edit", () => {
+  const ROAD_ACCESS_SOURCE = "itinerary-road-access-source";
+
+  /** A client that hands the test the sink its segment engine pushes drafts at. */
+  class SegmentSinkClient extends MapLibreClient {
+    sink: Parameters<EditEngineFactories["segment"]>[2] | undefined;
+
+    constructor(...handed: ConstructorParameters<typeof MapLibreClient>) {
+      super(...handed);
+      bindEditEngines(this, {
+        ...editEngines,
+        segment: (seams, options, emit, emitViaPrompt) => {
+          this.sink = emit;
+
+          return editEngines.segment(seams, options, emit, emitViaPrompt);
+        },
+      });
+    }
+  }
+
+  /** A routed line of three positions whose first stretch carries the given access values. */
+  const routed = (values: RoadAccessInfo["values"]): SegmentRoute => ({
+    distance: 300,
+    duration: 200,
+    geometry: {
+      coordinates: [
+        [6.8, 45.9],
+        [6.81, 45.9],
+        [6.82, 45.9],
+      ],
+      type: "LineString",
+    },
+    roadAccessInfo: [{ from_index: 0, to_index: 1, values }],
+  });
+
+  /** The kinds the live source holds, in its order. */
+  const liveKinds = (map: FakeMap): unknown[] => {
+    const source = map.sources.get(ROAD_ACCESS_SOURCE) as
+      | { data: { features: { properties: { kind: string } }[] } }
+      | undefined;
+
+    return source?.data.features.map((feature) => feature.properties.kind) ?? [];
+  };
+
+  let local: FakeMap;
+  let sinking: SegmentSinkClient;
+
+  beforeEach(() => {
+    local = new FakeMap();
+    sinking = new SegmentSinkClient(createMountayaMapDouble(asMap(local)));
+    sinking.beginSegmentEdit({
+      color: "#1c7ed6",
+      featureId: "s",
+      mode: "linestring",
+      seedVias: [],
+    });
+  });
+
+  afterEach(() => {
+    sinking.dispose();
+  });
+
+  test("a draft's route stripes its restricted stretches, grouped into the kind each is shown as", () => {
+    const vias = [
+      [6.8, 45.9],
+      [6.82, 45.9],
+    ];
+
+    sinking.sink?.({
+      phase: "settled",
+      programmatic: true,
+      route: routed(["destination", "private"]),
+      vias,
+    });
+
+    expect(liveKinds(local)).toEqual(["private"]);
+    expect(local.layers.has("itinerary-road-access-stripe")).toBe(true);
+    expect(local.layers.has("itinerary-road-access-icon")).toBe(true);
+  });
+
+  test("a draft that carries the route already drawn writes nothing", () => {
+    const route = routed(["no"]);
+    const vias = [
+      [6.8, 45.9],
+      [6.82, 45.9],
+    ];
+    sinking.sink?.({ phase: "settled", programmatic: true, route, vias });
+    const drawn = local.sources.get(ROAD_ACCESS_SOURCE) as { data: unknown };
+    const data = drawn.data;
+
+    // A drag reports a draft on every move, carrying the last route until a new one answers.
+    sinking.sink?.({ phase: "live", programmatic: false, route, vias: [[6.8, 45.9]] });
+
+    expect(drawn.data).toBe(data);
+    expect(local.addedSourceIds.filter((id) => id === ROAD_ACCESS_SOURCE)).toHaveLength(1);
+  });
+
+  test("a route that crosses none, or no route, takes the stretches off", () => {
+    const vias = [
+      [6.8, 45.9],
+      [6.82, 45.9],
+    ];
+    sinking.sink?.({ phase: "settled", programmatic: true, route: routed(["private"]), vias });
+
+    // A permissive way is information, not a restriction.
+    sinking.sink?.({ phase: "settled", programmatic: true, route: routed(["permissive"]), vias });
+    expect(local.sources.has(ROAD_ACCESS_SOURCE)).toBe(false);
+
+    sinking.sink?.({ phase: "settled", programmatic: true, route: routed(["permit"]), vias });
+    expect(liveKinds(local)).toEqual(["permit"]);
+
+    sinking.sink?.({ phase: "settled", programmatic: true, route: null, vias });
+    expect(local.sources.has(ROAD_ACCESS_SOURCE)).toBe(false);
+  });
+
+  test("the end of the edit hands the stretches back to the tiles", () => {
+    sinking.sink?.({
+      phase: "settled",
+      programmatic: true,
+      route: routed(["service"]),
+      vias: [
+        [6.8, 45.9],
+        [6.82, 45.9],
+      ],
+    });
+    expect(liveKinds(local)).toEqual(["service"]);
+
+    sinking.endSegmentEdit();
+
+    expect(local.sources.has(ROAD_ACCESS_SOURCE)).toBe(false);
+    expect(local.layers.has("itinerary-road-access-stripe")).toBe(false);
   });
 });

@@ -6,6 +6,8 @@ import type { ItinerarySegment, ItineraryWithDetails } from "@mountaya/elements/
 import {
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
+  roadAccessIconLayerIdOf,
 } from "@mountaya/elements/layers";
 import type { FeatureHit } from "@mountaya/elements/map-client";
 
@@ -54,6 +56,7 @@ const segment = (id: string): ItinerarySegment => {
     name: id,
     position: 0,
     revision: 1,
+    road_access_info: null,
     slope_info: [],
     speed: null,
     speed_info: [],
@@ -428,6 +431,107 @@ describe("itineraryClickTarget, read as a waypoint", () => {
     );
 
     expect(target).toEqual({ details: true, kind: "waypoint", waypointId: "wp-1" });
+  });
+});
+
+describe("itineraryClickTarget, on a restricted stretch's warning icon", () => {
+  /** icon is the hit of a warning icon on `seg-1`, of the given itinerary and kind. */
+  const icon = (
+    kind: string | number | null,
+    itineraryId = ITINERARY_ID,
+  ): Pick<FeatureHit, "properties" | "sourceLayer"> => ({
+    properties: { itinerary_id: itineraryId, kind, segment_id: "seg-1" },
+    sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+  });
+
+  test("an icon of the open itinerary tells about its stretch", () => {
+    expect(itineraryClickTarget("roadAccess", icon("private"), studio().getState(), false)).toEqual(
+      {
+        kind: "roadAccess",
+        stretch: { itineraryId: ITINERARY_ID, kind: "private", segmentId: "seg-1" },
+      },
+    );
+  });
+
+  test("the icon selects the segment it lies on and never opens it for editing", () => {
+    // The same segment a line of it opens for editing: the icon is a warning to read.
+    expect(itineraryClickTarget("segment", icon("private"), studio().getState(), false)).toEqual({
+      edit: false,
+      kind: "segment",
+      segmentId: "seg-1",
+    });
+  });
+
+  test("a kind the vocabulary does not name tells about a restricted way, as the map draws it", () => {
+    for (const stated of ["military", "", 3, null]) {
+      expect(
+        itineraryClickTarget("roadAccess", icon(stated), studio().getState(), false),
+      ).toMatchObject({ stretch: { kind: "restricted" } });
+    }
+  });
+
+  test("a closed itinerary's icon tells nothing: the click opens that itinerary", () => {
+    const other = icon("forbidden", "itin-other");
+
+    expect(itineraryClickTarget("roadAccess", other, studio().getState(), false)).toBeNull();
+    expect(itineraryClickTarget("itinerary", other, studio().getState(), false)).toEqual({
+      itineraryId: "itin-other",
+      kind: "itinerary",
+    });
+  });
+
+  test("a read-only surface tells about the stretch of any itinerary it shows", () => {
+    expect(
+      itineraryClickTarget(
+        "roadAccess",
+        icon("permit", "itin-other"),
+        createUiStore().getState(),
+        true,
+      ),
+    ).toEqual({
+      kind: "roadAccess",
+      stretch: { itineraryId: "itin-other", kind: "permit", segmentId: "seg-1" },
+    });
+  });
+
+  test("a line or a marker is no stretch, whatever it states", () => {
+    const line = {
+      properties: { itinerary_id: ITINERARY_ID, kind: "private", segment_id: "seg-1" },
+      sourceLayer: ITINERARY_LINE_SOURCE_LAYER,
+    };
+
+    expect(itineraryClickTarget("roadAccess", line, studio().getState(), false)).toBeNull();
+    // The line keeps opening its segment for editing.
+    expect(itineraryClickTarget("segment", line, studio().getState(), false)).toMatchObject({
+      edit: true,
+    });
+  });
+
+  test("an icon that names no segment or no itinerary tells nothing", () => {
+    const state = studio().getState();
+
+    expect(
+      itineraryClickTarget(
+        "roadAccess",
+        {
+          properties: { itinerary_id: ITINERARY_ID, kind: "private" },
+          sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+        },
+        state,
+        false,
+      ),
+    ).toBeNull();
+    expect(
+      itineraryClickTarget(
+        "roadAccess",
+        {
+          properties: { kind: "private", segment_id: "seg-1" },
+          sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+        },
+        state,
+        true,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -823,17 +927,66 @@ describe("itineraryLayerIdsOf", () => {
     zoom_min: 0,
   });
 
-  test("finds the layers that draw an itinerary by their source layer, lines ahead of markers", () => {
-    const sources = [
-      sourceOf("a", [
-        ["a/points", ITINERARY_POINT_SOURCE_LAYER],
-        ["a/lines", ITINERARY_LINE_SOURCE_LAYER],
-        ["a/fills", "fills"],
-      ]),
-      sourceOf("b", [["b/lines", ITINERARY_LINE_SOURCE_LAYER]]),
-    ];
+  test("finds the layers that draw an itinerary by their source layer, lines, markers, then warning icons", () => {
+    const a = sourceOf("a", [
+      ["a/points", ITINERARY_POINT_SOURCE_LAYER],
+      ["a/lines", ITINERARY_LINE_SOURCE_LAYER],
+      ["a/fills", "fills"],
+    ]);
+    const b = sourceOf("b", [["b/lines", ITINERARY_LINE_SOURCE_LAYER]]);
 
-    expect(itineraryLayerIdsOf(sources)).toEqual(["a/lines", "b/lines", "a/points"]);
+    // Each source's restricted stretches are drawn by the map beside its line, on a layer no
+    // specification declares, and their icons answer a click like the line and the markers do.
+    expect(itineraryLayerIdsOf([a, b])).toEqual([
+      "a/lines",
+      "b/lines",
+      "a/points",
+      roadAccessIconLayerIdOf(a),
+      roadAccessIconLayerIdOf(b),
+    ]);
     expect(itineraryLayerIdsOf([])).toEqual([]);
+  });
+
+  test("a source that draws no itinerary line answers no warning icon either", () => {
+    expect(itineraryLayerIdsOf([sourceOf("z", [["z/fills", "fills"]])])).toEqual([]);
+  });
+});
+
+describe("mapInteractionScope", () => {
+  const nothingOpen = {
+    activeItinerary: null,
+    activeZone: null,
+    segmentEditSession: null,
+    waypointEditSession: null,
+    zoneEditSession: null,
+  };
+
+  test("with nothing open, everything on the map answers", () => {
+    expect(mapInteractionScope(nothingOpen)).toBe("free");
+  });
+
+  test("an open itinerary keeps every other itinerary and zone off the pointer", () => {
+    expect(mapInteractionScope(studio().getState())).toBe("itinerary");
+  });
+
+  test("an open zone answers alone, even when an itinerary is open behind it", () => {
+    const store = studio();
+    store.setState({ activeZone: zone() });
+
+    expect(mapInteractionScope(store.getState())).toBe("zone");
+  });
+
+  test("an edit in progress locks the map, whatever is open", () => {
+    const store = studio();
+    store.getState().beginSegmentEdit({
+      mode: "linestring",
+      segmentId: "seg-1",
+      seedVias: [
+        [6, 45],
+        [6.01, 45],
+      ],
+    });
+
+    expect(mapInteractionScope(store.getState())).toBe("locked");
   });
 });

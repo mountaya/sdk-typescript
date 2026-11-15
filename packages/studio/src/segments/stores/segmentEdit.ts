@@ -82,6 +82,7 @@ export const synthesizeDraftSegment = (params: DraftSegmentParams): ItinerarySeg
   name: params.draftName ?? "",
   position: 0,
   revision: 0,
+  road_access_info: null,
   slope_info: [],
   speed: null,
   speed_info: [],

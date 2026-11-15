@@ -81,6 +81,8 @@ export const SURFACES: readonly GeneratedSurface[] = [
       "studio.itinerary.segment.recolor",
       "studio.itinerary.segment.remove",
       "studio.itinerary.segment.rename",
+      "studio.itinerary.segment.roadAccessClose",
+      "studio.itinerary.segment.roadAccessOpen",
       "studio.itinerary.segment.select",
       "studio.itinerary.segment.setMode",
       "studio.itinerary.segment.setSpeed",

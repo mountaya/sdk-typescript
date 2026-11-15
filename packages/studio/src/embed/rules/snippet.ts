@@ -26,6 +26,7 @@ export type EmbedConfigFieldKey =
   | "segmentsColor"
   | "terrain"
   | "terrainVariant"
+  | "withAccessRestrictions"
   | "withDirectionsControl"
   | "withDownloadControl"
   | "withNavigationControl"
@@ -109,10 +110,11 @@ export const EMBED_CONFIG_FIELDS: readonly EmbedConfigField[] = [
   { key: "withProfilePaceControl", kind: "boolean", param: "with_profile_pace_control" },
   { key: "withProfileAnalysis", kind: "boolean", param: "with_profile_analysis" },
   // Layers: the layers-button toggle that governs the panel, then the terrain and
-  // overlay allowlists it offers.
+  // overlay allowlists it offers, then the restricted stretches the routes are drawn with.
   { key: "withOverlaysControl", kind: "boolean", param: "with_overlays_control" },
   { key: "withTerrains", kind: "stringArray", param: "with_terrains" },
   { key: "withOverlays", kind: "stringArray", param: "with_overlays" },
+  { key: "withAccessRestrictions", kind: "boolean", param: "with_access_restrictions" },
 ] as const;
 
 /**

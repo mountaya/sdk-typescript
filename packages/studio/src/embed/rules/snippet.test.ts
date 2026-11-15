@@ -38,6 +38,7 @@ const defaultProps: EmbeddedStudioDefaultProps = {
   segments_color: "#336699",
   terrain: "satellite",
   terrain_variant: "dark",
+  with_access_restrictions: true,
   with_collection_itineraries: false,
   with_collection_zones: false,
   with_directions_control: false,
@@ -418,6 +419,27 @@ test("a pace control matching the org default emits no param at all", () => {
   const pairs = buildEmbedSearch(baseSearchInput);
 
   expect(paramValue(pairs, "with_profile_pace_control")).toBeUndefined();
+});
+
+test("access restrictions turned off reach the embed as off, and left on emit nothing", () => {
+  // On by default: an "off" lost on the way would draw the stretches the publisher left out.
+  const off = buildEmbedSearch({
+    ...baseSearchInput,
+    config: { ...defaults, withAccessRestrictions: false },
+  });
+
+  expect(paramValue(off, "with_access_restrictions")).toBe("false");
+
+  const search = embedSearchSchema.parse(
+    Object.fromEntries(new URL(buildEmbedSrc("https://app.example.com", off)).searchParams),
+  );
+  expect(resolveEmbedConfig(search, defaultProps).withAccessRestrictions).toBe(false);
+
+  // The organization default decides where the publisher changed nothing.
+  expect(paramValue(buildEmbedSearch(baseSearchInput), "with_access_restrictions")).toBeUndefined();
+  expect(resolveEmbedConfig(embedSearchSchema.parse({}), defaultProps).withAccessRestrictions).toBe(
+    true,
+  );
 });
 
 /**

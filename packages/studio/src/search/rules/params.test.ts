@@ -95,6 +95,7 @@ const orgDefaults: EmbeddedStudioDefaultProps = {
   segments_color: "#336699",
   terrain: "satellite",
   terrain_variant: "dark",
+  with_access_restrictions: false,
   with_collection_itineraries: true,
   with_collection_zones: true,
   with_directions_control: true,
@@ -281,11 +282,14 @@ test("resolveEmbedConfig: URL value beats the org default", () => {
     terrain: "topo",
     with_directions_control: "false",
     with_download_control: "false",
+    with_access_restrictions: "true",
     with_navigation_control: "true",
   });
 
   const config = resolveEmbedConfig(search, orgDefaults);
 
+  // URL "true" draws the restricted stretches the org default (false) leaves out.
+  expect(config.withAccessRestrictions).toBe(true);
   expect(config.preferredLanguage).toBe("en");
   expect(config.terrain).toBe("topo");
   // URL "false" overrides the org default (true).
@@ -309,6 +313,7 @@ test("resolveEmbedConfig: org default beats the hardcoded fallback when URL is s
   expect(config.withDownloadControl).toBe(true);
   expect(config.withProfileElevation).toBe(false);
   expect(config.withStreetviewControl).toBe(true);
+  expect(config.withAccessRestrictions).toBe(false);
   expect(config.withOverlays).toEqual(["slopes"]);
   expect(config.withTerrains).toEqual(["topo", "satellite"]);
 });
@@ -729,6 +734,7 @@ test("resolveEmbedConfig: a member the stored defaults lack resolves to the plat
     preferredUnitTemperature: resolved("preferred_unit_temperature").preferredUnitTemperature,
     terrain: resolved("terrain").terrain,
     terrainVariant: resolved("terrain_variant").terrainVariant,
+    withAccessRestrictions: resolved("with_access_restrictions").withAccessRestrictions,
     withCollectionItineraries: resolved("with_collection_itineraries").withCollectionItineraries,
     withCollectionZones: resolved("with_collection_zones").withCollectionZones,
     withDirectionsControl: resolved("with_directions_control").withDirectionsControl,
@@ -751,6 +757,7 @@ test("resolveEmbedConfig: a member the stored defaults lack resolves to the plat
     preferredUnitTemperature: baseline.preferred_unit_temperature,
     terrain: baseline.terrain,
     terrainVariant: baseline.terrain_variant,
+    withAccessRestrictions: baseline.with_access_restrictions,
     withCollectionItineraries: baseline.with_collection_itineraries,
     withCollectionZones: baseline.with_collection_zones,
     withDirectionsControl: baseline.with_directions_control,

@@ -10,6 +10,7 @@ import {
   dataWayTypeSchema,
   type GraphqlRouteShape,
   graphqlAnalysisToEntries,
+  graphqlRoadAccessToInfo,
   graphqlRouteToLiveRoute,
   type LiveSegmentRoute,
   type LiveSegmentRouteAnalysis,
@@ -65,6 +66,7 @@ const baseSegment = (): ItinerarySegment => ({
   name: "Day 1",
   position: 0,
   revision: 1,
+  road_access_info: null,
   slope_info: [{ from_index: 0, to_index: 1, value: 8 }],
   speed: null,
   speed_info: [{ from_index: 0, to_index: 1, value: 3.1 }],
@@ -478,7 +480,77 @@ test("graphqlRouteToLiveRoute leaves the optional blocks undefined when the itin
 
   expect(live.analysis).toBeUndefined();
   expect(live.elevation).toBeUndefined();
+  expect(live.roadAccessInfo).toBeUndefined();
   expect(live.distance).toBe(1500);
+});
+
+test("graphqlRouteToLiveRoute carries the restricted stretches in the shape a segment stores them", () => {
+  const live = graphqlRouteToLiveRoute({
+    analysis: {
+      ...graphqlAnalysis,
+      advisories: {
+        restrictedAccess: true,
+        roadAccessInfo: [
+          { fromIndex: 0, toIndex: 1, values: ["DESTINATION", "PRIVATE"] },
+          // Information rather than a hazard, carried all the same: what a stretch is shown as is
+          // decided where it is shown.
+          { fromIndex: 1, toIndex: 2, values: ["AGRICULTURAL"] },
+        ],
+        tollway: false,
+        tollwayInfo: [],
+      },
+    },
+    distance: 4200,
+    duration: 1800,
+    geometry: {
+      coordinates: [
+        [0, 0],
+        [1, 1],
+        [2, 2],
+      ],
+      type: "LineString",
+    },
+  });
+
+  expect(live.roadAccessInfo).toEqual([
+    { from_index: 0, to_index: 1, values: ["destination", "private"] },
+    { from_index: 1, to_index: 2, values: ["agricultural"] },
+  ]);
+});
+
+test("graphqlRoadAccessToInfo spells every Data-API access value as the segment does", () => {
+  const every = [
+    "AGRICULTURAL",
+    "CUSTOMERS",
+    "DELIVERY",
+    "DESTINATION",
+    "FORESTRY",
+    "NO",
+    "PERMISSIVE",
+    "PERMIT",
+    "PRIVATE",
+    "RESTRICTED",
+    "SERVICE",
+    "UNKNOWN",
+  ] as const;
+
+  const [info] = graphqlRoadAccessToInfo({
+    restrictedAccess: true,
+    roadAccessInfo: [{ fromIndex: 0, toIndex: 3, values: [...every] }],
+    tollway: false,
+    tollwayInfo: [],
+  });
+
+  expect(info?.values).toEqual(every.map((value) => value.toLowerCase()));
+});
+
+test("a live segment takes the route's restricted stretches, and keeps its own when the route has none", () => {
+  const stretches = [{ from_index: 0, to_index: 1, values: ["permit" as const] }];
+
+  expect(
+    overlayRouteAnalysis(baseSegment(), { roadAccessInfo: stretches }).road_access_info,
+  ).toEqual(stretches);
+  expect(overlayRouteAnalysis(baseSegment(), {}).road_access_info).toBeNull();
 });
 
 test("toRestSurface maps every Data-API surface value onto the full REST surface vocabulary", () => {
@@ -567,4 +639,20 @@ test("routeLineOf hands a route answered as a line back as it is", () => {
   };
 
   expect(routeLineOf(answered)).toBe(answered);
+});
+
+test("overlayRouteAnalysis reads a route with no stretches as not analysed, never the saved line's", () => {
+  // A stretch is a window of indexes into one line: the saved segment's would point into a
+  // geometry the route replaced.
+  const saved = {
+    ...baseSegment(),
+    road_access_info: [{ from_index: 0, to_index: 3, values: ["private" as const] }],
+  };
+
+  expect(overlayRouteAnalysis(saved, {}).road_access_info).toBeNull();
+  expect(
+    overlayRouteAnalysis(saved, {
+      roadAccessInfo: [{ from_index: 1, to_index: 2, values: ["no"] }],
+    }).road_access_info,
+  ).toEqual([{ from_index: 1, to_index: 2, values: ["no"] }]);
 });

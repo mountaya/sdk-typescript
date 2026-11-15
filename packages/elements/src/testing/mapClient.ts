@@ -153,6 +153,7 @@ export const createMapClientStub = (overrides: Partial<MapClient> = {}): MapClie
   setItineraryExclusions: () => {},
   setItineraryPreview: () => {},
   setItinerarySegmentColor: () => {},
+  setAccessRestrictionsVisibility: () => {},
   setMapLanguage: () => {},
   setMiniBearingMarker: () => {},
   setMiniCenter: () => {},

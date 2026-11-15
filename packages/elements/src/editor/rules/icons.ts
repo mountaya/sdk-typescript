@@ -2,6 +2,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import type { ZoneLevel } from "@mountaya/client";
 
+import { ROAD_ACCESS_KINDS, type RoadAccessKind } from "../../data/rules/roadAccess.js";
 import { ZONE_LEVELS } from "../../data/rules/zones.js";
 import { escapeAttribute } from "../../editing/rules/waypointCursor.js";
 import { MountayaElementsError } from "../../errors/rules/errors.js";
@@ -16,6 +17,12 @@ import { WAYPOINT_ICON_PREFIX, waypointIconImageId } from "../../icons/rules/spr
 import { DEFAULT_WAYPOINT_COLOR, WAYPOINT_GLYPHS } from "../../icons/rules/waypoints.js";
 import { poiCategoryStyles } from "../../layers/rules/pois.js";
 import { zoneLevelColors } from "../../layers/rules/zones.js";
+import { roadAccessColors, roadAccessGlyph } from "../../style/rules/roadAccessColors.js";
+import {
+  ROAD_ACCESS_STRIPE_IMAGE_PREFIX,
+  roadAccessIconImageId,
+  roadAccessStripeImageId,
+} from "../../style/rules/roadAccessLine.js";
 import { LIVELY_PALETTE } from "../../style/rules/segmentColors.js";
 import { ZONE_STRIPE_IMAGE_PREFIX } from "./zoneTimeStyling.js";
 
@@ -489,6 +496,19 @@ export const loadMissingIcon = async (
       return;
     }
 
+    // A restricted stretch's stripes reference a `road-access-stripe-<kind>` pattern image,
+    // answered as the zone stripes are: the tail is narrowed against the kind vocabulary (a
+    // foreign suffix is ignored) and the tile is drawn synchronously.
+    if (imageId.startsWith(ROAD_ACCESS_STRIPE_IMAGE_PREFIX)) {
+      const kind = imageId.slice(ROAD_ACCESS_STRIPE_IMAGE_PREFIX.length);
+      if (isRoadAccessKind(kind)) {
+        addRoadAccessStripeImage(map, kind);
+        map.triggerRepaint();
+      }
+
+      return;
+    }
+
     for (const prefix of MARKER_ICON_PREFIXES) {
       const parsed = parseMarkerIconId(imageId, prefix);
       if (!parsed) {
@@ -550,16 +570,16 @@ export const loadZoneClockIcon = async (map: MapLibreMap, icons: IconProvider): 
   loadMarkerIcon(map, ZONE_CLOCK_IMAGE_ID, ZONE_CLOCK_GLYPH, ZONE_CLOCK_COLOR, icons);
 
 /**
- * ZONE_STRIPE_TILE_SIZE is the pixel edge of the square diagonal-stripe pattern
- * tile MapLibre repeats across an out-of-window zone fill. A 16px tile holds one
- * full stripe-plus-gap cycle that reads as diagonal hatching at the zoom levels
- * zones paint, while staying a power-of-two the GPU repeats cleanly.
+ * STRIPE_TILE_SIZE is the pixel edge of the square diagonal-stripe pattern tile MapLibre
+ * repeats across an out-of-window zone fill and along a restricted stretch of a route. A 16px
+ * tile holds one full stripe-plus-gap cycle that reads as diagonal hatching at the zoom levels
+ * either paints, while staying a power-of-two the GPU repeats cleanly.
  */
-const ZONE_STRIPE_TILE_SIZE = 16;
+const STRIPE_TILE_SIZE = 16;
 
 /**
  * ZONE_STRIPE_WIDTH is the painted stroke width (pixels) of each diagonal stripe in
- * the pattern tile. With the {@link ZONE_STRIPE_TILE_SIZE} cycle this leaves a
+ * the pattern tile. With the {@link STRIPE_TILE_SIZE} cycle this leaves a
  * transparent gap roughly equal to the stroke, so terrain shows BETWEEN the stripes:
  * the gap, not a near-zero fill-opacity, is what makes the out-of-window fill read
  * as "ghosted".
@@ -575,33 +595,41 @@ const ZONE_STRIPE_WIDTH = 4;
 const zoneStripeImageId = (level: ZoneLevel): string => `${ZONE_STRIPE_IMAGE_PREFIX}${level}`;
 
 /**
- * stripeBitmapCache holds the rasterized diagonal-stripe ImageData per zone
- * stripe image id, module-scope so it survives a map disposal / setStyle wipe the
- * same way {@link bitmapCache} does for markers: a re-add after a style swap reuses
- * the tile it already painted rather than re-rasterizing. Kept separate from the
- * marker cache because the value is a flat pattern tile, not a {glyph, color}
- * sprite, and the two never share an id.
+ * stripeBitmapCache holds the rasterized diagonal-stripe ImageData per stripe image id (a zone
+ * level's, a restricted stretch's kind's), module-scope so it survives a map disposal / setStyle
+ * wipe the same way {@link bitmapCache} does for markers: a re-add after a style swap reuses the
+ * tile it already painted rather than re-rasterizing. Kept separate from the marker cache because
+ * the value is a flat pattern tile, not a {glyph, color} sprite, and the two never share an id.
  */
 const stripeBitmapCache = new Map<string, ImageData>();
 
+/** How one stripe pattern tile is drawn: its stripes, and what shows between them. */
+interface StripeTile {
+  /** The colour the stripes are stroked in. */
+  readonly color: string;
+  /** The colour between the stripes. Left out, the gaps are transparent. */
+  readonly ground?: string | undefined;
+  /** The stroke width of each stripe, in pixels of the tile. */
+  readonly width: number;
+}
+
 /**
- * rasterizeZoneStripe draws a diagonal-stripe pattern tile in the given color to
- * ImageData through a canvas. Unlike the marker rasterizer it decodes no SVG: the
- * stripes are stroked directly onto the 2D context, so the function is synchronous
- * apart from the canvas itself. The tile starts fully transparent (terrain shows in
- * the gaps); the stripes are stroked at 45° with round caps so the repeat tiles
- * seamlessly. Returns null when the canvas cannot draw: no 2D context, or a partial
- * /exotic canvas (a test stub, a headless environment) whose path API throws,
- * leaving the caller to skip the warm-load and fall back to the missing-image
- * resolver. It NEVER throws, so a missing or incomplete canvas does not abort the
- * surrounding zone-layer add: the whole drawing path is guarded.
+ * rasterizeStripe draws a diagonal-stripe pattern tile to ImageData through a canvas. Unlike the
+ * marker rasterizer it decodes no SVG: the stripes are stroked directly onto the 2D context, so
+ * the function is synchronous apart from the canvas itself. The tile is filled with the ground
+ * first, or left transparent without one (terrain shows in the gaps); the stripes are stroked at
+ * 45 degrees with round caps so the repeat tiles seamlessly. Returns null when the canvas cannot
+ * draw: no 2D context, or a partial /exotic canvas (a test stub, a headless environment) whose
+ * path API throws, leaving the caller to skip the warm-load and fall back to the missing-image
+ * resolver. It NEVER throws, so a missing or incomplete canvas does not abort the surrounding
+ * layer add: the whole drawing path is guarded.
  */
-const rasterizeZoneStripe = (color: string): ImageData | null => {
-  const size = ZONE_STRIPE_TILE_SIZE;
+const rasterizeStripe = (tile: StripeTile): ImageData | null => {
+  const size = STRIPE_TILE_SIZE;
   try {
     // The canvas is built inside the guard, as the direction chevron's is: a document with no
     // `createElement`, or a canvas whose `getContext` throws, answers null like one that draws
-    // nothing, and never stops the zone layers this is called beside.
+    // nothing, and never stops the layers this is called beside.
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -611,8 +639,13 @@ const rasterizeZoneStripe = (color: string): ImageData | null => {
       return null;
     }
 
-    context.strokeStyle = color;
-    context.lineWidth = ZONE_STRIPE_WIDTH;
+    if (tile.ground !== undefined) {
+      context.fillStyle = tile.ground;
+      context.fillRect(0, 0, size, size);
+    }
+
+    context.strokeStyle = tile.color;
+    context.lineWidth = tile.width;
     context.lineCap = "round";
 
     // Stroke two parallel 45° lines and their wrap-around halves so the tile
@@ -636,15 +669,13 @@ const rasterizeZoneStripe = (color: string): ImageData | null => {
 };
 
 /**
- * addZoneStripeImage registers one level's diagonal-stripe pattern tile on the map
- * under its `zone-stripe-<level>` id, drawing from the module-level stripe cache
- * when warm and rasterizing on a miss. The hasImage guard runs before AND after the
- * rasterization so a concurrent warm-load of the same level never double-adds, and
- * an already-registered id is a no-op. A null raster (no canvas) is skipped, leaving
- * the missing-image resolver as the net.
+ * addStripeImage registers one diagonal-stripe pattern tile on the map under the given id,
+ * drawing from the module-level stripe cache when warm and rasterizing on a miss. The hasImage
+ * guard runs before AND after the rasterization so a concurrent warm-load of the same stripe
+ * never double-adds, and an already-registered id is a no-op. A null raster (no canvas) is
+ * skipped, leaving the missing-image resolver as the net.
  */
-const addZoneStripeImage = (map: MapLibreMap, level: ZoneLevel): void => {
-  const imageId = zoneStripeImageId(level);
+const addStripeImage = (map: MapLibreMap, imageId: string, tile: StripeTile): void => {
   if (map.hasImage(imageId)) {
     return;
   }
@@ -656,7 +687,7 @@ const addZoneStripeImage = (map: MapLibreMap, level: ZoneLevel): void => {
     return;
   }
 
-  const raster = rasterizeZoneStripe(zoneLevelColors[level]);
+  const raster = rasterizeStripe(tile);
   if (!raster) {
     return;
   }
@@ -665,6 +696,17 @@ const addZoneStripeImage = (map: MapLibreMap, level: ZoneLevel): void => {
   if (!map.hasImage(imageId)) {
     map.addImage(imageId, raster, { pixelRatio: 1 });
   }
+};
+
+/**
+ * addZoneStripeImage registers one level's stripe pattern under its `zone-stripe-<level>` id:
+ * stripes in the level's colour over transparent gaps, so terrain shows between them.
+ */
+const addZoneStripeImage = (map: MapLibreMap, level: ZoneLevel): void => {
+  addStripeImage(map, zoneStripeImageId(level), {
+    color: zoneLevelColors[level],
+    width: ZONE_STRIPE_WIDTH,
+  });
 };
 
 /**
@@ -707,6 +749,85 @@ const isZoneStripeLevel = (value: string): value is ZoneLevel =>
   ZONE_LEVELS.some((level) => level === value);
 
 /**
+ * ROAD_ACCESS_STRIPE_GROUND is what shows between the stripes of a restricted stretch: white,
+ * so the stripes of a kind read over a route drawn in any colour, that kind's own included.
+ */
+const ROAD_ACCESS_STRIPE_GROUND = "#ffffff";
+
+/**
+ * ROAD_ACCESS_STRIPE_WIDTH is the stroke width (pixels) of each stripe of a restricted stretch's
+ * pattern tile: wider than a zone's, so the stripes and the ground between them are close to
+ * equal and the stretch reads as hazard tape at the narrow width of a route.
+ */
+const ROAD_ACCESS_STRIPE_WIDTH = 6;
+
+/**
+ * addRoadAccessStripeImage registers one kind's stripe pattern under its
+ * `road-access-stripe-<kind>` id: stripes in the kind's colour on a white ground.
+ */
+const addRoadAccessStripeImage = (map: MapLibreMap, kind: RoadAccessKind): void => {
+  addStripeImage(map, roadAccessStripeImageId(kind), {
+    color: roadAccessColors[kind],
+    ground: ROAD_ACCESS_STRIPE_GROUND,
+    width: ROAD_ACCESS_STRIPE_WIDTH,
+  });
+};
+
+/**
+ * isRoadAccessKind narrows the tail of a `road-access-stripe-<kind>` image id to a kind, by
+ * membership in the kind vocabulary, `ROAD_ACCESS_KINDS`. It is the guard loadMissingIcon reads,
+ * so an id with a foreign tail is ignored and never rasterized against a colour that does not
+ * exist.
+ */
+const isRoadAccessKind = (value: string): value is RoadAccessKind =>
+  ROAD_ACCESS_KINDS.some((kind) => kind === value);
+
+/**
+ * loadRoadAccessIcons pre-registers what a restricted stretch is drawn with, for every kind: the
+ * stripe pattern its stripe layer paints and the warning sprite its icon layer stamps. It is the
+ * warm path the restricted-stretch layers call as they are added, so their first paint finds
+ * every image present rather than racing the missing-image resolver.
+ *
+ * The stripes are drawn synchronously, before the first await, and the sprites are drawn from
+ * the provider's glyphs: a kind whose glyph the provider does not have registers no sprite, and
+ * its stretches show their stripes alone. Idempotent, so a re-call after a base-map switch
+ * re-registers off the warm caches.
+ *
+ * It never rejects: on a map whose registry throws (a map removed before the warm pass reaches
+ * it) each image stays missing, and the ids are resolved all the same.
+ *
+ * @returns The ids of the images it registers, the stripes first, in the kind vocabulary's order.
+ */
+export const loadRoadAccessIcons = async (
+  map: MapLibreMap,
+  icons: IconProvider,
+): Promise<string[]> => {
+  const stripes = ROAD_ACCESS_KINDS.map((kind) => {
+    try {
+      addRoadAccessStripeImage(map, kind);
+    } catch {
+      // The stripe stays missing: the missing-image resolver answers it when a layer needs it.
+    }
+
+    return roadAccessStripeImageId(kind);
+  });
+
+  const sprites = await Promise.all(
+    ROAD_ACCESS_KINDS.map((kind) =>
+      loadMarkerIcon(
+        map,
+        roadAccessIconImageId(kind),
+        roadAccessGlyph(kind),
+        roadAccessColors[kind],
+        icons,
+      ),
+    ),
+  );
+
+  return [...stripes, ...sprites];
+};
+
+/**
  * DIRECTION_ARROW_IMAGE_ID is the stable image id the itinerary direction-chevron
  * symbol layers reference for the moving "follow the route" arrow. Unlike the
  * waypoint/POI marker sprites it is NOT color-encoded (every itinerary shows the
@@ -727,7 +848,7 @@ const DIRECTION_ARROW_TILE_SIZE = 28;
 /**
  * rasterizeDirectionArrow draws a right-pointing (+x) chevron to ImageData through
  * a canvas: a wide dark halo stroke first, then a white chevron on top, so the
- * arrow reads against any line color it is stamped over. Like rasterizeZoneStripe
+ * arrow reads against any line color it is stamped over. Like rasterizeStripe
  * it decodes no SVG (the chevron is stroked directly onto the 2D context) and it
  * NEVER throws: a missing 2D context, or a partial/exotic canvas (a test stub, a
  * headless environment) whose path API throws, returns null so the caller skips

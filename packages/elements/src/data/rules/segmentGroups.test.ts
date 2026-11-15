@@ -191,6 +191,50 @@ test("applySegmentGroups rebases the analysis indices onto the concatenated coor
   ]);
 });
 
+test("applySegmentGroups rebases road access and leaves out a member that states none", () => {
+  const coordinates = [
+    [6, 46, 1000],
+    [6.001, 46, 1010],
+    [6.002, 46, 1020],
+  ];
+  const restricted = [
+    segment("b", coordinates, {
+      group_id: "g1",
+      road_access_info: [{ from_index: 0, to_index: 1, values: ["private"] }],
+    }),
+    segment("c", coordinates, { group_id: "g1", road_access_info: null }),
+    segment("d", coordinates, {
+      group_id: "g1",
+      road_access_info: [{ from_index: 1, to_index: 2, values: ["destination", "permissive"] }],
+    }),
+  ];
+
+  // The third member is offset by the six coordinates the first two contributed, the second
+  // included although it states no road access.
+  expect(applySegmentGroups(restricted, groups)[0]?.road_access_info).toEqual([
+    { from_index: 0, to_index: 1, values: ["private"] },
+    { from_index: 7, to_index: 8, values: ["destination", "permissive"] },
+  ]);
+});
+
+test("applySegmentGroups keeps road access null only where no member states it", () => {
+  const coordinates = [
+    [6, 46, 1000],
+    [6.001, 46, 1010],
+  ];
+  const unanalysed = [
+    segment("b", coordinates, { group_id: "g1", road_access_info: null }),
+    segment("c", coordinates, { group_id: "g1", road_access_info: null }),
+  ];
+  const analysed = [
+    segment("b", coordinates, { group_id: "g1", road_access_info: null }),
+    segment("c", coordinates, { group_id: "g1", road_access_info: [] }),
+  ];
+
+  expect(applySegmentGroups(unanalysed, groups)[0]?.road_access_info).toBeNull();
+  expect(applySegmentGroups(analysed, groups)[0]?.road_access_info).toEqual([]);
+});
+
 // The assertions that run a collapsed chain back through the kilometer-based band walk live
 // in the platform's own suite, because they hold both halves against the platform's own
 // generated wire types rather than the ones declared here. The walk itself ships in

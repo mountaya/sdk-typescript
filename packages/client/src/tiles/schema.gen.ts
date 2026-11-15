@@ -1130,8 +1130,10 @@ export interface paths {
          *     tile URLs, layer configuration, paint properties, and zoom range
          *     constraints needed to add itineraries as a vector source.
          *
-         *     Itinerary tiles contain two source layers: `itinerary_lines` for segment
-         *     line geometries and `itinerary_points` for point geometries. The
+         *     Itinerary tiles contain three source layers: `itinerary_lines` for segment
+         *     line geometries, `itinerary_points` for point geometries and
+         *     `itinerary_restrictions` for the restricted stretches of a segment, which
+         *     no layer of this specification draws (see the tile route). The
          *     `itinerary_points` layer carries both true waypoints and the per-itinerary
          *     start and end markers, all rendered by a single symbol layer keyed on
          *     `section-icon-<icon>-<hex>`. Every feature exposes `icon` and `color`, with
@@ -1275,15 +1277,29 @@ export interface paths {
          *     layer's URL template carries it.
          *
          *     Itinerary tiles are returned as vector data. They must be used as a `vector`
-         *     source. Two source layers are exposed: `itinerary_lines` for segment
-         *     geometries and `itinerary_points` for both true waypoints and the derived
-         *     per-itinerary start and end markers. Every point feature carries `icon` and
-         *     `color` so a single symbol layer keyed on
+         *     source. Three source layers are exposed: `itinerary_lines` for segment
+         *     geometries, `itinerary_points` for both true waypoints and the derived
+         *     per-itinerary start and end markers, and `itinerary_restrictions` for the
+         *     stretches of a segment that follow a way restricting who may pass. Every
+         *     point feature carries `icon` and `color` so a single symbol layer keyed on
          *     `section-icon-<icon>-<hex>` covers waypoints (each waypoint's own `icon`)
          *     and the endpoint markers (`icon = 'flag-start' | 'flag-end'`). Endpoint
          *     marker features also carry an informational `marker_role` (`start` / `end`)
          *     that is absent on waypoints and can be used to disambiguate clicks; it is
          *     not needed for rendering.
+         *
+         *     `itinerary_restrictions` carries, from zoom 9, one line feature for
+         *     each stretch of a segment's `road_access_info` that restricts who may
+         *     pass: the segment's line cut between the stretch's two indexes, never
+         *     across two of its lines. A feature carries `segment_id`, `itinerary_id`
+         *     and `kind`, the most severe of the stretch's restrictions: `forbidden`
+         *     for `no`, `private` for `private`, `permit` for `permit`, `service` for
+         *     `service`, `local-access` for `destination`, `customers` and `delivery`,
+         *     and `restricted` for `restricted`, `unknown` and any value this list does
+         *     not name. A stretch whose restrictions are only `permissive`,
+         *     `agricultural` or `forestry` has no kind and is not drawn. The
+         *     specification declares no layer for it: a map that draws restricted
+         *     stretches adds layers of its own over it, as `@mountaya/elements` does.
          *
          *     Details for consuming itineraries can be found in [the specification
          *     endpoint](#tag/Itineraries/paths/~1v1~1itineraries~1specification/get).
@@ -1341,9 +1357,11 @@ export interface paths {
          *     configuration, paint properties, and zoom range constraints needed to add
          *     the itinerary as a vector source.
          *
-         *     Itinerary tiles contain two source layers: `itinerary_lines` for line
-         *     geometries and `itinerary_points` for point geometries (waypoints and the
-         *     per-itinerary endpoint markers).
+         *     Itinerary tiles contain three source layers: `itinerary_lines` for line
+         *     geometries, `itinerary_points` for point geometries (waypoints and the
+         *     per-itinerary endpoint markers), and `itinerary_restrictions` for the
+         *     restricted stretches of a segment, which no layer of this specification
+         *     draws (see the tile route).
          *
          *     A publishable key needs the `tiles` scope, or `publishing` on a request from
          *     a page on Mountaya's own domain. A share token carries its own authority and
@@ -1449,11 +1467,25 @@ export interface paths {
          * @description Returns a vector tile for a single itinerary at the given zoom level, x,
          *     and y coordinates. The response is Mapbox Vector Tile (MVT) binary data.
          *
-         *     Itinerary tiles contain two source layers: `itinerary_lines` for line
-         *     geometries and `itinerary_points` for point geometries (waypoints and the
-         *     per-itinerary endpoint markers). A publishable-key request for a tile
-         *     outside the organization's zoom bounds is a `400`; this route is not held
-         *     to the geographic boundaries.
+         *     Itinerary tiles contain three source layers: `itinerary_lines` for line
+         *     geometries, `itinerary_points` for point geometries (waypoints and the
+         *     per-itinerary endpoint markers), and `itinerary_restrictions` for the
+         *     stretches of a segment that follow a way restricting who may pass. A
+         *     publishable-key request for a tile outside the organization's zoom bounds
+         *     is a `400`; this route is not held to the geographic boundaries.
+         *
+         *     `itinerary_restrictions` carries, from zoom 9, one line feature for
+         *     each stretch of a segment's `road_access_info` that restricts who may
+         *     pass: the segment's line cut between the stretch's two indexes, never
+         *     across two of its lines. A feature carries `segment_id`, `itinerary_id`
+         *     and `kind`, the most severe of the stretch's restrictions: `forbidden`
+         *     for `no`, `private` for `private`, `permit` for `permit`, `service` for
+         *     `service`, `local-access` for `destination`, `customers` and `delivery`,
+         *     and `restricted` for `restricted`, `unknown` and any value this list does
+         *     not name. A stretch whose restrictions are only `permissive`,
+         *     `agricultural` or `forestry` has no kind and is not drawn. The
+         *     specification declares no layer for it: a map that draws restricted
+         *     stretches adds layers of its own over it, as `@mountaya/elements` does.
          *
          *     Details for consuming an itinerary tile can be found in [the specification
          *     endpoint](#tag/Itineraries/paths/~1v1~1itineraries~1{itinerary_id}~1specification/get).
@@ -1681,9 +1713,10 @@ export interface paths {
                 with_zones?: boolean | undefined;
                 /**
                  * @description Whether the collection's itineraries are part of the answer. On this route
-                 *     that is the itinerary features the tile carries, split across two source
-                 *     layers: `itinerary_lines` for line geometries and `itinerary_points` for
-                 *     point geometries. Setting it to `false` still leaves in the one itinerary
+                 *     that is the itinerary features the tile carries, split across three source
+                 *     layers: `itinerary_lines` for line geometries, `itinerary_points` for
+                 *     point geometries and `itinerary_restrictions` for the restricted
+                 *     stretches. Setting it to `false` still leaves in the one itinerary
                  *     `itinerary_id` names, unless it is the organization's safety rule that
                  *     keeps the itineraries off.
                  *
@@ -1769,10 +1802,24 @@ export interface paths {
          *     is reachable, but its tile draws nothing.
          *
          *     Collection tiles are returned as vector data. They must be used as a
-         *     `vector` source. The tile carries exactly three source-layers: `fills` for
-         *     zones, and `itinerary_lines` and `itinerary_points` for itineraries. A
-         *     publishable-key request for a tile outside the organization's zoom bounds
-         *     or geographic boundaries is a `400`.
+         *     `vector` source. The tile carries exactly four source-layers: `fills` for
+         *     zones, and `itinerary_lines`, `itinerary_points` and
+         *     `itinerary_restrictions` for itineraries. A publishable-key request for a
+         *     tile outside the organization's zoom bounds or geographic boundaries is a
+         *     `400`.
+         *
+         *     `itinerary_restrictions` carries, from zoom 9, one line feature for
+         *     each stretch of a segment's `road_access_info` that restricts who may
+         *     pass: the segment's line cut between the stretch's two indexes, never
+         *     across two of its lines. A feature carries `segment_id`, `itinerary_id`
+         *     and `kind`, the most severe of the stretch's restrictions: `forbidden`
+         *     for `no`, `private` for `private`, `permit` for `permit`, `service` for
+         *     `service`, `local-access` for `destination`, `customers` and `delivery`,
+         *     and `restricted` for `restricted`, `unknown` and any value this list does
+         *     not name. A stretch whose restrictions are only `permissive`,
+         *     `agricultural` or `forestry` has no kind and is not drawn. The
+         *     specification declares no layer for it: a map that draws restricted
+         *     stretches adds layers of its own over it, as `@mountaya/elements` does.
          *
          *     In `fills`, a zone is one feature for each of its polygons. A feature's
          *     geometry is that polygon clipped exactly to a window around the tile,
@@ -7741,9 +7788,10 @@ export interface operations {
                 with_zones?: boolean | undefined;
                 /**
                  * @description Whether the collection's itineraries are part of the answer. On this route
-                 *     that is the itinerary features the tile carries, split across two source
-                 *     layers: `itinerary_lines` for line geometries and `itinerary_points` for
-                 *     point geometries. Setting it to `false` still leaves in the one itinerary
+                 *     that is the itinerary features the tile carries, split across three source
+                 *     layers: `itinerary_lines` for line geometries, `itinerary_points` for
+                 *     point geometries and `itinerary_restrictions` for the restricted
+                 *     stretches. Setting it to `false` still leaves in the one itinerary
                  *     `itinerary_id` names, unless it is the organization's safety rule that
                  *     keeps the itineraries off.
                  *

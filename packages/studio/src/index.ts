@@ -740,6 +740,11 @@ export {
   directionsTargetSchema,
   selectDirections,
 } from "./segments/stores/directions.js";
+export type {
+  RoadAccessDialogSliceActions,
+  RoadAccessDialogSliceState,
+  RoadAccessDialogTarget,
+} from "./segments/stores/roadAccessDialog.js";
 export {
   type DraftSegmentParams,
   type SegmentDraftSnapshot,

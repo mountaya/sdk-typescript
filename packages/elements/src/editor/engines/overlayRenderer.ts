@@ -22,10 +22,19 @@ import {
   ITINERARY_ENDPOINT_ICONS,
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
   isItineraryCasingLayer,
+  roadAccessIconLayerId,
+  roadAccessLineLayerOf,
+  roadAccessStripeLayerId,
 } from "../../layers/rules/itineraries.js";
 import { LayerRank } from "../../layers/rules/order.js";
 import { ZONE_FILL_SOURCE_LAYER } from "../../layers/rules/zones.js";
+import {
+  ROAD_ACCESS_STRIPE_OPACITY,
+  roadAccessIconSpec,
+  roadAccessStripeSpec,
+} from "../../style/rules/roadAccessLine.js";
 import { DEGREES_PER_TURN, MILLISECONDS_PER_SECOND } from "../../units/rules/conversions.js";
 import type {
   ItineraryEmphasis,
@@ -35,6 +44,7 @@ import type {
 import {
   loadDirectionArrowIcon,
   loadMissingIcon,
+  loadRoadAccessIcons,
   loadWaypointIcon,
   loadZoneClockIcon,
   loadZoneStripeIcons,
@@ -449,7 +459,8 @@ interface DepartedPins {
 interface ManifestMount {
   /**
    * The synthetic layers this renderer added beside the manifest's own: the itinerary
-   * direction chevrons, and a zone source's stripe fill. They are not in the
+   * direction chevrons, the stripes and icons of its restricted stretches, and a zone source's
+   * stripe fill. They are not in the
    * specification, so the facade neither draws nor removes them; recorded here, the teardown
    * takes them off BEFORE the source they bind, which MapLibre requires.
    */
@@ -623,6 +634,10 @@ export class OverlayRenderer {
   // re-added on a base-map switch (setStyle replays them with the manifest paint, so
   // the override is lost unless re-asserted). Null on every surface but the embed.
   private itinerarySegmentColor: string | null = null;
+  // Whether the restricted stretches of the itinerary tiles are drawn: their stripes and their
+  // warning icons. Written on the layers when they are created, so a base-map switch keeps it,
+  // and true on every surface but an embed that turns them off.
+  private accessRestrictionsVisible = true;
   // The features currently suppressed from the itinerary tile render, re-applied
   // after the tile layers are re-added on a base-map switch (setStyle replays the
   // layers with the manifest's own filters, so the exclusion filter is lost unless
@@ -1178,6 +1193,7 @@ export class OverlayRenderer {
       // the missing-image resolver remains the net if the warm-load loses the race.
       void loadDirectionArrowIcon(this.map);
       this.addDirectionLayers(source, companionLayerIds);
+      this.addRoadAccessLayers(source, companionLayerIds);
     }
 
     if (hasZoneLayer(source)) {
@@ -1628,6 +1644,32 @@ export class OverlayRenderer {
   }
 
   /**
+   * setAccessRestrictionsVisibility shows or hides the restricted stretches of every itinerary
+   * source: their stripes and their warning icons. The layers stay in the style while hidden, so
+   * showing them again fetches nothing, and the choice is kept for the layers a later mount or a
+   * base-map switch creates. An unchanged value is a no-op.
+   */
+  setAccessRestrictionsVisibility(visible: boolean): void {
+    if (this.accessRestrictionsVisible === visible) {
+      return;
+    }
+
+    this.accessRestrictionsVisible = visible;
+    for (const mount of this.manifestMounts.values()) {
+      const line = roadAccessLineLayerOf(mount.source);
+      if (!line) {
+        continue;
+      }
+
+      for (const layerId of [roadAccessStripeLayerId(line.id), roadAccessIconLayerId(line.id)]) {
+        if (this.map.getLayer(layerId)) {
+          this.map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+        }
+      }
+    }
+  }
+
+  /**
    * setZoneTimeReference sets the epoch (seconds) the zone tile layers evaluate their time-bound
    * styling against, then re-applies the styling: every zone keeps the same uniform base opacity,
    * and an out-of-window zone additionally gains the diagonal-stripe overlay fill + a clock badge
@@ -1868,6 +1910,16 @@ export class OverlayRenderer {
       this.applyDirectionOpacity(layer.id, editHidden);
       this.drawEditGhost(layer, drawn.source, editingId);
     }
+
+    // The edited segment's restricted stretches leave with it: the live edit draws them on the
+    // draft route (RoadAccessLineEngine), and saved stripes left under it would mark a line the
+    // edit may already have moved off.
+    this.applyRoadAccessOpacity([
+      "case",
+      ["==", ["get", "segment_id"], editingId],
+      0,
+      itineraryOpacity(this.itineraryEmphasis, true),
+    ]);
   }
 
   /**
@@ -2134,6 +2186,139 @@ export class OverlayRenderer {
   }
 
   /**
+   * addRoadAccessLayers attaches the layers a source's restricted stretches are drawn on: the
+   * stripes and the warning icon of each stretch's kind, over the `itinerary_restrictions`
+   * source-layer the itinerary tiles carry and no specification declares a layer for. They bind
+   * the vector source of the line they mark, so they carry the same `segment_id` and
+   * `itinerary_id` the emphasis, exclusion and edit folds key on.
+   *
+   * One pair per source, beside its first line layer that is no casing: the stripes take that
+   * line's width, so they cover the route they mark, and its zoom bounds. The icons take the
+   * waypoint zoom, as the direction chevrons do, so a route seen from far is not a row of
+   * warnings. The stripes are added at the restriction rank, over the lines and under the
+   * direction chevrons; the icons at the rank of the itinerary points, so a warning is read over
+   * the route rather than under a chevron. Idempotent via the getLayer guard; every id it names
+   * is appended to `companionLayerIds` so the source's teardown takes them off before the source.
+   */
+  private addRoadAccessLayers(source: TileSchema.TileSource, companionLayerIds: string[]): void {
+    const line = roadAccessLineLayerOf(source);
+    if (!line) {
+      return;
+    }
+
+    // Warm every kind's stripe and sprite before the layers reference them; the missing-image
+    // resolver remains the net for whatever the warm pass has not reached.
+    void loadRoadAccessIcons(this.map, this.icons);
+
+    const sourceId = line.source ?? source.id;
+    const waypointZoom = this.waypointZoomBounds(source);
+    const stripeLayerId = roadAccessStripeLayerId(line.id);
+    const iconLayerId = roadAccessIconLayerId(line.id);
+    companionLayerIds.push(stripeLayerId, iconLayerId);
+
+    if (!this.map.getLayer(stripeLayerId)) {
+      this.addLayerOrdered(
+        roadAccessStripeSpec({
+          id: stripeLayerId,
+          maxzoom: line.zoom_max,
+          minzoom: line.zoom_min,
+          source: sourceId,
+          sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+          // The manifest types a paint value as the contract's own JSON; a line's width is a
+          // number or an expression in it, as the emphasis fold asserts it.
+          visible: this.accessRestrictionsVisible,
+          width:
+            (line.paint?.["line-width"] as number | ExpressionSpecification | undefined) ??
+            DEFAULT_LINE_WIDTH,
+        }),
+        LayerRank.ITINERARY_RESTRICTION,
+      );
+    }
+
+    if (!this.map.getLayer(iconLayerId)) {
+      this.addLayerOrdered(
+        roadAccessIconSpec({
+          id: iconLayerId,
+          maxzoom: waypointZoom?.maxzoom ?? line.zoom_max,
+          minzoom: waypointZoom?.minzoom ?? line.zoom_min,
+          source: sourceId,
+          sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+          visible: this.accessRestrictionsVisible,
+        }),
+        LayerRank.ITINERARY_POINT,
+      );
+    }
+  }
+
+  /**
+   * applyRoadAccessOpacity writes the opacity of every source's restricted stretches from the
+   * line-keyed opacity their segments paint under (the emphasis `case`, or the edit `case` that
+   * zeroes the segment under edit), and the stripes' width from the emphasis, so a focused
+   * segment's stripes thicken with its line. The stripes multiply the opacity by their own base
+   * ({@link ROAD_ACCESS_STRIPE_OPACITY}); the icons take it as it is. Each write is guarded by
+   * getLayer because the layers may not be added yet or may be mid-rebuild on a terrain switch.
+   */
+  private applyRoadAccessOpacity(lineOpacity: number | ExpressionSpecification): void {
+    for (const mount of this.manifestMounts.values()) {
+      const line = roadAccessLineLayerOf(mount.source);
+      if (!line) {
+        continue;
+      }
+
+      const stripeLayerId = roadAccessStripeLayerId(line.id);
+      if (this.map.getLayer(stripeLayerId)) {
+        const stripeOpacity: ExpressionSpecification = [
+          "*",
+          lineOpacity,
+          ROAD_ACCESS_STRIPE_OPACITY,
+        ];
+        this.map.setPaintProperty(stripeLayerId, "line-opacity", stripeOpacity);
+        // Asserted as the emphasis fold asserts the line's own base width.
+        const baseWidth =
+          (line.paint?.["line-width"] as number | ExpressionSpecification | undefined) ??
+          DEFAULT_LINE_WIDTH;
+        this.map.setPaintProperty(
+          stripeLayerId,
+          "line-width",
+          itineraryLineWidth(this.itineraryEmphasis, baseWidth),
+        );
+      }
+
+      const iconLayerId = roadAccessIconLayerId(line.id);
+      if (this.map.getLayer(iconLayerId)) {
+        this.map.setPaintProperty(iconLayerId, "icon-opacity", lineOpacity);
+      }
+    }
+  }
+
+  /**
+   * applyRoadAccessExclusion writes the segment exclusion filter onto every source's restricted
+   * stretches, so an excluded segment's stripes and icons go with its line. The layers carry no
+   * manifest base filter, so the exclusion is built from undefined, and an empty excluded list
+   * resets them to no filter.
+   */
+  private applyRoadAccessExclusion(): void {
+    const filter = itineraryExclusionFilter(
+      undefined,
+      "segment_id",
+      this.itineraryExclusions.segmentIds,
+    );
+
+    for (const mount of this.manifestMounts.values()) {
+      const line = roadAccessLineLayerOf(mount.source);
+      if (!line) {
+        continue;
+      }
+
+      for (const layerId of [roadAccessStripeLayerId(line.id), roadAccessIconLayerId(line.id)]) {
+        if (this.map.getLayer(layerId)) {
+          this.map.setFilter(layerId, filter);
+        }
+      }
+    }
+  }
+
+  /**
    * waypointZoomBounds resolves the `[minzoom,maxzoom]` of a source's
    * `itinerary_points` layer, so the direction indicator can appear at the same zoom
    * as the waypoint pins. Returns null when the source carries no point layer, in
@@ -2391,6 +2576,10 @@ export class OverlayRenderer {
         }
       }
     }
+
+    // The restricted stretches dim and thicken with the segments they mark, under the same
+    // line-keyed expressions: their features carry the segment_id and itinerary_id a line does.
+    this.applyRoadAccessOpacity(itineraryOpacity(this.itineraryEmphasis, true));
   }
 
   /**
@@ -2467,6 +2656,8 @@ export class OverlayRenderer {
         this.applyDirectionExclusion(layer.id);
       }
     }
+
+    this.applyRoadAccessExclusion();
   }
 
   /**

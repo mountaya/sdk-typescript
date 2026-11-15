@@ -37,6 +37,7 @@ export interface StoredEmbedDefaults {
   segments_color?: string | undefined;
   terrain?: string | undefined;
   terrain_variant?: string | undefined;
+  with_access_restrictions: boolean;
   with_collection_itineraries: boolean;
   with_collection_zones: boolean;
   with_directions_control: boolean;
@@ -73,6 +74,7 @@ const embedFallbackProps: EmbeddedStudioDefaultProps = {
   segments_color: "",
   terrain: DEFAULT_TERRAIN,
   terrain_variant: "light",
+  with_access_restrictions: true,
   with_collection_itineraries: true,
   with_collection_zones: true,
   with_directions_control: false,
@@ -137,6 +139,7 @@ export const normalizeDefaultProps = (
     terrain_variant: terrainVariant.success
       ? terrainVariant.data
       : embedFallbackProps.terrain_variant,
+    with_access_restrictions: props.with_access_restrictions,
     with_collection_itineraries: props.with_collection_itineraries,
     with_collection_zones: props.with_collection_zones,
     with_directions_control: props.with_directions_control,

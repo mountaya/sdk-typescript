@@ -6,7 +6,16 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import type { TileLayer, TileSource } from "@mountaya/elements";
 import type { ItineraryWithDetails } from "@mountaya/elements/data";
-import type { FeatureHit, FeatureHoverHandlers, MapClient } from "@mountaya/elements/editor";
+import type {
+  FeatureHit,
+  FeatureHoverHandlers,
+  FeatureSubscriptionOptions,
+  MapClient,
+} from "@mountaya/elements/editor";
+import {
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
+  roadAccessIconLayerIdOf,
+} from "@mountaya/elements/layers";
 import { createMapClientSpy } from "@mountaya/elements/testing";
 import type {
   StudioToolContext,
@@ -387,7 +396,11 @@ test("the layer ids come from the sources the geometry is DRAWN from, not the ma
   // waypoint, and so no read-only details card, silently.
   const { ctx, recorder } = mount(true, [scopedSource()]);
 
-  const scopedIds = [`itineraries/${ITINERARY_ID}/lines`, `itineraries/${ITINERARY_ID}/points`];
+  const scopedIds = [
+    `itineraries/${ITINERARY_ID}/lines`,
+    `itineraries/${ITINERARY_ID}/points`,
+    roadAccessIconLayerIdOf(scopedSource()),
+  ];
   const subscribed = [...recorder.clicks, ...recorder.hovers].flatMap((entry) => entry.layerIds);
 
   expect(subscribed.length).toBeGreaterThan(0);
@@ -408,12 +421,16 @@ test("the layer ids come from the sources the geometry is DRAWN from, not the ma
 test("the hover subscription is scoped to the same drawn layers, which is what draws the pointer", () => {
   // The cursor is not this hook's to set (the client flips it to `pointer` on any hover
   // subscription it holds), so "the geometry reads as clickable" IS "a hover is subscribed on
-  // the layers the geometry landed on". Both line and point get one, so the route and its
-  // markers answer alike.
+  // the layers the geometry landed on". The line, the points and the warning icons of the
+  // restricted stretches get one, so the route, its markers and its warnings answer alike.
   const { recorder } = mount(true, [scopedSource()]);
 
   expect(recorder.hovers.map((hover) => hover.layerIds)).toEqual([
-    [`itineraries/${ITINERARY_ID}/lines`, `itineraries/${ITINERARY_ID}/points`],
+    [
+      `itineraries/${ITINERARY_ID}/lines`,
+      `itineraries/${ITINERARY_ID}/points`,
+      roadAccessIconLayerIdOf(scopedSource()),
+    ],
   ]);
 });
 
@@ -754,6 +771,73 @@ test("a read-only surface selects the clicked segment and begins no edit", async
   await settle();
 
   expect(dispatched()).toEqual(["studio.itinerary.segment.select"]);
+});
+
+/** iconOf is a restricted stretch's warning icon as the tiles carry it, on the segment it marks. */
+const iconOf = (
+  kind: string,
+  segmentId: string,
+  itineraryId: string = ITINERARY_ID,
+): FeatureHit => ({
+  id: null,
+  properties: { itinerary_id: itineraryId, kind, segment_id: segmentId },
+  sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+});
+
+/**
+ * clickIcon fires a click on a warning icon standing on the line it marks: the renderer finds
+ * both under the point, the icon on top, as the scoped source draws them.
+ */
+const clickIcon = (recorder: Recorder, icon: FeatureHit, line: FeatureHit): void => {
+  clickAt(recorder, [
+    { hit: icon, layerId: roadAccessIconLayerIdOf(scopedSource()) ?? "" },
+    { hit: line, layerId: `itineraries/${ITINERARY_ID}/lines` },
+  ]);
+};
+
+test("clicking a warning icon selects the segment it marks, begins no edit, and tells about the stretch", async () => {
+  const { ctx, recorder, ui } = mount(false, [scopedSource()]);
+  ui.getState().setActiveItinerary(editableItinerary("seg-1"));
+
+  clickIcon(recorder, iconOf("private", "seg-1"), lineOf("seg-1"));
+  await settle();
+
+  // The line under the icon would open the segment for editing: the icon is a warning to read.
+  expect(dispatched()).toEqual([
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.roadAccessOpen",
+  ]);
+  expect(dispatch).toHaveBeenLastCalledWith(ctx, "studio.itinerary.segment.roadAccessOpen", {
+    itineraryId: ITINERARY_ID,
+    kind: "private",
+    segmentId: "seg-1",
+  });
+});
+
+test("a read-only surface tells about the stretch too: the warning is a read", async () => {
+  const { recorder, ui } = mount(true, [scopedSource()]);
+  ui.getState().setActiveItinerary(editableItinerary("seg-1"));
+
+  clickIcon(recorder, iconOf("forbidden", "seg-1"), lineOf("seg-1"));
+  await settle();
+
+  expect(dispatched()).toEqual([
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.roadAccessOpen",
+  ]);
+});
+
+test("the line beside a warning icon still opens its segment for editing", async () => {
+  const { recorder, ui } = mount(false, [scopedSource()]);
+  ui.getState().setActiveItinerary(editableItinerary("seg-1"));
+
+  clickAt(recorder, [{ hit: lineOf("seg-1"), layerId: `itineraries/${ITINERARY_ID}/lines` }]);
+  await settle();
+
+  expect(dispatched()).toEqual([
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.editBegin",
+  ]);
 });
 
 test("a peer lock landing does not re-bind the map listeners", () => {

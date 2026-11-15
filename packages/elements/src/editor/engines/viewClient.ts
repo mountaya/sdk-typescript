@@ -1,4 +1,4 @@
-import type { FeatureCollection, Geometry, Polygon, Position } from "geojson";
+import type { Feature, FeatureCollection, Geometry, LineString, Polygon, Position } from "geojson";
 import {
   type ErrorEvent,
   type ExpressionSpecification,
@@ -20,6 +20,7 @@ import { accessRefusalStatus } from "../../compose/rules/accessRefusal.js";
 import { readBoxLock } from "../../compose/rules/panLock.js";
 import type { CameraPose, Overlay } from "../../compose/rules/types.js";
 import { MAP_ZOOM_DEFAULT_CEILING, MAP_ZOOM_FLOOR } from "../../compose/rules/viewOptions.js";
+import { type RoadAccessKind, roadAccessFeatures } from "../../data/rules/roadAccess.js";
 import { CursorEngine } from "../../editing/engines/cursor.js";
 import { DEFAULT_ACCENT } from "../../editing/rules/accent.js";
 import type {
@@ -43,6 +44,7 @@ import { groundMetersPerPixel } from "../../geo/rules/webMercator.js";
 import type { IconProvider } from "../../icons/index.js";
 import { LayerRank, poiSourceLayers } from "../../layers/rules/order.js";
 import { notifyListeners, surfaceFault } from "../../rules/listeners.js";
+import type { SegmentRoute } from "../../seams/rules/segmentRoute.js";
 import { DEGREES_PER_TURN } from "../../units/rules/conversions.js";
 import { accentHexAt } from "../rules/accentColor.js";
 import type {
@@ -113,6 +115,7 @@ import { OverlayRenderer } from "./overlayRenderer.js";
 import { PeerDraftLayer } from "./peerDraft.js";
 import { PointPickEngine } from "./pointPick.js";
 import type { MapClickQuery } from "./poiPick.js";
+import { RoadAccessLineEngine } from "./roadAccessLine.js";
 import { SearchHighlightLayer } from "./searchHighlight.js";
 
 /**
@@ -233,8 +236,9 @@ const featureToPoi = (feature: MapGeoJSONFeature): PoiInfo | null => {
 
 /**
  * featureToHit maps a rendered tile feature to the platform-neutral FeatureHit
- * the layer-event seam emits: the feature's id (null when the tile carries none)
- * and a flat properties map of its display primitives. It keeps string, number,
+ * the layer-event seam emits: the feature's id (null when the tile carries none),
+ * the source-layer it was drawn from when it has one, and a flat properties map of
+ * its display primitives. It keeps string, number,
  * and boolean values (and explicit null), dropping nested-object values a vector
  * tile rarely carries, so every value matches the FeatureHit property union and
  * the raw renderer feature never crosses MapClient. The id is the tile feature
@@ -253,7 +257,9 @@ const featureToHit = (feature: MapGeoJSONFeature): FeatureHit => {
     }
   }
 
-  return { id: feature.id ?? null, properties };
+  return feature.sourceLayer === undefined
+    ? { id: feature.id ?? null, properties }
+    : { id: feature.id ?? null, properties, sourceLayer: feature.sourceLayer };
 };
 
 // The vector feature property keys the overlay-feature readout drops: the
@@ -766,6 +772,17 @@ export class MapLibreViewClient implements MapClient {
   // returns, refuses a source in MapLibre's own words until it has loaded.
   private editArrowHeld: Position[] | null = null;
   private editArrowAwaitingStyle = false;
+  // The restricted stretches of the route a segment edit has routed, striped over the live line
+  // (the saved stripes of the segment are hidden by the overlay's edit styling). Re-added after a
+  // base-map switch via replay() in setBaseTerrain, beside the direction indicator.
+  private readonly editRoadAccess: RoadAccessLineEngine;
+  // The route the live stretches were last drawn from, so a draft that carries the same route
+  // (a drag of a via before the re-route answers) writes nothing, and the stretches waiting for
+  // a style that can take a source, drawn once it has loaded.
+  private editRoadAccessRoute: SegmentRoute | null = null;
+  private editRoadAccessHeld:
+    | readonly Feature<LineString, { readonly kind: RoadAccessKind }>[]
+    | null = null;
   // The video-run subsystem, when the host supplied one: orchestrates a preview/record
   // flight over the map (camera snapshot + restore, abort-signal lifecycle, the moving
   // "you are here" dot) and owns the in-flight run. Optional, because recording carries
@@ -897,6 +914,7 @@ export class MapLibreViewClient implements MapClient {
     // on each segment edit.
     this.flowAnimator = new DirectionFlowAnimator(map);
     this.editDirectionArrows = new DirectionArrowLayer(map, this.placement);
+    this.editRoadAccess = new RoadAccessLineEngine(map, this.placement, this.icons);
     // The tile-overlay + itinerary render surface. It registers the missing-image sprite
     // resolver through the client's event scope (so the scope's `dispose()` clears it) and
     // warms the marker-sprite registry on construction, so the first paint of an itinerary or
@@ -1561,10 +1579,11 @@ export class MapLibreViewClient implements MapClient {
     this.overlay.reapplyItineraryPaint();
     this.overlay.setEditedSegment(null);
 
-    // Tear down the live direction indicator. The edited segment's tile copy of the
-    // indicator was restored to its emphasis paint by reapplyItineraryPaint above, so the
-    // route's direction render hands back to the tiles.
+    // Tear down the live direction indicator and the live restricted stretches. The edited
+    // segment's tile copy of both was restored to its emphasis paint by reapplyItineraryPaint
+    // above, so the route's direction and its restrictions hand back to the tiles.
     this.clearSegmentEditArrows();
+    this.clearSegmentEditRoadAccess();
 
     // Release the base-map-switch block the segment edit held, even on a defensive
     // call when no engine was active, so an end always leaves the terrain lock down.
@@ -3191,6 +3210,9 @@ export class MapLibreViewClient implements MapClient {
       if (this.segmentEditEngine) {
         this.flowAnimator.register(this.editDirectionArrows.flowLayerId());
       }
+      // The live restricted stretches come back with it, over the line the edit engines'
+      // replay has drawn again.
+      this.editRoadAccess.replay();
     });
   }
 
@@ -3450,6 +3472,10 @@ export class MapLibreViewClient implements MapClient {
     this.overlay.setItinerarySegmentColor(color);
   }
 
+  setAccessRestrictionsVisibility(visible: boolean): void {
+    this.overlay.setAccessRestrictionsVisibility(visible);
+  }
+
   setItineraryPreview(preview: ItineraryPreviewRender | null): void {
     // Gate the render on afterStyleLoad for the same reason setSearchHighlight
     // does: a setStyle in flight (a terrain switch) has the previous style
@@ -3558,6 +3584,7 @@ export class MapLibreViewClient implements MapClient {
     // the drag before any subscriber-driven re-route lands.
     const emitDraft = (draft: SegmentDraft) => {
       this.updateSegmentEditArrows(draft);
+      this.updateSegmentEditRoadAccess(draft);
       this.emitSegmentDraft(draft);
     };
 
@@ -3663,6 +3690,54 @@ export class MapLibreViewClient implements MapClient {
     events.afterStyleLoad(() => {
       if (!this.editArrowsDrawn) {
         this.editDirectionArrows.clear();
+      }
+    });
+  }
+
+  /**
+   * updateSegmentEditRoadAccess draws the restricted stretches of the route the latest draft
+   * carries over the live line: the stretches the router reported, cut out of the routed
+   * geometry and grouped into the kind each is shown as. A draft with no route, or a route that
+   * crosses none, takes them off.
+   *
+   * A draft that carries the route already drawn writes nothing: an engine hands its last route
+   * on every draft until a new one answers, and a drag reports a draft on every pointer move.
+   * The stretches are drawn once the style can take a source, and only the latest held
+   * meanwhile is drawn.
+   */
+  private updateSegmentEditRoadAccess(draft: SegmentDraft): void {
+    const route = draft.route ?? null;
+    if (route === this.editRoadAccessRoute) {
+      return;
+    }
+
+    this.editRoadAccessRoute = route;
+    this.editRoadAccessHeld = roadAccessFeatures(route?.geometry, route?.roadAccessInfo);
+    this.events.afterStyleLoad(() => {
+      const held = this.editRoadAccessHeld;
+      this.editRoadAccessHeld = null;
+      if (held !== null) {
+        this.editRoadAccess.apply(held);
+      }
+    });
+  }
+
+  /**
+   * clearSegmentEditRoadAccess takes the live restricted stretches off the map: what was held
+   * for a style still loading is dropped, the engine forgets its stretches so no replay draws
+   * them again, and the source and layers are removed from the style that can be read, unless a
+   * route has been drawn again meanwhile.
+   *
+   * @param events The engine the removal waits on: the client's scope, or the map's own engine
+   *   when the client is being disposed, since the scope's sweep drops what it holds.
+   */
+  private clearSegmentEditRoadAccess(events: MapEventEngine = this.events): void {
+    this.editRoadAccessRoute = null;
+    this.editRoadAccessHeld = null;
+    this.editRoadAccess.forgetFeatures();
+    events.afterStyleLoad(() => {
+      if (this.editRoadAccessRoute === null) {
+        this.editRoadAccess.clear();
       }
     });
   }
@@ -3972,6 +4047,7 @@ export class MapLibreViewClient implements MapClient {
     // command never ran.
     release(() => this.itineraryPreview.clear());
     release(() => this.clearSegmentEditArrows(this.mapEvents));
+    release(() => this.clearSegmentEditRoadAccess(this.mapEvents));
     release(() => {
       this.overlay.forgetLayerRank(SV_CORRIDOR_LAYER);
       if (this.map.getSource(SV_CORRIDOR_SOURCE)) {

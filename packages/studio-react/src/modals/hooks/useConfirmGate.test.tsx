@@ -5,8 +5,9 @@ import { afterEach, expect, test } from "vitest";
 
 import { lucideIconProvider, lucideUiIconProvider } from "@mountaya/elements/icons";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
-import type { ConfirmationRequest } from "@mountaya/studio";
+import { type ConfirmationRequest, routeHazardConfirmation } from "@mountaya/studio";
 import { studioStrings } from "@mountaya/studio/strings";
+import { frStudioStrings } from "@mountaya/studio/strings/fr";
 
 import { StudioProvider } from "../../headless/providers/studio.js";
 import { useConfirmGate } from "./useConfirmGate.js";
@@ -71,9 +72,12 @@ const HostShapedHarness = ({ handle }: { handle: GateHandle }) => {
           ...studioStrings.en,
           editing: {
             ...studioStrings.en.editing,
+            routeHazardClosing: "PROVIDER CLOSING",
             routeHazardConfirm: "PROVIDER CONFIRM",
-            routeHazardDescription: (hazards: string) => `PROVIDER BODY: ${hazards}`,
-            routeHazardTitle: "PROVIDER TITLE",
+            routeHazards: {
+              ...studioStrings.en.editing.routeHazards,
+              private: { sentence: "PROVIDER BODY.", title: "PROVIDER TITLE" },
+            },
           },
         },
       }}
@@ -471,8 +475,8 @@ test("the prompt speaks the words the PROVIDER was given, not the shipped defaul
   // Resolving the copy in the hook would read the shipped bundle rather than the host's. Nothing
   // would throw and nothing would be blank, because the shipped bundle is real English: the
   // studio's prompts would simply go untranslated. The route-hazard prompt shows it most, since
-  // its description is pre-resolved by a hook that DOES sit under the provider: a French reader
-  // would meet an English title over an English sentence with a French noun interpolated into it.
+  // it is raised by an engine handed words of its own: a French reader would meet the engine's
+  // English beside the provider's French.
   //
   // The overrides below stand in for a translated bundle. Only the resolution's PLACE is under
   // test, so two words are enough, and they are two the request NAMES rather than carries.
@@ -493,15 +497,69 @@ test("the prompt speaks the words the PROVIDER was given, not the shipped defaul
       input: undefined,
       name: "studio.segment.route.hazard",
       titleLabel: "editing.routeHazardTitle",
-      values: { hazards: "une voie à accès réglementé" },
+      values: { hazards: "private" },
     });
   });
 
   await waitFor(() => expect(screen.getByText("PROVIDER TITLE")).toBeTruthy());
   expect(screen.getByRole("button", { name: "PROVIDER CONFIRM" })).toBeTruthy();
-  // The interpolated value rides through the provider's own sentence, so the two halves of the
-  // prompt cannot come from different bundles.
-  expect(screen.getByText(/PROVIDER BODY: une voie à accès réglementé/)).toBeTruthy();
+  // The hazard rides as a code and is told in the provider's own sentence, so the two halves of
+  // the prompt cannot come from different bundles.
+  expect(screen.getByText("PROVIDER BODY. PROVIDER CLOSING")).toBeTruthy();
+  expect(screen.queryByText("the pre-resolved body")).toBeNull();
+});
+
+test("the route-hazard prompt is titled and told by the kind of way the route crosses", async () => {
+  const handle: GateHandle = { confirm: null };
+  renderGate(handle);
+
+  act(() => {
+    handle.confirm?.(
+      routeHazardConfirmation(["private"], {
+        closing: studioStrings.en.editing.routeHazardClosing,
+        hazards: studioStrings.en.editing.routeHazards,
+        severalTitle: studioStrings.en.editing.routeHazardsTitle,
+      }),
+    );
+  });
+
+  // The reader is told what kind of way it is and who it is for, not that a way is restricted.
+  await waitFor(() => expect(screen.getByText("Route through private land")).toBeTruthy());
+  expect(screen.getByText(/open only to its owner and their guests/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Use this route" })).toBeTruthy();
+});
+
+test("a French reader is told the kind of way in French, whatever words raised the prompt", async () => {
+  const handle: GateHandle = { confirm: null };
+  const FrenchHarness = () => {
+    const { confirm, modal } = useConfirmGate();
+    handle.confirm = confirm;
+
+    return <StudioProvider i18n={{ studioStrings: frStudioStrings }}>{modal}</StudioProvider>;
+  };
+  render(
+    <MountayaElementsProvider controlIcons={lucideIconProvider} uiIcons={lucideUiIconProvider}>
+      <MantineProvider env="test">
+        <FrenchHarness />
+      </MantineProvider>
+    </MountayaElementsProvider>,
+  );
+
+  act(() => {
+    // Raised with the English words, as an engine handed the shipped bundle raises it.
+    handle.confirm?.(
+      routeHazardConfirmation(["permit", "tollway"], {
+        closing: studioStrings.en.editing.routeHazardClosing,
+        hazards: studioStrings.en.editing.routeHazards,
+        severalTitle: studioStrings.en.editing.routeHazardsTitle,
+      }),
+    );
+  });
+
+  await waitFor(() => expect(screen.getByText("Passage par des voies réglementées")).toBeTruthy());
+  expect(screen.getByText(/titulaires d'une autorisation/)).toBeTruthy();
+  expect(screen.getByText(/une voie à péage/)).toBeTruthy();
+  expect(screen.queryByText(/holders of a permit/)).toBeNull();
 });
 
 /**

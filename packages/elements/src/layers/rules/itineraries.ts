@@ -19,6 +19,14 @@
 export const ITINERARY_LINE_SOURCE_LAYER = "itinerary_lines";
 /** The source-layer the itinerary tiles carry waypoints and the derived endpoints in. */
 export const ITINERARY_POINT_SOURCE_LAYER = "itinerary_points";
+/**
+ * The source-layer the itinerary tiles carry restricted stretches in: one line feature per
+ * stretch of a segment that follows a way restricting who may pass, carrying `segment_id`,
+ * `itinerary_id` and `kind` (a member of `ROAD_ACCESS_KINDS` from `@mountaya/elements/data`).
+ * The tiles carry it from zoom 9, the zoom they start drawing waypoints at, and no specification
+ * declares a layer for it, so a map draws it with layers of its own.
+ */
+export const ITINERARY_RESTRICTION_SOURCE_LAYER = "itinerary_restrictions";
 
 /**
  * ITINERARY_ENDPOINT_ICONS are the icon names carried by the derived start and end rows.
@@ -103,3 +111,72 @@ export const ITINERARY_DASHED_OPACITY = 0.6;
  */
 export const isItineraryCasingLayer = (layer: { id: string }): boolean =>
   layer.id.endsWith(ITINERARY_CASING_LAYER_SUFFIX);
+
+/**
+ * RoadAccessHostLayer is what the restricted-stretch layers read of the tile layers they are
+ * placed beside: a layer's id, the source-layer it draws and its kind.
+ */
+interface RoadAccessHostLayer {
+  readonly id: string;
+  readonly source_layer: string;
+  readonly type: string;
+}
+
+// The suffixes that name the two layers a source's restricted stretches are drawn on, the
+// stripes and the warning icons, after the line the stripes take their width from. No
+// specification declares a layer for `itinerary_restrictions`, so a renderer adds both and every
+// reader of them derives the same ids from that line.
+const ROAD_ACCESS_STRIPE_LAYER_SUFFIX = "__road-access-stripe";
+const ROAD_ACCESS_ICON_LAYER_SUFFIX = "__road-access-icon";
+
+/**
+ * roadAccessLineLayerOf answers the itinerary line layer a source's restricted stretches are
+ * drawn beside: its first line layer that is no casing, or undefined for a source that draws no
+ * itinerary line.
+ *
+ * One per source, because the stretches are one source-layer however many line layers split the
+ * segments between them (a solid one and a dashed one), and a second set of stripes over the
+ * first would draw every stretch twice.
+ */
+export const roadAccessLineLayerOf = <Layer extends RoadAccessHostLayer>(source: {
+  readonly layers: readonly Layer[];
+}): Layer | undefined =>
+  source.layers.find(
+    (layer) =>
+      layer.source_layer === ITINERARY_LINE_SOURCE_LAYER &&
+      layer.type === "line" &&
+      !isItineraryCasingLayer(layer),
+  );
+
+/** roadAccessStripeLayerId names the stripe layer drawn beside the line layer `lineLayerId`. */
+export const roadAccessStripeLayerId = (lineLayerId: string): string =>
+  `${lineLayerId}${ROAD_ACCESS_STRIPE_LAYER_SUFFIX}`;
+
+/** roadAccessIconLayerId names the icon layer drawn beside the line layer `lineLayerId`. */
+export const roadAccessIconLayerId = (lineLayerId: string): string =>
+  `${lineLayerId}${ROAD_ACCESS_ICON_LAYER_SUFFIX}`;
+
+/**
+ * roadAccessIconLayerIdOf answers the id of the layer a source's restricted-stretch icons are
+ * drawn on, or null for a source that draws no itinerary line and so no restricted stretch.
+ *
+ * A source's restricted stretches are drawn by the map that mounts it rather than declared by
+ * its specification, so this is how a surface reads a click or a hover on their icons: the id is
+ * the one the map gave the layer.
+ *
+ * @example
+ * ```ts
+ * import type { TileSchema } from "@mountaya/client";
+ * import { roadAccessIconLayerIdOf } from "@mountaya/elements/layers";
+ *
+ * declare const sources: TileSchema.TileSource[];
+ * const iconLayerIds = sources.flatMap((source) => roadAccessIconLayerIdOf(source) ?? []);
+ * ```
+ */
+export const roadAccessIconLayerIdOf = (source: {
+  readonly layers: readonly RoadAccessHostLayer[];
+}): string | null => {
+  const line = roadAccessLineLayerOf(source);
+
+  return line === undefined ? null : roadAccessIconLayerId(line.id);
+};

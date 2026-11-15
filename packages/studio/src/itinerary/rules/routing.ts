@@ -2,6 +2,7 @@ import type { Position } from "geojson";
 import * as z from "zod";
 
 import type { Mountaya } from "@mountaya/client";
+import { type RoadAccessKind, roadAccessKindOf } from "@mountaya/elements/data";
 import { wrapLongitudePastRange } from "@mountaya/elements/geo";
 import {
   SEGMENT_ROUTE_REFUSED,
@@ -18,6 +19,7 @@ import { densifyFreehandLine, lineLengthMeters } from "./densify.js";
 import {
   graphqlAnalysisToEntries,
   graphqlElevationToSummary,
+  graphqlRoadAccessToInfo,
   graphqlRouteToLiveRoute,
   routeLineOf,
 } from "./liveSegment.js";
@@ -43,22 +45,33 @@ import {
 
 /**
  * routeAdvisorySchema is the closed vocabulary of route advisories worth stopping a user for
- * before a placement is adopted. Zod-first because the value crosses the routing socket: this
- * module raises it, and whoever prompts resolves it to copy.
+ * before a placement is adopted, most severe first. Zod-first because the value crosses the
+ * routing socket: this module raises it, and whoever prompts resolves it to copy.
  *
- * It is the Data API's own hazard vocabulary in the spelling `RouteAdvisories` uses for its
- * flags, and it is spelled that way because that is where the values are READ from: the
- * booleans on the advisory block, not the enum an `avoid` input takes. The two are pinned to
- * each other by a test, so a hazard added to the wire fails here rather than going unraised.
+ * It names each of the Data API's two hazards the way a reader is told about it. A restricted
+ * way is told by the kind of restriction it carries, so the prompt can say who the way is for:
+ * the kinds of `ROAD_ACCESS_KINDS` from `@mountaya/elements/data`, the table the tiles stripe
+ * the same stretches by. A tollway is one kind of its own. A test pins the two hazards of the
+ * wire, and that table, to these members, so a hazard added to the wire or a kind added to the
+ * table fails there rather than going unraised.
  *
- * - "restrictedAccess": the route crosses a way whose access is restricted
- *   (private, destination-only, customers, delivery, permit, or forbidden
- *   outright). A permissive way is not one of these: the owner tolerates
- *   passage, and counting it would prompt on a large share of ordinary hikes.
- * - "tollway": the route crosses a way that charges a toll for this activity's
- *   mode of travel.
+ * - "forbidden", "private", "permit", "service", "local-access", "restricted": the route
+ *   crosses a way whose access is restricted, in the kind its access values are grouped into.
+ *   A permissive, agricultural or forestry way is none of these: the owner tolerates passage on
+ *   the first, the other two are ordinary terrain on foot, and counting them would prompt on a
+ *   large share of ordinary hikes.
+ * - "tollway": the route crosses a way that charges a toll for this activity's mode of travel.
  */
-export const routeAdvisorySchema = z.enum(["restrictedAccess", "tollway"]);
+export const routeAdvisorySchema = z.enum([
+  // ROAD_ACCESS_KINDS, in its order, spelled out so the contract's walk reads the members.
+  "forbidden",
+  "private",
+  "permit",
+  "service",
+  "local-access",
+  "restricted",
+  "tollway",
+]);
 
 /**
  * RouteAdvisory is a single advisory a computed route carries, derived from
@@ -508,6 +521,12 @@ const hazardCellKeys = (
 const anywhereKey = (kind: RouteAdvisory): string => `${kind}@*`;
 
 /**
+ * UNPLACED_ACCESS_KIND is the kind a restricted-access flag is told as when no stretch says which
+ * restriction it is: the least specific one, which promises nothing about who the way is for.
+ */
+const UNPLACED_ACCESS_KIND: RoadAccessKind = "restricted";
+
+/**
  * routeHazardOccurrences names every hazard on a computed route that is worth stopping a user
  * for, as a separately-answerable occurrence carrying the keys that identify WHERE it is.
  *
@@ -516,11 +535,15 @@ const anywhereKey = (kind: RouteAdvisory): string => `${kind}@*`;
  * carrying the backing encoded values. So a raised flag always yields at least one occurrence,
  * and the stretches, when there are any, are what split it into the separate decisions.
  *
- * PERMISSIVE is dropped on the way through. It appears in `roadAccessInfo` because the list is
- * informational, but the owner TOLERATES passage there, which is the opposite of a restriction
- * and is already excluded from the flag. Counting it would raise an occurrence for a stretch
- * the flag never named, and on a route whose only access info is permissive, it would invent a
- * hazard out of a route that has none.
+ * A restricted stretch is told as the kind `roadAccessKindOf` groups its values into, the kind
+ * the tiles stripe it as, and a stretch whose values name no kind is dropped on the way through.
+ * PERMISSIVE, AGRICULTURAL and FORESTRY name none: they appear in `roadAccessInfo` because the
+ * list is informational, but the owner TOLERATES passage on the first and the other two are
+ * ordinary terrain on foot, and none raises the flag. Counting them would raise an occurrence
+ * for a stretch the flag never named, and on a route whose only access info is one of them, it
+ * would invent a hazard out of a route that has none. Each kind is placed by its own stretches,
+ * as one kind of hazard is, and a raised flag whose stretches name no kind at all is told as
+ * `restricted`, anywhere on the route.
  */
 const routeHazardOccurrences = (
   advisories: RouteAdvisories,
@@ -529,17 +552,25 @@ const routeHazardOccurrences = (
   const occurrences: RouteHazardOccurrence[] = [];
 
   if (advisories.restrictedAccess) {
-    const stretches = advisories.roadAccessInfo.filter((info) =>
-      info.values.some((value) => value !== "PERMISSIVE"),
-    );
+    const stretchesByKind = new Map<RoadAccessKind, (readonly [number, number])[]>();
+    for (const info of advisories.roadAccessInfo) {
+      const kind = roadAccessKindOf(info.values);
+      if (kind !== null) {
+        const stretches = stretchesByKind.get(kind) ?? [];
+        stretches.push([info.fromIndex, info.toIndex]);
+        stretchesByKind.set(kind, stretches);
+      }
+    }
 
-    occurrences.push(
-      ...placedOccurrences(
-        "restrictedAccess",
-        coordinates,
-        stretches.map((info) => [info.fromIndex, info.toIndex] as const),
-      ),
-    );
+    // The flag stands whatever the stretches say, so a flag no stretch names a kind for is told
+    // as the least specific kind, with nothing to place it by.
+    if (stretchesByKind.size === 0) {
+      stretchesByKind.set(UNPLACED_ACCESS_KIND, []);
+    }
+
+    for (const [kind, stretches] of stretchesByKind) {
+      occurrences.push(...placedOccurrences(kind, coordinates, stretches));
+    }
   }
 
   if (advisories.tollway) {
@@ -600,9 +631,11 @@ const placedOccurrences = (
  * construction, since densifying rides the same arc), whose duration is the one the query
  * integrated over the ground it just read (freehand is UNROUTED, not untimed: the same
  * travel-time model a directions segment's duration comes from, so a drawn line and the segment
- * it becomes agree), and whose elevation + surface/way-type/slope analysis are normalized
- * exactly as buildRouteFn does, so the live preview projects onto the panel's
- * ItinerarySegment-shaped model without a second translation.
+ * it becomes agree), and whose elevation + surface/way-type/slope analysis and restricted
+ * stretches are normalized exactly as buildRouteFn does, so the live preview projects onto the
+ * panel's ItinerarySegment-shaped model without a second translation. A freehand line is never
+ * put to the hazard prompt: it follows no way the router chose, so its stretches are shown and
+ * never asked about.
  *
  * It resolves to null below the two-point floor (a single point cannot describe a line) and
  * absorbs a thrown query (an unknown slug, a transport error, a partial response) into null,
@@ -666,6 +699,8 @@ export const buildAnalyzeFn =
       duration,
       elevation,
       geometry: { coordinates: coordinates3d, type: "LineString" },
+      // The stretches index the densified line the query read, which is the geometry above.
+      roadAccessInfo: graphqlRoadAccessToInfo(result.advisories),
     };
 
     return segmentRoute;

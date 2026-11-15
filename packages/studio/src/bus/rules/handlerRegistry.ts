@@ -195,6 +195,7 @@ import {
   selectResult,
 } from "../../search/handlers/search.js";
 import { closeDirections, openDirections } from "../../segments/handlers/directions.js";
+import { roadAccessClose, roadAccessOpen } from "../../segments/handlers/roadAccessDialog.js";
 import { segmentLength, segmentPointAtFraction } from "../../segments/handlers/segment.js";
 import {
   closeSegmentViaPrompt,
@@ -443,6 +444,8 @@ export const createStudioHandlers = (): StudioToolDefaults => ({
   "studio.itinerary.segment.recolor": recolorSegment,
   "studio.itinerary.segment.remove": removeSegment,
   "studio.itinerary.segment.rename": renameSegment,
+  "studio.itinerary.segment.roadAccessClose": roadAccessClose,
+  "studio.itinerary.segment.roadAccessOpen": roadAccessOpen,
   "studio.itinerary.segment.select": selectSegment,
   "studio.itinerary.segment.setMode": setSegmentMode,
   "studio.itinerary.segment.setSpeed": setSegmentSpeed,

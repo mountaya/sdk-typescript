@@ -11,6 +11,7 @@ import * as z from "zod";
  */
 export const switchOverridesSchema = z.object({
   terrain: z.string().optional(),
+  withAccessRestrictions: z.boolean().optional(),
   withDirectionsControl: z.boolean().optional(),
   withDownloadControl: z.boolean().optional(),
   withNavigationControl: z.boolean().optional(),

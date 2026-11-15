@@ -21,7 +21,7 @@
     },
     "@mountaya/elements": {
       ".": {
-        "gz": 94
+        "gz": 97
       },
       "./agent": {
         "gz": 11
@@ -36,7 +36,7 @@
         "gz": 15
       },
       "./editor": {
-        "gz": 78
+        "gz": 82
       },
       "./errors": {
         "gz": 2
@@ -78,7 +78,7 @@
         "gz": 11
       },
       "./testing": {
-        "gz": 59
+        "gz": 62
       },
       "./timezone": {
         "gz": 9
@@ -87,10 +87,10 @@
         "gz": 4
       },
       "./video": {
-        "gz": 80
+        "gz": 84
       },
       "./view": {
-        "gz": 57
+        "gz": 61
       }
     },
     "@mountaya/elements-react": {
@@ -112,16 +112,16 @@
     },
     "@mountaya/studio": {
       ".": {
-        "gz": 114
+        "gz": 118
       },
       "./agent": {
         "gz": 88
       },
       "./engines": {
-        "gz": 33
+        "gz": 35
       },
       "./handlers": {
-        "gz": 147
+        "gz": 152
       },
       "./plugins": {
         "gz": 6
@@ -130,13 +130,13 @@
         "gz": 5
       },
       "./strings": {
-        "gz": 27
+        "gz": 28
       },
       "./strings/fr": {
         "gz": 26
       },
       "./testing": {
-        "gz": 148
+        "gz": 154
       },
       "./time": {
         "gz": 1

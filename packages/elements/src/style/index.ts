@@ -45,6 +45,7 @@ export {
   type MapPaintOverrides,
   resolveMapPaint,
 } from "./rules/paint.js";
+export { roadAccessColors, roadAccessGlyph } from "./rules/roadAccessColors.js";
 export {
   assignDistinctColors,
   DEFAULT_SEGMENT_COLOR,
