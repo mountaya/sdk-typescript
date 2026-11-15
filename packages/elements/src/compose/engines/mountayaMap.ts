@@ -1015,14 +1015,22 @@ export class MountayaMap {
     this.unmount(slots.OVERLAY);
   }
 
-  /** Toggles the aggregate itineraries layer: every itinerary the credential can see. */
+  /**
+   * Toggles the aggregate itineraries layer: the itineraries of the credential's own scope, every
+   * one of its organization's under a key or a share token, and a signed-in person's personal
+   * space under their session. A map that follows another studio scope reads the layers catalog
+   * for it instead ({@link MountayaMap.setLayersOrganization}).
+   */
   async setItineraries(on: boolean): Promise<void> {
     await this.toggleSlot(slots.ITINERARIES, on, async () =>
       unwrap(await this.client.tiles.getItinerariesSpecification(), "itineraries"),
     );
   }
 
-  /** Toggles the zones layer: every zone the credential can see. */
+  /**
+   * Toggles the zones layer: the zones of the credential's own scope, as
+   * {@link MountayaMap.setItineraries} reads it.
+   */
   async setZones(on: boolean): Promise<void> {
     await this.toggleSlot(slots.ZONES, on, async () =>
       unwrap(await this.client.tiles.getZonesSpecification(), "zones"),
@@ -2950,17 +2958,21 @@ export class MountayaMap {
    * Names the studio scope the layers manifest is read for: an organization, sent as
    * `organization_id`, or null for the read that names none.
    *
-   * Under a person's own session (Mountaya's console), the API narrows the manifest to the
-   * overlays the scope may draw, and every tile URL of an overlay it lists names the scope too, so
-   * a manifest read for one scope is no catalogue for another. Under a publishable key or a share
-   * token the scope may name only the credential's own organization, and the manifest is that
-   * organization's allowlist whether it is named or not. Moving the scope drops the manifest held, which {@link getLayers} then answers as
-   * undefined and `layerschange` tells, and the next {@link loadLayers} reads it for the new
-   * scope. A read still out for the scope before is dropped as it lands. Naming the scope the
-   * map already reads for, or an empty string where none is named, changes nothing.
+   * Every tile URL the manifest hands out for a named scope names it too, an overlay's and the
+   * itinerary and zone layers' alike, and the Tile API draws each tile in that scope alone. Under
+   * a person's own session (Mountaya's console) that is the overlays the scope draws, and the
+   * itineraries and zones the scope holds: the person's own when none is named, an
+   * organization's when it is, never another space's. So a manifest read for one scope is no
+   * catalogue for another. Under a publishable key or a share token the scope may name only the
+   * credential's own organization, and the manifest is that organization's allowlist whether it
+   * is named or not. Moving the scope drops the manifest held, which {@link getLayers} then
+   * answers as undefined and `layerschange` tells, and the next {@link loadLayers} reads it for
+   * the new scope. A read still out for the scope before is dropped as it lands. Naming the scope
+   * the map already reads for, or an empty string where none is named, changes nothing.
    *
-   * What the map already draws stays drawn: an overlay keeps the tile URLs of the scope it was
-   * resolved in, so a caller redraws what it still wants once the new manifest has landed.
+   * What the map already draws stays drawn: an overlay, an itinerary layer or a zone layer keeps
+   * the tile URLs of the scope it was resolved in, so a caller redraws what it still wants once
+   * the new manifest has landed.
    *
    * @param organizationId The organization whose scope the manifest is read for, or null for
    *   the read that names none.

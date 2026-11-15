@@ -9,27 +9,34 @@ export interface paths {
         parameters: {
             query?: {
                 /**
-                 * @description The studio scope the map draws its overlays for, named by the organization's
-                 *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-                 *     is a `400` naming `organization_id`.
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
                  *
                  *     Under a publishable key or a share token it may name only the credential's
                  *     own organization: any other identifier is a `403`, whether or not it exists.
                  *     It changes nothing but being echoed, so a request sending it is answered as
-                 *     one that omits it. The overlays served are the ones the organization's
-                 *     overlay allowlist admits, and a specification carries the same
-                 *     `organization_id` in every URL template it returns under `sources[].tiles`.
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
                  *
                  *     A request from Mountaya's web application, which carries the person's own
                  *     session rather than a key or a share token, uses it to choose the scope it
-                 *     draws in. Omitted, the scope is the person's own space, which draws the
-                 *     points of interest alone; that space has no identifier of its own to send.
-                 *     Naming an organization the person is a member of draws every overlay when
-                 *     the organization holds Map Studio, and the points of interest alone when it
-                 *     does not, an overlay outside the scope being a `403`. Any other identifier,
-                 *     an organization the person is not a member of or one that does not exist,
-                 *     is a `404`, so the parameter cannot be used to learn which organizations
-                 *     exist.
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
                  * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
                  */
                 organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
@@ -78,9 +85,10 @@ export interface paths {
          *     either, so the studio can show the ones the scope does not draw, locked.
          *     This API draws the points of interest alone in the person's own space and
          *     in an organization that does not hold Map Studio, and every overlay in one
-         *     that does. When it is sent, the tile URL template
-         *     of every overlay carries it on, so the overlay tiles a map fetches are drawn
-         *     in the scope the catalog was served for.
+         *     that does, and the itinerary and zone layers draw the scope's own
+         *     itineraries and zones. When it is sent, the tile URL template of every
+         *     overlay and of the itinerary and zone layers carries it on, so the tiles a
+         *     map fetches are drawn in the scope the catalog was served for.
          *
          *     Like a specification, the catalog is never recorded, and it counts toward
          *     the per-minute bounds "What is counted" lists for its surface.
@@ -824,27 +832,34 @@ export interface paths {
         parameters: {
             query?: {
                 /**
-                 * @description The studio scope the map draws its overlays for, named by the organization's
-                 *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-                 *     is a `400` naming `organization_id`.
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
                  *
                  *     Under a publishable key or a share token it may name only the credential's
                  *     own organization: any other identifier is a `403`, whether or not it exists.
                  *     It changes nothing but being echoed, so a request sending it is answered as
-                 *     one that omits it. The overlays served are the ones the organization's
-                 *     overlay allowlist admits, and a specification carries the same
-                 *     `organization_id` in every URL template it returns under `sources[].tiles`.
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
                  *
                  *     A request from Mountaya's web application, which carries the person's own
                  *     session rather than a key or a share token, uses it to choose the scope it
-                 *     draws in. Omitted, the scope is the person's own space, which draws the
-                 *     points of interest alone; that space has no identifier of its own to send.
-                 *     Naming an organization the person is a member of draws every overlay when
-                 *     the organization holds Map Studio, and the points of interest alone when it
-                 *     does not, an overlay outside the scope being a `403`. Any other identifier,
-                 *     an organization the person is not a member of or one that does not exist,
-                 *     is a `404`, so the parameter cannot be used to learn which organizations
-                 *     exist.
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
                  * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
                  */
                 organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
@@ -914,27 +929,34 @@ export interface paths {
         parameters: {
             query?: {
                 /**
-                 * @description The studio scope the map draws its overlays for, named by the organization's
-                 *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-                 *     is a `400` naming `organization_id`.
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
                  *
                  *     Under a publishable key or a share token it may name only the credential's
                  *     own organization: any other identifier is a `403`, whether or not it exists.
                  *     It changes nothing but being echoed, so a request sending it is answered as
-                 *     one that omits it. The overlays served are the ones the organization's
-                 *     overlay allowlist admits, and a specification carries the same
-                 *     `organization_id` in every URL template it returns under `sources[].tiles`.
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
                  *
                  *     A request from Mountaya's web application, which carries the person's own
                  *     session rather than a key or a share token, uses it to choose the scope it
-                 *     draws in. Omitted, the scope is the person's own space, which draws the
-                 *     points of interest alone; that space has no identifier of its own to send.
-                 *     Naming an organization the person is a member of draws every overlay when
-                 *     the organization holds Map Studio, and the points of interest alone when it
-                 *     does not, an overlay outside the scope being a `403`. Any other identifier,
-                 *     an organization the person is not a member of or one that does not exist,
-                 *     is a `404`, so the parameter cannot be used to learn which organizations
-                 *     exist.
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
                  * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
                  */
                 organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
@@ -1151,6 +1173,38 @@ export interface paths {
                  * @example published
                  */
                 surface?: components["parameters"]["SurfaceQuery"] | undefined;
+                /**
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
+                 *
+                 *     Under a publishable key or a share token it may name only the credential's
+                 *     own organization: any other identifier is a `403`, whether or not it exists.
+                 *     It changes nothing but being echoed, so a request sending it is answered as
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
+                 *
+                 *     A request from Mountaya's web application, which carries the person's own
+                 *     session rather than a key or a share token, uses it to choose the scope it
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
             } | undefined;
             header?: {
                 /**
@@ -1209,6 +1263,16 @@ export interface paths {
          *     accompanies the key; and none under a share token, which is answered an
          *     empty tile. A publishable-key request for a tile outside the
          *     organization's zoom bounds or geographic boundaries is a `400`.
+         *
+         *     The optional `organization_id` names the studio scope the tile is drawn
+         *     in. Under a publishable key or a share token it may name only the
+         *     credential's own organization and changes nothing. From Mountaya's web
+         *     application it chooses which itineraries are drawn: the person's own,
+         *     which belong to no organization, when it is omitted, and the itineraries
+         *     of an organization the person is a member of when it names one, never
+         *     those of another space the person belongs to. A map that follows the layer
+         *     catalog sends the value the catalog was served for, because the itinerary
+         *     layer's URL template carries it.
          *
          *     Itinerary tiles are returned as vector data. They must be used as a `vector`
          *     source. Two source layers are exposed: `itinerary_lines` for segment
@@ -1855,6 +1919,38 @@ export interface paths {
                  * @example 2026-09-04T12:00:00Z
                  */
                 timestamp?: string | undefined;
+                /**
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
+                 *
+                 *     Under a publishable key or a share token it may name only the credential's
+                 *     own organization: any other identifier is a `403`, whether or not it exists.
+                 *     It changes nothing but being echoed, so a request sending it is answered as
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
+                 *
+                 *     A request from Mountaya's web application, which carries the person's own
+                 *     session rather than a key or a share token, uses it to choose the scope it
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
             } | undefined;
             header?: {
                 /**
@@ -1919,6 +2015,16 @@ export interface paths {
          *     only for a credential that could list them. There is no tile of one zone
          *     alone. A publishable-key request for a tile outside the organization's
          *     zoom bounds or geographic boundaries is a `400`.
+         *
+         *     The optional `organization_id` names the studio scope the tile is drawn
+         *     in. Under a publishable key or a share token it may name only the
+         *     credential's own organization and changes nothing. From Mountaya's web
+         *     application it chooses which zones are drawn: the person's own, which
+         *     belong to no organization, when it is omitted, and the zones of an
+         *     organization the person is a member of when it names one, never those of
+         *     another space the person belongs to. A map that follows the layer catalog
+         *     sends the value the catalog was served for, because the zone layer's URL
+         *     template carries it.
          *
          *     Zone tiles are returned as vector data. They must be used as a `vector`
          *     source. The tile carries one source-layer, `fills`, holding each zone's
@@ -2335,10 +2441,11 @@ export interface components {
              *     `{z}/{x}/{y}` endpoint. Hand the template to the map library with its
              *     placeholders intact: the library substitutes them as it pans and zooms, so
              *     a template expanded before it is handed over produces one tile rather
-             *     than a map. An overlay's template carries the `organization_id` its
-             *     specification was asked for with, when one was sent, as a query string
-             *     of its own, so a credential added to such a template joins it with `&`
-             *     rather than starting a second `?`.
+             *     than a map. An overlay's template, and in a layer catalog the itinerary
+             *     and zone layers' templates, carry the `organization_id` the
+             *     specification or the catalog was asked for with, when one was sent, as a
+             *     query string of its own, so a credential added to such a template joins
+             *     it with `&` rather than starting a second `?`.
              * @example [
              *       "https://tiles.mountaya.com/v1/zones/{z}/{x}/{y}"
              *     ]
@@ -2962,8 +3069,9 @@ export interface components {
              */
             elevation: components["schemas"]["Elevation"];
             /**
-             * @description The single layer that draws the itineraries this credential reaches. It is
-             *     typed as an overlay because that is what it is to a map, one tile source
+             * @description The single layer that draws the itineraries this credential reaches, in
+             *     the studio scope `organization_id` names when the catalog was asked for
+             *     one, which its URL template then carries. It is typed as an overlay because that is what it is to a map, one tile source
              *     registered the same way, and it sits here rather than inside `overlays`
              *     because it is singular and always present: there is one of it, for every
              *     caller, and no group to file it under.
@@ -2986,9 +3094,10 @@ export interface components {
             /** @description The terrain base maps a caller can draw itineraries and zones on. */
             terrains: components["schemas"]["Terrain"][];
             /**
-             * @description The single layer that draws the zones this credential reaches. Typed as an
-             *     overlay and kept outside the `overlays` groups for the reason
-             *     `itineraries` gives.
+             * @description The single layer that draws the zones this credential reaches, in the
+             *     studio scope `organization_id` names when the catalog was asked for one,
+             *     which its URL template then carries. Typed as an overlay and kept outside
+             *     the `overlays` groups for the reason `itineraries` gives.
              */
             zones: components["schemas"]["Overlay"];
         };
@@ -3906,27 +4015,34 @@ export interface components {
          */
         GlyphRangePath: string;
         /**
-         * @description The studio scope the map draws its overlays for, named by the organization's
-         *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-         *     is a `400` naming `organization_id`.
+         * @description The studio scope the map draws in, named by the organization's identifier. A
+         *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+         *     naming `organization_id`.
          *
          *     Under a publishable key or a share token it may name only the credential's
          *     own organization: any other identifier is a `403`, whether or not it exists.
          *     It changes nothing but being echoed, so a request sending it is answered as
-         *     one that omits it. The overlays served are the ones the organization's
-         *     overlay allowlist admits, and a specification carries the same
-         *     `organization_id` in every URL template it returns under `sources[].tiles`.
+         *     one that omits it, and every URL template an answer returns under
+         *     `sources[].tiles` for a layer that takes it carries the same
+         *     `organization_id`.
          *
          *     A request from Mountaya's web application, which carries the person's own
          *     session rather than a key or a share token, uses it to choose the scope it
-         *     draws in. Omitted, the scope is the person's own space, which draws the
-         *     points of interest alone; that space has no identifier of its own to send.
-         *     Naming an organization the person is a member of draws every overlay when
-         *     the organization holds Map Studio, and the points of interest alone when it
-         *     does not, an overlay outside the scope being a `403`. Any other identifier,
-         *     an organization the person is not a member of or one that does not exist,
-         *     is a `404`, so the parameter cannot be used to learn which organizations
-         *     exist.
+         *     draws in. Omitted, the scope is the person's own space, which has no
+         *     identifier of its own to send. Naming an organization the person is a member
+         *     of makes that organization the scope. Any other identifier, an organization
+         *     the person is not a member of or one that does not exist, is a `404`, so the
+         *     parameter cannot be used to learn which organizations exist.
+         *
+         *     What a scope draws depends on the layer. The overlays served under a key or a
+         *     share token are the ones the organization's overlay allowlist admits. From
+         *     Mountaya's web application, the person's own space draws the points of
+         *     interest alone, and an organization draws every overlay when it holds Map
+         *     Studio and the points of interest alone when it does not, an overlay outside
+         *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+         *     holds: in the person's own space, their own itineraries and zones, which
+         *     belong to no organization, and in an organization, its itineraries and zones,
+         *     never those of another space the person belongs to.
          * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
          */
         OrganizationIdQuery: string;
@@ -4036,27 +4152,34 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description The studio scope the map draws its overlays for, named by the organization's
-                 *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-                 *     is a `400` naming `organization_id`.
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
                  *
                  *     Under a publishable key or a share token it may name only the credential's
                  *     own organization: any other identifier is a `403`, whether or not it exists.
                  *     It changes nothing but being echoed, so a request sending it is answered as
-                 *     one that omits it. The overlays served are the ones the organization's
-                 *     overlay allowlist admits, and a specification carries the same
-                 *     `organization_id` in every URL template it returns under `sources[].tiles`.
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
                  *
                  *     A request from Mountaya's web application, which carries the person's own
                  *     session rather than a key or a share token, uses it to choose the scope it
-                 *     draws in. Omitted, the scope is the person's own space, which draws the
-                 *     points of interest alone; that space has no identifier of its own to send.
-                 *     Naming an organization the person is a member of draws every overlay when
-                 *     the organization holds Map Studio, and the points of interest alone when it
-                 *     does not, an overlay outside the scope being a `403`. Any other identifier,
-                 *     an organization the person is not a member of or one that does not exist,
-                 *     is a `404`, so the parameter cannot be used to learn which organizations
-                 *     exist.
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
                  * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
                  */
                 organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
@@ -4083,7 +4206,9 @@ export interface operations {
              * @description The layer catalog: the terrains, the elevation raster, the overlay
              *     groups, and the itinerary and zone layers, each with the tile sources
              *     and styling it resolves to, the overlays narrowed to the ones this API
-             *     draws for the credential.
+             *     draws for the credential. When the request named an `organization_id`,
+             *     the tile URL template of every overlay and of the itinerary and zone
+             *     layers carries the same `organization_id` under `sources[].tiles`.
              */
             200: {
                 headers: {
@@ -5396,27 +5521,34 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description The studio scope the map draws its overlays for, named by the organization's
-                 *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-                 *     is a `400` naming `organization_id`.
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
                  *
                  *     Under a publishable key or a share token it may name only the credential's
                  *     own organization: any other identifier is a `403`, whether or not it exists.
                  *     It changes nothing but being echoed, so a request sending it is answered as
-                 *     one that omits it. The overlays served are the ones the organization's
-                 *     overlay allowlist admits, and a specification carries the same
-                 *     `organization_id` in every URL template it returns under `sources[].tiles`.
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
                  *
                  *     A request from Mountaya's web application, which carries the person's own
                  *     session rather than a key or a share token, uses it to choose the scope it
-                 *     draws in. Omitted, the scope is the person's own space, which draws the
-                 *     points of interest alone; that space has no identifier of its own to send.
-                 *     Naming an organization the person is a member of draws every overlay when
-                 *     the organization holds Map Studio, and the points of interest alone when it
-                 *     does not, an overlay outside the scope being a `403`. Any other identifier,
-                 *     an organization the person is not a member of or one that does not exist,
-                 *     is a `404`, so the parameter cannot be used to learn which organizations
-                 *     exist.
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
                  * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
                  */
                 organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
@@ -5807,27 +5939,34 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description The studio scope the map draws its overlays for, named by the organization's
-                 *     identifier. A value that is not a UUID in its canonical form, or the nil UUID,
-                 *     is a `400` naming `organization_id`.
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
                  *
                  *     Under a publishable key or a share token it may name only the credential's
                  *     own organization: any other identifier is a `403`, whether or not it exists.
                  *     It changes nothing but being echoed, so a request sending it is answered as
-                 *     one that omits it. The overlays served are the ones the organization's
-                 *     overlay allowlist admits, and a specification carries the same
-                 *     `organization_id` in every URL template it returns under `sources[].tiles`.
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
                  *
                  *     A request from Mountaya's web application, which carries the person's own
                  *     session rather than a key or a share token, uses it to choose the scope it
-                 *     draws in. Omitted, the scope is the person's own space, which draws the
-                 *     points of interest alone; that space has no identifier of its own to send.
-                 *     Naming an organization the person is a member of draws every overlay when
-                 *     the organization holds Map Studio, and the points of interest alone when it
-                 *     does not, an overlay outside the scope being a `403`. Any other identifier,
-                 *     an organization the person is not a member of or one that does not exist,
-                 *     is a `404`, so the parameter cannot be used to learn which organizations
-                 *     exist.
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
                  * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
                  */
                 organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
@@ -6378,6 +6517,38 @@ export interface operations {
                  * @example published
                  */
                 surface?: components["parameters"]["SurfaceQuery"] | undefined;
+                /**
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
+                 *
+                 *     Under a publishable key or a share token it may name only the credential's
+                 *     own organization: any other identifier is a `403`, whether or not it exists.
+                 *     It changes nothing but being echoed, so a request sending it is answered as
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
+                 *
+                 *     A request from Mountaya's web application, which carries the person's own
+                 *     session rather than a key or a share token, uses it to choose the scope it
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
             } | undefined;
             header?: {
                 /**
@@ -6438,7 +6609,9 @@ export interface operations {
                      *     public itineraries alone, which is what a publishable key alone, or
                      *     with a session token naming nobody, is served; `private` when a
                      *     session token naming a member brings drafts and private
-                     *     itineraries into it. Every response that carries it also carries
+                     *     itineraries into it, and on every request from Mountaya's web
+                     *     application, whose tile follows the person and the scope
+                     *     `organization_id` names. Every response that carries it also carries
                      *     `Vary` naming `Origin`, `X-API-Key`, `X-Session-Token` and
                      *     `X-Share-Token`, so a shared cache never hands one credential's
                      *     answer to another.
@@ -6482,8 +6655,10 @@ export interface operations {
              *     request from a page on Mountaya's own domain), or the request's page is
              *     not an allowed one: under a key, one outside the organization's allowed
              *     domains, and under a share token, any page not on Mountaya's own domain.
-             *     A share token is otherwise never refused here: this aggregate answers it
-             *     empty rather than refusing it.
+             *     So is an `organization_id` naming an organization other than the
+             *     credential's own, whether or not it exists. A share token is otherwise
+             *     never refused here: this aggregate answers it empty rather than
+             *     refusing it.
              */
             403: {
                 headers: {
@@ -6492,6 +6667,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: `organization_id` names
+             *     an organization the person is not a member of, or one that does not
+             *     exist. The two answer alike, so the parameter cannot be used to learn
+             *     which organizations exist. Under a publishable key or a share token an
+             *     identifier other than the credential's own organization is a `403`
+             *     instead, whether or not it exists. The tile coordinates are checked
+             *     first, so a request failing them is a `400` whatever it names.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
                 };
             };
             /**
@@ -7920,6 +8113,38 @@ export interface operations {
                  * @example 2026-09-04T12:00:00Z
                  */
                 timestamp?: string | undefined;
+                /**
+                 * @description The studio scope the map draws in, named by the organization's identifier. A
+                 *     value that is not a UUID in its canonical form, or the nil UUID, is a `400`
+                 *     naming `organization_id`.
+                 *
+                 *     Under a publishable key or a share token it may name only the credential's
+                 *     own organization: any other identifier is a `403`, whether or not it exists.
+                 *     It changes nothing but being echoed, so a request sending it is answered as
+                 *     one that omits it, and every URL template an answer returns under
+                 *     `sources[].tiles` for a layer that takes it carries the same
+                 *     `organization_id`.
+                 *
+                 *     A request from Mountaya's web application, which carries the person's own
+                 *     session rather than a key or a share token, uses it to choose the scope it
+                 *     draws in. Omitted, the scope is the person's own space, which has no
+                 *     identifier of its own to send. Naming an organization the person is a member
+                 *     of makes that organization the scope. Any other identifier, an organization
+                 *     the person is not a member of or one that does not exist, is a `404`, so the
+                 *     parameter cannot be used to learn which organizations exist.
+                 *
+                 *     What a scope draws depends on the layer. The overlays served under a key or a
+                 *     share token are the ones the organization's overlay allowlist admits. From
+                 *     Mountaya's web application, the person's own space draws the points of
+                 *     interest alone, and an organization draws every overlay when it holds Map
+                 *     Studio and the points of interest alone when it does not, an overlay outside
+                 *     the scope being a `403`. The itinerary and zone tiles draw what the scope
+                 *     holds: in the person's own space, their own itineraries and zones, which
+                 *     belong to no organization, and in an organization, its itineraries and zones,
+                 *     never those of another space the person belongs to.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id?: components["parameters"]["OrganizationIdQuery"] | undefined;
             } | undefined;
             header?: {
                 /**
@@ -7979,7 +8204,9 @@ export interface operations {
                      * @description `public, max-age=300` when the tile holds published snapshots of
                      *     public zones alone, which is what a publishable key alone, or with
                      *     a session token naming nobody, is served; `private` when a session
-                     *     token naming a member brings drafts and private zones into it.
+                     *     token naming a member brings drafts and private zones into it, and
+                     *     on every request from Mountaya's web application, whose tile
+                     *     follows the person and the scope `organization_id` names.
                      *     Every response that carries it also carries `Vary` naming
                      *     `Origin`, `X-API-Key`, `X-Session-Token` and `X-Share-Token`, so a
                      *     shared cache never hands one credential's answer to another.
@@ -8023,8 +8250,10 @@ export interface operations {
              *     request from a page on Mountaya's own domain), or the request's page is
              *     not an allowed one: under a key, one outside the organization's allowed
              *     domains, and under a share token, any page not on Mountaya's own domain.
-             *     A share token is otherwise never refused here: this aggregate answers it
-             *     empty rather than refusing it.
+             *     So is an `organization_id` naming an organization other than the
+             *     credential's own, whether or not it exists. A share token is otherwise
+             *     never refused here: this aggregate answers it empty rather than
+             *     refusing it.
              */
             403: {
                 headers: {
@@ -8033,6 +8262,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: `organization_id` names
+             *     an organization the person is not a member of, or one that does not
+             *     exist. The two answer alike, so the parameter cannot be used to learn
+             *     which organizations exist. Under a publishable key or a share token an
+             *     identifier other than the credential's own organization is a `403`
+             *     instead, whether or not it exists. The tile coordinates and the
+             *     `timestamp` are checked first, so a request failing them is a `400`
+             *     whatever it names.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
                 };
             };
             /**

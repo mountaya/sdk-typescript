@@ -183,6 +183,40 @@ describe("bustItineraryTileCache", () => {
     expect(url).toBe("https://tiles.test/v1/itineraries/{z}/{x}/{y}?key=abc&revision=2");
   });
 
+  it("keeps the studio scope a catalog template carries through every bust", () => {
+    // The layer catalog hands the itinerary and zone templates out carrying the
+    // `organization_id` the map draws in, and the tile routes draw only that space.
+    // A bust that dropped it would repaint the personal space in its place.
+    const organizationId = "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b";
+    const setTiles = vi.fn();
+    const zonesSet = vi.fn();
+    const sources = [
+      itinerarySource("itineraries-src", [
+        `https://tiles.test/v1/itineraries/{z}/{x}/{y}?organization_id=${organizationId}`,
+      ]),
+      itinerarySource("zones-src", [
+        `https://tiles.test/v1/zones/{z}/{x}/{y}?organization_id=${organizationId}&_t=1`,
+      ]),
+    ];
+    const map = fakeMap({ "itineraries-src": { setTiles }, "zones-src": { setTiles: zonesSet } });
+
+    bustItineraryTileCache(map, sources, undefined, () => 2);
+    bustItineraryTileCache(map, sources, "3");
+
+    expect(setTiles.mock.calls).toEqual([
+      [[`https://tiles.test/v1/itineraries/{z}/{x}/{y}?organization_id=${organizationId}&_t=2`]],
+      [
+        [
+          `https://tiles.test/v1/itineraries/{z}/{x}/{y}?organization_id=${organizationId}&revision=3`,
+        ],
+      ],
+    ]);
+    expect(zonesSet.mock.calls).toEqual([
+      [[`https://tiles.test/v1/zones/{z}/{x}/{y}?organization_id=${organizationId}&_t=2`]],
+      [[`https://tiles.test/v1/zones/{z}/{x}/{y}?organization_id=${organizationId}&revision=3`]],
+    ]);
+  });
+
   it("calls setTiles once per source, each carrying its own URL templates", () => {
     const lineSet = vi.fn();
     const pointSet = vi.fn();
