@@ -89,22 +89,22 @@ const categories: readonly CategoryActivities[] = [
   },
   {
     children: [
+      activity("road-cycling", "Road cycling", "Cyclisme sur route", caps(true, false)),
+      activity("gravel-bike", "Gravel bike", "Gravel", caps(true, false)),
+      activity("mountain-bike", "Mountain bike", "VTT", caps(true, true)),
+    ],
+    id: "category-cycling",
+    locales: locales("Cycling", "Vélo"),
+    slug: "cycling",
+  },
+  {
+    children: [
       activity("backcountry-skiing", "Backcountry skiing", "Ski hors-piste", caps(false, true)),
       activity("ski-touring", "Ski touring", "Ski de randonnée", caps(true, true)),
     ],
     id: "category-winter",
     locales: locales("Winter", "Hiver"),
     slug: "winter",
-  },
-  {
-    children: [
-      activity("gravel-bike", "Gravel bike", "Gravel", caps(true, false)),
-      activity("mountain-bike", "Mountain bike", "VTT", caps(true, true)),
-      activity("road-cycling", "Road cycling", "Cyclisme sur route", caps(true, false)),
-    ],
-    id: "category-cycling",
-    locales: locales("Cycling", "Vélo"),
-    slug: "cycling",
   },
 ];
 
@@ -165,14 +165,14 @@ test("nothing stands between the header and the table", () => {
 
   // The body is the comparison and nothing else. Every heading inside it belongs to a
   // category of activities, so no section of prose can grow back above the answer.
-  expect(textsOf("[data-variant='section-label']")).toEqual(["On foot", "Winter", "Cycling"]);
+  expect(textsOf("[data-variant='section-label']")).toEqual(["On foot", "Cycling", "Winter"]);
 });
 
 test("every activity in the catalog renders under its category, in the catalog's own order", () => {
   renderGuide();
 
   // The catalog decides what an activity offers, so every category it lists heads its rows.
-  expect(textsOf("[data-variant='section-label']")).toEqual(["On foot", "Winter", "Cycling"]);
+  expect(textsOf("[data-variant='section-label']")).toEqual(["On foot", "Cycling", "Winter"]);
 
   const names = [...document.querySelectorAll(".mtya-activity-guide-row")].map(
     (row) => row.querySelector("p")?.textContent ?? "",
@@ -181,11 +181,11 @@ test("every activity in the catalog renders under its category, in the catalog's
     "Hiking and trail",
     "Professional trail",
     "Running",
-    "Backcountry skiing",
-    "Ski touring",
+    "Road cycling",
     "Gravel bike",
     "Mountain bike",
-    "Road cycling",
+    "Backcountry skiing",
+    "Ski touring",
   ]);
 });
 
@@ -250,7 +250,7 @@ test("the selected activity's row is held, and only that one", () => {
 test("category and activity names resolve in the active language", () => {
   renderGuide("fr");
 
-  expect(textsOf("[data-variant='section-label']")).toEqual(["À pied", "Hiver", "Vélo"]);
+  expect(textsOf("[data-variant='section-label']")).toEqual(["À pied", "Vélo", "Hiver"]);
   expect(screen.getByText("Randonnée et trail")).toBeTruthy();
 
   // The authored copy and the column headings are localized alongside the catalog names,

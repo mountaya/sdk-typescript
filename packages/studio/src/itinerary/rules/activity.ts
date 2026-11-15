@@ -31,13 +31,13 @@ const restActivitySlugs = {
   "hiking-and-trail": "hiking-and-trail",
   "professional-trail": "professional-trail",
   running: "running",
+  "road-cycling": "road-cycling",
+  "gravel-bike": "gravel-bike",
+  "mountain-bike": "mountain-bike",
   "backcountry-skiing": "backcountry-skiing",
   "ski-touring": "ski-touring",
   "cross-country-skiing": "cross-country-skiing",
   "snowshoe-walking": "snowshoe-walking",
-  "gravel-bike": "gravel-bike",
-  "mountain-bike": "mountain-bike",
-  "road-cycling": "road-cycling",
 } as const satisfies { [K in RestSchema.ActivitySlug]: K };
 
 /**

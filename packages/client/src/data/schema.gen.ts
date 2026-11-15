@@ -7159,10 +7159,10 @@ export type SpeedInfo = {
    * Travel speed in km/h over this stretch. Always positive. Slower than the flat
    * pace on a climb, faster on a descent, and reduced further by a coarse surface
    * or a technical trail. Never above the activity's maximum speed, in km/h: 12 for
-   * HIKING_AND_TRAIL, 20 for PROFESSIONAL_TRAIL, 22 for RUNNING, 40 for
-   * BACKCOUNTRY_SKIING and SKI_TOURING, 30 for CROSS_COUNTRY_SKIING, 8 for
-   * SNOWSHOE_WALKING and 60 for ROAD_CYCLING. A stretch at that cap stays there
-   * whatever `speed` asks for.
+   * HIKING_AND_TRAIL, 20 for PROFESSIONAL_TRAIL, 22 for RUNNING, 60 for
+   * ROAD_CYCLING, 40 for BACKCOUNTRY_SKIING and SKI_TOURING, 30 for
+   * CROSS_COUNTRY_SKIING and 8 for SNOWSHOE_WALKING. A stretch at that cap stays
+   * there whatever `speed` asks for.
    */
   value: Scalars["Float"]["output"];
 };

@@ -7839,7 +7839,7 @@ export interface components {
          * @example hiking-and-trail
          * @enum {string}
          */
-        ActivitySlug: "hiking-and-trail" | "professional-trail" | "running" | "backcountry-skiing" | "ski-touring" | "cross-country-skiing" | "snowshoe-walking" | "gravel-bike" | "mountain-bike" | "road-cycling";
+        ActivitySlug: "hiking-and-trail" | "professional-trail" | "running" | "road-cycling" | "gravel-bike" | "mountain-bike" | "backcountry-skiing" | "ski-touring" | "cross-country-skiing" | "snowshoe-walking";
         /**
          * @description Geographic bounding box with a display name, used to define a named region on
          *     the map.
