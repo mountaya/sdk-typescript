@@ -1181,7 +1181,8 @@ test(
       ["the declared default", "packages/elements-react/src/styles.css"],
       ["the declared default", "packages/studio-react/src/styles.css"],
       ["the token's default", "packages/elements-react/src/theme/rules/tokens.ts"],
-      ["the marker's fallback", "packages/elements/src/compose/engines/mountayaMap.ts"],
+      // The map's marker states no fallback of its own: its pin reads the token, and the
+      // token's fallback is DEFAULT_ACCENT itself (`compose/rules/markerPin.ts`).
     ]) {
       expect(
         statements.some((statement) => statement.what === what && statement.path === place),

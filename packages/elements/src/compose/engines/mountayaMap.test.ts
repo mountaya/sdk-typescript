@@ -10386,6 +10386,36 @@ describe("an edit of a Data API result", () => {
 });
 
 describe("a marker", () => {
+  test("with no glyph and no colour is a visible disc in the accent, with a dot at its centre", () => {
+    const { map } = build();
+
+    map.addMarker({ id: "plain", lngLat: [6.86, 45.83] });
+
+    const element = pinned[0]?.element;
+    // Drawn whole by its own styles: this package ships no stylesheet that could size an
+    // unstyled box, which is how a plain marker used to draw nothing at all.
+    expect(element?.style.width).toBe("28px");
+    expect(element?.style.height).toBe("28px");
+    expect(element?.style.borderRadius).toBe("50%");
+    expect(element?.style.backgroundColor).toBe("var(--mountaya-marker-color)");
+    expect(element?.style.getPropertyValue("--mountaya-marker-color")).toBe(
+      "var(--mtya-accent, #1c7ed6)",
+    );
+    expect(element?.querySelector("svg")).toBeNull();
+    expect(element?.querySelector("span")?.style.width).toBe("8px");
+  });
+
+  test("with a glyph draws it in white at the disc's centre, and no dot", () => {
+    const { map } = build();
+
+    map.addMarker({ color: "#123456", glyph: "hut", id: "m1", lngLat: [6.86, 45.83] });
+
+    const element = pinned[0]?.element;
+    expect(element?.style.color).toBe("#fff");
+    expect(element?.querySelector("svg")?.getAttribute("width")).toBe("16");
+    expect(element?.querySelector("span")).toBeNull();
+  });
+
   test("is pinned at its coordinate, with its glyph parsed into elements and its colour as a property", () => {
     const { map } = build();
 

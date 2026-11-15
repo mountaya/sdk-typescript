@@ -92,6 +92,7 @@ import { warnOnCollapsedContainer, warnOnMissingStylesheet } from "../rules/deve
 import { geoJsonLayers } from "../rules/geoJsonSlot.js";
 import { appendGlyph } from "../rules/glyphNode.js";
 import { beforeIdForRank } from "../rules/layerOrder.js";
+import { markerPinColor, styleMarkerPin } from "../rules/markerPin.js";
 import { readMaxBounds } from "../rules/maxBounds.js";
 import { requireOverlay } from "../rules/overlayLookup.js";
 import { paintOf, paintProperties, sameButPaint, sameValue } from "../rules/paintDiff.js";
@@ -4704,11 +4705,12 @@ export class MountayaMap {
 
     const element = document.createElement("div");
     element.className = "mountaya-marker";
-    element.style.setProperty("--mountaya-marker-color", marker.color ?? "#1c7ed6");
+    element.style.setProperty("--mountaya-marker-color", markerPinColor(marker.color));
 
+    let svg: SVGSVGElement | null = null;
     const glyph = marker.glyph === undefined ? undefined : this.icons.markup(marker.glyph);
     if (glyph !== undefined) {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", `0 0 ${this.icons.viewBox} ${this.icons.viewBox}`);
       svg.setAttribute("fill", this.icons.paint === "fill" ? "currentColor" : "none");
       svg.setAttribute("stroke", this.icons.paint === "stroke" ? "currentColor" : "none");
@@ -4721,6 +4723,10 @@ export class MountayaMap {
       appendGlyph(svg, glyph);
       element.append(svg);
     }
+
+    // The pin is drawn whole here: a glyph the provider cannot draw, or none asked for, still
+    // stands a disc with a dot, where an unstyled box would draw nothing at all.
+    styleMarkerPin(element, svg, marker.onClick !== undefined);
 
     if (marker.onClick !== undefined) {
       element.addEventListener("click", marker.onClick);
