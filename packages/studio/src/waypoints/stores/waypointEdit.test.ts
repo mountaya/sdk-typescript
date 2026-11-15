@@ -151,11 +151,15 @@ test("adoptCreatedWaypoint writes nothing with no session open, and no waypoint 
   expect(store.getState().activeItinerary).toBe(itinerary);
 });
 
-test("a session records no copy of the waypoint as saved: the open itinerary is what holds it", () => {
+test("a session keeps the waypoint's saved draft only as the measure of a change", () => {
+  // A cancel restores nothing from the session: the open itinerary holds the waypoint as it is
+  // saved. What the session keeps is the draft leaving would not lose, so leaving an untouched
+  // session asks nothing.
   const store = createUiStore();
   store.getState().beginWaypointEdit(begin);
 
-  expect(Object.keys(store.getState().waypointEditSession ?? {}).sort()).toEqual([
+  const session = store.getState().waypointEditSession;
+  expect(Object.keys(session ?? {}).sort()).toEqual([
     "draft",
     "enrichmentSnapshot",
     "future",
@@ -163,8 +167,10 @@ test("a session records no copy of the waypoint as saved: the open itinerary is 
     "mode",
     "past",
     "poiGroupSnapshot",
+    "savedDraft",
     "waypointId",
   ]);
+  expect(session?.savedDraft).toEqual(session?.draft);
 });
 
 /** A store with the fixture itinerary open: waypoints wp-a at position 0 and wp-b at 1. */

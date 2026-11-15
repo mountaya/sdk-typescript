@@ -12,6 +12,7 @@ import { appendHistoryStep } from "../../edit/rules/history.js";
 import { substituteLiveSegment } from "../../itinerary/rules/liveSegment.js";
 import type { ItinerarySliceState } from "../../itinerary/stores/itinerary.js";
 import { mapSegments } from "../../itinerary/stores/itinerary.js";
+import { sameHandles, segmentDraftHandles } from "../rules/draft.js";
 
 /**
  * segmentEditModeSchema is how a segment's geometry is authored: `directions` is routed between
@@ -132,6 +133,11 @@ export interface SegmentEditBegin {
   pinnedEnd?: [number, number] | undefined;
   /** The [lng, lat] the chain locks the segment's start to, at its previous neighbour. */
   pinnedStart?: [number, number] | undefined;
+  /**
+   * The handles leaving would not lose: what the segment holds saved. Left out, the seed is, which
+   * is right for every edit of a saved segment and for a draw from scratch, whose seed is its pins.
+   */
+  savedVias?: [number, number][] | undefined;
   /** The [lng, lat] vias the editable handles start from. */
   seedVias?: [number, number][] | undefined;
   /** The segment being edited. */
@@ -247,6 +253,12 @@ export interface SegmentEditSession {
    * new itinerary's first segment, and when inserting at the head of the chain.
    */
   pinnedStart: [number, number] | null;
+  /**
+   * savedVias are the handles leaving the session would not lose: the ones the segment holds
+   * saved, which a save that leaves the session open moves to what it sent. A session whose
+   * handles are these holds no change (`isSegmentDraftDirty`).
+   */
+  savedVias: [number, number][];
   /**
    * seedVias are the editable handle coordinates the engine starts from (a
    * directions edit's vias or a linestring edit's line vertices). Empty when
@@ -378,6 +390,12 @@ export interface SegmentEditSliceActions {
    * has persisted it, and bumps the dirty tick.
    */
   commitSegmentEdit: () => void;
+  /**
+   * markSegmentDraftSaved records `draft` as what the open segment session holds saved: a save
+   * that left the session open sent it. A null draft is the seed. The history is left as it is,
+   * so an undo after the save is a change again. A no-op when no segment session is active.
+   */
+  markSegmentDraftSaved: (draft: Geometry | null) => void;
   /**
    * pushSegmentDraft records one undo step and writes the new draft: the settled draft that
    * closes a gesture, or a discrete edit. The step is the snapshot the gesture started from when
@@ -632,6 +650,8 @@ export const createSegmentEditSlice: StateCreator<
           past: [],
           pinnedEnd: begin.pinnedEnd ?? null,
           pinnedStart: begin.pinnedStart ?? null,
+          // A copy of its own, never the seed's array, which is the session's mark.
+          savedVias: [...(begin.savedVias ?? begin.seedVias ?? [])],
           // A new array at every begin, carried by reference from here on: it is also what
           // segmentEditSessionMark tells this session by.
           seedVias: [...(begin.seedVias ?? [])],
@@ -661,6 +681,20 @@ export const createSegmentEditSlice: StateCreator<
       segmentEditSession: null,
       segmentViaPrompt: null,
     })),
+
+  markSegmentDraftSaved: (draft) =>
+    set((state) => {
+      const session = state.segmentEditSession;
+      if (!session) {
+        return {};
+      }
+
+      const saved = segmentDraftHandles(draft, session.seedVias).map(
+        ([lng = 0, lat = 0]): [number, number] => [lng, lat],
+      );
+
+      return { segmentEditSession: { ...session, savedVias: saved } };
+    }),
 
   pushSegmentDraft: (geometry) =>
     set((state) => {

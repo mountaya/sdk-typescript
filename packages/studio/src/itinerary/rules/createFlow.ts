@@ -52,3 +52,56 @@ export const firstSegmentEditInput = (
   name: defaultSegmentName(0),
   segmentId,
 });
+
+/**
+ * CreateFormState is what the itinerary create form holds, beside what it opened with: the name
+ * it generated, and the activity and organization it chose for the reader.
+ */
+export interface CreateFormState {
+  readonly activityId: string | null;
+  readonly collectionIds: readonly string[];
+  /**
+   * The activity the form chose by itself as it opened, the catalog's first, or null before the
+   * catalog landed. What the form chose, not what the catalog says now: a catalog that moves
+   * later is no change the reader made.
+   */
+  readonly defaultActivityId: string | null;
+  /**
+   * The organization the form chose by itself as it opened, or null before one resolved and for
+   * a viewer with none. What the form chose, not the default now: a default that follows the
+   * scope the reader browses is no change the reader made to this form.
+   */
+  readonly defaultOrganizationId: string | null;
+  readonly name: string;
+  readonly organizationId: string | null;
+  /** The name the form generated as it opened. */
+  readonly seededName: string;
+}
+
+/**
+ * createFormChanged is whether the reader changed the itinerary create form since it opened: typed
+ * another name, picked another activity or organization than the ones the form chose, or chose a
+ * collection. A form nobody touched loses nothing when it is left, so leaving it asks nothing.
+ *
+ * A field the form fills by itself once its data lands (the activity, the organization) is no
+ * change while it holds the form's own choice.
+ *
+ * @example
+ * ```ts
+ * const changed = createFormChanged({
+ *   activityId: "hiking",
+ *   collectionIds: [],
+ *   defaultActivityId: "hiking",
+ *   defaultOrganizationId: null,
+ *   name: "Quiet Ridge",
+ *   organizationId: null,
+ *   seededName: "Quiet Ridge",
+ * });
+ * console.log(changed); // false
+ * ```
+ */
+export const createFormChanged = (state: CreateFormState): boolean =>
+  state.name.trim() !== state.seededName.trim() ||
+  (state.activityId !== null && state.activityId !== state.defaultActivityId) ||
+  (state.organizationId !== null && state.organizationId !== state.defaultOrganizationId) ||
+  state.collectionIds.length > 0;

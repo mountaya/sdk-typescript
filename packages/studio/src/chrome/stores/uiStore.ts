@@ -21,6 +21,12 @@ import {
   editorReservationInitialState,
 } from "../../edit/stores/editorReservation.js";
 import {
+  createFormsUnsavedSlice,
+  type FormsUnsavedSliceActions,
+  type FormsUnsavedSliceState,
+  formsUnsavedInitialState,
+} from "../../edit/stores/formsUnsaved.js";
+import {
   createEmbedSlice,
   type EmbedSliceActions,
   type EmbedSliceState,
@@ -160,6 +166,7 @@ export interface UiState
     CollectionsSliceState,
     DirectionsSliceState,
     EditorReservationSliceState,
+    FormsUnsavedSliceState,
     EmbedContentSliceState,
     EmbedSliceState,
     ImportSessionSliceState,
@@ -191,6 +198,7 @@ export interface UiActions
     CollectionsSliceActions,
     DirectionsSliceActions,
     EditorReservationSliceActions,
+    FormsUnsavedSliceActions,
     EmbedContentSliceActions,
     EmbedSliceActions,
     ImportSessionSliceActions,
@@ -220,6 +228,7 @@ const initialState: UiState = {
   ...collectionsInitialState,
   ...directionsInitialState,
   ...editorReservationInitialState,
+  ...formsUnsavedInitialState,
   ...embedContentInitialState,
   ...embedInitialState,
   ...importSessionInitialState,
@@ -290,6 +299,7 @@ export const createUiStore = (overrides?: Partial<UiState>) =>
       ...createCollectionsSlice(set, get, store),
       ...createDirectionsSlice(set, get, store),
       ...createEditorReservationSlice(set, get, store),
+      ...createFormsUnsavedSlice(set, get, store),
       ...createEmbedContentSlice(set, get, store),
       ...createEmbedSlice(set, get, store),
       ...createImportSessionSlice(set, get, store),

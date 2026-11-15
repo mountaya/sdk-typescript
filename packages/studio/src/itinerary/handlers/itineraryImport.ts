@@ -2,6 +2,7 @@ import { failureFromThrown } from "../../bus/rules/handlerErrors.js";
 import type { ToolFailure } from "../../bus/rules/types.js";
 import { selectImportSession } from "../../chrome/stores/uiStore.js";
 import { teardownActiveEditSession } from "../../edit/handlers/editLock.js";
+import { selectUnsavedWork } from "../../edit/rules/unsavedWork.js";
 import type { ImportGranularity } from "../../rules/types.js";
 import { studioSeamAbsences } from "../../seams/rules/seams.js";
 import type { StudioToolContext, StudioToolDefinition } from "../../viewer/rules/context.js";
@@ -687,13 +688,10 @@ export const discard: StudioToolDefinition<"studio.itinerary.import.discard"> = 
       return closed;
     }
 
-    // A draft on screen, and an edit armed while the import surface shows, are the reader's
+    // A draft on screen, and a change made while the import surface shows, are the reader's
     // unsaved work.
     const ui = ctx.ui.getState();
-    const unsaved =
-      ui.importSession?.draft != null ||
-      ui.segmentEditSession !== null ||
-      ui.waypointEditSession !== null;
+    const unsaved = ui.importSession?.draft != null || selectUnsavedWork(ui);
 
     if (unsaved) {
       const kept = await askToDropDraft(

@@ -99,3 +99,17 @@ test("discardActive is a no-op when nothing is armed", async () => {
   expect(map.endWaypointEdit).not.toHaveBeenCalled();
   expect(map.endZoneEdit).not.toHaveBeenCalled();
 });
+
+test("discardActive lets go of what the editor's forms held unsaved", async () => {
+  // The guard sends this verb on Discard. A form that stays on screen through the departure must
+  // not ask about the same typed words again on the next one.
+  const bus = studioToolBus();
+  const ctx = discardCtx(bus, createMapClientSpy(vi.fn));
+  ctx.ui.getState().setFormUnsaved("itinerary", true);
+  ctx.ui.getState().setFormUnsaved("waypointDetails", true);
+
+  await bus.dispatch(ctx, "studio.edit.discardActive", {});
+
+  expect(ctx.ui.getState().itineraryFormUnsaved).toBe(false);
+  expect(ctx.ui.getState().waypointDetailsUnsaved).toBe(false);
+});

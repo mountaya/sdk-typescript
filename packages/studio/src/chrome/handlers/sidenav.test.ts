@@ -16,6 +16,44 @@ import type { StudioUrlSeam } from "../../viewer/rules/url.js";
 import { sidenavToolContracts } from "../contracts/sidenav.js";
 import { createUiStore } from "../stores/uiStore.js";
 
+/**
+ * touchArmed changes whatever edit is armed, as a reader's gesture would: a leave asks about a
+ * change, never about an editor that is merely open.
+ */
+const touchArmed = (ctx: StudioToolContext): void => {
+  const state = ctx.ui.getState();
+  if (state.segmentEditSession !== null) {
+    state.pushSegmentDraft({
+      geometries: [
+        {
+          coordinates: [
+            [6.4, 45.4],
+            [6.41, 45.41],
+          ],
+          type: "LineString",
+        },
+      ],
+      type: "GeometryCollection",
+    });
+  }
+  if (state.waypointEditSession !== null) {
+    state.pushWaypointDraft({ ...state.waypointEditSession.draft, lngLat: [6.4, 45.4] });
+  }
+  if (state.zoneEditSession !== null) {
+    state.pushZoneDraft({
+      coordinates: [
+        [
+          [6.4, 45.4],
+          [6.6, 45.4],
+          [6.6, 45.6],
+          [6.4, 45.4],
+        ],
+      ],
+      type: "Polygon",
+    });
+  }
+};
+
 const makeCtx = (
   capabilities: StudioCapability[] = ["authenticated"],
   url?: StudioUrlSeam,
@@ -376,6 +414,7 @@ test("studio.sidenav.back from an import whose draft is staged while the prompt 
   ctx.ui.getState().openImport("gpx");
   ctx.ui.getState().setOpenContent("import");
   ctx.ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-1" });
+  touchArmed(ctx);
 
   const pending = bus.dispatch(ctx, "studio.sidenav.back", {});
   await vi.waitFor(() => expect(prompt.confirm).toHaveBeenCalledTimes(1));
@@ -470,6 +509,7 @@ test("studio.sidenav.back with an open edit and a confirm gate that throws keeps
   const ctx = makeCtx(["authenticated"], undefined, confirm);
   ctx.ui.getState().setActiveItinerary(makeItinerary());
   ctx.ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-1" });
+  touchArmed(ctx);
 
   const result = await bus.dispatch(ctx, "studio.sidenav.back", {});
 
@@ -493,6 +533,7 @@ test("studio.sidenav.back closes the surface that shows once the prompt is answe
   const ctx = makeCtx(["authenticated"], url, confirm);
   ctx.ui.getState().setActiveItinerary(makeItinerary());
   ctx.ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-1" });
+  touchArmed(ctx);
 
   const pending = bus.dispatch(ctx, "studio.sidenav.back", {});
   await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
@@ -516,6 +557,7 @@ test("studio.sidenav.back with an open edit and a confirm gate that throws synch
   const ctx = makeCtx(["authenticated"], undefined, confirm);
   ctx.ui.getState().setActiveItinerary(makeItinerary());
   ctx.ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-1" });
+  touchArmed(ctx);
 
   const result = await bus.dispatch(ctx, "studio.sidenav.back", {});
 
@@ -614,6 +656,25 @@ test("studio.sidenav.back tears an open waypoint session down when no confirm se
   expect(endWaypointEdit).toHaveBeenCalledTimes(1);
 });
 
+test("studio.sidenav.back over an edit nobody changed closes it unasked", async () => {
+  const bus = studioToolBus();
+  const endSegmentEdit = vi.fn();
+  const confirm = vi.fn((_request: ConfirmationRequest) => Promise.resolve(true));
+  const ctx: StudioToolContext = {
+    ...makeCtx(["authenticated"], fakeStudioUrlSeam(), confirm),
+    map: createMapClientStub({ endSegmentEdit }),
+  };
+  ctx.ui.getState().setActiveItinerary(makeItinerary());
+  ctx.ui.getState().beginSegmentEdit({ mode: "directions", segmentId: "phantom-seg" });
+
+  const result = await bus.dispatch(ctx, "studio.sidenav.back", {});
+
+  // An open editor is no unsaved work: the back asks nothing and closes it.
+  expect(result.ok).toBe(true);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(ctx.ui.getState().segmentEditSession).toBeNull();
+});
+
 test("studio.sidenav.back with an open segment edit prompts the confirm seam, then tears down + clears on approve", async () => {
   const bus = studioToolBus();
   const endSegmentEdit = vi.fn();
@@ -627,6 +688,7 @@ test("studio.sidenav.back with an open segment edit prompts the confirm seam, th
   // The itinerary's own detail: no surface is opened over it, so the back leaves the editor.
   ctx.ui.getState().setActiveItinerary(makeItinerary());
   ctx.ui.getState().beginSegmentEdit({ mode: "directions", segmentId: "phantom-seg" });
+  touchArmed(ctx);
 
   const result = await bus.dispatch(ctx, "studio.sidenav.back", {});
 
@@ -671,6 +733,7 @@ test("studio.sidenav.back with an open waypoint session leaves everything intact
     mode: "poi-pick",
     waypointId: "wp-new",
   });
+  touchArmed(ctx);
 
   const result = await bus.dispatch(ctx, "studio.sidenav.back", {});
 
@@ -688,6 +751,7 @@ test("a declined studio.sidenav.back is the reader's own choice: withheld, and n
   const bus = studioToolBus();
   const ctx = makeCtx(["authenticated"], undefined, async () => false);
   ctx.ui.getState().beginSegmentEdit({ mode: "directions", segmentId: "seg-a" });
+  touchArmed(ctx);
 
   const result = await bus.dispatch(ctx, "studio.sidenav.back", {});
 
@@ -740,6 +804,7 @@ test("studio.sidenav.back with an open zone reshape prompts the confirm seam, th
     mode: "circle",
     zoneId: "draft-1",
   });
+  touchArmed(ctx);
   ctx.ui.getState().setActiveZone(makeZone());
   ctx.ui.getState().setOpenContent("zone");
   expect(ctx.ui.getState().zoneEditSession).not.toBeNull();
@@ -783,6 +848,7 @@ test("studio.sidenav.back with an open zone reshape leaves everything intact whe
     mode: "circle",
     zoneId: "draft-1",
   });
+  touchArmed(ctx);
   ctx.ui.getState().setActiveZone(makeZone());
   ctx.ui.getState().setOpenContent("zone");
 

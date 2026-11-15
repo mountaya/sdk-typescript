@@ -123,8 +123,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** The verbs a case dispatched, in order, whichever door they went through. */
+/**
+ * The verbs dispatched, in order, leaving out the form's reports of what it holds unsaved, which
+ * every keystroke may send and no case here is about.
+ */
 const verbs = (): string[] =>
-  dispatch.mock.calls.map((call) => (typeof call[0] === "string" ? call[0] : (call[1] as string)));
+  dispatch.mock.calls
+    .map((call) => (typeof call[0] === "string" ? call[0] : (call[1] as string)))
+    .filter((name) => name !== "studio.edit.formUnsaved.set");
 
 /** The payload of the one call to `name`, for a case asserting what a verb carried. */
 const payloadOf = (name: string): unknown =>

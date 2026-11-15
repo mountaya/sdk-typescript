@@ -65,6 +65,7 @@ import { dataGeocode, dataPois, dataReverseGeocode, dataSearch } from "../../dat
 import { setProfileMarker, setProfilePace, setProfileSheet } from "../../data/handlers/profile.js";
 import { discardActive as editDiscardActive } from "../../edit/handlers/editDiscard.js";
 import { createItinerary } from "../../edit/handlers/editor.js";
+import { setFormUnsaved } from "../../edit/handlers/formUnsaved.js";
 import {
   close as embedClose,
   open as embedOpen,
@@ -380,6 +381,7 @@ export const createStudioHandlers = (): StudioToolDefaults => ({
   "studio.data.reverseGeocode": dataReverseGeocode,
   "studio.data.search": dataSearch,
   "studio.edit.discardActive": editDiscardActive,
+  "studio.edit.formUnsaved.set": setFormUnsaved,
   "studio.embed.close": embedClose,
   "studio.embed.open": embedOpen,
   "studio.embed.setContent": embedSetContent,

@@ -12,6 +12,7 @@ import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import { useMountayaLanguage } from "@mountaya/elements-react";
 import {
   activityForId,
+  createFormChanged,
   displayNameSchema,
   firstActivityId,
   firstSegmentEditInput,
@@ -28,6 +29,7 @@ import {
 } from "@mountaya/studio/strings";
 
 import { CollectionMultiSelect } from "../../collections/components/CollectionMultiSelect.js";
+import { useReportUnsavedForm } from "../../guards/hooks/useReportUnsavedForm.js";
 import { useAgentDriving } from "../../headless/hooks/useAgentDriving.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useStudioUrl } from "../../headless/hooks/useStudioUrl.js";
@@ -403,6 +405,12 @@ const EditForm = ({ itinerary }: EditFormProps) => {
   const trimmed = name.trim();
   const nameValid = displayNameSchema.safeParse(name).success;
 
+  // The name last sent as a rename, so a name on its way to the server is not unsaved work: the
+  // blur that sends it comes before the click that leaves, and the itinerary's name moves only
+  // once the rename lands.
+  const [sentName, setSentName] = useState<string | null>(null);
+  useReportUnsavedForm("itinerary", trimmed !== itinerary.name && trimmed !== sentName);
+
   // In edit mode the same value sits in the active itinerary; a blur/Enter that
   // did not change it must not fire a rename. Guards the blur against the Enter
   // commit that precedes it (Enter blurs the input).
@@ -420,11 +428,14 @@ const EditForm = ({ itinerary }: EditFormProps) => {
       return;
     }
 
+    setSentName(trimmed);
     const result = await dispatch("studio.itinerary.rename", {
       itineraryId: itinerary.id,
       name: trimmed,
     });
     if (!result.ok) {
+      // A refused rename leaves the typed name unsaved again.
+      setSentName(null);
       setErrorMessage(mapToolError(result, { copy: words.formError, resource: "itinerary" }));
     }
   }, [dispatch, itinerary.id, itinerary.name, nameValid, trimmed, words]);
@@ -527,9 +538,16 @@ const useCreatedItineraryOpener = (): ((created: CreatedItinerary) => Promise<vo
  * a fresh create opens with an activity chosen, as the import flow does. It is seeded only while
  * unset, so a pick the reader made is never replaced.
  */
-const useCreateActivity = (): readonly [string | null, (activityId: string) => void] => {
+const useCreateActivity = (): readonly [
+  string | null,
+  (activityId: string) => void,
+  string | null,
+] => {
   const categories = useStudioActivities();
   const [activityId, setActivityId] = useState<string | null>(null);
+  // The activity the form chose by itself, so a catalog that lands or moves later is never read
+  // as the reader's change.
+  const [seeded, setSeeded] = useState<string | null>(null);
 
   useEffect(() => {
     if (activityId !== null) {
@@ -539,10 +557,11 @@ const useCreateActivity = (): readonly [string | null, (activityId: string) => v
     const first = firstActivityId(categories);
     if (first) {
       setActivityId(first);
+      setSeeded(first);
     }
   }, [activityId, categories]);
 
-  return [activityId, setActivityId];
+  return [activityId, setActivityId, seeded];
 };
 
 /**
@@ -555,8 +574,12 @@ const useCreateActivity = (): readonly [string | null, (activityId: string) => v
  */
 const useCreateOrganization = (
   defaultOrganizationId: string | null,
-): readonly [string | null, (organizationId: string | null) => void] => {
+): readonly [string | null, (organizationId: string | null) => void, string | null] => {
   const [organizationId, setOrganizationId] = useState<string | null>(null);
+  // The organization the form chose by itself. The default follows the scope the reader browses
+  // and the roster's refusals, so it can move after the seed; the form's own choice does not, and
+  // it is what a create nobody touched still holds.
+  const [seeded, setSeeded] = useState<string | null>(null);
 
   useEffect(() => {
     if (organizationId !== null || defaultOrganizationId === null) {
@@ -564,9 +587,10 @@ const useCreateOrganization = (
     }
 
     setOrganizationId(defaultOrganizationId);
+    setSeeded(defaultOrganizationId);
   }, [defaultOrganizationId, organizationId]);
 
-  return [organizationId, setOrganizationId];
+  return [organizationId, setOrganizationId, seeded];
 };
 
 /**
@@ -597,7 +621,7 @@ const CreateForm = () => {
   // name share one source of words.
   const friendlyBanks = useFriendlyNameBanks();
 
-  const [activityId, setActivityId] = useCreateActivity();
+  const [activityId, setActivityId, seededActivityId] = useCreateActivity();
 
   // The collections to attach are local state: the picker
   // collects ids for an itinerary that does not exist yet, and the create tool
@@ -605,7 +629,8 @@ const CreateForm = () => {
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
 
   const { defaultOrganizationId } = useStudioWritableOrganizations("itinerary");
-  const [organizationId, setOrganizationId] = useCreateOrganization(defaultOrganizationId);
+  const [organizationId, setOrganizationId, seededOrganizationId] =
+    useCreateOrganization(defaultOrganizationId);
 
   // Whether the itinerary limit of the scope the create lands in is reached. The Create button
   // disables with the limit's reason and the host's limit prompt shows above it, so the limit is
@@ -629,6 +654,23 @@ const CreateForm = () => {
   // The name is seeded once with a generated friendly name, so the field is never blank. The
   // generator reads the active locale's word banks so the suggestion is in the user's language.
   const [name, setName] = useState(() => generateFriendlyName(friendlyBanks, Math.random));
+  // The name the form opened with, the one a create that nobody touched would keep.
+  const [seededName] = useState(name);
+
+  // Whether the reader changed anything since the form opened: the name, the activity, the
+  // organization or the collections. A create nobody touched loses nothing when left.
+  useReportUnsavedForm(
+    "itinerary",
+    createFormChanged({
+      activityId,
+      collectionIds,
+      defaultActivityId: seededActivityId,
+      defaultOrganizationId: seededOrganizationId,
+      name,
+      organizationId,
+      seededName,
+    }),
+  );
 
   const [submitting, setSubmitting] = useState(false);
 

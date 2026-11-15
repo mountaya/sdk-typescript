@@ -1329,3 +1329,35 @@ test("a create arms its first segment under an id from the host's ids seam", asy
     ),
   );
 });
+
+/** formReports is what the form told the studio it holds unsaved, in order. */
+const formReports = (): boolean[] =>
+  dispatch.mock.calls
+    .filter(([tool]) => tool === "studio.edit.formUnsaved.set")
+    .map(([, input]) => (input as { unsaved: boolean }).unsaved);
+
+test("an untouched create reports nothing unsaved, whatever it chose by itself as it opened", async () => {
+  renderForm(null);
+  // The activity and the organization the form chooses by itself land after the mount.
+  await waitFor(() => {
+    expect((screen.getByLabelText(/Name/) as HTMLInputElement).value).not.toBe("");
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  expect(formReports()).toEqual([]);
+});
+
+test("a create whose name the reader typed reports it unsaved, and stops once it unmounts", async () => {
+  const { unmount } = renderForm(null);
+  const name = screen.getByLabelText(/Name/);
+
+  fireEvent.change(name, { target: { value: "My own name" } });
+  await waitFor(() => {
+    expect(formReports()).toEqual([true]);
+  });
+
+  unmount();
+  expect(formReports()).toEqual([true, false]);
+});

@@ -468,6 +468,9 @@ export const waypointEditPropose: StudioToolDefinition<"studio.itinerary.waypoin
       initialName: waypoint.name ?? "",
       intent: "update",
       mode: "point",
+      // A proposal is the co-pilot's change, saved as nothing: leaving it untouched still loses
+      // it, so it reads as unsaved work from the moment it opens.
+      saved: null,
       waypointId: input.waypointId,
     });
 
@@ -594,6 +597,10 @@ const commitWaypointDraft = async (
   sessionView: WaypointSessionView,
   onSessionLeft: () => void,
 ): Promise<WaypointCommitResult> => {
+  // What the session held when the write went out, which is what it holds saved once the write
+  // lands with the session still open.
+  const draftWhenSent = ctx.ui.getState().waypointEditSession?.draft ?? null;
+
   // Whether the session the commit was sent for closed or was replaced while the write was out.
   // Read from every store write and by the session's mark: a proposal or a begin may replace the
   // session in one write, on the same waypoint, and its id alone would read as the one that was
@@ -651,6 +658,10 @@ const commitWaypointDraft = async (
   if (changed && payload.intent === "update") {
     // Saved, and the session holds a change made since. Nothing is torn down: the map goes on
     // editing, the lock stays held, and the tiles are refreshed when the session closes.
+    if (draftWhenSent !== null) {
+      ctx.ui.getState().markWaypointDraftSaved(draftWhenSent);
+    }
+
     return {
       data: { closed: false },
       ok: true,
@@ -663,6 +674,9 @@ const commitWaypointDraft = async (
     // Created, and the session holds a change made since: it goes on as an update of the saved
     // waypoint.
     adoptCreatedWaypoint(ctx, payload.waypointId, created);
+    if (draftWhenSent !== null) {
+      ctx.ui.getState().markWaypointDraftSaved(draftWhenSent);
+    }
 
     return {
       data: { closed: false },

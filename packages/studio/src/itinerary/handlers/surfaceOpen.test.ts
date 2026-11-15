@@ -7,6 +7,44 @@ import { studioToolBus } from "../../testing/studio.js";
 import { fakeStudioUrlSeam } from "../../testing/urlSeam.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";
 
+/**
+ * touchArmed changes whatever edit is armed, as a reader's gesture would: a leave asks about a
+ * change, never about an editor that is merely open.
+ */
+const touchArmed = (ctx: StudioToolContext): void => {
+  const state = ctx.ui.getState();
+  if (state.segmentEditSession !== null) {
+    state.pushSegmentDraft({
+      geometries: [
+        {
+          coordinates: [
+            [6.4, 45.4],
+            [6.41, 45.41],
+          ],
+          type: "LineString",
+        },
+      ],
+      type: "GeometryCollection",
+    });
+  }
+  if (state.waypointEditSession !== null) {
+    state.pushWaypointDraft({ ...state.waypointEditSession.draft, lngLat: [6.4, 45.4] });
+  }
+  if (state.zoneEditSession !== null) {
+    state.pushZoneDraft({
+      coordinates: [
+        [
+          [6.4, 45.4],
+          [6.6, 45.4],
+          [6.6, 45.6],
+          [6.4, 45.4],
+        ],
+      ],
+      type: "Polygon",
+    });
+  }
+};
+
 // Typed as the wire's own polygon, where a position is at least two numbers: GeoJSON's type
 // takes any list, so a ring written under the wire's type is a ring both read.
 const square: Zone["geojson"]["geometry"] = {
@@ -59,7 +97,10 @@ const openZone = (ctx: StudioToolContext): void => {
   ui.setOpenContent("zone");
 };
 
-/** armZone opens a zone surface and arms a reshape of its zone, on the store and on the map. */
+/**
+ * armZone opens a zone surface, arms a reshape of its zone on the store and on the map, and moves
+ * its shape, so leaving it would lose the change.
+ */
 const armZone = (ctx: StudioToolContext): void => {
   openZone(ctx);
   ctx.ui.getState().beginZoneEdit({
@@ -69,6 +110,7 @@ const armZone = (ctx: StudioToolContext): void => {
     seedGeometry: square,
     zoneId: "zone-1",
   });
+  touchArmed(ctx);
 };
 
 test.each([
@@ -207,6 +249,7 @@ test.each([
     const ctx = makeCtx(["authenticated"]);
     ctx.ui.getState().setActiveItinerary(makeItinerary());
     ctx.ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "seg-a" });
+    touchArmed(ctx);
     const confirm = vi.fn(async () => false);
     ctx.confirm = confirm;
 
@@ -239,6 +282,7 @@ test.each([
     await bus.dispatch(ctx, name, {});
     // An edit of the surface's own draft, armed since it opened.
     ctx.ui.getState().beginSegmentEdit({ mode: "linestring", segmentId: "draft-seg-0" });
+    touchArmed(ctx);
     const confirm = vi.fn(async () => false);
     ctx.confirm = confirm;
 

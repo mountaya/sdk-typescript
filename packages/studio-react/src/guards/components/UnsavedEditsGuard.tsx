@@ -4,7 +4,7 @@ import { useLatestRef } from "@mountaya/elements-react/headless";
 import {
   type StudioToolContext,
   selectActiveDraftSession,
-  selectActiveEditEngine,
+  selectUnsavedWork,
   type ToolResult,
   type UiStore,
 } from "@mountaya/studio";
@@ -37,9 +37,13 @@ const stagedSurfaceOf = (state: UiStore): StagedSurface | null => {
   return session === state.importSession ? "import" : "suggest";
 };
 
-/** holdsWork reads whether leaving now would drop work: an armed edit, or a staged draft. */
-const holdsWork = (state: UiStore): boolean =>
-  selectActiveEditEngine(state) !== null || stagedSurfaceOf(state) !== null;
+/**
+ * holdsWork reads whether leaving now would drop work, by the one condition every prompt of the
+ * studio asks on (`selectUnsavedWork`): a change to a segment, a waypoint or a zone not saved, a
+ * form holding what the reader typed, or a staged draft. An edit opened and left untouched holds
+ * none.
+ */
+const holdsWork = (state: UiStore): boolean => selectUnsavedWork(state);
 
 /**
  * The departure the host's router holds, the staged surface it was held over, if any, and whether
@@ -98,10 +102,12 @@ const sendDiscard = (
 };
 
 /**
- * UnsavedEditsGuard asks before the reader leaves work they have not saved: an armed authoring
- * engine (a segment, waypoint or zone edit), or a draft staged on the import or suggest surface.
- * It states both departures to useStudioNavigationBlock: the in-app navigation the host's router
- * holds, and the browser's close-tab prompt the studio wires itself.
+ * UnsavedEditsGuard asks before the reader leaves work they have not saved: a segment, waypoint or
+ * zone changed and not saved, a form holding what the reader typed, or a draft staged on the
+ * import or suggest surface. An edit opened and left untouched is no work, and leaving it asks
+ * nothing. It states both departures to useStudioNavigationBlock, on that one condition: the
+ * in-app navigation the host's router holds, and the browser's close-tab prompt the studio wires
+ * itself, so the two never disagree.
  *
  * Both gates read the LIVE store through `uiStore.getState()` rather than a rendered snapshot, so
  * a tool that tears its session down and navigates in one synchronous step (the sidenav back
@@ -117,7 +123,7 @@ const sendDiscard = (
  *   proceeds on that verb's success and is reset on any refusal. A reader who kept the draft is
  *   told nothing; any other refusal (its commit is out) is said on the shared alert through
  *   `useStudioFailureAlert`, led by `editor.unsavedEdits.leaveRefused`.
- * - Over an armed edit alone, the guard raises its own confirmation. Discard routes
+ * - Over unsaved work in an edit alone, the guard raises its own confirmation. Discard routes
  *   through the cross-family `studio.edit.discardActive` verb, which tears down whichever session
  *   is armed before the route flips, and a refusal of it holds the departure as above.
  *

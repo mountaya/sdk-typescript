@@ -3,6 +3,7 @@ import type { ToolFailure } from "../../bus/rules/types.js";
 import { selectActiveEditEngine } from "../../chrome/rules/agentSelectors.js";
 import type { StudioContent } from "../../chrome/stores/chrome.js";
 import { teardownActiveEditSession } from "../../edit/handlers/editLock.js";
+import { selectUnsavedWork } from "../../edit/rules/unsavedWork.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";
 import {
   type DraftSurface,
@@ -107,10 +108,10 @@ const stagesDraft = (ctx: StudioToolContext, surface: DraftSurface): boolean => 
  * askToEndDraftSession asks before a verb ends the session of the draft surface that shows, and
  * answers null when the verb may end it.
  *
- * A staged draft, or an edit of it armed, is work the reader has not saved, so the verb asks
- * through {@link askToDropDraft}. A session that stages nothing, with nothing armed, is ended
- * with nothing asked. A session whose commit is out is held ({@link holdDuringDraftCommit}),
- * before the prompt and again once it is answered.
+ * A staged draft, or unsaved work beside it (`selectUnsavedWork`), is work the reader has not
+ * saved, so the verb asks through {@link askToDropDraft}. A session that stages nothing, with
+ * nothing changed, is ended with nothing asked. A session whose commit is out is held
+ * ({@link holdDuringDraftCommit}), before the prompt and again once it is answered.
  *
  * @param name - The verb that asks, as the confirmation request names it.
  * @param input - The verb's own input, handed to the confirmation request.
@@ -130,7 +131,7 @@ const askToEndDraftSession = async (
     return held;
   }
 
-  if (stagesDraft(ctx, surface) || selectActiveEditEngine(ctx.ui.getState()) !== null) {
+  if (stagesDraft(ctx, surface) || selectUnsavedWork(ctx.ui.getState())) {
     return askToDropDraft(ctx, surface, verb, name, input, declined);
   }
 
@@ -144,8 +145,9 @@ const askToEndDraftSession = async (
  *
  * It is the one way off a staged surface for every open: a session ends as its surface leaves the
  * screen, its draft and an edit armed on it with it ({@link endDraftSession}). A staged draft or
- * an armed edit is asked about first through {@link askToDiscard}, and a decline answers
- * `confirmation-denied` with nothing changed. A session whose draft's commit is out answers
+ * unsaved work beside it (`selectUnsavedWork`) is asked about first through {@link askToDiscard},
+ * and a decline answers `confirmation-denied` with nothing changed; an edit nobody changed ends
+ * unasked. A session whose draft's commit is out answers
  * `conflict` ({@link holdDuringDraftCommit}).
  *
  * @param name - The opening tool, as the confirmation request names it.
@@ -221,18 +223,21 @@ export const leaveForSurface = async (
     return leaveStagedSurface(ctx, name, input, content);
   }
 
-  if (selectActiveEditEngine(ui) === null) {
+  if (selectActiveEditEngine(ui) === null && !selectUnsavedWork(ui)) {
     return null;
   }
 
-  const kept = await askToDiscard(
-    ctx,
-    name,
-    input,
-    `open ${content} surface declined: kept the open edit and the surface it belongs to`,
-  );
-  if (kept) {
-    return kept;
+  // An edit with nothing changed is closed unasked; one holding unsaved work asks first.
+  if (selectUnsavedWork(ui)) {
+    const kept = await askToDiscard(
+      ctx,
+      name,
+      input,
+      `open ${content} surface declined: kept the open edit and the surface it belongs to`,
+    );
+    if (kept) {
+      return kept;
+    }
   }
 
   teardownActiveEditSession(ctx);

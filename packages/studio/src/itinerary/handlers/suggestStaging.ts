@@ -3,6 +3,7 @@ import { selectSuggestionSession } from "../../chrome/rules/agentSelectors.js";
 import { persistItineraryDraft } from "../../edit/handlers/draftCommit.js";
 import { guardDraftCommit, teardownActiveEditSession } from "../../edit/handlers/editLock.js";
 import { displayNameSchema } from "../../edit/rules/draftMetadata.js";
+import { selectUnsavedWork } from "../../edit/rules/unsavedWork.js";
 import type { StudioToolDefinition } from "../../viewer/rules/context.js";
 import { requireWritableScope } from "../../viewer/rules/scope.js";
 import type { SuggestionStatus } from "../rules/suggest.js";
@@ -254,14 +255,12 @@ export const discard: StudioToolDefinition<"studio.itinerary.suggest.discard"> =
       return closed;
     }
 
-    // A draft on screen, and an edit armed while the suggest surface shows, are the reader's
+    // A draft on screen, and a change made while the suggest surface shows, are the reader's
     // unsaved work. With no surface, whatever is armed is their work on their own itinerary.
     const ui = ctx.ui.getState();
     const unsaved =
       ownsDraftSurface(ctx, "suggest") &&
-      (ui.suggestSession?.draft != null ||
-        ui.segmentEditSession !== null ||
-        ui.waypointEditSession !== null);
+      (ui.suggestSession?.draft != null || selectUnsavedWork(ui));
 
     if (unsaved) {
       const kept = await askToDropDraft(

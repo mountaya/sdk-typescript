@@ -24,6 +24,44 @@ import { fakeStudioUrlSeam } from "../../testing/urlSeam.js";
 import type { StudioCapability } from "../../viewer/rules/capabilities.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";
 
+/**
+ * touchArmed changes whatever edit is armed, as a reader's gesture would: a leave asks about a
+ * change, never about an editor that is merely open.
+ */
+const touchArmed = (ctx: StudioToolContext): void => {
+  const state = ctx.ui.getState();
+  if (state.segmentEditSession !== null) {
+    state.pushSegmentDraft({
+      geometries: [
+        {
+          coordinates: [
+            [6.4, 45.4],
+            [6.41, 45.41],
+          ],
+          type: "LineString",
+        },
+      ],
+      type: "GeometryCollection",
+    });
+  }
+  if (state.waypointEditSession !== null) {
+    state.pushWaypointDraft({ ...state.waypointEditSession.draft, lngLat: [6.4, 45.4] });
+  }
+  if (state.zoneEditSession !== null) {
+    state.pushZoneDraft({
+      coordinates: [
+        [
+          [6.4, 45.4],
+          [6.6, 45.4],
+          [6.6, 45.6],
+          [6.4, 45.4],
+        ],
+      ],
+      type: "Polygon",
+    });
+  }
+};
+
 beforeEach(() => {
   suggestDataSpies.suggestions.mockReset();
   suggestDataSpies.directions.mockReset();
@@ -1505,6 +1543,7 @@ test("a staging that takes the suggest surface asks about an edit the reader arm
     mode: "linestring",
     segmentId: "seg-a",
   });
+  touchArmed(reader);
 
   const refused = await bus.dispatch(run, "studio.itinerary.suggest.startFrom", {
     itineraryName: "Wild Trail",
@@ -1535,6 +1574,7 @@ test("a staging that takes the suggest surface ends the reader's edit once they 
     mode: "linestring",
     segmentId: "seg-a",
   });
+  touchArmed(reader);
 
   const staged = await bus.dispatch(run, "studio.itinerary.suggest.startFrom", {
     itineraryName: "Wild Trail",
@@ -1741,6 +1781,7 @@ test("a session discarded while the staging's prompt is open stages nothing and 
     mode: "linestring",
     segmentId: "seg-a",
   });
+  touchArmed(reader);
   confirm.mockImplementationOnce(async () => {
     // Asked about their edit, the reader first dismisses the co-pilot's suggestion.
     await bus.dispatch(run, "studio.itinerary.suggest.discard", {});

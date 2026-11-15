@@ -134,13 +134,61 @@ const mountGuard = (store: UiStoreApi, confirm: HostConfirm | null = vi.fn(async
     </MountayaElementsProvider>,
   );
 
-/** A store with a segment edit armed, which is what the guard holds a departure over. */
+/**
+ * changeTheSegment moves the armed segment's handles, as a reader's drag would: an edit holds work
+ * the guard asks about only once something in it changed.
+ */
+const changeTheSegment = (store: UiStoreApi): void => {
+  store.getState().pushSegmentDraft({
+    geometries: [
+      {
+        coordinates: [
+          [6, 45],
+          [6.01, 45.01],
+        ],
+        type: "MultiPoint",
+      },
+    ],
+    type: "GeometryCollection",
+  });
+};
+
+/**
+ * A store with a segment edit armed and changed, which is what the guard holds a departure over.
+ */
 const storeWithEditArmed = (): UiStoreApi => {
   const store = createUiStore();
   store.getState().beginSegmentEdit({ mode: "directions", segmentId: "seg-1" });
+  changeTheSegment(store);
 
   return store;
 };
+
+test("an edit armed and left untouched holds neither a departure nor a tab close", () => {
+  const store = createUiStore();
+  store.getState().beginSegmentEdit({ mode: "directions", segmentId: "seg-1" });
+  mountGuard(store);
+
+  expect(askedOfRouter.shouldBlock?.(toTheList)).toBe(false);
+  const close = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(close);
+  expect(close.defaultPrevented).toBe(false);
+});
+
+test("an edit undone back to its start releases both, and a form holding typed words holds both", () => {
+  const store = storeWithEditArmed();
+  mountGuard(store);
+  expect(askedOfRouter.shouldBlock?.(toTheList)).toBe(true);
+
+  store.getState().undoSegmentDraft();
+  expect(askedOfRouter.shouldBlock?.(toTheList)).toBe(false);
+
+  store.getState().setFormUnsaved("itinerary", true);
+  expect(askedOfRouter.shouldBlock?.(toTheList)).toBe(true);
+  const close = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(close);
+  expect(close.defaultPrevented).toBe(true);
+});
 
 /** onRoute is a location on the open itinerary's route with `search` as its search record. */
 const onRoute = (search: Readonly<Record<string, unknown>>) => ({
@@ -204,6 +252,7 @@ test("the gate reads the store when it is asked, so an edit armed after the moun
   expect(askedOfRouter.shouldBlock?.(toTheList)).toBe(false);
 
   store.getState().beginSegmentEdit({ mode: "directions", segmentId: "seg-1" });
+  changeTheSegment(store);
 
   expect(askedOfRouter.shouldBlock?.(toTheList)).toBe(true);
 });
@@ -244,6 +293,7 @@ test("closing the tab is held while an edit is armed, and only then", () => {
   expect(idle.defaultPrevented).toBe(false);
 
   store.getState().beginSegmentEdit({ mode: "directions", segmentId: "seg-1" });
+  changeTheSegment(store);
 
   const armed = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(armed);

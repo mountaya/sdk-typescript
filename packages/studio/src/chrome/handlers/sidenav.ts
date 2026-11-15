@@ -3,9 +3,9 @@ import {
   returnToStudioList,
   teardownActiveEditSession,
 } from "../../edit/handlers/editLock.js";
+import { isZoneWorkUnsaved, selectUnsavedWork } from "../../edit/rules/unsavedWork.js";
 import { askToDiscard, leaveDraftSurface } from "../../itinerary/handlers/surfaceOpen.js";
 import type { StudioToolDefinition } from "../../viewer/rules/context.js";
-import { selectActiveEditEngine } from "../rules/agentSelectors.js";
 
 /**
  * sidenavBack goes back from what the studio sidenav shows. Every secondary sidenav body (the
@@ -28,9 +28,11 @@ import { selectActiveEditEngine } from "../rules/agentSelectors.js";
  *
  * Back asks before it drops work the reader has not saved, with the shared unsaved-changes
  * prompt ({@link askToDiscard}), the one the router blocker and the cross-entity switch show. It
- * asks over an armed authoring engine (a segment edit, a waypoint session or a zone reshape). A
- * decline, or a confirm gate that throws, answers `confirmation-denied` and leaves everything as
- * it was: nothing is torn down and nothing navigates. A yes, or no confirm seam at all (the
+ * asks over unsaved work (`selectUnsavedWork`): a segment, a waypoint or a zone changed and not
+ * saved, or a form holding what the reader typed. An editor opened and left untouched holds none,
+ * so the back closes it unasked. A decline, or a confirm gate that throws, answers
+ * `confirmation-denied` and leaves everything as it was: nothing is torn down and nothing
+ * navigates. A yes, or no confirm seam at all (the
  * embed, a render-free test), goes on, so a surface nobody can answer for is never wedged.
  *
  * From the zone and the create surfaces the back closes the surface alone: the open itinerary's
@@ -53,17 +55,16 @@ export const sidenavBack: StudioToolDefinition<"studio.sidenav.back"> = {
       return leaveDraftSurface(ctx, content);
     }
 
-    // The edit this back would discard. From the zone surface that is the zone's own session
-    // alone: a segment edit or a waypoint session armed while the surface showed is work on the
-    // itinerary behind it, which the close shows again and leaves armed, so nothing is asked
-    // about it.
-    const engine = selectActiveEditEngine(ctx.ui.getState());
-    const editOpen = engine !== null && (content !== "zone" || engine.kind === "zone");
+    // The work this back would discard. From the zone surface that is the zone's own alone: a
+    // segment edit or a waypoint session armed while the surface showed is work on the itinerary
+    // behind it, which the close shows again and leaves armed, so nothing is asked about it.
+    const state = ctx.ui.getState();
+    const unsaved = content === "zone" ? isZoneWorkUnsaved(state) : selectUnsavedWork(state);
 
     // The confirm runs BEFORE the teardown, so a decline leaves the edit untouched; once
     // approved, the session is torn down synchronously and the router blocker, which reads the
-    // live store, sees no edit and raises no second prompt.
-    if (editOpen) {
+    // live store, sees no unsaved work and raises no second prompt.
+    if (unsaved) {
       const kept = await askToDiscard(
         ctx,
         "studio.sidenav.back",

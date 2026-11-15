@@ -93,7 +93,9 @@ const armedEngine = (kind: ActiveEditEngine["kind"], id: string): ActiveEditEngi
 
 /**
  * selectActiveEditEngine reads which authoring engine is armed, or null when none is: the one
- * "an edit is in progress" predicate every guard asks.
+ * "an edit is in progress" predicate the one-edit-at-a-time rule and the map's lock ask. Whether
+ * leaving would lose work is another question, answered by `selectUnsavedWork`: an edit can be
+ * armed and hold no change.
  *
  * The answer names the engine kind and the id its session is keyed on, so a caller branches on
  * the engine without reading the session behind it. The slots are read in a fixed order

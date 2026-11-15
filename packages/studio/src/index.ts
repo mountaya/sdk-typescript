@@ -266,6 +266,11 @@ export {
   type ZoneEditTooltipTexts,
   zoneEditTooltipText,
 } from "./edit/rules/editTooltip.js";
+export {
+  isZoneWorkUnsaved,
+  selectUnsavedWork,
+  type UnsavedWorkState,
+} from "./edit/rules/unsavedWork.js";
 export type {
   EditorReservation,
   EditorReservationSliceActions,
@@ -392,7 +397,11 @@ export {
 export { type RestActivitySlug, resolveActivity } from "./itinerary/rules/activity.js";
 export { withItineraryAnalysis } from "./itinerary/rules/analysis.js";
 export { type ItineraryCeiling, itineraryCeiling } from "./itinerary/rules/ceiling.js";
-export { firstSegmentEditInput } from "./itinerary/rules/createFlow.js";
+export {
+  type CreateFormState,
+  createFormChanged,
+  firstSegmentEditInput,
+} from "./itinerary/rules/createFlow.js";
 export {
   type EditorItineraryViewSources,
   editorItineraryView,

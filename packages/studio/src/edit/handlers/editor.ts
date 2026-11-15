@@ -156,12 +156,20 @@ export const createItinerary: StudioToolDefinition<"studio.itinerary.create"> = 
  * the slot is freed and the url's `creating` key goes with it. The detail key is not written here:
  * a create that names its itinerary is opened by its caller, and one that names none opens
  * nothing. A surface the reader opened while the request was out is theirs and stays.
+ *
+ * What the form held is saved now, so it stops counting as unsaved work before anything moves the
+ * url. The form reports a change from what it opened with (another activity, a name typed, another
+ * organization) for as long as it is mounted, and it is still mounted when the create lands: left
+ * standing, that report holds this url write, and the caller's route to the new itinerary after
+ * it, behind the "Unsaved changes" prompt, so every create the reader changed anything in asked
+ * whether to discard what it had just saved.
  */
 const closeCreateSurface = (ctx: StudioToolContext): void => {
   if (ctx.ui.getState().openContent !== "create") {
     return;
   }
 
+  ctx.ui.getState().setFormUnsaved("itinerary", false);
   ctx.ui.getState().setOpenContent(null);
   settleLanded(() => ctx.url?.write({ creating: undefined }));
 };

@@ -19,6 +19,7 @@ import { fakeStudioCache, fakeViewer, studioToolBus } from "../../testing/studio
 import { fakeStudioUrlSeam } from "../../testing/urlSeam.js";
 import type { StudioCapability } from "../../viewer/rules/capabilities.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";
+import { selectUnsavedWork } from "../rules/unsavedWork.js";
 import { refuseReadOnlyItinerary } from "./editor.js";
 
 // The create tool binds the REST adapter at module load, so stub just those fns.
@@ -100,9 +101,57 @@ test("studio.itinerary.create closes the create surface it was made from, so the
   expect(url.read().creating).toBeUndefined();
 });
 
+test("studio.itinerary.create lets go of what the create form held before it moves the url", async () => {
+  // The form reports a change from what it opened with (another activity, a name typed, another
+  // organization) for as long as it is mounted, and it still is when the create lands. The
+  // "Unsaved changes" guard asks the live store as each write moves the url: a report left
+  // standing held the write that closes the surface, and the form's route to the new itinerary
+  // after it, so every create the reader changed anything in asked to discard what it had saved.
+  const bus = studioToolBus();
+  const url = fakeStudioUrlSeam();
+  const ctx: StudioToolContext = {
+    ...makeApiCtx(["authenticated", "editor"], fakeStudioCache()),
+    url,
+  };
+  await bus.dispatch(ctx, "studio.itinerary.createOpen", {});
+  ctx.ui.getState().setFormUnsaved("itinerary", true);
+  const unsavedAsTheUrlMoves: boolean[] = [];
+  url.subscribe(() => {
+    unsavedAsTheUrlMoves.push(selectUnsavedWork(ctx.ui.getState()));
+  });
+
+  const result = await bus.dispatch(ctx, "studio.itinerary.create", {
+    activityId: "activity-1",
+    name: "Chamonix loop",
+  });
+
+  expect(result).toMatchObject({ data: { itineraryId: "itin-new" }, ok: true });
+  expect(unsavedAsTheUrlMoves).toEqual([false]);
+  // The form routes to the itinerary once the answer is back, and meets nothing unsaved either.
+  expect(selectUnsavedWork(ctx.ui.getState())).toBe(false);
+});
+
+test("studio.itinerary.create keeps what the create form held when its request fails", async () => {
+  // Nothing was saved, so the form still holds what the reader changed, and leaving it still asks.
+  const bus = studioToolBus();
+  const ctx = makeApiCtx(["authenticated", "editor"], fakeStudioCache());
+  await bus.dispatch(ctx, "studio.itinerary.createOpen", {});
+  ctx.ui.getState().setFormUnsaved("itinerary", true);
+  apiSpies.createItinerary.mockRejectedValueOnce(new Error("the server is down"));
+
+  const result = await bus.dispatch(ctx, "studio.itinerary.create", {
+    activityId: "activity-1",
+    name: "Chamonix loop",
+  });
+
+  expect(result.ok).toBe(false);
+  expect(ctx.ui.getState().openContent).toBe("create");
+  expect(ctx.ui.getState().itineraryFormUnsaved).toBe(true);
+});
+
 test("studio.itinerary.create leaves a surface the reader opened while it was out", async () => {
   // The reader left the create surface for another while the request was out: what they opened
-  // stays, and the url keeps naming it.
+  // stays, the url keeps naming it, and what its form holds unsaved is not the create's to drop.
   const bus = studioToolBus();
   const url = fakeStudioUrlSeam();
   const ctx: StudioToolContext = {
@@ -110,6 +159,7 @@ test("studio.itinerary.create leaves a surface the reader opened while it was ou
     url,
   };
   ctx.ui.getState().setOpenContent("import");
+  ctx.ui.getState().setFormUnsaved("itinerary", true);
 
   const result = await bus.dispatch(ctx, "studio.itinerary.create", {
     activityId: "activity-1",
@@ -118,6 +168,7 @@ test("studio.itinerary.create leaves a surface the reader opened while it was ou
 
   expect(result).toMatchObject({ data: { itineraryId: "itin-new" }, ok: true });
   expect(ctx.ui.getState().openContent).toBe("import");
+  expect(ctx.ui.getState().itineraryFormUnsaved).toBe(true);
   expect(url.written).toEqual([]);
 });
 

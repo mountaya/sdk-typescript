@@ -31,6 +31,7 @@ import { refuseReadOnlyItinerary } from "../../edit/handlers/editor.js";
 import { showingDraft } from "../../itinerary/rules/draftSurface.js";
 import type { StudioToolContext, StudioToolDefinition } from "../../viewer/rules/context.js";
 import { refuseUngrantedItinerary } from "../../viewer/rules/ownership.js";
+import { draftCoordinates } from "../rules/draft.js";
 import { activityForId, clampSeedPoint, defaultEngineForActivity } from "../rules/engine.js";
 import {
   type SegmentEditSession,
@@ -73,29 +74,6 @@ const applySegmentDraftFromStore = (ctx: StudioToolContext): void => {
   ctx.map?.applySegmentDraft(
     session.draft ? draftCoordinates(session.draft) : toViaPositions(session.seedVias),
   );
-};
-
-/**
- * draftCoordinates extracts the editable handle coordinates from a stored
- * draft geometry: the vias of a directions draft's MultiPoint or the vertices
- * of a linestring draft's LineString, flattening the GeometryCollection. A
- * null/empty draft yields an empty list (the handles clear). It is the inverse
- * of buildSegmentGeometry's wrap, reading the leaf a draft restore must
- * re-apply.
- */
-const draftCoordinates = (draft: Geometry | null): Position[] => {
-  if (!draft) {
-    return [];
-  }
-
-  const leaves = draft.type === "GeometryCollection" ? draft.geometries : [draft];
-  for (const leaf of leaves) {
-    if (leaf.type === "MultiPoint" || leaf.type === "LineString") {
-      return leaf.coordinates;
-    }
-  }
-
-  return [];
 };
 
 /**
@@ -631,6 +609,9 @@ export const segmentEditPropose: StudioToolDefinition<"studio.itinerary.segment.
       draftColor: segment.color ?? DEFAULT_SEGMENT_COLOR,
       mode: "directions",
       pinnedStart: isFirst || !savedHead ? undefined : clampSeedPoint(savedHead),
+      // A proposal is the co-pilot's change, saved as nothing: leaving it untouched still loses
+      // it, so it reads as unsaved work from the moment it opens.
+      savedVias: [],
       seedVias: input.vias,
       segmentId: input.segmentId,
     });
@@ -870,7 +851,10 @@ const commitSegmentDraft = async (
   const changed = open !== null && !sameDraft(open.draft, draftWhenSent);
   if (changed && payload.segmentId !== undefined) {
     // Saved, and the edit holds a change made since. Nothing is torn down: the map goes on
-    // editing, the lock stays held, and the tiles are refreshed when the edit closes.
+    // editing, the lock stays held, and the tiles are refreshed when the edit closes. What was
+    // sent is what leaving would no longer lose.
+    ctx.ui.getState().markSegmentDraftSaved(draftWhenSent);
+
     return {
       data: { closed: false },
       ok: true,
@@ -880,8 +864,10 @@ const commitSegmentDraft = async (
 
   const created = changed ? sinkCreatedSegment(committed) : null;
   if (open !== null && created !== null) {
-    // Created, and the edit holds a change made since: it goes on as an edit of the saved segment.
+    // Created, and the edit holds a change made since: it goes on as an edit of the saved segment,
+    // whose saved handles are the ones the create sent.
     adoptCreatedSegment(ctx, open.segmentId, created);
+    ctx.ui.getState().markSegmentDraftSaved(draftWhenSent);
 
     return {
       data: { closed: false },

@@ -606,6 +606,8 @@ test("beginSegmentEdit opens an empty edit session for the segment in the given 
     // from-scratch first segment has neither a predecessor nor a successor.
     pinnedEnd: null,
     pinnedStart: null,
+    // What leaving would not lose: the seed, for an edit nobody has changed yet.
+    savedVias: [],
     seedVias: [],
     segmentId: "seg-a",
   });
@@ -2497,8 +2499,11 @@ test("the studio UI store exposes its full state + action surface as one merged 
     "hoveredEntity",
     "importSession",
     "itineraryDuplicate",
+    "itineraryFormUnsaved",
     "locating",
     "mapAlert",
+    "markSegmentDraftSaved",
+    "markWaypointDraftSaved",
     "moveWaypoint",
     "openContent",
     "openImport",
@@ -2556,6 +2561,7 @@ test("the studio UI store exposes its full state + action surface as one merged 
     "setEmbedContent",
     "setEnrichment",
     "setExportTarget",
+    "setFormUnsaved",
     "setGeolocatePromptOpen",
     "setHoveredEntity",
     "setImportActivity",
@@ -2652,6 +2658,7 @@ test("the studio UI store exposes its full state + action surface as one merged 
     "undoZoneDraft",
     "videoExport",
     "waypointDetailsDialog",
+    "waypointDetailsUnsaved",
     "waypointEditSession",
     "zoneCreateInheritsItinerary",
     "zoneCreateMethod",

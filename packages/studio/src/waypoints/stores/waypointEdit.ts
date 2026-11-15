@@ -165,6 +165,12 @@ export interface WaypointEditBegin {
   initialName: string;
   intent: WaypointEditIntent;
   mode: WaypointEditMode;
+  /**
+   * The draft leaving would not lose: what the waypoint holds saved, or null when nothing the
+   * session shows is saved. Left out, the draft the session opens with is, which is right for an
+   * edit of a saved waypoint and for a create, whose opening draft is its starting point.
+   */
+  saved?: WaypointDraft | null | undefined;
   waypointId: string;
 }
 
@@ -202,6 +208,13 @@ export interface WaypointEditSession {
    * grouped per-layer view (e.g. only water + parking visible) on session end.
    */
   poiGroupSnapshot: string[];
+  /**
+   * savedDraft is the draft leaving the session would not lose: the waypoint as it is saved,
+   * which a save that leaves the session open moves to what it sent, or null when nothing the
+   * session shows is saved. A session whose draft is this one holds no change
+   * (`isWaypointDraftDirty`).
+   */
+  savedDraft: WaypointDraft | null;
   waypointId: string;
 }
 
@@ -283,6 +296,12 @@ export interface WaypointEditSliceActions {
    * down. A no-op when no waypoint session is active.
    */
   commitWaypointEdit: () => void;
+  /**
+   * markWaypointDraftSaved records `draft` as what the open waypoint session holds saved: a save
+   * that left the session open sent it. The history is left as it is, so an undo after the save is
+   * a change again. A no-op when no waypoint session is active.
+   */
+  markWaypointDraftSaved: (draft: WaypointDraft) => void;
   /**
    * pushWaypointDraft records the previous draft on `past`, clears `future`,
    * and writes the new draft whole. It is how a change to several attributes at
@@ -415,33 +434,45 @@ export const createWaypointEditSlice: StateCreator<
     }),
 
   beginWaypointEdit: (begin) =>
-    set((state) => ({
-      // The waypoint session has no live-segment side channel (there is no elevation panel to
-      // surface a projection of a single point), so the dirty tick stays on the segment cycle. The
-      // waypoint flow is driven by the engine and the side panel directly.
-      selection: null,
-      waypointEditSession: {
-        draft: {
-          color: begin.initialColor,
-          icon: begin.initialIcon,
-          lngLat: begin.initialLngLat,
-          name: begin.initialName,
-          poiSeed: null,
+    set((state) => {
+      const draft: WaypointDraft = {
+        color: begin.initialColor,
+        icon: begin.initialIcon,
+        lngLat: begin.initialLngLat,
+        name: begin.initialName,
+        poiSeed: null,
+      };
+
+      return {
+        // The waypoint session has no live-segment side channel (there is no elevation panel to
+        // surface a projection of a single point), so the dirty tick stays on the segment cycle.
+        // The waypoint flow is driven by the engine and the side panel directly.
+        selection: null,
+        waypointEditSession: {
+          draft,
+          // A new array at every begin, carried by reference from here on: it is also what
+          // waypointEditSessionMark tells this session by.
+          enrichmentSnapshot: [...state.activeEnrichments],
+          future: [],
+          intent: begin.intent,
+          mode: begin.mode,
+          past: [],
+          // Capture the pre-session POI visibility alongside the enrichment set
+          // (both BEFORE any session mutation) so a commit or cancel restores
+          // the grouped per-layer view, not just the whole-source overlay.
+          poiGroupSnapshot: [...state.activePoiGroups],
+          savedDraft: begin.saved === undefined ? draft : begin.saved,
+          waypointId: begin.waypointId,
         },
-        // A new array at every begin, carried by reference from here on: it is also what
-        // waypointEditSessionMark tells this session by.
-        enrichmentSnapshot: [...state.activeEnrichments],
-        future: [],
-        intent: begin.intent,
-        mode: begin.mode,
-        past: [],
-        // Capture the pre-session POI visibility alongside the enrichment set
-        // (both BEFORE any session mutation) so a commit or cancel restores
-        // the grouped per-layer view, not just the whole-source overlay.
-        poiGroupSnapshot: [...state.activePoiGroups],
-        waypointId: begin.waypointId,
-      },
-    })),
+      };
+    }),
+
+  markWaypointDraftSaved: (draft) =>
+    set((state) =>
+      state.waypointEditSession === null
+        ? {}
+        : { waypointEditSession: { ...state.waypointEditSession, savedDraft: draft } },
+    ),
 
   // Nothing is put back onto the itinerary: a draft never reaches it, so what it holds for the
   // waypoint is the saved shape, as new as the last read.

@@ -305,8 +305,11 @@ interface View {
   /** What identifies `preview`: two readings with one key ask one question. */
   readonly previewKey: string | null;
   readonly snapshot: ZoneFormSnapshot;
-  /** Whether the form holds something its Save would persist, the store's `zoneFormUnsaved`. */
-  readonly unsaved: boolean;
+  /**
+   * Whether leaving would lose something the reader did, the store's `zoneFormUnsaved`: what Save
+   * would persist, except for a computed create the reader has not changed since it opened.
+   */
+  readonly changed: boolean;
 }
 
 /** The facts of a store nobody has read yet: a drawn create with nothing armed. */
@@ -533,6 +536,12 @@ export class ZoneFormEngine {
   private previewFailure: ToolFailure | null = null;
   /** Whether the store's `zoneFormUnsaved` holds this engine's true, written by it. */
   private unsavedWritten = false;
+  /**
+   * Whether the reader changed anything since the subject opened: typed a field, switched the
+   * method or picked an origin. A computed create opens saveable on what it was opened with, and
+   * leaving it untouched loses nothing the reader did, so it is unsaved only once this holds.
+   */
+  private touched = false;
 
   /** The zone the metadata was seeded from; undefined until the first seed. */
   private bound: Zone | null | undefined = undefined;
@@ -739,6 +748,8 @@ export class ZoneFormEngine {
       return;
     }
 
+    this.touched = true;
+
     const { draft } = this;
 
     if (fields.rangeType !== undefined) {
@@ -906,6 +917,8 @@ export class ZoneFormEngine {
       return;
     }
 
+    this.touched = true;
+
     void this.switchMethod(method);
   }
 
@@ -950,6 +963,8 @@ export class ZoneFormEngine {
     if (this.parked || this.disposed) {
       return;
     }
+
+    this.touched = true;
 
     this.pickFailure = null;
     this.reconcile();
@@ -1253,7 +1268,7 @@ export class ZoneFormEngine {
         this.seed(facts);
         const view = this.view(facts);
         this.commit(view.snapshot);
-        this.publishUnsaved(view.unsaved);
+        this.publishUnsaved(view.changed);
         this.followPreview(view);
       } while (this.stale && !this.disposed);
     } finally {
@@ -1303,6 +1318,7 @@ export class ZoneFormEngine {
         : `zone:${zone.id}`;
     if (subject !== this.subject) {
       this.subject = subject;
+      this.touched = false;
       this.drawFailure = null;
       this.pickFailure = null;
       this.saveFailure = null;
@@ -1610,6 +1626,9 @@ export class ZoneFormEngine {
           ? source !== null && previewFailure === null
           : isZoneGeometryDirty(session)
         : isZoneGeometryDirty(session) || metadataDirty || sourceDirty;
+    // What leaving would lose, which the store's `zoneFormUnsaved` says. A computed create can be
+    // saved as it opened, and loses nothing the reader did until the reader changes it.
+    const changed = reachabilityCreate ? unsaved && this.touched : unsaved;
 
     const preview =
       source === null
@@ -1644,7 +1663,7 @@ export class ZoneFormEngine {
         windowValid,
         zoneId: zone?.id ?? null,
       },
-      unsaved,
+      changed,
     };
   }
 

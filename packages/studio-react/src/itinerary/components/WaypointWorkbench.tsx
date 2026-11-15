@@ -12,6 +12,7 @@ import {
 
 import { FullscreenHeader } from "../../fullscreen/components/FullscreenHeader.js";
 import { FullscreenModal } from "../../fullscreen/components/FullscreenModal.js";
+import { useReportUnsavedForm } from "../../guards/hooks/useReportUnsavedForm.js";
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { Glyph } from "../../internal/components/Glyph.js";
 import { iconSizes } from "../../rules/sizing.js";
@@ -101,6 +102,8 @@ export const WaypointWorkbench = ({
     onSaved: onClose,
     waypoint,
   });
+  // Details typed and not saved are work leaving the editor would lose, so it asks first.
+  useReportUnsavedForm("waypointDetails", editor.dirty);
 
   return (
     <FullscreenModal ariaLabel={words.waypointDetails.title} onClose={onClose}>

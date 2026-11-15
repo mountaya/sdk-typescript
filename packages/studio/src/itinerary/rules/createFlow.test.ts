@@ -1,9 +1,9 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { LIVELY_PALETTE } from "@mountaya/elements/style";
 
 import type { Activity } from "../../rules/types.js";
-import { firstSegmentEditInput } from "./createFlow.js";
+import { createFormChanged, firstSegmentEditInput } from "./createFlow.js";
 
 /** activity builds the two members of a catalog activity the rule reads. */
 const activity = (
@@ -69,4 +69,28 @@ test("the first segment carries no seed and no pin, since the chain is empty", (
   const input = firstSegmentEditInput(null, "segment-1", firstDraw);
 
   expect(Object.keys(input).sort()).toEqual(["activitySlug", "color", "mode", "name", "segmentId"]);
+});
+
+describe("createFormChanged", () => {
+  const opened = {
+    activityId: "hiking",
+    collectionIds: [],
+    defaultActivityId: "hiking",
+    defaultOrganizationId: "org-1",
+    name: "Quiet Ridge",
+    organizationId: "org-1",
+    seededName: "Quiet Ridge",
+  } as const;
+
+  test("a form as it opened, its own choices landed or not, holds no change", () => {
+    expect(createFormChanged(opened)).toBe(false);
+    expect(createFormChanged({ ...opened, activityId: null, organizationId: null })).toBe(false);
+  });
+
+  test("a name, an activity, an organization or a collection the reader chose is a change", () => {
+    expect(createFormChanged({ ...opened, name: "Loud Ridge" })).toBe(true);
+    expect(createFormChanged({ ...opened, activityId: "cycling" })).toBe(true);
+    expect(createFormChanged({ ...opened, organizationId: "org-2" })).toBe(true);
+    expect(createFormChanged({ ...opened, collectionIds: ["col-1"] })).toBe(true);
+  });
 });

@@ -385,6 +385,41 @@ export const studioRuleRunners = {
     });
   },
 
+  "studio.edit.unsaved-work": async ({ input }) => {
+    const { isZoneWorkUnsaved, selectUnsavedWork } = await import("@mountaya/studio");
+    const line = (handles) => ({
+      geometries: [{ coordinates: handles, type: "LineString" }],
+      type: "GeometryCollection",
+    });
+    const ring = (points) => ({ coordinates: [points], type: "Polygon" });
+    const waypointDraft = (draft) => (draft === null ? null : { ...draft, poiSeed: null });
+    const { segment, waypoint, zone } = input;
+    const state = {
+      importSession: input.stagedDraft ? { draft: {} } : null,
+      itineraryFormUnsaved: input.forms.includes("itineraryForm"),
+      openContent: input.stagedDraft ? "import" : null,
+      segmentEditSession:
+        segment === null
+          ? null
+          : {
+              draft: segment.draft === null ? null : line(segment.draft),
+              savedVias: segment.savedVias,
+              seedVias: segment.seedVias,
+            },
+      suggestSession: null,
+      waypointDetailsUnsaved: input.forms.includes("waypointDetails"),
+      waypointEditSession:
+        waypoint === null
+          ? null
+          : { draft: waypointDraft(waypoint.draft), savedDraft: waypointDraft(waypoint.saved) },
+      zoneEditSession:
+        zone === null ? null : { draft: ring(zone.draft), savedGeometry: ring(zone.saved) },
+      zoneFormUnsaved: zone?.formUnsaved ?? false,
+    };
+
+    return { unsaved: selectUnsavedWork(state), zoneUnsaved: isZoneWorkUnsaved(state) };
+  },
+
   "studio.drafts.disposition": async ({ input }) => {
     const { draftChangeDisposition } = await import("@mountaya/studio");
 

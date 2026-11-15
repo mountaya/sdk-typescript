@@ -10,6 +10,10 @@ import { teardownActiveEditSession } from "./editLock.js";
  * waypoint branch also restores the pre-session POI view). A no-op when nothing is
  * armed, so a defensive dispatch is safe. ctx is the first positional parameter.
  *
+ * It also lets go of what the editor's forms held unsaved (the itinerary's form, a waypoint's
+ * details): the reader chose to discard, so a departure the guard let through is not asked about
+ * again by a form that stays on screen.
+ *
  * agentHidden because the co-pilot's edit contract is propose-and-hand-back:
  * editPropose opens a draft the USER adjusts and saves, and the agent must
  * leave it open. editCommit, editCancel, and updateGeometry are withheld for
@@ -22,6 +26,8 @@ export const discardActive: StudioToolDefinition<"studio.edit.discardActive"> = 
   agentHidden: true,
   handler: (ctx, _input) => {
     teardownActiveEditSession(ctx);
+    ctx.ui.getState().setFormUnsaved("itinerary", false);
+    ctx.ui.getState().setFormUnsaved("waypointDetails", false);
 
     return { ok: true, summary: "Discarded the active edit." };
   },

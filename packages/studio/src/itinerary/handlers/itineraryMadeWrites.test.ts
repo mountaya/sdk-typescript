@@ -193,3 +193,21 @@ test("a made create that nothing names is saved: ok, nothing opened, listings an
   expect(ctx.map?.refreshItineraryTiles).toHaveBeenCalled();
   expect(requests(spy)).toEqual(["POST https://api.test/v1/itineraries"]);
 });
+
+test("a made create that nothing names closes its create form with nothing left unsaved", async () => {
+  // The itinerary is saved, so what the form held is too: the form closes, and nothing it
+  // reported is left to hold the reader's next move behind the "Unsaved changes" prompt.
+  answering(() => madeAnswer({ status: 504 }));
+  const { ctx } = editorCtx();
+  ctx.ui.getState().setOpenContent("create");
+  ctx.ui.getState().setFormUnsaved("itinerary", true);
+
+  const result = await studioToolBus().dispatch(ctx, "studio.itinerary.create", {
+    activityId: "activity-1",
+    name: "Chamonix loop",
+  });
+
+  expect(result).toMatchObject({ data: { itineraryId: "" }, ok: true });
+  expect(ctx.ui.getState().openContent).toBeNull();
+  expect(ctx.ui.getState().itineraryFormUnsaved).toBe(false);
+});

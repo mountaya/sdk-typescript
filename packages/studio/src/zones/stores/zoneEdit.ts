@@ -427,10 +427,10 @@ export interface ZoneEditSliceState {
    */
   zoneCreateSerial: number;
   /**
-   * zoneFormUnsaved is true while a zone form holds something its Save would persist and has not:
-   * a saved zone's name, description, severity, window or reachability parameters moved off what
-   * the zone says, or its shape reshaped, and a create with something to save. False while no
-   * form is mounted and once a form saves.
+   * zoneFormUnsaved is true while a zone form holds something leaving would lose: a saved zone's
+   * name, description, severity, window or reachability parameters moved off what the zone says,
+   * or its shape reshaped, a drawn create with a shape, and a computed create the reader changed
+   * since it opened. False while no form is mounted and once a form saves.
    *
    * It is the form's own answer, which only the form holds: the shape lives on
    * {@link ZoneEditSliceState.zoneEditSession}, and the fields a reader types live in the form
