@@ -25,7 +25,7 @@ import { basename } from "node:path";
 
 /** The command that shrinks every prose baseline to what the tree holds. */
 export const SHRINK_COMMAND =
-  "PROSE_BASELINE=shrink npm run test:scripts -- scripts/stale-prose.test.mjs " +
+  "PROSE_BASELINE=shrink npx vitest run scripts/stale-prose.test.mjs " +
   "scripts/orphan-docblocks.test.mjs scripts/dangling-references.test.mjs";
 
 /** Whether this run was asked to shrink the baselines. */

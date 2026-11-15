@@ -106,14 +106,21 @@ const declarations = (source) => {
   );
 };
 
-/** The names one package's barrels publish, read off every entry point in its manifest. */
+/**
+ * The names one package's barrels publish, read off every entry point in its manifest.
+ *
+ * A barrel is the source module an entry point's `@mountaya/source` condition names. The `types`
+ * condition's declaration file is the same barrel after a build, so it publishes no name the
+ * source does not, and reading it would hold this gate to whatever `dist/` the last build left:
+ * the gate runs at the commit, before any build.
+ */
 const publishedBy = (dir) => {
   const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   const barrels = new Set();
 
   const walk = (node) => {
     if (typeof node === "string") {
-      if (/\.tsx?$/.test(node)) {
+      if (/\.tsx?$/.test(node) && !/\.d\.tsx?$/.test(node)) {
         barrels.add(join(dir, node));
       }
 

@@ -8,8 +8,10 @@ picking a side.
 
 Read it before changing anything. A change is done when `npm run verify` passes; a push is ready
 when `mise run ci` passes, which runs `npm run ci` on the Node floor and then on the pinned Node.
-A `*.gen.ts` file and anything under `dist/` is never edited by hand. Claude Code reaches this file
-through `CLAUDE.md`, which imports it and adds nothing.
+In Claude Code a Stop hook holds a turn to the first: a turn that changed the tree and ends on one
+`verify` has not passed on is sent back once to run it or say why it cannot pass
+(`scripts/verified-tree.mjs`). A `*.gen.ts` file and anything under `dist/` is never edited by
+hand. Claude Code reaches this file through `CLAUDE.md`, which imports it and adds nothing.
 
 ## Tech stack
 
@@ -40,24 +42,26 @@ floor's release among them.
 ```bash
 npm run lint        # per package: both type-checks, the README generators, the snippet gate
                     # (and the glyph and worker checks of elements); then, once at the root:
-                    # lint:structure, lint:naming, Biome, and the type-checks of tests/consumer
-                    # and tests/browser
+                    # lint:structure, lint:naming, Biome, the type-checks of tests/consumer
+                    # and tests/browser, and lint:gates, every root scripts/*.test.mjs that
+                    # needs no build
 npm run format      # the repair half of lint: run it when lint reports formatting
-npm test            # every package suite, then the root scripts/*.test.mjs, then tests/consumer
+npm test            # every package suite, then the root gates that read a build
+                    # (scripts/lib/gatePhases.mjs names them), then tests/consumer
 npm run build       # tsup, in dependency order
 npm run publint     # the published package layout
 npm run attw        # the published types, as each module system resolves them
 npm run verify      # lint, test, build, publint and attw: a change is done when it passes
 
 mise run ci         # the gate, which CI runs on every push: npm run ci on the Node floor, then on the pinned Node
-mise run ci:quick   # the pre-commit check: npm run lint:biome
+mise run ci:quick   # the pre-commit check: npm run lint, root gates that need no build included
 npm run ci          # one run, on the Node it is started on: npm ci, verify, the examples, then
                     # test:install on the ceiling Node. `mise run ci:browser` runs Playwright
 
 npm run typecheck                         # the two type-checks alone, the tight loop
 npm run test:watch -w @mountaya/elements  # one package's suite, on save (a package script)
 npm run dev -w @mountaya/elements         # tsup --watch, for a package a sibling type-checks against
-npm run test:scripts -- scripts/<file>    # one root gate
+npx vitest run scripts/<file>             # one root gate, whichever project collects it
 npm run lint:structure                    # the layout law, once at the root
 npm run lint:naming                       # the naming law, once at the root
 npm run generate:readme -w <package>      # rewrite a README's generated tables

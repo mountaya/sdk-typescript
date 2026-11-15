@@ -20,9 +20,9 @@ import { SCHEMA_VERSION } from "../packages/client/src/core/rules/version.gen.js
  * package's own inputs and the root files named in `globalDependencies`. The sibling checkout is
  * neither, so a package suite that read it would replay a cache hit after `../schemas/VERSION`
  * changed and print a pass: a gate reporting on a neighbour it had not looked at, by the one route
- * `globalDependencies` does not cover. `test:scripts` is plain vitest at the root, outside turbo,
- * so there is no cache to replay, and every check that reads the sibling checkout sits in this
- * directory beside `conformance.test.mjs`.
+ * `globalDependencies` does not cover. The root gates run as plain vitest at the root, outside
+ * turbo, so there is no cache to replay, and every check that reads the sibling checkout sits
+ * in this directory beside `conformance.test.mjs`.
  *
  * `version.test.ts` and `baseUrls.test.ts` hold what is checkable from inside the repository:
  * that the constant is spelled as a tag, and that the two hosts with no bundle entry to read are

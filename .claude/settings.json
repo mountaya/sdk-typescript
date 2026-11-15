@@ -91,6 +91,16 @@
           }
         ],
         "matcher": ""
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh -c 'if ! command -v node >/dev/null 2>&1; then exit 0; fi; exec node \"$CLAUDE_PROJECT_DIR/scripts/verified-tree.mjs\" stop'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": ""
       }
     ],
     "StopFailure": [
@@ -134,6 +144,16 @@
         "hooks": [
           {
             "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code user-prompt-submit'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh -c 'if ! command -v node >/dev/null 2>&1; then exit 0; fi; exec node \"$CLAUDE_PROJECT_DIR/scripts/verified-tree.mjs\" turn'",
             "timeout": 30,
             "type": "command"
           }
@@ -202,6 +222,7 @@
       "Bash(npm run lint *)",
       "Bash(npm run lint:biome *)",
       "Bash(npm run lint:examples *)",
+      "Bash(npm run lint:gates *)",
       "Bash(npm run lint:naming *)",
       "Bash(npm run lint:structure *)",
       "Bash(npm run publint *)",

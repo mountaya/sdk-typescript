@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Every gate this repository holds a change to, run by the person about to push it.
+ * Every gate this repository holds a change to.
  *
- * The repository's host runs nothing on a push, so nothing else runs these. `npm run ci` is the
- * whole of what a change is checked against before it leaves the machine it was written on, and
- * a push that skipped it is a push nobody checked. It is a different command from `npm ci`, which
- * is npm's clean install and the first step below.
+ * Depot CI runs it on every push, through `mise run ci` (`.depot/workflows/ci.yml`), and a person
+ * runs it the same way before a push to learn the answer first. A commit runs the cheaper half:
+ * the pre-commit hook's `mise run ci:quick` is `npm run lint`, which takes every root gate that
+ * needs no build (`scripts/lib/gatePhases.mjs`), so a rule a change breaks in source stops the
+ * commit rather than the run after the push. It is a different command from `npm ci`, which is
+ * npm's clean install and the first step below.
  *
  * ## The steps, in the order a failure is cheapest to read
  *

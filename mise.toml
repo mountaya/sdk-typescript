@@ -43,9 +43,11 @@ run = [
   "npm run ci",
 ]
 
-# What every commit runs: formatting and linting. Tests and the build wait for the push.
+# What every commit runs: formatting, linting, and every root gate that needs no build
+# (`npm run lint` takes them as `lint:gates`). The build, the package suites and the gates that
+# read a build wait for the push.
 [tasks."ci:quick"]
-description = "Formatting and linting. The pre-commit hook runs it"
+description = "Formatting, linting and the root gates that need no build. The pre-commit hook runs it"
 run = "npm run lint"
 
 [tasks.lint]

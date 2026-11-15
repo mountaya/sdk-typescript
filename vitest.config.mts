@@ -1,6 +1,8 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { afterBuildIncludes } from "./scripts/lib/gatePhases.mjs";
+
 // Vitest config for `scripts/`, which is not an npm workspace and so is never reached by
 // `turbo run test`. Without this the `scripts/*.test.mjs` suites that keep the vendoring
 // honest are dead files: they pass by never running, and a rule that stopped firing would
@@ -20,7 +22,8 @@ export default defineConfig({
     // others through a `@mountaya/*` specifier, and without this line those two spellings run
     // against two different artifacts: a workspace link resolves through `exports`, whose
     // `import` condition points at `dist/`. Nothing orders the root suite against a build
-    // (`test:scripts` is plain vitest, outside turbo's graph), so a specifier-shaped runner
+    // (the root gates run as plain vitest, outside turbo's graph, and the `lint` project before
+    // any build at all), so a specifier-shaped runner
     // would check whatever `dist/` happens to hold, and a mutation to the source it claims to
     // prove would leave it green. Every package's `exports` declares the `@mountaya/source`
     // condition for exactly this: it points the same subpath at `src/`.
@@ -46,7 +49,29 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: false,
-    include: ["scripts/**/*.test.mjs"],
+    // Two projects, cut by where a gate can run, for the reasons `scripts/lib/gatePhases.mjs`
+    // gives: `lint` reads the tree as it is written and runs in `npm run lint`, which the
+    // pre-commit hook runs, and `test` reads what a build writes and runs in `npm test`, after
+    // turbo has built every package. Each `extends` this block, so the resolution above and the
+    // hygiene below are stated once and hold for both. `include` is stated on each project
+    // alone, because a merge joins lists: a pattern written here would reach both.
+    projects: [
+      {
+        extends: true,
+        test: {
+          exclude: afterBuildIncludes(),
+          include: ["scripts/**/*.test.mjs"],
+          name: "lint",
+        },
+      },
+      {
+        extends: true,
+        test: {
+          include: afterBuildIncludes(),
+          name: "test",
+        },
+      },
+    ],
     // The flags and the module every vitest config loads, for the reasons
     // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails

@@ -19,6 +19,7 @@
       "Bash(npm run lint *)",
       "Bash(npm run lint:biome *)",
       "Bash(npm run lint:examples *)",
+      "Bash(npm run lint:gates *)",
       "Bash(npm run lint:naming *)",
       "Bash(npm run lint:structure *)",
       "Bash(npm run publint *)",

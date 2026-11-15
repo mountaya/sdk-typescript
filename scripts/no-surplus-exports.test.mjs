@@ -645,7 +645,7 @@ test("no hand-written module is published through a star", () => {
 });
 
 test("the walk reads source, never a build", () => {
-  // `test:scripts` is plain vitest, outside turbo's graph, so nothing orders this suite against
+  // The root gates run as plain vitest, outside turbo's graph, so nothing orders this suite against
   // a build — the arrangement `vitest.config.mts` declares the `@mountaya/source` condition for.
   // A walk that reached into `dist/` would be reading whatever the last build happened to leave
   // there, and would report a tree nobody edited.
