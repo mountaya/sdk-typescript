@@ -385,6 +385,12 @@ export const studioRuleRunners = {
     });
   },
 
+  "studio.edit.shortcut-hints": async ({ input }) => {
+    const { editShortcuts } = await import("@mountaya/studio");
+
+    return editShortcuts(input).map(({ action, keys }) => ({ action, keys: [...keys] }));
+  },
+
   "studio.edit.unsaved-work": async ({ input }) => {
     const { isZoneWorkUnsaved, selectUnsavedWork } = await import("@mountaya/studio");
     const line = (handles) => ({

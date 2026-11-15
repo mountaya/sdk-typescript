@@ -333,6 +333,19 @@ Try again when they're done.`,
      */
     changedWhileSaving:
       "You changed this while it was saving, so it is still open. Save again to keep your latest changes.",
+    /**
+     * The keys an editing surface's shortcut line names, each as the reader's keyboard prints it.
+     * ⌘ and ⇧ are the glyphs an Apple keyboard prints, and no language spells them otherwise.
+     */
+    keys: {
+      command: "⌘",
+      control: "Ctrl",
+      enter: "Enter",
+      escape: "Esc",
+      shift: "⇧",
+      y: "Y",
+      z: "Z",
+    },
     routeHazardDescription: (hazards: string): string =>
       `This route goes through ${hazards}. Add the point anyway, or place it elsewhere to route around.`,
     routeHazardConfirm: "Use this route",
@@ -349,6 +362,15 @@ Try again when they're done.`,
     segmentViaCapReached: (max: number): string => `Maximum of ${max} points reached`,
     segmentViaCapRefused: (max: number): string =>
       `A routed segment holds at most ${max} points. Drag the line to reshape it instead.`,
+    /** The line of keyboard shortcuts above an editing surface's save button. */
+    shortcuts: {
+      back: "Back",
+      cancel: "Cancel",
+      commit: "Save",
+      label: "Keyboard shortcuts",
+      redo: "Redo",
+      undo: "Undo",
+    },
     splitPickAt: (distance: string): string => `Cut ${distance} from the start`,
     splitPickHint: "Click the route where you want to split it",
     splitPickOnEnd: "Too close to the end: aim further along",
@@ -2084,8 +2106,6 @@ Try again when they're done.`,
     descriptionError: "Description must be at most 100 characters.",
     descriptionLabel: "Description",
     descriptionPlaceholder: "Describe the zone",
-    editRedo: "Redo",
-    editUndo: "Undo",
     endLabel: "End",
     inheritedFrom: (name: string): string => `From “${name}”`,
     levelLabel: "Severity",

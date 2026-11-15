@@ -1410,12 +1410,19 @@
 }
 
 /*
- * A banner inside the footer spans its full width rather than sitting inside its inset. The
- * banner is a full-bleed row that carries its own inline padding, so nesting it in the footer's
- * padding would inset it twice and leave it narrower than the button it explains.
+ * The line of keyboard shortcuts an editing footer shows above its save button. Each shortcut
+ * keeps its key and its verb together, and the line wraps between shortcuts, centred under the
+ * full-width button, so a narrow sidenav breaks it into rows rather than cutting a chord.
  */
-.mtya-sidenav-footer-bleed {
-  margin-inline: calc(-1 * var(--mantine-spacing-md));
+.mtya-edit-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xxs) var(--mantine-spacing-sm);
+  justify-content: center;
+}
+
+.mtya-edit-shortcut {
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------------------------------------

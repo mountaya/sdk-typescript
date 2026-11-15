@@ -1,4 +1,4 @@
-import { Box, Button, Tooltip } from "@mantine/core";
+import { Box, Button, Stack, Tooltip } from "@mantine/core";
 import { useCallback, useRef, useState } from "react";
 
 import type { SegmentEditMode } from "@mountaya/elements/data";
@@ -26,6 +26,7 @@ import {
   useStudioScopedStrings,
 } from "../../headless/providers/studioStrings.js";
 import { EditActions } from "../../lists/components/EditActions.js";
+import { EditShortcutHint } from "../../panels/components/EditShortcutHint.js";
 import { SidenavContentFooter } from "../../panels/components/SidenavContentFooter.js";
 import { DisabledReason } from "../../primitives/components/DisabledReason.js";
 
@@ -131,6 +132,9 @@ const SuggestSaveCreateFooter = ({
 
     return count >= SEGMENT_MIN_VIAS;
   });
+  // The armed draft's history, read as two flags so a draft pushed mid-drag renders nothing here.
+  const canUndo = useUiStore((state) => (state.segmentEditSession?.past.length ?? 0) > 0);
+  const canRedo = useUiStore((state) => (state.segmentEditSession?.future.length ?? 0) > 0);
 
   // The billing gate is scoped to the draft's owning org (the chosen org, or the writable
   // default when the draft defers to the auth org). A refused create is handed to the host's
@@ -231,15 +235,27 @@ const SuggestSaveCreateFooter = ({
 
   return (
     <SidenavContentFooter>
-      {otherCreateOut ? (
-        <Tooltip label={words.failure["edit-in-progress"]}>
-          {/* A disabled Button does not bubble pointer events to its Tooltip parent, so the
-              Box shim is the hover surface that keeps the reason reachable. */}
-          <Box>{button}</Box>
-        </Tooltip>
-      ) : (
-        button
-      )}
+      <Stack gap="xxs">
+        {/* Enter commits the route into the suggestion, as the keymap does for any segment
+            edit; the create itself is this button's alone. */}
+        {agentDriving || client === null ? null : (
+          <EditShortcutHint
+            canCommit={segmentHasMinimumPoints}
+            canRedo={canRedo}
+            canUndo={canUndo}
+            escape="cancel"
+          />
+        )}
+        {otherCreateOut ? (
+          <Tooltip label={words.failure["edit-in-progress"]}>
+            {/* A disabled Button does not bubble pointer events to its Tooltip parent, so the
+                Box shim is the hover surface that keeps the reason reachable. */}
+            <Box>{button}</Box>
+          </Tooltip>
+        ) : (
+          button
+        )}
+      </Stack>
     </SidenavContentFooter>
   );
 };
@@ -285,11 +301,21 @@ export const EditorSaveFooter = ({ client, itineraryId, strings }: EditorSaveFoo
   const store = useUiStoreApi();
   const words = useStudioScopedStrings(SECTIONS, strings);
   const reportFailure = useStudioFailureAlert();
-  const { family } = useEditActions();
+  const { canSave, family } = useEditActions();
+  const agentDriving = useAgentDriving();
 
   // The run's hand-off carve-out. editPropose opens a live edit and leaves it armed on purpose,
   // for the user to adjust and save while the run keeps going.
   const handedBack = useUiStore(selectAgentHandoffArmed);
+
+  // The armed session's history, as two flags, so a draft pushed mid-drag renders nothing here.
+  // The family is read in the order `useEditActions` reads it.
+  const canUndo = useUiStore(
+    (state) => ((state.segmentEditSession ?? state.waypointEditSession)?.past.length ?? 0) > 0,
+  );
+  const canRedo = useUiStore(
+    (state) => ((state.segmentEditSession ?? state.waypointEditSession)?.future.length ?? 0) > 0,
+  );
 
   // A suggest-draft segment edit is the one session this footer does not save: "Start from this
   // itinerary" arms it, and one press commits the route into the draft then creates the
@@ -365,14 +391,26 @@ export const EditorSaveFooter = ({ client, itineraryId, strings }: EditorSaveFoo
   return (
     <StudioStringsScope sections={SECTIONS} strings={strings}>
       <SidenavContentFooter>
-        <EditActions
-          agentLockHint={words.agentLock.rowLocked}
-          beforeSave={beforeSave}
-          draftSource={client}
-          handedBack={handedBack}
-          itineraryId={itineraryId}
-          onRefused={onRefused}
-        />
+        <Stack gap="xxs">
+          {/* The keys answer only while the map's editing keyboard is bound, which a run that
+              did not hand the edit back takes away along with the Save. */}
+          {client === null || (agentDriving && !handedBack) ? null : (
+            <EditShortcutHint
+              canCommit={canSave}
+              canRedo={canRedo}
+              canUndo={canUndo}
+              escape="cancel"
+            />
+          )}
+          <EditActions
+            agentLockHint={words.agentLock.rowLocked}
+            beforeSave={beforeSave}
+            draftSource={client}
+            handedBack={handedBack}
+            itineraryId={itineraryId}
+            onRefused={onRefused}
+          />
+        </Stack>
       </SidenavContentFooter>
     </StudioStringsScope>
   );

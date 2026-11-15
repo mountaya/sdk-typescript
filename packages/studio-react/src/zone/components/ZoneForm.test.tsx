@@ -2565,7 +2565,7 @@ test("Escape on an item of an open menu beside the form closes the menu, and the
   expect(backsDispatched()).toBe(1);
 });
 
-test("an armed reshape shows Undo and Redo beside Save, each live while its side of the history holds a step", () => {
+test("an armed reshape names undo and redo above Save, each while its side of the history holds a step", () => {
   const zone = savedZone();
   setup({ activeZone: zone });
   arm({
@@ -2576,37 +2576,49 @@ test("an armed reshape shows Undo and Redo beside Save, each live while its side
     zoneId: zone.id,
   });
 
-  const undo = () => screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement;
-  const redo = () => screen.getByRole("button", { name: "Redo" }) as HTMLButtonElement;
-  // A fresh reshape has taken no step, so neither way through the history is open.
-  expect(undo().disabled).toBe(true);
-  expect(redo().disabled).toBe(true);
+  // The test runner's user agent is no Apple one, so the chords read Ctrl.
+  const named = () =>
+    [...screen.getByRole("group", { name: "Keyboard shortcuts" }).querySelectorAll("kbd")].map(
+      (key) => key.textContent,
+    );
+  // A fresh reshape has taken no step, so neither way through the history is named.
+  expect(named()).not.toContain("Ctrl+Z");
+  expect(named()).not.toContain("Ctrl+Y");
 
   act(() => {
     store.getState().pushZoneDraft(reshapedPolygon);
   });
-  expect(undo().disabled).toBe(false);
-  expect(redo().disabled).toBe(true);
+  expect(named()).toContain("Ctrl+Z");
+  expect(named()).not.toContain("Ctrl+Y");
 
-  fireEvent.click(undo());
-  expect(dispatch).toHaveBeenCalledWith("studio.zone.editUndo", {});
-
-  // The verb is the one that moves the store; here the step is taken as its handler would.
   act(() => {
     store.getState().undoZoneDraft();
   });
-  expect(undo().disabled).toBe(true);
-  expect(redo().disabled).toBe(false);
+  expect(named()).not.toContain("Ctrl+Z");
+  expect(named()).toContain("Ctrl+Y");
 
-  fireEvent.click(redo());
-  expect(dispatch).toHaveBeenCalledWith("studio.zone.editRedo", {});
-});
-
-test("a bound zone with no reshape armed shows no Undo or Redo", () => {
-  setup({ activeZone: savedZone() });
-
+  // The line sits right above the one button, which has no lesser verbs beside it.
+  const hint = screen.getByRole("group", { name: "Keyboard shortcuts" });
+  const save = screen.getByRole("button", { name: "Save zone" });
+  expect(hint.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Redo" })).toBeNull();
+});
+
+test("Escape over a saved zone is named as going back", () => {
+  const zone = savedZone();
+  setup({ activeZone: zone });
+  arm({
+    intent: "edit",
+    level: zone.level,
+    mode: zone.mode,
+    seedGeometry: polygon,
+    zoneId: zone.id,
+  });
+
+  expect(screen.getByRole("group", { name: "Keyboard shortcuts" }).textContent).toContain(
+    "Esc Back",
+  );
 });
 
 // The refusals the API answers a zone whose outline it cannot store, as the bus hands them to

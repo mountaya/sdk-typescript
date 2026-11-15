@@ -121,44 +121,47 @@ test("a banner renders inside the footer, above the action it unblocks", () => {
   expect(banner.closest(".mtya-sidenav-footer")).not.toBeNull();
 });
 
-test("secondary verbs sit on the button's row before it, and the button takes the rest of it", () => {
-  const onUndo = vi.fn();
+test("a banner sits within the footer's inset, aligned with the button below it", () => {
   renderActions(
     <SidenavFormActions
+      banner={<span data-testid="nudge">Add a card</span>}
       onPrimary={() => {}}
-      primaryLabel="Create zone"
-      secondary={
-        <>
-          <button onClick={onUndo} type="button">
-            Undo
-          </button>
-          <button type="button">Redo</button>
-        </>
-      }
+      primaryLabel="Create itinerary"
     />,
   );
 
-  const [undo, redo, primary] = screen.getAllByRole("button");
-  expect(undo?.textContent).toBe("Undo");
-  expect(redo?.textContent).toBe("Redo");
-  expect(primary?.textContent).toBe("Create zone");
-  // One row: the lesser verbs and the box holding the button share a parent, and the button
-  // fills its box, which grows into whatever the lesser verbs leave.
-  const box = primary?.parentElement;
-  expect(box?.parentElement).toBe(undo?.parentElement);
-  expect(primary?.getAttribute("data-block")).toBe("true");
-
-  fireEvent.click(undo as HTMLElement);
-  expect(onUndo).toHaveBeenCalledOnce();
+  // The banner and the button share the footer's Stack, so both stand inside the footer's inline
+  // padding: no wrapper pulls the banner out to the panel's edges.
+  const banner = screen.getByTestId("nudge");
+  const primary = screen.getByRole("button", { name: "Create itinerary" });
+  expect(banner.parentElement).toBe(primary.parentElement);
 });
 
-test("a disabled reason beside secondary verbs disables the button alone and stays reachable", async () => {
+test("shortcuts render between the banner and the button", () => {
+  renderActions(
+    <SidenavFormActions
+      banner={<span data-testid="nudge">Add a card</span>}
+      onPrimary={() => {}}
+      primaryLabel="Create zone"
+      shortcuts={<span data-testid="shortcuts">Undo</span>}
+    />,
+  );
+
+  const banner = screen.getByTestId("nudge");
+  const shortcuts = screen.getByTestId("shortcuts");
+  const primary = screen.getByRole("button", { name: "Create zone" });
+  expect(banner.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    shortcuts.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+test("a disabled reason disables the button and stays reachable on hover", async () => {
   const { findAllByText } = renderActions(
     <SidenavFormActions
       onPrimary={() => {}}
       primaryDisabledReason="Creating zones is not part of this agreement."
       primaryLabel="Create zone"
-      secondary={<button type="button">Undo</button>}
     />,
   );
 
@@ -166,7 +169,6 @@ test("a disabled reason beside secondary verbs disables the button alone and sta
     name: "Create zone (Creating zones is not part of this agreement.)",
   }) as HTMLButtonElement;
   expect(primary.disabled).toBe(true);
-  expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(false);
 
   fireEvent.mouseEnter(primary.parentElement as HTMLElement);
 
@@ -175,9 +177,10 @@ test("a disabled reason beside secondary verbs disables the button alone and sta
   ).toBeGreaterThan(0);
 });
 
-test("without secondary verbs the button stands alone, with no row around it", () => {
+test("the button stands alone in the footer's stack, full width", () => {
   renderActions(<SidenavFormActions onPrimary={() => {}} primaryLabel="Create zone" />);
 
   const primary = screen.getByRole("button", { name: "Create zone" });
   expect(primary.parentElement?.className).toContain("mantine-Stack-root");
+  expect(primary.getAttribute("data-block")).toBe("true");
 });

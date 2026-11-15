@@ -257,6 +257,13 @@ export {
 } from "./edit/rules/editKeyboard.js";
 export { type EditorTakenBy, selectEditorTakenBy } from "./edit/rules/editorTaken.js";
 export {
+  type EditShortcut,
+  type EditShortcutAction,
+  type EditShortcutKey,
+  type EditShortcutsInput,
+  editShortcuts,
+} from "./edit/rules/editShortcuts.js";
+export {
   type EditTooltipTone,
   type SegmentEditTooltipContent,
   type SegmentEditTooltipTexts,

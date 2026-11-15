@@ -1,4 +1,4 @@
-import { Button, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useCollections } from "@mountaya/client-react";
@@ -44,6 +44,7 @@ import {
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { ActivitySelect } from "../../itinerary/components/ActivitySelect.js";
 import { keyTakenNearer, watchNearerEscape } from "../../map/rules/nearerEscape.js";
+import { EditShortcutHint } from "../../panels/components/EditShortcutHint.js";
 import { SidenavFormActions } from "../../panels/components/SidenavFormActions.js";
 import { StudioFormStack } from "../../panels/components/StudioFormStack.js";
 import { FormErrorAlert } from "../../primitives/components/FormErrorAlert.js";
@@ -59,6 +60,7 @@ import { ZoneVisibility } from "./ZoneVisibility.js";
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = [
   "actions",
+  "editing",
   "failure",
   "formError",
   "itineraryForm",
@@ -353,10 +355,10 @@ const ZoneFormDetails = ({ disabled, engine, form }: ZoneFormPartProps) => {
  * hand is a deliberate action in the panel header's menu, behind a warning, because it replaces
  * the query with the drawn shape one-way.
  *
- * While a drawn shape is armed, Undo and Redo sit beside Save and step the draft's history through
- * `studio.zone.editUndo` and `studio.zone.editRedo`, each disabled while its side of the history
- * is empty. They are the touch and pointer half of the map's own Cmd/Ctrl+Z, and the one way to
- * take back a co-pilot's proposal while focus is in a field the proposal filled.
+ * Save is the footer's one button. Above it, a dimmed line names the keyboard shortcuts that act
+ * on the zone right now: undo and redo while the drawn shape has a step on that side of its
+ * history, Escape (back to the list over a saved zone, cancelling the draw over a create), and
+ * Enter while Save would go through.
  *
  * Permission gate: every input and Save are disabled unless the reader may edit the active zone
  * (a write role in its organization, or its creator for a personal zone). The API's write is
@@ -483,26 +485,17 @@ export const ZoneForm = () => {
   // The armed draft's history, read as two flags so a draft pushed mid-drag renders nothing here.
   const canUndo = useUiStore((state) => (state.zoneEditSession?.past.length ?? 0) > 0);
   const canRedo = useUiStore((state) => (state.zoneEditSession?.future.length ?? 0) > 0);
-  const historySteps = armed ? (
-    <>
-      <Button
-        disabled={inputsDisabled || !canUndo}
-        onClick={() => void dispatch("studio.zone.editUndo", {})}
-        size="sm"
-        variant="default"
-      >
-        {words.zoneForm.editUndo}
-      </Button>
-      <Button
-        disabled={inputsDisabled || !canRedo}
-        onClick={() => void dispatch("studio.zone.editRedo", {})}
-        size="sm"
-        variant="default"
-      >
-        {words.zoneForm.editRedo}
-      </Button>
-    </>
-  ) : null;
+  // The keys that act on the zone now. The map's editing keyboard binds undo, redo and Enter
+  // while the shape is armed, and Escape too over a create; over a saved zone Escape is this
+  // surface's own, bound below, and goes back. The co-pilot's turn takes every one of them.
+  const shortcuts = agentDriving ? null : (
+    <EditShortcutHint
+      canCommit={armed && !saveDisabled}
+      canRedo={armed && canRedo}
+      canUndo={armed && canUndo}
+      escape={isCreating ? (armed ? "cancel" : null) : "back"}
+    />
+  );
 
   // Escape over a bound zone routes back through `studio.sidenav.back`, the path a back
   // affordance takes, which asks about an armed reshape before it tears it down. The editing
@@ -621,7 +614,7 @@ export const ZoneForm = () => {
           primaryDisabled={saveDisabled}
           primaryLabel={isCreating ? words.zoneForm.create : words.zoneForm.save}
           primaryLoading={form.saving}
-          secondary={historySteps}
+          shortcuts={shortcuts}
         />
       ) : null}
     </StudioFormStack>
