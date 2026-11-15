@@ -96,9 +96,9 @@ export const searchToolContracts = {
     description:
       "Paint a transient search-result overlay on the map: a place pin, a POI category icon, or a way polyline / dashed bounds rectangle.",
     // The union mirrors the map's own highlight shape so a parsed value is forwarded unchanged.
-    // A place pin uses the org-themed marker; a POI reuses the tile-overlay category icon and
-    // colour; a way prefers a polyline tracing the geometry, with the dashed bbox rectangle as
-    // the approximate-extent fallback.
+    // A place is the POI pin carrying a point, in the accent the map is drawn under; a POI reuses
+    // the tile-overlay category icon and colour; a way prefers a cased, haloed polyline in the
+    // accent, with the bbox rectangle as the approximate-extent fallback.
     input: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("place"), point: lngLatSchema }),
       z.object({ category: poiCategorySchema, kind: z.literal("poi"), point: lngLatSchema }),

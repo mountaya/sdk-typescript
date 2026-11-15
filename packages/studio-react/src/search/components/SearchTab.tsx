@@ -12,10 +12,13 @@ import {
 import { dataLanguageFor } from "@mountaya/elements/i18n";
 import {
   createSearchViewport,
+  everySectionEmpty,
+  firstActiveSection,
   type SearchRow,
   type SearchSection,
   type SearchSnapshot,
   type SearchTargetName,
+  sectionHasRows,
 } from "@mountaya/elements/search";
 import { useSearch, useSearchKeyboard } from "@mountaya/elements-react";
 import { createSearchFetch, type StudioToolContext, type ToolResult } from "@mountaya/studio";
@@ -95,47 +98,6 @@ const SearchEmptyState = () => {
  * one value across renders.
  */
 const RESULTS_MAX_HEIGHT = 360;
-
-/**
- * firstActiveSection picks the active category as the first section that has
- * rows (or is loading / errored). A snapshot of every-empty settled sections
- * returns null so the caller can branch to the global empty state.
- */
-const firstActiveSection = (snapshot: SearchSnapshot): SearchTargetName | null => {
-  for (const section of snapshot.sections) {
-    if (section.state.kind === "loading" || section.state.kind === "error") {
-      return section.id;
-    }
-    if (section.state.kind === "settled" && section.results.length > 0) {
-      return section.id;
-    }
-  }
-
-  return null;
-};
-
-/**
- * everySectionEmpty is the predicate for branching to the global empty state.
- * True when every category is settled with zero rows AND nothing is loading or
- * errored AND at least one full round has actually settled: the snapshot is
- * at rest with nothing to show anywhere. The `roundsSettled` gate is what
- * keeps a viewport-empty first round from flashing the empty state in the brief
- * window before the broader second round reseeds the sections to loading.
- */
-const everySectionEmpty = (snapshot: SearchSnapshot): boolean =>
-  !snapshot.isSearching &&
-  snapshot.roundsSettled > 0 &&
-  snapshot.sections.every(
-    (section) => section.state.kind === "settled" && section.results.length === 0,
-  );
-
-/**
- * sectionHasRows is true when the active section has settled with at least one
- * row: the gate the viewport-scope footer renders behind, so the checkbox
- * shows only once there are results to scope.
- */
-const sectionHasRows = (section: SearchSection | null): boolean =>
-  section?.state.kind === "settled" && section.results.length > 0;
 
 /**
  * nextActiveCategory is the category a new snapshot shows: the one shown before while it still

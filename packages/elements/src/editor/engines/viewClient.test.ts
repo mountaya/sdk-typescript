@@ -384,7 +384,7 @@ class FakeMap {
   // plain style/dataset objects the renderer exposes so the lock + data attribute
   // are observable without a real canvas.
   readonly canvas = { style: { cursor: "" } };
-  readonly container: { dataset: Record<string, string> } = { dataset: {} };
+  readonly container: HTMLDivElement = document.createElement("div");
   // The features queryRenderedFeatures returns for any pixel, seeded per test so
   // the POI query path is observable without a real renderer.
   queryFeatures: FakeFeature[] = [];
@@ -739,7 +739,7 @@ class FakeMap {
     return this.canvas;
   }
 
-  getContainer(): { dataset: Record<string, string> } {
+  getContainer(): HTMLDivElement {
     return this.container;
   }
 
@@ -3709,19 +3709,20 @@ test("setMiniCenter recenters at the requested coordinate without changing zoom,
   expect(fake.lastJumpTo).toEqual({ center: [6.9, 45.86] });
 });
 
-test("setSearchHighlight place drops a pin at the result coordinate", () => {
+test("setSearchHighlight place drops the POI pin, carrying a point, at the result coordinate", () => {
+  fake.images.add("poi-icon-point-1c7ed6");
+
   client.setSearchHighlight({ kind: "place", point: [6.88, 45.85] });
 
-  // Places have no POI icon, so the seam falls back to the generic pin: a
-  // single marker placed at the result coordinate.
-  expect(markerInstances).toHaveLength(1);
-  expect(markerInstances[0]?.added).toBe(true);
-  expect(markerInstances[0]?.lngLat).toEqual([6.88, 45.85]);
-  // No transient layers / source: the place variant is pin-only.
-  expect(fake.sources.has("search-highlight")).toBe(false);
-  expect(fake.layers.has("search-highlight-line")).toBe(false);
-  expect(fake.layers.has("search-highlight-bounds")).toBe(false);
-  expect(fake.layers.has("search-highlight-poi")).toBe(false);
+  // A place has no category icon, so it takes the POI's own sprite with a point on it, in the
+  // accent the map is drawn under: the same pin a POI result is, and no DOM marker beside it.
+  expect(fake.sources.get("search-highlight")).toMatchObject({ type: "geojson" });
+  const layer = fake.layers.get("search-highlight-place") as
+    | { layout: Record<string, unknown>; type: string }
+    | undefined;
+  expect(layer?.type).toBe("symbol");
+  expect(layer?.layout["icon-image"]).toBe("poi-icon-point-1c7ed6");
+  expect(markerInstances).toHaveLength(0);
 });
 
 test("setSearchHighlight poi adds the source and symbol layer at the result coordinate", () => {
@@ -3747,7 +3748,7 @@ test("setSearchHighlight poi adds the source and symbol layer at the result coor
   expect(markerInstances).toHaveLength(0);
 });
 
-test("setSearchHighlight way with coordinates adds the line layer in the highlight color", () => {
+test("setSearchHighlight way with coordinates adds the line layer in the accent", () => {
   const coordinates = [
     [6.88, 45.85],
     [6.9, 45.86],
@@ -3755,18 +3756,22 @@ test("setSearchHighlight way with coordinates adds the line layer in the highlig
   ];
   client.setSearchHighlight({ anchor: [6.88, 45.85], coordinates, kind: "way" });
 
-  // The source carries the polyline; the line layer paints it in the
-  // search-highlight color at the highlight width.
+  // The source carries the polyline; the line layer paints it in the accent the map is drawn
+  // under, over a white casing and a soft halo, with a dot at each end.
   expect(fake.sources.get("search-highlight")).toMatchObject({ type: "geojson" });
   const layer = fake.layers.get("search-highlight-line") as
     | { paint: Record<string, unknown>; source: string; type: string }
     | undefined;
   expect(layer?.type).toBe("line");
   expect(layer?.source).toBe("search-highlight");
-  expect(layer?.paint["line-color"]).toBe("#FF6B00");
-  expect(layer?.paint["line-width"]).toBe(4);
+  expect(layer?.paint["line-color"]).toBe("#1c7ed6");
+  expect(layer?.paint["line-width"]).toBe(5);
+  expect(fake.layers.has("search-highlight-casing")).toBe(true);
+  expect(fake.layers.has("search-highlight-halo")).toBe(true);
+  expect(fake.layers.has("search-highlight-endpoints")).toBe(true);
   // The polyline path never drops a pin alongside the line.
   expect(markerInstances).toHaveLength(0);
+  expect(fake.layers.has("search-highlight-place")).toBe(false);
   // And the bounds fallback layer is not painted when the polyline is usable.
   expect(fake.layers.has("search-highlight-bounds")).toBe(false);
 });
@@ -3828,7 +3833,7 @@ test("setSearchHighlight way with bounds falls back to the dashed rectangle when
     | { paint: Record<string, unknown>; type: string }
     | undefined;
   expect(layer?.type).toBe("line");
-  expect(layer?.paint["line-color"]).toBe("#FF6B00");
+  expect(layer?.paint["line-color"]).toBe("#1c7ed6");
   expect(layer?.paint["line-width"]).toBe(2);
   expect(layer?.paint["line-dasharray"]).toEqual([2, 2]);
   // The polyline path is skipped entirely in this fallback.
@@ -3847,14 +3852,13 @@ test("setSearchHighlight way with neither a usable polyline nor bounds falls bac
     kind: "way",
   });
 
-  expect(markerInstances).toHaveLength(1);
-  expect(markerInstances[0]?.lngLat).toEqual([6.88, 45.85]);
-  expect(fake.sources.has("search-highlight")).toBe(false);
+  expect(fake.layers.has("search-highlight-place")).toBe(true);
   expect(fake.layers.has("search-highlight-line")).toBe(false);
   expect(fake.layers.has("search-highlight-bounds")).toBe(false);
+  expect(markerInstances).toHaveLength(0);
 });
 
-test("setSearchHighlight(null) tears down every layer, source, and marker the highlight may carry", () => {
+test("setSearchHighlight(null) tears down every layer and source the highlight may carry", () => {
   // Set each variant and clear it; the clear removes everything regardless of
   // which combination was on screen.
   fake.images.add("poi-icon-utensils-e53935");
@@ -3888,18 +3892,19 @@ test("setSearchHighlight replaces the previous render so a rapid selection never
 
   client.setSearchHighlight({ kind: "place", point: [7.0, 46.0] });
 
+  // One pin on screen, the most recent place selection, and nothing of the line under it.
   expect(fake.layers.has("search-highlight-line")).toBe(false);
-  expect(fake.sources.has("search-highlight")).toBe(false);
-  // One marker on screen: the most recent place selection.
-  expect(markerInstances).toHaveLength(1);
-  expect(markerInstances[0]?.lngLat).toEqual([7.0, 46.0]);
+  expect(fake.layers.has("search-highlight-casing")).toBe(false);
+  expect(fake.sources.has("search-highlight-endpoints")).toBe(false);
+  expect(fake.layers.has("search-highlight-place")).toBe(true);
 });
 
 test("dispose removes a lingering search-highlight place pin", () => {
   client.setSearchHighlight({ kind: "place", point: [6.88, 45.85] });
   client.dispose();
 
-  expect(markerInstances[0]?.removed).toBe(true);
+  expect(fake.layers.has("search-highlight-place")).toBe(false);
+  expect(fake.sources.has("search-highlight")).toBe(false);
 });
 
 test("setBaseTerrain bakes the raster-dem source and relief into the style document", () => {

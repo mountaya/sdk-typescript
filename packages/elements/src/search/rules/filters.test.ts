@@ -81,7 +81,7 @@ describe("sectionsForFilter", () => {
       sectionsForFilter(everyBranch, filter).map((section) => section.id);
 
     expect(ids("itineraries")).toEqual(["itineraries", "collections"]);
-    expect(ids("places")).toEqual(["ways", "places", "pois"]);
+    expect(ids("places")).toEqual(["places", "ways", "pois"]);
     expect(ids("zones")).toEqual(["zones"]);
   });
 

@@ -44,6 +44,7 @@ import type { IconProvider } from "../../icons/index.js";
 import { LayerRank, poiSourceLayers } from "../../layers/rules/order.js";
 import { notifyListeners, surfaceFault } from "../../rules/listeners.js";
 import { DEGREES_PER_TURN } from "../../units/rules/conversions.js";
+import { accentHexAt } from "../rules/accentColor.js";
 import type {
   RecordingCamera,
   RecordOutput,
@@ -888,16 +889,7 @@ export class MapLibreViewClient implements MapClient {
       forgetLayerRank: (layerId) => this.overlay.forgetLayerRank(layerId),
     };
     this.itineraryPreview = new ItineraryPreviewLayer(map, this.placement);
-    this.searchHighlight = new SearchHighlightLayer(
-      map,
-      this.placement,
-      this.events,
-      {
-        add: (marker) => this.mountayaMap.addMarker(marker),
-        remove: (id) => this.mountayaMap.removeMarker(id),
-      },
-      this.icons,
-    );
+    this.searchHighlight = new SearchHighlightLayer(map, this.placement, this.events, this.icons);
     this.peerDraft = new PeerDraftLayer(map, this.placement, this.events);
     // The shared direction-flow animator. The edit-view layer registers its flow layer with it
     // on each segment edit.
@@ -3791,21 +3783,17 @@ export class MapLibreViewClient implements MapClient {
   /**
    * themeHueRotation computes the hue rotation that shifts Google's coverage
    * blue (hue 217) toward the host's accent, the `--mtya-accent` custom property
-   * as the map's container inherits it. With no accent in effect it rotates
-   * toward the token's default, the colour the bearing disc paints then, and it
-   * returns 0 when the accent is achromatic or not a six-digit hex, leaving the
-   * tiles in Google's blue.
+   * as the map's container inherits it, read as `#rrggbb` whatever form the host
+   * wrote it in. With no accent in effect it rotates toward the token's default,
+   * the colour the bearing disc paints then, and it returns 0 when the accent is
+   * achromatic, leaving the tiles in Google's blue.
    *
    * Read at the container rather than at the document root, because this package
    * never writes a token to `:root`: the accent in effect where the map is mounted
    * is the one a studio root, or a host's ancestor of the map, declares.
    */
   private themeHueRotation(): number {
-    const raw =
-      getComputedStyle(this.map.getContainer()).getPropertyValue("--mtya-accent").trim() ||
-      DEFAULT_ACCENT;
-
-    const hex = raw.replace("#", "");
+    const hex = accentHexAt(this.map.getContainer()).replace("#", "");
     const r = Number.parseInt(hex.substring(0, 2), 16) / 255;
     const g = Number.parseInt(hex.substring(2, 4), 16) / 255;
     const b = Number.parseInt(hex.substring(4, 6), 16) / 255;

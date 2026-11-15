@@ -119,6 +119,9 @@ const GLYPHS = {
   "parking-sign": "circle-parking",
   pass: "triangle",
   picnic: "trees",
+  // A point on the map with no category of its own: the pin a place a search found is drawn with.
+  point: "circle-dot",
+
   shop: "store",
   shower: "shower-head",
   signal: "radio-tower",

@@ -4,31 +4,37 @@ import type { AddLayerObject, Map as MapLibreMap, SourceSpecification } from "ma
 import { describe, expect, test, vi } from "vitest";
 
 import type { MapEventEngine } from "../../compose/engines/events.js";
-import type { MarkerOptions } from "../../compose/rules/types.js";
+import { DEFAULT_ACCENT } from "../../editing/rules/accent.js";
 import type { LayerPlacement } from "../../editing/rules/placement.js";
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
 import type { IconProvider } from "../../icons/rules/provider.js";
 import { poiCategoryStyles } from "../../layers/rules/pois.js";
 import { loadPoiIcon, poiIconImageId } from "../rules/icons.js";
-import type { MarkerPlacement } from "../rules/markerPlacement.js";
 import { SearchHighlightLayer } from "./searchHighlight.js";
 
 /**
  * harness builds a SearchHighlightLayer over doubles of the seams it is handed: a map that
- * keeps its sources and reports every sprite as registered, a placement that keeps the layers it
- * is asked to add, an event engine whose style is always loaded, and a marker registry.
+ * keeps its sources and reports every sprite as registered, mounted in a container that declares
+ * `accent` when one is given, a placement that keeps the layers it is asked to add, and an event
+ * engine whose style is always loaded.
  */
-const harness = (icons: IconProvider = lucideIconProvider) => {
+const harness = (icons: IconProvider = lucideIconProvider, accent?: string) => {
   const sources = new Map<string, SourceSpecification>();
   const layers: AddLayerObject[] = [];
-  const markers: MarkerOptions[] = [];
+  // Attached, since a detached element computes no style.
+  const container = document.createElement("div");
+  if (accent !== undefined) {
+    container.style.setProperty("--mtya-accent", accent);
+  }
+  document.body.append(container);
 
   const map = {
     addImage: vi.fn(),
     addSource: (id: string, source: SourceSpecification) => {
       sources.set(id, source);
     },
+    getContainer: () => container,
     getSource: (id: string) => sources.get(id),
     hasImage: () => true,
     removeSource: (id: string) => {
@@ -51,21 +57,9 @@ const harness = (icons: IconProvider = lucideIconProvider) => {
       fn();
     },
   } as unknown as MapEventEngine;
-  const markerPlacement: MarkerPlacement = {
-    add: (marker) => {
-      markers.push(marker);
-    },
-    remove: (id) => {
-      const index = markers.findIndex((marker) => marker.id === id);
-      if (index !== -1) {
-        markers.splice(index, 1);
-      }
-    },
-  };
+  const build = () => new SearchHighlightLayer(map, placement, events, icons);
 
-  const build = () => new SearchHighlightLayer(map, placement, events, markerPlacement, icons);
-
-  return { build, layers, markers, sources };
+  return { build, layers, sources };
 };
 
 /** providerWith answers the bundled set with some of its numbers replaced. */
@@ -108,6 +102,28 @@ describe("a glyph set whose numbers no sprite can be drawn with", () => {
   });
 });
 
+/** pointOf reads the point a highlight's source holds. */
+const pointOf = (source: SourceSpecification | undefined): unknown => {
+  if (source?.type !== "geojson" || typeof source.data === "string") {
+    return undefined;
+  }
+
+  const { data } = source;
+
+  return data.type === "Feature" && data.geometry.type === "Point"
+    ? data.geometry.coordinates
+    : undefined;
+};
+
+/** paintOf reads one paint property of a layer, whatever the layer's type. */
+const paintOf = (layer: AddLayerObject | undefined, name: string): unknown => {
+  if (layer === undefined || !("paint" in layer) || layer.paint === undefined) {
+    return undefined;
+  }
+
+  return Object.entries(layer.paint).find(([key]) => key === name)?.[1];
+};
+
 /** ringOf reads the outer ring of the polygon a highlight's source holds. */
 const ringOf = (source: SourceSpecification | undefined): unknown => {
   if (source?.type !== "geojson" || typeof source.data === "string") {
@@ -124,11 +140,14 @@ const ringOf = (source: SourceSpecification | undefined): unknown => {
 
 describe("a way with no line to trace", () => {
   test("is traced as the dashed rectangle of its bounds", () => {
-    const { build, layers, markers, sources } = harness();
+    const { build, layers, sources } = harness();
 
     build().set({ anchor: [6.5, 45.5], bounds: [6, 45, 7, 46], kind: "way" });
 
-    expect(layers.map((layer) => layer.id)).toEqual(["search-highlight-bounds"]);
+    expect(layers.map((layer) => layer.id)).toEqual([
+      "search-highlight-bounds-fill",
+      "search-highlight-bounds",
+    ]);
     expect(ringOf(sources.get("search-highlight"))).toEqual([
       [6, 45],
       [7, 45],
@@ -136,16 +155,18 @@ describe("a way with no line to trace", () => {
       [6, 46],
       [6, 45],
     ]);
-    expect(markers).toEqual([]);
   });
 
   test("is traced across the antimeridian when its bounds are written west of east", () => {
-    const { build, layers, markers, sources } = harness();
+    const { build, layers, sources } = harness();
 
     // Fiji's side of the line: one degree wide, from 179.5 east to 179.5 west.
     build().set({ anchor: [179.9, -16.5], bounds: [179.5, -17, -179.5, -16], kind: "way" });
 
-    expect(layers.map((layer) => layer.id)).toEqual(["search-highlight-bounds"]);
+    expect(layers.map((layer) => layer.id)).toEqual([
+      "search-highlight-bounds-fill",
+      "search-highlight-bounds",
+    ]);
     // The east edge is written a turn further east, so the ring runs one degree across the line
     // and never the long way around the world.
     expect(ringOf(sources.get("search-highlight"))).toEqual([
@@ -155,7 +176,6 @@ describe("a way with no line to trace", () => {
       [179.5, -16],
       [179.5, -17],
     ]);
-    expect(markers).toEqual([]);
   });
 
   test.each<{ bounds: [number, number, number, number]; name: string }>([
@@ -172,12 +192,12 @@ describe("a way with no line to trace", () => {
     // eastward from one to the other.
     { bounds: [200, 45, -170, 46], name: "its east edge more than a turn west of its west edge" },
   ])("falls back to the pin at its anchor for bounds with $name", ({ bounds }) => {
-    const { build, layers, markers } = harness();
+    const { build, layers, sources } = harness();
 
     build().set({ anchor: [6.5, 45.5], bounds, kind: "way" });
 
-    expect(layers).toEqual([]);
-    expect(markers).toEqual([{ id: "search-place-pin", lngLat: [6.5, 45.5] }]);
+    expect(layers.map((layer) => layer.id)).toEqual(["search-highlight-place"]);
+    expect(pointOf(sources.get("search-highlight"))).toEqual([6.5, 45.5]);
   });
 });
 
@@ -207,5 +227,97 @@ describe("a POI result", () => {
     expect(iconImageOf(layers[0])).toBe(
       await loadPoiIcon(registered, style.icon, style.color, lucideIconProvider),
     );
+  });
+});
+
+describe("a place result", () => {
+  test("is the POI's own pin in the accent, carrying the point glyph", () => {
+    const { build, layers, sources } = harness();
+
+    build().set({ kind: "place", point: [6.86, 45.83] });
+
+    expect(layers.map((layer) => layer.id)).toEqual(["search-highlight-place"]);
+    expect(iconImageOf(layers[0])).toBe(poiIconImageId("point", DEFAULT_ACCENT));
+    expect(pointOf(sources.get("search-highlight"))).toEqual([6.86, 45.83]);
+  });
+
+  test("takes the accent the map's container is drawn under", () => {
+    const { build, layers } = harness(lucideIconProvider, "#E8590C");
+
+    build().set({ kind: "place", point: [6.86, 45.83] });
+
+    expect(iconImageOf(layers[0])).toBe(poiIconImageId("point", "#e8590c"));
+  });
+
+  test("falls back to the map pin under a glyph set with no point", () => {
+    const icons: IconProvider = {
+      ...lucideIconProvider,
+      has: (name) => name !== "point" && lucideIconProvider.has(name),
+    };
+    const { build, layers } = harness(icons);
+
+    build().set({ kind: "place", point: [6.86, 45.83] });
+
+    expect(iconImageOf(layers[0])).toBe(poiIconImageId("map-pin", DEFAULT_ACCENT));
+  });
+});
+
+describe("a way with a line", () => {
+  const line: [number, number][] = [
+    [6.8, 45.8],
+    [6.85, 45.82],
+    [6.9, 45.85],
+  ];
+
+  test("is drawn as a halo, a white casing and the line in the accent, with its two ends", () => {
+    const { build, layers, sources } = harness(lucideIconProvider, "#e8590c");
+
+    build().set({ anchor: [6.85, 45.82], coordinates: line, kind: "way" });
+
+    expect(layers.map((layer) => layer.id)).toEqual([
+      "search-highlight-halo",
+      "search-highlight-casing",
+      "search-highlight-line",
+      "search-highlight-endpoints",
+    ]);
+    expect(paintOf(layers[0], "line-color")).toBe("#e8590c");
+    expect(paintOf(layers[1], "line-color")).toBe("#ffffff");
+    expect(paintOf(layers[2], "line-color")).toBe("#e8590c");
+    expect(paintOf(layers[3], "circle-color")).toBe("#e8590c");
+
+    const ends = sources.get("search-highlight-endpoints");
+    expect(
+      ends?.type === "geojson" && typeof ends.data !== "string" && ends.data.type === "Feature"
+        ? ends.data.geometry
+        : undefined,
+    ).toEqual({
+      coordinates: [
+        [6.8, 45.8],
+        [6.9, 45.85],
+      ],
+      type: "MultiPoint",
+    });
+  });
+
+  test("is no longer orange", () => {
+    const { build, layers } = harness();
+
+    build().set({ anchor: [6.85, 45.82], coordinates: line, kind: "way" });
+
+    for (const layer of layers) {
+      expect(paintOf(layer, "line-color")).not.toBe("#FF6B00");
+    }
+    expect(paintOf(layers[2], "line-color")).toBe(DEFAULT_ACCENT);
+  });
+
+  test("leaves nothing behind once the highlight is cleared", () => {
+    const { build, layers, sources } = harness();
+    const highlight = build();
+
+    highlight.set({ anchor: [6.85, 45.82], coordinates: line, kind: "way" });
+    highlight.set(null);
+
+    expect(layers).toEqual([]);
+    expect([...sources.keys()]).toEqual([]);
   });
 });

@@ -45,6 +45,12 @@ test("SECTION_ORDER leads with a destination and trails with a container", () =>
   expect(SECTION_ORDER[SECTION_ORDER.length - 1]).toBe("collections");
 });
 
+test("SECTION_ORDER puts places before ways", () => {
+  // A place a query names is the reading a reader most often meant, and a way sharing its name
+  // the second one: a list that opens on its first section with rows opens on the place.
+  expect(SECTION_ORDER.indexOf("places")).toBeLessThan(SECTION_ORDER.indexOf("ways"));
+});
+
 test("every payload kind has a section to render in, and every section a payload", () => {
   // The two vocabularies are declared independently: `SearchTargetName` is read off the
   // request type, `SearchRowPayload` off the mappers' return. This table is the only place

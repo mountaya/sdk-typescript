@@ -72,14 +72,16 @@ export type SearchTargetName = keyof DataSchema.SearchTargetsInput;
  * SECTION_ORDER is the order the sections render in, whatever order they settle in.
  *
  * The branches fan out concurrently and land as they finish, so without a fixed order a
- * section would move under the pointer as a slower one arrived. Itineraries and ways lead
- * because they are the answers to "where can I go"; collections trail because a collection
- * is a container rather than a destination.
+ * section would move under the pointer as a slower one arrived. Itineraries lead because they
+ * are the reader's own answers to "where can I go". Places come next and before ways: a town,
+ * a summit or a lake a query names is what the reader most often typed, and a way that shares
+ * its name (the road to it, the trail over it) is the second reading. Collections trail
+ * because a collection is a container rather than a destination.
  */
 export const SECTION_ORDER: readonly SearchTargetName[] = [
   "itineraries",
-  "ways",
   "places",
+  "ways",
   "pois",
   "zones",
   "collections",
