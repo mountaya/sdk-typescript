@@ -275,10 +275,25 @@ describe("@mountaya/client never-rules", () => {
   it("reads `window` only to refuse a secret key", () => {
     // The one permitted browser check. It exists to throw, never to branch behaviour, so
     // any other file mentioning window has crossed the line.
-    const readers = files.filter((file) => /\bwindow\b/.test(code(file)));
+    //
+    // A member the contract names `window` is no read of the global: the webhook health report
+    // takes a `window` query parameter, which the generated types declare as `window?:`, and a
+    // member access reads an object's own field. So a name written as a member's key, or after a
+    // dot, is passed over, and the global spelled as a word or as a string is still found.
+    const global = /(?<![.\w$])window(?![\w$]|\??\s*:)/;
+    const readers = files.filter((file) => global.test(code(file)));
 
     expect(readers).not.toHaveLength(0);
     expect(readers.map((f) => f.replace(SRC, ""))).toEqual(["/core/rules/auth.ts"]);
+
+    // Both halves of the pattern's control: the reads it exists to find, and the members it
+    // passes over.
+    for (const read of ['"window" in globalThis', "typeof window", "window.document"]) {
+      expect(global.test(read), read).toBe(true);
+    }
+    for (const member of ["window?: Window;", "window: query.window", '{ window: "24h" }']) {
+      expect(global.test(member), member).toBe(false);
+    }
   });
 
   it("reads `location` only to send a relative base URL to the page's own origin", () => {
@@ -424,6 +439,7 @@ describe("@mountaya/client never-rules", () => {
         join(SRC, "core", "rules", "errors.ts"),
         join(SRC, "core", "rules", "selection.ts"),
         join(SRC, "events", "rules", "sse.ts"),
+        join(SRC, "webhooks", "rules", "constructWebhookEvent.ts"),
       ].flatMap((file) =>
         [...code(file).matchAll(/^export class ([A-Za-z_$][\w$]*)\s+extends\b/gm)].map(
           ([, name]) => name as string,
@@ -437,10 +453,11 @@ describe("@mountaya/client never-rules", () => {
 
     // Every one of them has to REACH the base, or the set is a list of unrelated classes that
     // happen to be declared in the same files. Checked on the source rather than by
-    // construction, because two of these take argument lists the others do not.
+    // construction, because three of these take argument lists the others do not.
     for (const file of [
       join(SRC, "core", "rules", "selection.ts"),
       join(SRC, "events", "rules", "sse.ts"),
+      join(SRC, "webhooks", "rules", "constructWebhookEvent.ts"),
     ]) {
       for (const [, , base] of code(file).matchAll(
         /^export class ([A-Za-z_$][\w$]*)\s+extends\s+([A-Za-z_$][\w$]*)/gm,

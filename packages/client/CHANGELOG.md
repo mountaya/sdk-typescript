@@ -17,3 +17,10 @@ every `@mountaya/*` package at one version.
 ## [0.1.0]
 
 Initial public release: the package root, and the entry points `./browser`, `./events`.
+
+The root verifies a webhook delivery: `constructWebhookEvent` checks its signature and timestamp,
+answers the event as a `WebhookEvent` narrowed by its type, and refuses a delivery it cannot trust
+with a `MountayaWebhookSignatureError` naming the reason. A secret that does not start with
+`whsk_`, the prefix of every endpoint's signing secret, is a `MountayaConfigurationError`.
+`./browser` publishes `WebhookEvent` and the error, and leaves out the verification, which takes
+an endpoint's signing secret.

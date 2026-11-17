@@ -60,7 +60,7 @@ export const EmbedTintPicker = ({
 
   return (
     <Input.Wrapper description={description} label={label} labelProps={{ id: labelId }}>
-      <Box mt={description ? "xs" : 0}>
+      <Box className="mtya-field-control" mod={{ described: Boolean(description) }}>
         <GlyphPickerGrid
           aria-labelledby={labelId}
           cols={2}

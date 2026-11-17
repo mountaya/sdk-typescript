@@ -8,7 +8,7 @@
 
 import type { BinaryBody, RequestOptions, MountayaTransport } from "../core/rules/transport.js";
 import type { operations } from "./schema.gen.js";
-import { agentRunDates, collectionDates, invoiceDates, itineraryDates, itineraryWithDetailsDates, membershipDates, organizationDates, organizationInvitationDates, organizationMemberDates, organizationSubscriptionSummaryDates, publishableKeyDates, sessionDates, shareLinkDates, userInvitationDates, zoneDates } from "./dates.gen.js";
+import { agentRunDates, collectionDates, invoiceDates, itineraryDates, itineraryWithDetailsDates, membershipDates, organizationDates, organizationInvitationDates, organizationMemberDates, organizationSubscriptionSummaryDates, publishableKeyDates, sessionDates, shareLinkDates, userInvitationDates, webhookDeliveryDates, webhookDeliveryTriggerDates, webhookDeliveryWithAttemptsDates, webhookEndpointDates, webhookEndpointWithSecretDates, webhookEventDates, webhookEventWithDeliveriesDates, webhookHealthDates, zoneDates } from "./dates.gen.js";
 
 /**
  * SuccessBody extracts the JSON body of an operation's 2xx response: its 200, else its 201,
@@ -538,6 +538,37 @@ export const deleteOrganizationPublishableKey = (transport: MountayaTransport, a
   });
 
 /**
+ * Delete a webhook endpoint.
+ * DELETE /v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}
+ * Requires a publishable key with the `management` scope.
+ * Acts as the user its session token was minted for, so the token must name one.
+ */
+export const deleteOrganizationWebhookEndpoint = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly "webhook_endpoint_id": string;
+  /** The `Idempotency-Key` every attempt sends; left out, the client draws one for the call. */
+  readonly idempotencyKey?: string | undefined;
+  /** The `etag` the resource was read under, sent as `If-Match`; left out, the write is unconditional. */
+  readonly ifMatch?: string | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["deleteOrganizationWebhookEndpoint"]>> =>
+  transport.request({
+    actsAsMember: true,
+    idempotencyKey: args.idempotencyKey,
+    idempotent: true,
+    ifMatch: args.ifMatch,
+    method: "DELETE",
+    operationId: "deleteOrganizationWebhookEndpoint",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-endpoints/${encodeURIComponent(String(args.webhook_endpoint_id))}`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    takesIdempotencyKey: true,
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
  * Delete a zone.
  * DELETE /v1/zones/{zone_id}
  * Requires a publishable key with the `studio-embedded` scope.
@@ -982,6 +1013,29 @@ export const getMyInvitations = (transport: MountayaTransport, args: {
   });
 
 /**
+ * Retrieve the acting user's notification emails for an organization.
+ * GET /v1/me/organizations/{organization_id}/notification-preferences
+ * Requires a publishable key with the `studio-embedded` scope.
+ * Acts as the user its session token was minted for, so the token must name one.
+ */
+export const getMyOrganizationNotificationPreferences = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getMyOrganizationNotificationPreferences"]>> =>
+  transport.request({
+    actsAsMember: true,
+    idempotent: true,
+    method: "GET",
+    operationId: "getMyOrganizationNotificationPreferences",
+    path: `/v1/me/organizations/${encodeURIComponent(String(args.organization_id))}/notification-preferences`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
  * List the acting user's memberships.
  * GET /v1/me/organizations
  * Requires a publishable key with the `studio-embedded` scope.
@@ -1391,6 +1445,190 @@ export const getOrganizationUsageTiles = (transport: MountayaTransport, args: {
   });
 
 /**
+ * List an organization's webhook deliveries.
+ * GET /v1/organizations/{organization_id}/webhook-deliveries
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookDeliveries = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly query?: NonNullable<operations["getOrganizationWebhookDeliveries"]["parameters"]["query"]> | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookDeliveries"]>> =>
+  transport.request({
+    dates: { data: [webhookDeliveryDates] },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookDeliveries",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-deliveries`,
+    query: args.query,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * Retrieve a webhook delivery with its attempts.
+ * GET /v1/organizations/{organization_id}/webhook-deliveries/{delivery_id}
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookDelivery = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly "delivery_id": string;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookDelivery"]>> =>
+  transport.request({
+    dates: { data: webhookDeliveryWithAttemptsDates },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookDelivery",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-deliveries/${encodeURIComponent(String(args.delivery_id))}`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * Retrieve a webhook endpoint.
+ * GET /v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookEndpoint = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly "webhook_endpoint_id": string;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookEndpoint"]>> =>
+  transport.request({
+    dates: { data: webhookEndpointDates },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookEndpoint",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-endpoints/${encodeURIComponent(String(args.webhook_endpoint_id))}`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * List an organization's webhook endpoints.
+ * GET /v1/organizations/{organization_id}/webhook-endpoints
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookEndpoints = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly query?: NonNullable<operations["getOrganizationWebhookEndpoints"]["parameters"]["query"]> | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookEndpoints"]>> =>
+  transport.request({
+    dates: { data: [webhookEndpointDates] },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookEndpoints",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-endpoints`,
+    query: args.query,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * Retrieve a webhook event with its deliveries.
+ * GET /v1/organizations/{organization_id}/webhook-events/{event_id}
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookEvent = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly "event_id": string;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookEvent"]>> =>
+  transport.request({
+    dates: { data: webhookEventWithDeliveriesDates },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookEvent",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-events/${encodeURIComponent(String(args.event_id))}`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * List an organization's webhook events.
+ * GET /v1/organizations/{organization_id}/webhook-events
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookEvents = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly query?: NonNullable<operations["getOrganizationWebhookEvents"]["parameters"]["query"]> | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookEvents"]>> =>
+  transport.request({
+    dates: { data: [webhookEventDates] },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookEvents",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-events`,
+    query: args.query,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * Retrieve the reliability of an organization's webhooks.
+ * GET /v1/organizations/{organization_id}/webhook-health
+ * Requires a publishable key with the `management` scope.
+ */
+export const getOrganizationWebhookHealth = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly query?: NonNullable<operations["getOrganizationWebhookHealth"]["parameters"]["query"]> | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["getOrganizationWebhookHealth"]>> =>
+  transport.request({
+    dates: { data: webhookHealthDates },
+    idempotent: true,
+    method: "GET",
+    operationId: "getOrganizationWebhookHealth",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-health`,
+    query: args.query,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * List the public webhook event types.
+ * GET /v1/webhook-event-types
+ * Requires a publishable key with the `management` scope.
+ */
+export const getWebhookEventTypes = (transport: MountayaTransport, options?: RequestOptions): Promise<SuccessBody<operations["getWebhookEventTypes"]>> =>
+  transport.request({
+    idempotent: true,
+    method: "GET",
+    operationId: "getWebhookEventTypes",
+    path: "/v1/webhook-event-types",
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
  * Retrieve a single zone with its geometry.
  * GET /v1/zones/{zone_id}
  * Requires a publishable key with the `publishing` scope, or the `studio-embedded` scope that includes it.
@@ -1662,6 +1900,35 @@ export const patchItineraryWaypoint = (transport: MountayaTransport, args: {
   });
 
 /**
+ * Turn the acting user's notification emails for an organization on or off.
+ * PATCH /v1/me/organizations/{organization_id}/notification-preferences
+ * Requires a publishable key with the `studio-embedded` scope.
+ * Acts as the user its session token was minted for, so the token must name one.
+ */
+export const patchMyOrganizationNotificationPreferences = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly body: operations["patchMyOrganizationNotificationPreferences"]["requestBody"] extends { content: { "application/json": infer B } } ? B : never;
+  /** The `Idempotency-Key` every attempt sends; left out, the client draws one for the call. */
+  readonly idempotencyKey?: string | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["patchMyOrganizationNotificationPreferences"]>> =>
+  transport.request({
+    actsAsMember: true,
+    body: args.body,
+    idempotencyKey: args.idempotencyKey,
+    idempotent: true,
+    method: "PATCH",
+    operationId: "patchMyOrganizationNotificationPreferences",
+    path: `/v1/me/organizations/${encodeURIComponent(String(args.organization_id))}/notification-preferences`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    takesIdempotencyKey: true,
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
  * Update the acting user's display preferences.
  * PATCH /v1/me/preferences
  * Requires a publishable key with the `studio-embedded` scope.
@@ -1871,6 +2138,40 @@ export const patchOrganizationSettings = (transport: MountayaTransport, args: {
     method: "PATCH",
     operationId: "patchOrganizationSettings",
     path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/settings`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    takesIdempotencyKey: true,
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * Update a webhook endpoint.
+ * PATCH /v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}
+ * Requires a publishable key with the `management` scope.
+ * Acts as the user its session token was minted for, so the token must name one.
+ */
+export const patchOrganizationWebhookEndpoint = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly "webhook_endpoint_id": string;
+  readonly body: operations["patchOrganizationWebhookEndpoint"]["requestBody"] extends { content: { "application/json": infer B } } ? B : never;
+  /** The `Idempotency-Key` every attempt sends; left out, the client draws one for the call. */
+  readonly idempotencyKey?: string | undefined;
+  /** The `etag` the resource was read under, sent as `If-Match`; left out, the write is unconditional. */
+  readonly ifMatch?: string | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["patchOrganizationWebhookEndpoint"]>> =>
+  transport.request({
+    actsAsMember: true,
+    body: args.body,
+    dates: { data: webhookEndpointDates },
+    idempotencyKey: args.idempotencyKey,
+    idempotent: true,
+    ifMatch: args.ifMatch,
+    method: "PATCH",
+    operationId: "patchOrganizationWebhookEndpoint",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-endpoints/${encodeURIComponent(String(args.webhook_endpoint_id))}`,
     requiresSession: true,
     retry: options?.retry,
     serverBudgetMs: 30000,
@@ -2891,6 +3192,66 @@ export const postOrganizationPublishableKey = (transport: MountayaTransport, arg
   });
 
 /**
+ * Resend an event, send a test event, or redeliver an endpoint's events.
+ * POST /v1/organizations/{organization_id}/webhook-deliveries
+ * Requires a publishable key with the `management` scope.
+ * Acts as the user its session token was minted for, so the token must name one.
+ */
+export const postOrganizationWebhookDelivery = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly body: operations["postOrganizationWebhookDelivery"]["requestBody"] extends { content: { "application/json": infer B } } ? B : never;
+  /** The `Idempotency-Key` every attempt sends; left out, the client draws one for the call. */
+  readonly idempotencyKey?: string | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["postOrganizationWebhookDelivery"]>> =>
+  transport.request({
+    actsAsMember: true,
+    body: args.body,
+    dates: { data: webhookDeliveryTriggerDates },
+    idempotencyKey: args.idempotencyKey,
+    idempotent: false,
+    method: "POST",
+    operationId: "postOrganizationWebhookDelivery",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-deliveries`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    takesIdempotencyKey: true,
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
+ * Create a webhook endpoint.
+ * POST /v1/organizations/{organization_id}/webhook-endpoints
+ * Requires a publishable key with the `management` scope.
+ * Acts as the user its session token was minted for, so the token must name one.
+ */
+export const postOrganizationWebhookEndpoint = (transport: MountayaTransport, args: {
+  readonly "organization_id": string;
+  readonly body: operations["postOrganizationWebhookEndpoint"]["requestBody"] extends { content: { "application/json": infer B } } ? B : never;
+  /** The `Idempotency-Key` every attempt sends; left out, the client draws one for the call. */
+  readonly idempotencyKey?: string | undefined;
+}, options?: RequestOptions): Promise<SuccessBody<operations["postOrganizationWebhookEndpoint"]>> =>
+  transport.request({
+    actsAsMember: true,
+    body: args.body,
+    dates: { data: webhookEndpointWithSecretDates },
+    idempotencyKey: args.idempotencyKey,
+    idempotent: false,
+    method: "POST",
+    operationId: "postOrganizationWebhookEndpoint",
+    path: `/v1/organizations/${encodeURIComponent(String(args.organization_id))}/webhook-endpoints`,
+    requiresSession: true,
+    retry: options?.retry,
+    serverBudgetMs: 30000,
+    signal: options?.signal,
+    surface: "rest",
+    takesIdempotencyKey: true,
+    timeoutMs: options?.timeoutMs,
+  });
+
+/**
  * Create a session token using a secret key.
  * POST /v1/sessions
  * Requires a secret key, and takes no other credential.
@@ -3334,6 +3695,14 @@ export const bind = (transport: MountayaTransport) => ({
        */
       getMyInvitations: (args?: Parameters<typeof getMyInvitations>[1], options?: RequestOptions) => getMyInvitations(transport, args, options),
       /**
+       * Retrieve the acting user's notification emails for an organization.
+       * GET /v1/me/organizations/{organization_id}/notification-preferences
+       * Requires a publishable key with the `studio-embedded` scope.
+       * Acts as the user its session token was minted for, so the token must name one.
+       * @see {@link getMyOrganizationNotificationPreferences}
+       */
+      getMyOrganizationNotificationPreferences: (args: Parameters<typeof getMyOrganizationNotificationPreferences>[1], options?: RequestOptions) => getMyOrganizationNotificationPreferences(transport, args, options),
+      /**
        * List the acting user's memberships.
        * GET /v1/me/organizations
        * Requires a publishable key with the `studio-embedded` scope.
@@ -3350,6 +3719,14 @@ export const bind = (transport: MountayaTransport) => ({
        */
       getMyPreferences: (options?: RequestOptions) => getMyPreferences(transport, options),
       /**
+       * Turn the acting user's notification emails for an organization on or off.
+       * PATCH /v1/me/organizations/{organization_id}/notification-preferences
+       * Requires a publishable key with the `studio-embedded` scope.
+       * Acts as the user its session token was minted for, so the token must name one.
+       * @see {@link patchMyOrganizationNotificationPreferences}
+       */
+      patchMyOrganizationNotificationPreferences: (args: Parameters<typeof patchMyOrganizationNotificationPreferences>[1], options?: RequestOptions) => patchMyOrganizationNotificationPreferences(transport, args, options),
+      /**
        * Update the acting user's display preferences.
        * PATCH /v1/me/preferences
        * Requires a publishable key with the `studio-embedded` scope.
@@ -3365,6 +3742,96 @@ export const bind = (transport: MountayaTransport) => ({
        * @see {@link postMyInvitationAccept}
        */
       postMyInvitationAccept: (args: Parameters<typeof postMyInvitationAccept>[1], options?: RequestOptions) => postMyInvitationAccept(transport, args, options),
+    },
+    webhooks: {
+      /**
+       * Delete a webhook endpoint.
+       * DELETE /v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}
+       * Requires a publishable key with the `management` scope.
+       * Acts as the user its session token was minted for, so the token must name one.
+       * @see {@link deleteOrganizationWebhookEndpoint}
+       */
+      deleteOrganizationWebhookEndpoint: (args: Parameters<typeof deleteOrganizationWebhookEndpoint>[1], options?: RequestOptions) => deleteOrganizationWebhookEndpoint(transport, args, options),
+      /**
+       * List an organization's webhook deliveries.
+       * GET /v1/organizations/{organization_id}/webhook-deliveries
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookDeliveries}
+       */
+      getOrganizationWebhookDeliveries: (args: Parameters<typeof getOrganizationWebhookDeliveries>[1], options?: RequestOptions) => getOrganizationWebhookDeliveries(transport, args, options),
+      /**
+       * Retrieve a webhook delivery with its attempts.
+       * GET /v1/organizations/{organization_id}/webhook-deliveries/{delivery_id}
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookDelivery}
+       */
+      getOrganizationWebhookDelivery: (args: Parameters<typeof getOrganizationWebhookDelivery>[1], options?: RequestOptions) => getOrganizationWebhookDelivery(transport, args, options),
+      /**
+       * Retrieve a webhook endpoint.
+       * GET /v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookEndpoint}
+       */
+      getOrganizationWebhookEndpoint: (args: Parameters<typeof getOrganizationWebhookEndpoint>[1], options?: RequestOptions) => getOrganizationWebhookEndpoint(transport, args, options),
+      /**
+       * List an organization's webhook endpoints.
+       * GET /v1/organizations/{organization_id}/webhook-endpoints
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookEndpoints}
+       */
+      getOrganizationWebhookEndpoints: (args: Parameters<typeof getOrganizationWebhookEndpoints>[1], options?: RequestOptions) => getOrganizationWebhookEndpoints(transport, args, options),
+      /**
+       * Retrieve a webhook event with its deliveries.
+       * GET /v1/organizations/{organization_id}/webhook-events/{event_id}
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookEvent}
+       */
+      getOrganizationWebhookEvent: (args: Parameters<typeof getOrganizationWebhookEvent>[1], options?: RequestOptions) => getOrganizationWebhookEvent(transport, args, options),
+      /**
+       * List an organization's webhook events.
+       * GET /v1/organizations/{organization_id}/webhook-events
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookEvents}
+       */
+      getOrganizationWebhookEvents: (args: Parameters<typeof getOrganizationWebhookEvents>[1], options?: RequestOptions) => getOrganizationWebhookEvents(transport, args, options),
+      /**
+       * Retrieve the reliability of an organization's webhooks.
+       * GET /v1/organizations/{organization_id}/webhook-health
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getOrganizationWebhookHealth}
+       */
+      getOrganizationWebhookHealth: (args: Parameters<typeof getOrganizationWebhookHealth>[1], options?: RequestOptions) => getOrganizationWebhookHealth(transport, args, options),
+      /**
+       * List the public webhook event types.
+       * GET /v1/webhook-event-types
+       * Requires a publishable key with the `management` scope.
+       * @see {@link getWebhookEventTypes}
+       */
+      getWebhookEventTypes: (options?: RequestOptions) => getWebhookEventTypes(transport, options),
+      /**
+       * Update a webhook endpoint.
+       * PATCH /v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}
+       * Requires a publishable key with the `management` scope.
+       * Acts as the user its session token was minted for, so the token must name one.
+       * @see {@link patchOrganizationWebhookEndpoint}
+       */
+      patchOrganizationWebhookEndpoint: (args: Parameters<typeof patchOrganizationWebhookEndpoint>[1], options?: RequestOptions) => patchOrganizationWebhookEndpoint(transport, args, options),
+      /**
+       * Resend an event, send a test event, or redeliver an endpoint's events.
+       * POST /v1/organizations/{organization_id}/webhook-deliveries
+       * Requires a publishable key with the `management` scope.
+       * Acts as the user its session token was minted for, so the token must name one.
+       * @see {@link postOrganizationWebhookDelivery}
+       */
+      postOrganizationWebhookDelivery: (args: Parameters<typeof postOrganizationWebhookDelivery>[1], options?: RequestOptions) => postOrganizationWebhookDelivery(transport, args, options),
+      /**
+       * Create a webhook endpoint.
+       * POST /v1/organizations/{organization_id}/webhook-endpoints
+       * Requires a publishable key with the `management` scope.
+       * Acts as the user its session token was minted for, so the token must name one.
+       * @see {@link postOrganizationWebhookEndpoint}
+       */
+      postOrganizationWebhookEndpoint: (args: Parameters<typeof postOrganizationWebhookEndpoint>[1], options?: RequestOptions) => postOrganizationWebhookEndpoint(transport, args, options),
     },
   },
   agent: {

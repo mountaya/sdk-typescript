@@ -27,7 +27,8 @@ export interface UnitPickerFieldProps {
  * reads like any other labelled control on the page that offers it. When a description is
  * present the grid sits an `xs` gap below it (so the help text never crowds the cards);
  * with no description the grid sits flush under the label, matching the no-description
- * controls. It owns the spacing only (the consumer keeps the value, the options, and the
+ * controls. The gap is the stylesheet's (`mtya-field-control`), a default a host's own field
+ * layout replaces. It owns the spacing only (the consumer keeps the value, the options, and the
  * narrowing onChange), so every page that offers a unit choice, such as a host's account
  * preferences or an organization's defaults, renders its unit pickers identically from one
  * place.
@@ -46,7 +47,7 @@ export const UnitPickerField = ({
 
   return (
     <Input.Wrapper description={description} label={label} labelProps={{ id: labelId }}>
-      <Box mt={description ? "xs" : 0}>
+      <Box className="mtya-field-control" mod={{ described: Boolean(description) }}>
         <UnitPickerGrid
           aria-labelledby={labelId}
           kindSlug={kindSlug}

@@ -217,6 +217,8 @@ const layersMap = () => {
     // resolves and then throws where the catalogue read was supposed to land.
     getCamera: (): Camera => ({ bearing: 0, center: [0, 0], pitch: 0, zoom: 0 }),
     getLayers: () => resolved,
+    // The zoom window the zoom pair gates each half on, a map's own when it is given none.
+    getZoomLimits: () => ({ max: 22, min: -2 }),
     loadLayers: async () => {
       reads += 1;
       resolved = manifest;

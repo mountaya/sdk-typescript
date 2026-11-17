@@ -84,6 +84,10 @@ vi.mock("maplibre-gl", () => {
     getCenter(): { lat: number; lng: number } {
       return { ...this.center };
     }
+    // The element the map was built into, where MapLibre draws its controls.
+    getContainer(): HTMLElement {
+      return this.options.container as HTMLElement;
+    }
     getMaxZoom(): number {
       return this.maxZoom;
     }
@@ -731,6 +735,50 @@ describe.each(surfaces)("$name", ({ client: builds, Surface }) => {
     expect(mapInstances[0]?.options.attributionControl).toEqual({
       customAttribution: BASEMAP_ATTRIBUTION,
     });
+  });
+
+  test("draws the credit line in the form the host states, read once as the map is built", () => {
+    // Two maps of different widths show their credits alike only when the form is stated; the
+    // Mountaya credit stays beside it, and a later render changes nothing.
+    const mount = (compactAttribution: boolean) => (
+      <Surface
+        client={client}
+        compactAttribution={compactAttribution}
+        onClientReady={() => {}}
+        withUrlHash={false}
+      />
+    );
+
+    renderMapView(mount(true));
+    renderMapView(mount(false));
+
+    expect(mapInstances).toHaveLength(1);
+    expect(mapInstances[0]?.options.attributionControl).toEqual({
+      compact: true,
+      customAttribution: BASEMAP_ATTRIBUTION,
+    });
+  });
+
+  test("hands a credit line collapsed from the start to the map, compact", () => {
+    renderMapView(
+      <Surface
+        client={client}
+        compactAttribution="collapsed"
+        onClientReady={() => {}}
+        withUrlHash={false}
+      />,
+    );
+
+    expect(mapInstances[0]?.options.attributionControl).toEqual({
+      compact: true,
+      customAttribution: BASEMAP_ATTRIBUTION,
+    });
+  });
+
+  test("states no form of the credit line for a host that states none", () => {
+    renderMapView(<Surface client={client} onClientReady={() => {}} withUrlHash={false} />);
+
+    expect(mapInstances[0]?.options.attributionControl).not.toHaveProperty("compact");
   });
 
   /** A failure as MapLibre reports one of its own requests the API refused. */

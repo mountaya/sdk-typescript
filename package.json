@@ -32,6 +32,7 @@
     "clean": "rm -rf .turbo node_modules/.cache/turbo packages/*/dist packages/*/.turbo examples/*/dist examples/*/.next examples/*/.turbo coverage tests/browser/test-results tests/browser/playwright-report",
     "conformance": "CONFORMANCE_REPORT=write vitest run scripts/conformance.test.mjs",
     "format": "biome check --fix .",
+    "generate:webhooks": "node scripts/generate-webhook-events.mjs",
     "lint": "turbo run lint --filter=\"./packages/*\" && npm run lint:structure && npm run lint:naming && npm run lint:biome && npm run typecheck:consumer && npm run typecheck:browser && npm run lint:gates",
     "lint:biome": "biome check .",
     "lint:examples": "turbo run lint --filter=\"./examples/*\"",

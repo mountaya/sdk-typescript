@@ -783,6 +783,7 @@ package makes: a line you did not write is not a line you have to go and find.
 | `geolocation` | `GeolocationSeam` | Where a device fix comes from. |
 | `icons` | `IconProvider` | Glyphs for markers and, in `@mountaya/elements-react`, for controls. |
 | `constraints` | `CameraConstraints` | The limits the camera may not leave: a zoom floor and ceiling, and a boundary. |
+| `compactAttribution` | `boolean \| "collapsed"` | Whether the map's credit line is drawn in its compact form: a button at the canvas's corner that opens the credits. |
 | `style` | `string \| StyleSpecification` | A complete style to start on, instead of a terrain from the manifest. |
 | `paint` | `MapPaintOverrides` | Changes how the map PAINTS, without re-assembling a style. |
 | `maplibre` | `MapLibreOptions` | MapLibre's own options, for anything this façade does not wrap. |

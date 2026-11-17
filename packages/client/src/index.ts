@@ -16,10 +16,10 @@
  *
  * The Map Studio API arrives under two namespaces rather than one: `studio` is the map
  * (itineraries, zones, collections, collaboration, preferences) and `admin` is the organization
- * behind it (keys, settings, members, usage). `agent` is a third, outside both: a run outlives
- * the surface that started it and is addressed by a run id no map holds. Which one an operation
- * belongs to is declared in the contract, not decided here, so every language's client groups it
- * the same way.
+ * behind it (keys, settings, members, usage, webhooks). `agent` is a third, outside both: a run
+ * outlives the surface that started it and is addressed by a run id no map holds. Which one an
+ * operation belongs to is declared in the contract, not decided here, so every language's client
+ * groups it the same way.
  *
  * This entry point exposes the secret-key credential, which mints session tokens and must only
  * ever run on a server. Browser code imports `@mountaya/client/browser`, which does not export it
@@ -166,6 +166,17 @@ export type * from "./rest/resources.gen.js";
 export type * as RestSchema from "./rest/schema.gen.js";
 export * as tiles from "./tiles/operations.gen.js";
 export type * as TileSchema from "./tiles/schema.gen.js";
+// A webhook delivery, verified and read as the event it carries, typed by its `type`. The browser
+// entry withholds the verification and its options, since it takes an endpoint's signing secret.
+// `WebhookEvent` shadows the contract's envelope of the same name, which ties no `type` to its
+// `data`, on both entries; `RestSchema` keeps the envelope.
+export {
+  type ConstructWebhookEventOptions,
+  constructWebhookEvent,
+  MountayaWebhookSignatureError,
+  type WebhookSignatureFailure,
+} from "./webhooks/rules/constructWebhookEvent.js";
+export type { WebhookEvent } from "./webhooks/rules/webhookEvent.js";
 // The geometry a Map Studio answer holds. It is declared by `geojson`, a dependency of this
 // package, and a declaration file names an inferred answer through a name an entry point
 // publishes: without this one, an exported function that returns `getItinerary(...)`
@@ -178,8 +189,8 @@ export type { Geometry };
  */
 export class Mountaya {
   /**
-   * The Map Studio API's organization half: keys, settings, members and usage. Each method
-   * resolves to the response envelope, with the payload at `data`.
+   * The Map Studio API's organization half: keys, settings, members, usage and webhooks. Each
+   * method resolves to the response envelope, with the payload at `data`.
    */
   readonly admin: ReturnType<typeof bindRest>["admin"];
   /**

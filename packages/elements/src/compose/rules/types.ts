@@ -369,6 +369,17 @@ export interface MountayaMapEvents {
    */
   moveend: Camera;
   /**
+   * The zoom window changed: the lowest or the highest zoom the camera may reach, as
+   * `getZoomLimits` now answers it.
+   *
+   * Told once per change, by whichever caller made it (`setConstraints` on the map or on a client
+   * over it), and never for a call that left the window where it was. A window that leaves the
+   * camera outside it moves the camera to its nearest limit, which `move` and `moveend` tell; this
+   * tells a window that moved with the camera standing still, the one change a zoom button gated
+   * on the limits would otherwise miss.
+   */
+  zoomlimitschange: { readonly max: number; readonly min: number };
+  /**
    * A click that landed on one of the map's own features, told as `click` is and under the same
    * rule, its longitude within [-180, 180].
    */

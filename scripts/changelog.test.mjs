@@ -138,12 +138,14 @@ const NOT_AN_EXPORT = new Set([
   "data",
   "studio",
   "tiles",
-  // The contract's wire names a note explains: a response field, a header, an event, a body member.
+  // The contract's wire names a note explains: a response field, a header, an event, a body member,
+  // a secret's prefix.
   "RateLimit",
   "cursor",
   "etag",
   "reconnect",
   "user_id",
+  "whsk_",
   // Third-party, named because a note explains the relationship.
   "dayjs",
   "maplibre",

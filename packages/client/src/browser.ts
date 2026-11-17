@@ -142,6 +142,14 @@ export type * from "./rest/resources.gen.js";
 export type * as RestSchema from "./rest/schema.gen.js";
 export * as tiles from "./tiles/operations.gen.js";
 export type * as TileSchema from "./tiles/schema.gen.js";
+// The webhook event, typed by its `type`, and the error a refused delivery throws, as the default
+// entry publishes them. `constructWebhookEvent` and its options are withheld: verifying a delivery
+// takes an endpoint's signing secret, which belongs on the server that receives it.
+export {
+  MountayaWebhookSignatureError,
+  type WebhookSignatureFailure,
+} from "./webhooks/rules/constructWebhookEvent.js";
+export type { WebhookEvent } from "./webhooks/rules/webhookEvent.js";
 // The geometry a Map Studio answer holds. It is declared by `geojson`, a dependency of this
 // package, and a declaration file names an inferred answer through a name an entry point
 // publishes: without this one, an exported function that returns `getItinerary(...)`
@@ -184,8 +192,8 @@ export const MountayaTransport: new (options: BrowserClientOptions) => CoreTrans
  */
 export class Mountaya {
   /**
-   * The Map Studio API's organization half: keys, settings, members and usage. Each method
-   * resolves to the response envelope, with the payload at `data`.
+   * The Map Studio API's organization half: keys, settings, members, usage and webhooks. Each
+   * method resolves to the response envelope, with the payload at `data`.
    */
   readonly admin: ReturnType<typeof bindRest>["admin"];
   /**

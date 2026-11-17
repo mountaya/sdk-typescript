@@ -425,6 +425,7 @@ describe("mountayaQueryOptions", () => {
       getAiProviders: true,
       getBillingProducts: true,
       getMyPreferences: true,
+      getWebhookEventTypes: true,
     } as const satisfies Record<NoArguments<"rest">, true>;
     const tilesNone = {
       getItinerariesSpecification: true,

@@ -59,6 +59,20 @@ export interface MapSurfaceProps {
    */
   readonly client: MountayaMapOptions["client"];
   /**
+   * Whether the map's credit line is drawn in its compact form: a button at the canvas's corner
+   * that opens the credits. `true` shows the credits open as the map loads and closes them once
+   * the reader first drags the map; `"collapsed"` keeps them closed from the start, one press of
+   * the button away; `false` draws them in full whatever the width.
+   *
+   * Two maps of different widths in one product show their credits alike only when this is
+   * stated: left out, the form follows the canvas, compact at 640 pixels wide or less and in full
+   * on a wider one. It shapes the credit line and never removes it, which is `withAttribution`'s
+   * to decide. A seed, read once as the map is built.
+   *
+   * @default Compact on a canvas 640 pixels wide or less, in full on a wider one.
+   */
+  readonly compactAttribution?: boolean | "collapsed" | undefined;
+  /**
    * The base layer the map opens on, for an application that already holds the layers manifest.
    *
    * A seed, read once as the map is built. Afterwards the base layer changes through
@@ -248,6 +262,7 @@ export interface MapSurfaceProps {
 /** What a map is built from: every prop a map surface reads once, as it mounts. */
 interface MapSeed {
   readonly client: MountayaMapOptions["client"];
+  readonly compactAttribution: boolean | "collapsed" | undefined;
   readonly initialBaseTerrain: BaseTerrainConfig | undefined;
   readonly initialViewport: MapViewport | undefined;
   readonly interactive: boolean;
@@ -284,6 +299,7 @@ const buildMap = (
 ): MountayaMap => {
   const {
     client: sdkClient,
+    compactAttribution: compactCredit,
     initialBaseTerrain: terrain,
     initialViewport: viewport,
     interactive: isInteractive,
@@ -305,6 +321,9 @@ const buildMap = (
     bearing: 0,
     center: viewport?.center ?? [6.88, 45.85],
     client: sdkClient,
+    // The credit line's form, named only where the host stated one, so a host that stated none
+    // keeps the form the canvas's width decides.
+    ...(compactCredit === undefined ? {} : { compactAttribution: compactCredit }),
     container,
     // Markers this map draws read their glyphs from the set resolved above (the
     // caller's, or the provider's), so one glyph vocabulary covers the map and the
@@ -466,6 +485,7 @@ export const useMapSurface = (
     ariaLabel,
     className,
     client,
+    compactAttribution,
     initialBaseTerrain,
     initialViewport,
     interactive = true,
@@ -516,6 +536,7 @@ export const useMapSurface = (
   // nothing and runs once per mount: a rebuilt map loses its WebGL context.
   const seedRef = useRef<MapSeed>({
     client,
+    compactAttribution,
     initialBaseTerrain,
     initialViewport,
     interactive,

@@ -3970,6 +3970,13 @@ export interface paths {
          *       set, so the order of its slugs changes nothing, and `domains` is
          *       compared once each entry is normalized the way it is stored. A
          *       self-serve organization's administrators set its `domains` themselves.
+         *     - `safety_rules.domains` holds as many entries as the organization's
+         *       agreement allows, 1 unless it says otherwise: a request that would leave
+         *       more, and more than the list holds now, is refused at `allowed-domains`,
+         *       a `429` coded `LIMIT_REACHED` with no `Retry-After`, and nothing is
+         *       changed. Remove one first, or agree a higher limit. A list holding more
+         *       than a lowered limit is kept: its entries may be edited or removed, and
+         *       none added until it holds fewer than the limit.
          *     - The organization's limits, the per-minute rate limits and monthly
          *       allowances among them, are not settings and are not here: they are the
          *       organization's agreement's, and a caller that exhausts one is refused by
@@ -4771,6 +4778,71 @@ export interface paths {
         patch?: undefined;
         trace?: undefined;
     };
+    "/v1/me/organizations/{organization_id}/notification-preferences": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * Retrieve the acting user's notification emails for an organization.
+         * @description Returns which notification emails about the organization the user the session token
+         *     names receives. Every one is on until the member turns it off, and the security
+         *     notifications, a role changed or a removal made by somebody else, are always sent:
+         *     they are listed locked, with the reason.
+         *     - An owner and an admin are listed the notifications about the organization's
+         *       webhook endpoints as well; a contributor and a viewer are not, and are sent none.
+         *     - The invitation email goes to an address before it belongs to a member, and is
+         *       never listed.
+         *
+         *     Like every read made with a session token, it is limited to 1200 a minute per user
+         *     the token names and then to 6000 a minute per organization; past either, the answer
+         *     is a `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `studio-embedded` scope AND a session token
+         *     minted for `studio-embedded` naming a user, a member of the key's organization in
+         *     any role, whom the request acts as. A publishable key without a session token minted
+         *     for `studio-embedded` naming a user, a token minted for another surface included, is
+         *     refused with **401**.
+         */
+        get: operations["getMyOrganizationNotificationPreferences"];
+        put?: undefined;
+        post?: undefined;
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        /**
+         * Turn the acting user's notification emails for an organization on or off.
+         * @description Turns notification emails about the organization on or off for the user the session
+         *     token names, and answers them all afterwards. A notification left out keeps its
+         *     setting. A user changes their own and nobody else's, so this names nobody: it writes
+         *     those of the user the session token names.
+         *     - A security notification, `member-role-changed` or `member-removed`, is always
+         *       sent: naming one is a `400` naming it, and nothing is changed. So is naming
+         *       `invitation`, which no member is sent, or a webhook endpoint's notification as a
+         *       contributor or a viewer.
+         *     - Any role changes them, a viewer's included, since they change nothing the
+         *       organization holds.
+         *
+         *     Requires a publishable key with the `studio-embedded` scope AND a session token
+         *     minted for `studio-embedded` naming a user, a member of the key's organization in
+         *     any role, whom the request acts as. A publishable key without a session token minted
+         *     for `studio-embedded` naming a user, a token minted for another surface included, is
+         *     refused with **401**.
+         */
+        patch: operations["patchMyOrganizationNotificationPreferences"];
+        trace?: undefined;
+    };
     "/v1/organizations/{organization_id}/ai-provider-config": {
         parameters: {
             query?: undefined;
@@ -5156,6 +5228,560 @@ export interface paths {
          *     an organization's account.
          */
         patch: operations["patchOrganizationPublishableKey"];
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-endpoints": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * List an organization's webhook endpoints.
+         * @description Returns the organization's webhook endpoints, enabled and disabled, each with the
+         *     event types it is sent, its status and when its run of failed deliveries began. A
+         *     secret is never answered: `postOrganizationWebhookEndpoint` answers it once.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - The listing is paged, 50 endpoints a page unless `limit` says otherwise, oldest
+         *       first. An organization holds 2 unless its agreement says otherwise, 6 at most, so
+         *       one page holds them all. Send the page's `next_cursor` back as `cursor` for the
+         *       next one; the last page reports `next_cursor: null`.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookEndpoints"];
+        put?: undefined;
+        /**
+         * Create a webhook endpoint.
+         * @description Creates an endpoint Mountaya delivers the organization's webhook events to: every
+         *     event of a type its `enabled_events` names, from the next one recorded on, signed
+         *     with a secret of its own, answered here once. A create sent twice without an
+         *     `Idempotency-Key` makes two endpoints; with one, the second is not answered the
+         *     first one's endpoint, since that answer carried the secret and is never kept: it is
+         *     the `409` coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`. A create sent again with the key,
+         *     after the first failed with a `5xx` once the endpoint was made, is that `409` too,
+         *     whose `extensions.metadata.location` names the endpoint made,
+         *     `/v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}`. This
+         *     API answers a secret once: an owner or an admin reads that endpoint's again in
+         *     Mountaya's web application, or deletes it and creates another.
+         *     - Owner or admin only (403 otherwise).
+         *     - `url` is `https`, written in printable ASCII, at most 2048 characters, with no
+         *       credentials before its host and no fragment, its host, port included, at most 259
+         *       characters; and that host resolves to a public address: a private, loopback or
+         *       link-local one is a `400` naming `url`, and so is one Mountaya cannot resolve. A
+         *       redirect is never followed.
+         *     - `enabled_events` names types, families followed by `.*`, or `*`. A type or a
+         *       family the contract does not publish is a `400` naming its position;
+         *       `getWebhookEventTypes` lists them.
+         *     - An organization holds 2 endpoints, enabled and disabled, unless its agreement
+         *       says otherwise, 6 at most: one more is refused at `webhook-endpoints`, a `429`
+         *       coded `LIMIT_REACHED` with no `Retry-After`. Delete one first, or agree a higher
+         *       limit. An organization whose limit was lowered below what it holds keeps its
+         *       endpoints, and creates none until it holds fewer than the limit.
+         *     - It is limited, together with the organization's other endpoint writes this
+         *       document's introduction lists, to 30 a minute per user and then 300 a minute per
+         *       organization; past either, the answer is a `429` carrying `Retry-After`, and
+         *       nothing is done.
+         *     - Mountaya delivers each event at least once, in no promised order, retrying a
+         *       failed attempt for about 72 hours. This document's introduction says how a
+         *       delivery is signed, retried and recorded.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token naming a
+         *     user, a member with the owner or admin role, whom the request acts as. A session
+         *     token naming no user is refused with **401**, and a publishable key without a
+         *     session token is not accepted here: a key written to be shipped in a browser cannot
+         *     be sufficient on its own to read or change an organization's account.
+         */
+        post: operations["postOrganizationWebhookEndpoint"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the webhook endpoint, the `id` a `WebhookEndpoint` carries.
+                 *     One that names no endpoint of the organization, another organization's
+                 *     included, is answered `404`, so an endpoint id cannot be probed here.
+                 * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+                 */
+                webhook_endpoint_id: components["parameters"]["WebhookEndpointIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * Retrieve a webhook endpoint.
+         * @description Returns one of the organization's webhook endpoints, as
+         *     `getOrganizationWebhookEndpoints` lists it. Its secret is never answered.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - The answer's `ETag` is the endpoint's `etag`. Send it as `If-Match` on
+         *       `patchOrganizationWebhookEndpoint` or `deleteOrganizationWebhookEndpoint` to make
+         *       the change conditional on nobody having changed the endpoint since.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookEndpoint"];
+        put?: undefined;
+        post?: undefined;
+        /**
+         * Delete a webhook endpoint.
+         * @description Deletes an endpoint: nothing is delivered to it from then on, and its deliveries
+         *     still retrying end `canceled`. Its deliveries already made stay readable for the 13
+         *     months deliveries are kept, and `getOrganizationWebhookDeliveries` and
+         *     `getOrganizationWebhookHealth` still narrow to it by its identifier. It frees its
+         *     place under the organization's `webhook-endpoints` limit.
+         *     - Owner or admin only (403 otherwise).
+         *     - An endpoint already deleted is a `404`; a delete retried with the first one's
+         *       `Idempotency-Key` is answered its first `200`.
+         *     - `If-Match` makes the deletion conditional: send the endpoint's `etag`, and an
+         *       endpoint changed since is refused with `412`, deleting nothing.
+         *     - It is limited, together with the organization's other endpoint writes this
+         *       document's introduction lists, to 30 a minute per user and then 300 a minute per
+         *       organization; past either, the answer is a `429` carrying `Retry-After`, and
+         *       nothing is done.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token naming a
+         *     user, a member with the owner or admin role, whom the request acts as. A session
+         *     token naming no user is refused with **401**, and a publishable key without a
+         *     session token is not accepted here: a key written to be shipped in a browser cannot
+         *     be sufficient on its own to read or change an organization's account.
+         */
+        delete: operations["deleteOrganizationWebhookEndpoint"];
+        options?: undefined;
+        head?: undefined;
+        /**
+         * Update a webhook endpoint.
+         * @description Changes an endpoint's URL, description, event types or status. Each field is
+         *     optional and an omitted one keeps its value; `enabled_events` is replaced whole. An
+         *     empty object changes nothing and answers the endpoint as it stands.
+         *     - Owner or admin only (403 otherwise).
+         *     - `url` and `enabled_events` are held to the rules of a new endpoint's, and refused
+         *       the same way.
+         *     - `status` `disabled` stops every delivery to the endpoint, the ones still retrying
+         *       included, which end `canceled`. `enabled` starts them again from the next event
+         *       recorded, and clears `failing_since`; the events recorded while it was disabled
+         *       are not sent on their own, and `postOrganizationWebhookDelivery` redelivers those
+         *       of the last 30 days.
+         *     - The secret is not changed here.
+         *     - `If-Match` makes the change conditional: send the endpoint's `etag`, and an
+         *       endpoint changed since is refused with `412`, changing nothing.
+         *     - It is limited, together with the organization's other endpoint writes this
+         *       document's introduction lists, to 30 a minute per user and then 300 a minute per
+         *       organization; past either, the answer is a `429` carrying `Retry-After`, and
+         *       nothing is done.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token naming a
+         *     user, a member with the owner or admin role, whom the request acts as. A session
+         *     token naming no user is refused with **401**, and a publishable key without a
+         *     session token is not accepted here: a key written to be shipped in a browser cannot
+         *     be sufficient on its own to read or change an organization's account.
+         */
+        patch: operations["patchOrganizationWebhookEndpoint"];
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-events": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * List an organization's webhook events.
+         * @description Returns every public webhook event recorded in the organization over the 13 months
+         *     events are kept, whether or not an endpoint was sent it: what its members' acts and
+         *     Mountaya recorded, before any endpoint subscribes. Each is the envelope a delivery
+         *     carries, exactly. It is how a receiver that was down past the retries reconciles:
+         *     list from the last event it processed, and redeliver or read what it missed.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - The filters combine. `type` keeps one type and `family` every type of one family;
+         *       `related_object_id` the events about one object; `request_id` the events one API
+         *       request recorded, by the `X-Request-Id` its answer carried; `actor_type` and
+         *       `actor_user_id` who made the change; `delivery_outcome` the events with at least
+         *       one delivery standing so; `start_at` and `end_at` when they were recorded.
+         *     - The listing is paged, 50 events a page unless `limit` says otherwise, the most
+         *       recent first. Send the page's `next_cursor` back as `cursor` for the next one; the
+         *       last page reports `next_cursor: null`.
+         *     - An event is listed within seconds of its change. `getOrganizationWebhookEvent`
+         *       reads one with its deliveries.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookEvents"];
+        put?: undefined;
+        post?: undefined;
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-events/{event_id}": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the webhook event, the `id` a `WebhookEvent` carries and the
+                 *     `Mountaya-Event-Id` header of each of its deliveries. One that names no
+                 *     event of the organization within the 13 months events are kept is answered
+                 *     `404`.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                event_id: components["parameters"]["WebhookEventIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * Retrieve a webhook event with its deliveries.
+         * @description Returns one webhook event, the envelope its deliveries carried, with the deliveries
+         *     made of it: one per endpoint it was sent to, per notification email it caused, and
+         *     per resend or redelivery since, each with its last attempt.
+         *     - `delivery_count` is how many deliveries were made of the event, and `deliveries`
+         *       carries them all up to 100. Past that it carries the 100 most recently started:
+         *       `getOrganizationWebhookDeliveries` pages every one of them by `event_id`.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - An event is kept 13 months; one older is a `404`.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookEvent"];
+        put?: undefined;
+        post?: undefined;
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-deliveries": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * List an organization's webhook deliveries.
+         * @description Returns every delivery of the organization's webhook events over the 13 months
+         *     deliveries are kept: to its endpoints, and the notification emails its events
+         *     caused, each with where it stands and its last attempt. An email delivery names its
+         *     recipient and its notification, never what the email said.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - The filters combine: `webhook_endpoint_id` one endpoint, `event_id` one event,
+         *       `destination` endpoints or emails, `outcome` where a delivery stands,
+         *       `failure_class` and `failure_kind` how its last attempt failed, `event_type` the
+         *       type delivered, `trigger_id` the deliveries one resend, test or redelivery
+         *       started, and `start_at` and `end_at` when the deliveries started: a delivery is
+         *       listed by its first attempt, wherever its later ones fall.
+         *     - The listing is paged, 50 deliveries a page unless `limit` says otherwise, the most
+         *       recently started first. Send the page's `next_cursor` back as `cursor` for the
+         *       next one; the last page reports `next_cursor: null`.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookDeliveries"];
+        put?: undefined;
+        /**
+         * Resend an event, send a test event, or redeliver an endpoint's events.
+         * @description Starts deliveries to one of the organization's endpoints, which run after the
+         *     answer. The body names the endpoint and exactly one of three things:
+         *     - `event_id`, a resend: one event recorded in the last 30 days, delivered again on
+         *       the delivery schedule, whether or not the endpoint was sent it the first time.
+         *     - `test`, a test: a test event of the type named, its payload this contract's
+         *       example for the type with an `id` of its own, delivered once without retries. It
+         *       is recorded nowhere else and listed by no `getOrganizationWebhookEvents`.
+         *     - `since`, a redelivery: every event recorded from that instant on, at most 30 days
+         *       ago, whose type the endpoint is sent, delivered again oldest first at a paced
+         *       rate. Use it after an outage outlasted the retries, or after enabling an endpoint
+         *       again, from the `failing_since` the endpoint carried before it was enabled. One
+         *       redelivery runs at a time for an endpoint.
+         *
+         *     Each delivery it starts carries the answer's `id` as `trigger_id`, and is read as
+         *     any other.
+         *     - Owner or admin only (403 otherwise).
+         *     - A disabled endpoint is a `409`: enable it first. A redelivery asked while another
+         *       to the same endpoint still runs is a `409` coded `REDELIVERY_IN_PROGRESS`, naming
+         *       the one running. An event older than 30 days, or a `since` further back or still to
+         *       come, is a `400` naming it.
+         *     - It is limited to 30 a minute per user and then 300 a minute per organization, and
+         *       a redelivery to 10 an hour per user and 30 an hour per organization besides; past
+         *       any of them, the answer is a `429` carrying `Retry-After`.
+         *     - A request sent again with its `Idempotency-Key` starts nothing twice.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token naming a
+         *     user, a member with the owner or admin role, whom the request acts as. A session
+         *     token naming no user is refused with **401**, and a publishable key without a
+         *     session token is not accepted here: a key written to be shipped in a browser cannot
+         *     be sufficient on its own to read or change an organization's account.
+         */
+        post: operations["postOrganizationWebhookDelivery"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-deliveries/{delivery_id}": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the delivery, the `id` a `WebhookDelivery` carries. One that
+                 *     names no delivery of the organization within the 13 months deliveries are
+                 *     kept is answered `404`.
+                 * @example 019a8eee-07c2-7a1d-8f43-5b9e2c6d1a07
+                 */
+                delivery_id: components["parameters"]["WebhookDeliveryIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * Retrieve a webhook delivery with its attempts.
+         * @description Returns one delivery with every attempt made of it: when each was due and made, how
+         *     it ended and whose a failure was, and for an endpoint the status it answered and the
+         *     first 2 KiB of its answer. A notification email's delivery names its recipient and
+         *     its notification, never what the email said.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A delivery is kept 13 months; one older is a `404`.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookDelivery"];
+        put?: undefined;
+        post?: undefined;
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "/v1/organizations/{organization_id}/webhook-health": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /**
+         * Retrieve the reliability of an organization's webhooks.
+         * @description Returns how reliably the organization's webhook events were delivered over a window:
+         *     as totals, as a series of hours or days, and one line per destination. It keeps
+         *     Mountaya's service availability apart from each endpoint's success, since every
+         *     failed attempt is classed as the receiver's or as Mountaya's.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the organization, and is a 403 otherwise.
+         *     - `window` asks for the last 24 hours or 7 days, an hour at a time, or the last 30
+         *       days, a day at a time, ending at the hour the request is answered in. Omitted with
+         *       no range, it is `24h`.
+         *     - `start_at` and `end_at` ask for a range instead, at most 92 days within the 13
+         *       months deliveries are kept: an hour at a time up to 7 days, a day at a time
+         *       beyond. `window` beside either is a `400`.
+         *     - `webhook_endpoint_id` narrows the report to one endpoint; omitted, it covers every
+         *       endpoint and the notification emails, each a destination line of its own.
+         *     - `availability` is Mountaya's: the share of the attempts due that were made on
+         *       schedule with no failure of Mountaya's. The success rates are the endpoints': how
+         *       often a delivery succeeded at its first attempt, and at any.
+         *     - The figures are a series over the window, not a listing, so they are not paged.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getOrganizationWebhookHealth"];
+        put?: undefined;
+        post?: undefined;
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "/v1/webhook-event-types": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * List the public webhook event types.
+         * @description Returns every public webhook event type with its family and what records it: the
+         *     members of `WebhookEventType`, which an endpoint's `enabled_events` names. The
+         *     catalog is the same for every organization, and this document's `webhooks` describes
+         *     each type's payload.
+         *     - A session token minted for `api` without a user is asked for no member role on
+         *       this read; one minted for `studio-embedded` without a user is the `401` a key
+         *       alone gets. One that names a user is answered only while that user holds the owner
+         *       or admin role in the key's organization, and is a 403 otherwise.
+         *     - The catalog is a set of a size Mountaya decides, so it is not paged.
+         *
+         *     Like every read made with a session token naming a user, it is limited to 1200 a
+         *     minute per user the token names and then to 6000 a minute per organization, and one
+         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
+         *     per calling address and then 6000 per organization; past either, the answer is a
+         *     `429` carrying `Retry-After`.
+         *
+         *     Requires a publishable key with the `management` scope AND a session token. A
+         *     publishable key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
+         */
+        get: operations["getWebhookEventTypes"];
+        put?: undefined;
+        post?: undefined;
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
         trace?: undefined;
     };
     "/v1/organizations/{organization_id}/usage/tiles": {
@@ -6446,7 +7072,2218 @@ export interface paths {
         trace?: undefined;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    "organization.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An organization was created.
+         * @description An organization was created, with the user who created it as its owner.
+         *
+         *     `data.object` is an `OrganizationEventObject`. Its owner's membership is recorded
+         *     beside it as `organization.member.created`.
+         *
+         *     Recorded by:
+         *     - `organization.create`, triggered by `postOrganization` or a change made in
+         *       Mountaya's web application. Always.
+         */
+        post: operations["webhookOrganizationCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An organization's name changed.
+         * @description An organization's own fields were changed, which is its name.
+         *
+         *     `data.object` is an `OrganizationEventObject`. `data.previous_attributes` carries
+         *     the former `name`.
+         *
+         *     Recorded by:
+         *     - `organization.update`, triggered by `patchOrganization`. When the name changes. A
+         *       request naming the name the organization already holds writes nothing and records
+         *       nothing.
+         */
+        post: operations["webhookOrganizationUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.member.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * Somebody joined an organization.
+         * @description Somebody joined the organization: the owner of an organization just created, or a
+         *     person accepting an invitation.
+         *
+         *     `data.object` is an `OrganizationMemberEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.create`, triggered by `postOrganization` or a change made in
+         *       Mountaya's web application. Always, for its owner, the user who created it.
+         *     - `organization.invitation.accept`, triggered by `postMyInvitationAccept` or a
+         *       change made in Mountaya's web application. When the person was not a member
+         *       already.
+         */
+        post: operations["webhookOrganizationMemberCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.member.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A member's role changed.
+         * @description A member's role changed: through `patchOrganizationMember`, or when ownership was
+         *     handed on, which records one for each of the two members.
+         *
+         *     `data.object` is an `OrganizationMemberEventObject`. `data.previous_attributes`
+         *     carries the former `role`.
+         *
+         *     Recorded by:
+         *     - `organization.ownership.transfer`, triggered by a change made in Mountaya's web
+         *       application. Twice: for the member who becomes owner, and for the former owner,
+         *       who becomes an admin.
+         *     - `organization.member.update`, triggered by `patchOrganizationMember` or a change
+         *       made in Mountaya's web application. When the role changes. A request naming the
+         *       role the member holds records nothing.
+         */
+        post: operations["webhookOrganizationMemberUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.member.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A member left an organization or was removed from it.
+         * @description A membership ended: the member was removed by somebody else, or left. `reason` says
+         *     which.
+         *
+         *     `data.object` is an `OrganizationMemberEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.member.delete`, triggered by `deleteOrganizationMember` or a change
+         *       made in Mountaya's web application. When the user was a member, with `reason`
+         *       `removed`.
+         *     - `organization.member.leave`, triggered by `deleteOrganizationMember` or a change
+         *       made in Mountaya's web application. When the user was a member, with `reason`
+         *       `left`.
+         */
+        post: operations["webhookOrganizationMemberDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.invitation.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * Somebody was invited to an organization.
+         * @description An invitation was made.
+         *
+         *     `data.object` is an `OrganizationInvitationEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.invitation.create`, triggered by `postOrganizationInvitation` or a
+         *       change made in Mountaya's web application. Always.
+         */
+        post: operations["webhookOrganizationInvitationCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.invitation.accepted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invitation was accepted.
+         * @description The person invited accepted the invitation, and is a member from then on.
+         *
+         *     `data.object` is an `OrganizationInvitationEventObject`. The membership it opened is
+         *     recorded beside it as `organization.member.created`.
+         *
+         *     Recorded by:
+         *     - `organization.invitation.accept`, triggered by `postMyInvitationAccept` or a
+         *       change made in Mountaya's web application. Always.
+         */
+        post: operations["webhookOrganizationInvitationAccepted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.invitation.declined": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invitation was declined.
+         * @description The person invited declined the invitation.
+         *
+         *     `data.object` is an `OrganizationInvitationEventObject`. Its `actor` is the person
+         *     invited, a `user` with no `user_id`: the invitation names them by the address it was
+         *     sent to, and declining it tells the organization nothing of the account that did.
+         *
+         *     Recorded by:
+         *     - `organization.invitation.decline`, triggered by `deleteMyInvitation` or a change
+         *       made in Mountaya's web application. When the invitation was waiting for the
+         *       person.
+         */
+        post: operations["webhookOrganizationInvitationDeclined"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.invitation.revoked": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invitation was withdrawn.
+         * @description A member withdrew an invitation still waiting for an answer.
+         *
+         *     `data.object` is an `OrganizationInvitationEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.invitation.revoke`, triggered by `deleteOrganizationInvitation` or a
+         *       change made in Mountaya's web application. When the invitation was waiting for an
+         *       answer.
+         */
+        post: operations["webhookOrganizationInvitationRevoked"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.invitation.expired": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invitation lapsed unanswered.
+         * @description An invitation lapsed unanswered thirty days after it was made, and was cleared away.
+         *
+         *     `data.object` is an `OrganizationInvitationEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.invitation.create`, triggered by `postOrganizationInvitation` or a
+         *       change made in Mountaya's web application. Once for each invitation of the
+         *       organization that had lapsed unanswered, cleared before the new one is counted
+         *       against the seats.
+         *     - `organization.invitation.revoke`, triggered by `deleteOrganizationInvitation` or a
+         *       change made in Mountaya's web application. When the invitation had lapsed
+         *       unanswered and had not been cleared yet.
+         *     - `organization.invitation.expire`, triggered by a schedule that runs every hour.
+         *       Once for each invitation that lapsed since the last run.
+         */
+        post: operations["webhookOrganizationInvitationExpired"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.invitation.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invitation was superseded.
+         * @description An invitation was cleared because the person it names joined the organization
+         *     through another invitation.
+         *
+         *     `data.object` is an `OrganizationInvitationEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.invitation.accept`, triggered by `postMyInvitationAccept` or a
+         *       change made in Mountaya's web application. Once for each other invitation of the
+         *       person to the same organization, which joining supersedes.
+         */
+        post: operations["webhookOrganizationInvitationDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A collection was created.
+         * @description A collection was created.
+         *
+         *     `data.object` is an `CollectionEventObject`.
+         *
+         *     Recorded by:
+         *     - `collection.create`, triggered by `postCollection`. Always.
+         */
+        post: operations["webhookCollectionCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A collection's name, description or privacy changed.
+         * @description A collection's own fields were changed.
+         *
+         *     `data.object` is an `CollectionEventObject`. `data.previous_attributes` carries the
+         *     former value of each of `name`, `description` and `is_private` that changed.
+         *
+         *     Recorded by:
+         *     - `collection.update`, triggered by `patchCollection`. When a field changes. A
+         *       request sending the values the collection already holds writes nothing and
+         *       records nothing.
+         */
+        post: operations["webhookCollectionUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A collection was deleted.
+         * @description A collection was deleted. What it held and its share link go with it, and record no
+         *     event of their own.
+         *
+         *     `data.object` is an `CollectionEventObject`: the collection as it was, at the
+         *     `version` one past the last it held, since a delete is its last version change.
+         *
+         *     Recorded by:
+         *     - `collection.delete`, triggered by `deleteCollection`. Always. The itineraries and
+         *       zones it held are not changed, and leave it without an event of their own.
+         */
+        post: operations["webhookCollectionDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.itinerary.added": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary was added to a collection.
+         * @description An itinerary the collection did not hold was added to it.
+         *
+         *     `data.object` is an `CollectionItineraryEventObject`.
+         *
+         *     Recorded by:
+         *     - `collection.itinerary.add`, triggered by `postCollectionItineraries`. Once for
+         *       each itinerary the collection did not hold. One it holds keeps its place and
+         *       records nothing.
+         */
+        post: operations["webhookCollectionItineraryAdded"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.itinerary.removed": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary left a collection.
+         * @description An itinerary left a collection: it was removed from it, or the itinerary was
+         *     deleted.
+         *
+         *     `data.object` is an `CollectionItineraryEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.delete`, triggered by `deleteItinerary`. Once for each collection that
+         *       held the itinerary.
+         *     - `collection.itinerary.remove`, triggered by `deleteCollectionItinerary`. When the
+         *       collection held the itinerary.
+         */
+        post: operations["webhookCollectionItineraryRemoved"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.itinerary.moved": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary moved within a collection.
+         * @description An itinerary moved to another position in a collection.
+         *
+         *     `data.object` is an `CollectionItineraryEventObject`. `data.previous_attributes`
+         *     carries the former `position`.
+         *
+         *     Recorded by:
+         *     - `collection.itinerary.move`, triggered by `patchCollectionItinerary`. When the
+         *       itinerary's position changes. A request naming the position it holds records
+         *       nothing.
+         */
+        post: operations["webhookCollectionItineraryMoved"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.zone.added": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone was added to a collection.
+         * @description A zone the collection did not hold was added to it.
+         *
+         *     `data.object` is an `CollectionZoneEventObject`.
+         *
+         *     Recorded by:
+         *     - `collection.zone.add`, triggered by `postCollectionZones`. Once for each zone the
+         *       collection did not hold.
+         */
+        post: operations["webhookCollectionZoneAdded"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.zone.removed": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone left a collection.
+         * @description A zone left a collection: it was removed from it, or the zone was deleted.
+         *
+         *     `data.object` is an `CollectionZoneEventObject`.
+         *
+         *     Recorded by:
+         *     - `zone.delete`, triggered by `deleteZone`. Once for each collection that held the
+         *       zone.
+         *     - `collection.zone.remove`, triggered by `deleteCollectionZone`. When the collection
+         *       held the zone.
+         */
+        post: operations["webhookCollectionZoneRemoved"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.share_link.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A collection's share link was created.
+         * @description A collection's share link was minted, the first time it was asked for.
+         *
+         *     `data.object` is an `CollectionShareLinkEventObject`.
+         *
+         *     Recorded by:
+         *     - `collection.share_link.create`, triggered by `postCollectionShareLink`. When the
+         *       link is minted. Returning the link the collection already has records nothing.
+         */
+        post: operations["webhookCollectionShareLinkCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.share_link.rotated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A collection's share link was rotated.
+         * @description A collection's share link was given a new token, which disables the old one.
+         *
+         *     `data.object` is an `CollectionShareLinkEventObject`.
+         *
+         *     Recorded by:
+         *     - `collection.share_link.rotate`, triggered by `postCollectionShareLinkRotate`.
+         *       Always.
+         */
+        post: operations["webhookCollectionShareLinkRotated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "collection.share_link.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A collection's share link was removed.
+         * @description A collection's share link was removed, which disables its token.
+         *
+         *     `data.object` is an `CollectionShareLinkEventObject`.
+         *
+         *     Recorded by:
+         *     - `collection.share_link.delete`, triggered by `deleteCollectionShareLink`. When the
+         *       collection had a link. Removing one that is not there records nothing.
+         */
+        post: operations["webhookCollectionShareLinkDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary was created.
+         * @description An itinerary was created, imported from a file or copied. `origin` says which.
+         *
+         *     `data.object` is an `ItineraryEventObject`. The segments, segment groups and
+         *     waypoints it was made with are part of it, and record no event of their own.
+         *
+         *     Recorded by:
+         *     - `itinerary.create`, triggered by `postItinerary`. Always, with `origin` `created`.
+         *     - `itinerary.import`, triggered by `postItineraryImport`. Always, with `origin`
+         *       `imported`. Its segments and waypoints are part of it, and record no event of
+         *       their own.
+         *     - `itinerary.duplicate`, triggered by `postItineraryDuplicate`. Always, for the
+         *       copy, with `origin` `duplicated`. The itinerary copied is not changed.
+         */
+        post: operations["webhookItineraryCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary's name, description or privacy changed.
+         * @description An itinerary's own fields were written. A change to its segments, segment groups or
+         *     waypoints is an event of their own.
+         *
+         *     `data.object` is an `ItineraryEventObject`. `data.previous_attributes` carries the
+         *     former value of each of `name`, `description` and `is_private` that changed.
+         *
+         *     Recorded by:
+         *     - `itinerary.update`, triggered by `patchItinerary`. Always: every accepted change
+         *       writes a new revision, one that sends the values already held included.
+         */
+        post: operations["webhookItineraryUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary was deleted.
+         * @description An itinerary was deleted, with its segments, segment groups, waypoints, publication
+         *     and share link, which record no event of their own.
+         *
+         *     `data.object` is an `ItineraryEventObject`: the itinerary as it was, its `status`
+         *     and every other member, at the `version` one past the last it held, since a delete
+         *     is its last version change. Each collection that held it records
+         *     `collection.itinerary.removed` beside it.
+         *
+         *     Recorded by:
+         *     - `itinerary.delete`, triggered by `deleteItinerary`. Always.
+         */
+        post: operations["webhookItineraryDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.published": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary was published.
+         * @description An itinerary was published: a first publication, or a republication replacing the
+         *     live one.
+         *
+         *     `data.object` is an `ItineraryEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.publish`, triggered by `postItineraryPublication`. Always: a
+         *       republication replaces the live publication and is recorded too.
+         */
+        post: operations["webhookItineraryPublished"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.unpublished": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary was taken down.
+         * @description An itinerary's live publication was taken down.
+         *
+         *     `data.object` is an `ItineraryEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.unpublish`, triggered by `deleteItineraryPublication`. When the
+         *       itinerary was published. Taking down what is not published records nothing.
+         */
+        post: operations["webhookItineraryUnpublished"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment was added to an itinerary.
+         * @description A segment was appended or inserted, or made by a split as its second half.
+         *
+         *     `data.object` is an `ItinerarySegmentEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.create`, triggered by `postItinerarySegment`. Always. The new
+         *       segment starts where the last one ends, which is not changed.
+         *     - `itinerary.segment.insert`, triggered by `postItinerarySegment`. Always.
+         *     - `itinerary.segment.split`, triggered by `postItinerarySegmentSplit`. Always, for
+         *       the second half.
+         */
+        post: operations["webhookItinerarySegmentCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment changed.
+         * @description A segment was changed, or re-routed to meet a neighbour whose shared point a change
+         *     moved.
+         *
+         *     `data.object` is an `ItinerarySegmentEventObject`. `data.previous_attributes`
+         *     carries the former `name`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.insert`, triggered by `postItinerarySegment`. For each
+         *       neighbour re-routed to meet the new segment, at most two.
+         *     - `itinerary.segment.update`, triggered by `patchItinerarySegment`. Always for the
+         *       segment, whose every accepted change writes a new revision, one that sends the
+         *       values already held included, and for each neighbour re-routed because a new
+         *       geometry moved the point they share.
+         */
+        post: operations["webhookItinerarySegmentUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment was removed from an itinerary.
+         * @description A segment was removed, or absorbed by the segment before it in a merge.
+         *
+         *     `data.object` is an `ItinerarySegmentEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.delete`, triggered by `deleteItinerarySegment`. Always.
+         *     - `itinerary.segment.merge`, triggered by `postItinerarySegmentMerge`. Always, for
+         *       the segment absorbed.
+         */
+        post: operations["webhookItinerarySegmentDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment.merged": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment absorbed the one after it.
+         * @description A segment was merged with the one after it and now runs over both. The one absorbed
+         *     records `itinerary.segment.deleted`.
+         *
+         *     `data.object` is an `ItinerarySegmentEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.merge`, triggered by `postItinerarySegmentMerge`. Always, for
+         *       the segment kept.
+         */
+        post: operations["webhookItinerarySegmentMerged"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment.split": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment was cut in two.
+         * @description A segment was cut in two and is now the first half. The second half records
+         *     `itinerary.segment.created`.
+         *
+         *     `data.object` is an `ItinerarySegmentEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.split`, triggered by `postItinerarySegmentSplit`. Always, for
+         *       the segment cut, which is the first half.
+         */
+        post: operations["webhookItinerarySegmentSplit"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment.converted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment's mode changed.
+         * @description A segment was converted between routed and freehand.
+         *
+         *     `data.object` is an `ItinerarySegmentEventObject`. `data.previous_attributes`
+         *     carries the former `mode`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.convert`, triggered by `postItinerarySegmentConvert`. When the
+         *       mode changes. A segment already in the mode asked for records nothing.
+         */
+        post: operations["webhookItinerarySegmentConverted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment_group.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment group was created.
+         * @description A segment group was created.
+         *
+         *     `data.object` is an `ItinerarySegmentGroupEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment_group.create`, triggered by `postItinerarySegmentGroup`.
+         *       Always.
+         */
+        post: operations["webhookItinerarySegmentGroupCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment_group.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment group changed.
+         * @description A segment group's name, colour, speed or segments changed.
+         *
+         *     `data.object` is an `ItinerarySegmentGroupEventObject`. `data.previous_attributes`
+         *     carries the former value of each of `name` and `color` that changed.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment_group.update`, triggered by `patchItinerarySegmentGroup`. When
+         *       the group keeps at least two segments: every accepted change writes a new revision
+         *       of it, one that sends the values already held included.
+         */
+        post: operations["webhookItinerarySegmentGroupUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.segment_group.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A segment group was dissolved.
+         * @description A segment group was deleted, or dissolved because a change left it fewer than two
+         *     segments. Its segments are kept.
+         *
+         *     `data.object` is an `ItinerarySegmentGroupEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.segment.insert`, triggered by `postItinerarySegment`. For each
+         *       group of the itinerary the change leaves fewer than two segments, which dissolves
+         *       it. The change takes no segment out of a group, so this is only ever a group that
+         *       already held fewer than two.
+         *     - `itinerary.segment.update`, triggered by `patchItinerarySegment`. For each
+         *       group of the itinerary the change leaves fewer than two segments, which dissolves
+         *       it. The change takes no segment out of a group, so this is only ever a group that
+         *       already held fewer than two.
+         *     - `itinerary.segment.delete`, triggered by `deleteItinerarySegment`. When the
+         *       segment's group is left fewer than two segments, which dissolves it.
+         *     - `itinerary.segment.merge`, triggered by `postItinerarySegmentMerge`. When the
+         *       merge leaves a group fewer than two segments, which dissolves it.
+         *     - `itinerary.segment.split`, triggered by `postItinerarySegmentSplit`. For each
+         *       group of the itinerary the change leaves fewer than two segments, which dissolves
+         *       it. The change takes no segment out of a group, so this is only ever a group that
+         *       already held fewer than two.
+         *     - `itinerary.segment.convert`, triggered by `postItinerarySegmentConvert`. For each
+         *       group of the itinerary the change leaves fewer than two segments, which dissolves
+         *       it. The change takes no segment out of a group, so this is only ever a group that
+         *       already held fewer than two.
+         *     - `itinerary.segment_group.create`, triggered by `postItinerarySegmentGroup`. For each
+         *       group of the itinerary the change leaves fewer than two segments, which dissolves
+         *       it. The change takes no segment out of a group, so this is only ever a group that
+         *       already held fewer than two.
+         *     - `itinerary.segment_group.update`, triggered by `patchItinerarySegmentGroup`. For
+         *       each group of the itinerary the change leaves fewer than two segments, which
+         *       dissolves it: the group itself when the change takes segments out of it, and any
+         *       other group that already held fewer than two.
+         *     - `itinerary.segment_group.delete`, triggered by `deleteItinerarySegmentGroup`.
+         *       Always. Its segments are kept, ungrouped, and record no event of their own.
+         */
+        post: operations["webhookItinerarySegmentGroupDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.waypoint.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A waypoint was added to an itinerary.
+         * @description A waypoint was added.
+         *
+         *     `data.object` is an `ItineraryWaypointEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.waypoint.create`, triggered by `postItineraryWaypoint`. Always.
+         */
+        post: operations["webhookItineraryWaypointCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.waypoint.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A waypoint changed.
+         * @description A waypoint was changed.
+         *
+         *     `data.object` is an `ItineraryWaypointEventObject`. `data.previous_attributes`
+         *     carries the former value of each of `name` and `mode` that changed.
+         *
+         *     Recorded by:
+         *     - `itinerary.waypoint.update`, triggered by `patchItineraryWaypoint`. Always: every
+         *       accepted change writes a new revision, one that sends the values already held
+         *       included.
+         */
+        post: operations["webhookItineraryWaypointUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.waypoint.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A waypoint was removed from an itinerary.
+         * @description A waypoint was removed.
+         *
+         *     `data.object` is an `ItineraryWaypointEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.waypoint.delete`, triggered by `deleteItineraryWaypoint`. Always.
+         */
+        post: operations["webhookItineraryWaypointDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.share_link.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary's share link was created.
+         * @description An itinerary's share link was minted, the first time it was asked for.
+         *
+         *     `data.object` is an `ItineraryShareLinkEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.share_link.create`, triggered by `postItineraryShareLink`. When the
+         *       link is minted. Returning the link the itinerary already has records nothing.
+         */
+        post: operations["webhookItineraryShareLinkCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.share_link.rotated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary's share link was rotated.
+         * @description An itinerary's share link was given a new token, which disables the old one.
+         *
+         *     `data.object` is an `ItineraryShareLinkEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.share_link.rotate`, triggered by `postItineraryShareLinkRotate`.
+         *       Always.
+         */
+        post: operations["webhookItineraryShareLinkRotated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "itinerary.share_link.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An itinerary's share link was removed.
+         * @description An itinerary's share link was removed, which disables its token.
+         *
+         *     `data.object` is an `ItineraryShareLinkEventObject`.
+         *
+         *     Recorded by:
+         *     - `itinerary.share_link.delete`, triggered by `deleteItineraryShareLink`. When the
+         *       itinerary had a link. Removing one that is not there records nothing.
+         */
+        post: operations["webhookItineraryShareLinkDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "zone.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone was created.
+         * @description A zone was created.
+         *
+         *     `data.object` is an `ZoneEventObject`.
+         *
+         *     Recorded by:
+         *     - `zone.create`, triggered by `postZone`. Always.
+         */
+        post: operations["webhookZoneCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "zone.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone changed.
+         * @description A zone was changed: its fields, its area or its validity window.
+         *
+         *     `data.object` is an `ZoneEventObject`. `data.previous_attributes` carries the former
+         *     value of each of `name`, `description`, `level`, `mode`, `is_private`, `start_at`
+         *     and `end_at` that changed.
+         *
+         *     Recorded by:
+         *     - `zone.update`, triggered by `patchZone`. Always: every accepted change writes a
+         *       new revision, one that sends the values already held included.
+         */
+        post: operations["webhookZoneUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "zone.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone was deleted.
+         * @description A zone was deleted, with its publication, which records no event of its own.
+         *
+         *     `data.object` is an `ZoneEventObject`: the zone as it was, its `status` and every
+         *     other member, at the `version` one past the last it held, since a delete is its
+         *     last version change. Each collection that held it records `collection.zone.removed`
+         *     beside it.
+         *
+         *     Recorded by:
+         *     - `zone.delete`, triggered by `deleteZone`. Always.
+         */
+        post: operations["webhookZoneDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "zone.published": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone was published.
+         * @description A zone was published: a first publication, or a republication replacing the live
+         *     one.
+         *
+         *     `data.object` is an `ZoneEventObject`.
+         *
+         *     Recorded by:
+         *     - `zone.publish`, triggered by `postZonePublication`. Always: a republication
+         *       replaces the live publication and is recorded too.
+         */
+        post: operations["webhookZonePublished"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "zone.unpublished": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A zone was taken down.
+         * @description A zone's live publication was taken down.
+         *
+         *     `data.object` is an `ZoneEventObject`.
+         *
+         *     Recorded by:
+         *     - `zone.unpublish`, triggered by `deleteZonePublication`. When the zone was
+         *       published. Taking down what is not published records nothing.
+         */
+        post: operations["webhookZoneUnpublished"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.publishable_key.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A publishable key was created.
+         * @description A publishable key was created.
+         *
+         *     `data.object` is an `PublishableKeyEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.publishable_key.create`, triggered by
+         *       `postOrganizationPublishableKey`. Always.
+         */
+        post: operations["webhookOrganizationPublishableKeyCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.publishable_key.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A publishable key's name or scopes changed.
+         * @description A publishable key's name or scopes were written.
+         *
+         *     `data.object` is an `PublishableKeyEventObject`. `data.previous_attributes` carries
+         *     the former value of each of `name` and `scopes` that changed.
+         *
+         *     Recorded by:
+         *     - `organization.publishable_key.update`, triggered by
+         *       `patchOrganizationPublishableKey`. When the name or the scopes change. A request
+         *       sending the values the key already holds writes nothing and records nothing.
+         */
+        post: operations["webhookOrganizationPublishableKeyUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.publishable_key.revoked": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A publishable key was revoked.
+         * @description A publishable key was revoked.
+         *
+         *     `data.object` is an `PublishableKeyEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.publishable_key.revoke`, triggered by
+         *       `deleteOrganizationPublishableKey`. When the key was in force. Revoking a revoked
+         *       key records nothing.
+         */
+        post: operations["webhookOrganizationPublishableKeyRevoked"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.secret_key.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A secret key was created.
+         * @description A secret key was created, signed in to Mountaya's web application.
+         *
+         *     `data.object` is an `SecretKeyEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.secret_key.create`, triggered by a change made in Mountaya's web
+         *       application. Always.
+         */
+        post: operations["webhookOrganizationSecretKeyCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.secret_key.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A secret key was renamed.
+         * @description A secret key's name was written, signed in to Mountaya's web application.
+         *
+         *     `data.object` is an `SecretKeyEventObject`. `data.previous_attributes` carries the
+         *     former `name`.
+         *
+         *     Recorded by:
+         *     - `organization.secret_key.update`, triggered by a change made in Mountaya's web
+         *       application. When the name changes. Renaming a key to the name it already holds
+         *       writes nothing and records nothing.
+         */
+        post: operations["webhookOrganizationSecretKeyUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.secret_key.revoked": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A secret key was revoked.
+         * @description A secret key was revoked, signed in to Mountaya's web application.
+         *
+         *     `data.object` is an `SecretKeyEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.secret_key.revoke`, triggered by a change made in Mountaya's web
+         *       application. When the key was in force.
+         */
+        post: operations["webhookOrganizationSecretKeyRevoked"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.ai_provider_config.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An AI provider was configured.
+         * @description An organization's AI provider configuration was created.
+         *
+         *     `data.object` is an `AiProviderConfigEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.ai_provider_config.create`, triggered by
+         *       `postOrganizationAiProviderConfig`. Always.
+         */
+        post: operations["webhookOrganizationAiProviderConfigCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.ai_provider_config.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An AI provider configuration changed.
+         * @description An organization's AI provider configuration was written: its model, its credential
+         *     or its base URL.
+         *
+         *     `data.object` is an `AiProviderConfigEventObject`. `data.previous_attributes`
+         *     carries the former value of each of `model` and `credential_hint` that changed.
+         *
+         *     Recorded by:
+         *     - `organization.ai_provider_config.update`, triggered by
+         *       `patchOrganizationAiProviderConfig`. When the model or the base URL changes, or
+         *       when a credential is sent, which replaces the one stored. A request sending the
+         *       model and the base URL already held, and no credential, writes nothing and
+         *       records nothing.
+         */
+        post: operations["webhookOrganizationAiProviderConfigUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.ai_provider_config.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An AI provider configuration was deleted.
+         * @description An organization's AI provider configuration was deleted, its credential with it.
+         *
+         *     `data.object` is an `AiProviderConfigEventObject`: the configuration as it was, at a
+         *     `version` past every one it held, since a delete is its last version change.
+         *
+         *     Recorded by:
+         *     - `organization.ai_provider_config.delete`, triggered by
+         *       `deleteOrganizationAiProviderConfig`. When one was configured. Deleting none
+         *       records nothing.
+         */
+        post: operations["webhookOrganizationAiProviderConfigDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.settings.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An organization's Map Publishing settings changed.
+         * @description An organization's Map Publishing settings were written: by a member, or by Mountaya
+         *     where the organization's agreement fixes a setting.
+         *
+         *     `data.object` is an `OrganizationSettingsEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.settings.update`, triggered by `patchOrganizationSettings` or
+         *       Mountaya's staff. Always: every accepted write replaces the settings and moves
+         *       their version, one that sends the settings already held included.
+         */
+        post: operations["webhookOrganizationSettingsUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.entitlements.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * What an organization holds changed.
+         * @description The capabilities or studio features an organization holds changed: its agreement
+         *     with Mountaya changed, or its Data API subscription started or ended, whoever
+         *     made the change that started or ended it and whenever Mountaya recorded it.
+         *
+         *     `data.object` is an `OrganizationEntitlementsEventObject`.
+         *     `data.previous_attributes` carries the former value of each of `capabilities` and
+         *     `studio_entitlements` that changed.
+         *
+         *     Recorded by:
+         *     - `organization.entitlements.update`, triggered by Mountaya's staff, the payment
+         *       provider's report, a daily or weekly check, or a member's change to the
+         *       organization's billing. When what the organization holds changes. A
+         *       recomputation that finds it unchanged records nothing.
+         */
+        post: operations["webhookOrganizationEntitlementsUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.subscription.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A Data API subscription was opened.
+         * @description An organization's Data API subscription was opened: by its first card, or by
+         *     `postOrganizationBillingSubscription`.
+         *
+         *     `data.object` is an `OrganizationSubscriptionEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.subscription.run`, triggered by
+         *       `postOrganizationBillingSubscription`. When the organization held none and one is
+         *       opened.
+         *     - `organization.billing.subscription.sync`, triggered by the payment provider's
+         *       report. When the report is of a subscription the organization did not hold.
+         *     - `organization.billing.payment_method.attach`, triggered by
+         *       `postOrganizationBillingPaymentMethod`. When the first card opens the
+         *       organization's Data API subscription.
+         */
+        post: operations["webhookOrganizationBillingSubscriptionCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.subscription.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A Data API subscription changed.
+         * @description An organization's Data API subscription changed: an end was scheduled or taken back,
+         *     its status moved, or a new period began.
+         *
+         *     `data.object` is an `OrganizationSubscriptionEventObject`.
+         *     `data.previous_attributes` carries the former value of each of `status`,
+         *     `cancel_at_period_end` and `current_period_end_at` that changed.
+         *
+         *     Recorded by:
+         *     - `organization.billing.subscription.run`, triggered by
+         *       `postOrganizationBillingSubscription`. When an end scheduled for the subscription
+         *       is taken back.
+         *     - `organization.billing.subscription.cancel`, triggered by
+         *       `deleteOrganizationBillingSubscription`. When an end is scheduled, with
+         *       `cancel_at_period_end` true. The end itself is
+         *       `organization.billing.subscription.canceled`, recorded when the period closes.
+         *     - `organization.billing.subscription.sync`, triggered by the payment provider's
+         *       report. When its status, its scheduled end or its period changes.
+         */
+        post: operations["webhookOrganizationBillingSubscriptionUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.subscription.paused": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A Data API subscription was paused.
+         * @description Collection on an organization's Data API subscription was paused.
+         *
+         *     `data.object` is an `OrganizationSubscriptionEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.subscription.sync`, triggered by the payment provider's
+         *       report. When collection on it is paused.
+         */
+        post: operations["webhookOrganizationBillingSubscriptionPaused"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.subscription.resumed": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A Data API subscription was resumed.
+         * @description Collection on an organization's paused Data API subscription was resumed.
+         *
+         *     `data.object` is an `OrganizationSubscriptionEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.subscription.sync`, triggered by the payment provider's
+         *       report. When collection on it resumes.
+         */
+        post: operations["webhookOrganizationBillingSubscriptionResumed"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.subscription.canceled": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A Data API subscription ended.
+         * @description An organization's Data API subscription ended, at the end of its period or because
+         *     it could not be paid.
+         *
+         *     `data.object` is an `OrganizationSubscriptionEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.subscription.sync`, triggered by the payment provider's
+         *       report. When it ends.
+         */
+        post: operations["webhookOrganizationBillingSubscriptionCanceled"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.invoice.paid": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invoice was paid.
+         * @description An invoice addressed to the organization was paid.
+         *
+         *     `data.object` is an `InvoiceEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.invoice.record`, triggered by the payment provider's report.
+         *       When the invoice is paid.
+         */
+        post: operations["webhookOrganizationBillingInvoicePaid"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.invoice.payment_failed": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invoice's payment failed.
+         * @description A payment of an invoice addressed to the organization failed. The payment provider
+         *     tries again on its own schedule.
+         *
+         *     `data.object` is an `InvoiceEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.invoice.record`, triggered by the payment provider's report.
+         *       When a payment of it fails.
+         */
+        post: operations["webhookOrganizationBillingInvoicePaymentFailed"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.invoice.payment_action_required": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An invoice's payment needs the payer's action.
+         * @description A payment of an invoice addressed to the organization needs the payer to confirm it,
+         *     as a card's own authentication asks.
+         *
+         *     `data.object` is an `InvoiceEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.invoice.record`, triggered by the payment provider's report.
+         *       When a payment of it waits for the payer to confirm it.
+         */
+        post: operations["webhookOrganizationBillingInvoicePaymentActionRequired"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.payment_method.attached": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A payment method was saved.
+         * @description A payment method was saved to the organization. It is recorded once for the
+         *     payment method, whatever became of the request that saved it: one saved and not
+         *     made the default, because the organization's Data API subscription could not be
+         *     opened on it, is recorded too.
+         *
+         *     `data.object` is an `PaymentMethodEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.payment_method.attach`, triggered by
+         *       `postOrganizationBillingPaymentMethod`. Once for each payment method saved,
+         *       whether or not it becomes the one the organization is charged on: `is_default`
+         *       says whether it was when the event was recorded.
+         */
+        post: operations["webhookOrganizationBillingPaymentMethodAttached"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.payment_method.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A payment method became, or stopped being, the default.
+         * @description Which payment method the organization is charged on changed: one records it for the
+         *     new default and one for the former.
+         *
+         *     `data.object` is an `PaymentMethodEventObject`. `data.previous_attributes` carries
+         *     the former `is_default`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.payment_method.attach`, triggered by
+         *       `postOrganizationBillingPaymentMethod`. When the payment method saved becomes
+         *       the one the organization is charged on: once for it and once for the former
+         *       default.
+         *     - `organization.billing.payment_method.set_default`, triggered by
+         *       `postOrganizationBillingPaymentMethodSetDefault`. When the default changes: once
+         *       for the new default and once for the former one.
+         */
+        post: operations["webhookOrganizationBillingPaymentMethodUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.payment_method.detached": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A payment method was removed.
+         * @description A payment method was removed from the organization.
+         *
+         *     `data.object` is an `PaymentMethodEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.payment_method.detach`, triggered by
+         *       `deleteOrganizationBillingPaymentMethod`. Always.
+         */
+        post: operations["webhookOrganizationBillingPaymentMethodDetached"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.billing.info.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * An organization's billing information changed.
+         * @description What the organization's invoices are addressed to was written.
+         *
+         *     `data.object` is an `BillingInfoEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.billing.info.update`, triggered by `patchOrganizationBillingInfo`.
+         *       When the request names at least one part of the billing information, each named
+         *       in `fields`. A request naming none writes nothing and records nothing.
+         *     - `organization.billing.payment_method.attach`, triggered by
+         *       `postOrganizationBillingPaymentMethod`. When the organization's billing
+         *       information held no address and the payment method's is copied to it, with
+         *       `fields` naming `address`.
+         */
+        post: operations["webhookOrganizationBillingInfoUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.created": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint was created.
+         * @description A webhook endpoint was created.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.create`, triggered by
+         *       `postOrganizationWebhookEndpoint` or a change made in Mountaya's web application.
+         *       Always.
+         */
+        post: operations["webhookOrganizationWebhookEndpointCreated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.updated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint changed.
+         * @description A webhook endpoint's URL, description or event types were written.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`. `data.previous_attributes` carries
+         *     the former `host` when the URL moved to another host: a URL changed on the same
+         *     host carries none, since the URL itself is never carried.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.update`, triggered by
+         *       `patchOrganizationWebhookEndpoint` or a change made in Mountaya's web application.
+         *       When its URL, description or event types are written.
+         */
+        post: operations["webhookOrganizationWebhookEndpointUpdated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.deleted": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint was deleted.
+         * @description A webhook endpoint was deleted, and nothing is delivered to it from then on.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.delete`, triggered by
+         *       `deleteOrganizationWebhookEndpoint` or a change made in Mountaya's web
+         *       application. Always.
+         */
+        post: operations["webhookOrganizationWebhookEndpointDeleted"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.enabled": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint was enabled.
+         * @description A disabled webhook endpoint was enabled again.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.update`, triggered by
+         *       `patchOrganizationWebhookEndpoint` or a change made in Mountaya's web application.
+         *       When a disabled endpoint is enabled.
+         */
+        post: operations["webhookOrganizationWebhookEndpointEnabled"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.disabled": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint was disabled.
+         * @description A webhook endpoint was disabled: by a member, or by Mountaya after 72 hours of
+         *     failed deliveries. `disabled_reason` says which.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.update`, triggered by
+         *       `patchOrganizationWebhookEndpoint` or a change made in Mountaya's web application.
+         *       When an enabled endpoint is disabled, with `disabled_reason` `requested`.
+         *     - `organization.webhook_endpoint.monitor`, triggered by a schedule that runs every
+         *       hour. When every delivery to an endpoint has failed for 72 hours, with
+         *       `disabled_reason` `failing`.
+         */
+        post: operations["webhookOrganizationWebhookEndpointDisabled"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.failing": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint has failed for 24 hours.
+         * @description Every delivery to a webhook endpoint has failed for 24 hours. Mountaya disables it
+         *     at 72 hours unless one succeeds.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`. The event is a signal about the
+         *     endpoint's deliveries, not a change of the endpoint: it carries the endpoint's
+         *     `version` as it is, which it does not move, so it is read for `failing_since` and
+         *     ordered by `created_at`, never applied as a newer state of the endpoint.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.monitor`, triggered by a schedule that runs every
+         *       hour. When every delivery to an endpoint has failed for 24 hours.
+         */
+        post: operations["webhookOrganizationWebhookEndpointFailing"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.recovered": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint reported failing succeeded again.
+         * @description A delivery succeeded to a webhook endpoint whose run of failed deliveries was
+         *     reported with `organization.webhook_endpoint.failing`: the run is over, and
+         *     `failing_since` is null again. A run that ends before it was reported records
+         *     nothing.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`. The event is a signal about the
+         *     endpoint's deliveries, not a change of the endpoint: it carries the endpoint's
+         *     `version` as it is, which it does not move, so it is read for `failing_since` and
+         *     ordered by `created_at`, never applied as a newer state of the endpoint.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.monitor`, triggered by a schedule that runs every
+         *       hour, or by Mountaya itself, as each delivery attempt is recorded. When a delivery
+         *       succeeds to an endpoint whose run of failed deliveries was reported failing.
+         */
+        post: operations["webhookOrganizationWebhookEndpointRecovered"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+    "organization.webhook_endpoint.secret_rotated": {
+        parameters: {
+            query?: undefined;
+            header?: undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        get?: undefined;
+        put?: undefined;
+        /**
+         * A webhook endpoint's secret was rotated.
+         * @description A webhook endpoint's signing secret was replaced, signed in to Mountaya's web
+         *     application. Both secrets sign deliveries for up to 7 days.
+         *
+         *     `data.object` is an `WebhookEndpointEventObject`.
+         *
+         *     Recorded by:
+         *     - `organization.webhook_endpoint.secret.rotate`, triggered by a change made in
+         *       Mountaya's web application. Always.
+         */
+        post: operations["webhookOrganizationWebhookEndpointSecretRotated"];
+        delete?: undefined;
+        options?: undefined;
+        head?: undefined;
+        patch?: undefined;
+        trace?: undefined;
+    };
+}
 export interface components {
     schemas: {
         /**
@@ -7665,7 +10502,8 @@ export interface components {
             /**
              * @description A non-sensitive fragment of the configured credential, the last four
              *     characters of the provider key, shown so an admin can recognize the key
-             *     without revealing it.
+             *     without revealing it. Empty for a key shorter than 12 characters, of which
+             *     four would be too large a part.
              */
             credential_hint: string;
             /**
@@ -8234,7 +11072,9 @@ export interface components {
              *     least 2 once leading and trailing whitespace is trimmed. Refused with a
              *     `409` when another collection in the organization already carries it.
              *     Names are compared exactly after trimming, case included, so `Alps` and
-             *     `alps` are two different names.
+             *     `alps` are two different names. A name is one line: a tab, a line break or
+             *     a line separator between two of its characters is a `400`, and one at
+             *     either end is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -8322,7 +11162,9 @@ export interface components {
              *     trimmed; refused with a `409` when another collection in the organization
              *     already carries it. Names are compared exactly after trimming, case
              *     included, so `Alps` and `alps` are two different names. Sending its
-             *     current name again is not a conflict.
+             *     current name again is not a conflict. A name is one line: a tab, a line
+             *     break or a line separator between two of its characters is a `400`, and
+             *     one at either end is trimmed with the whitespace there.
              */
             name?: string | undefined;
         };
@@ -10054,7 +12896,9 @@ export interface components {
              *     once leading and trailing whitespace is trimmed. Refused with a `409` when
              *     another zone in the organization already carries it. Names are compared
              *     exactly after trimming, case included, so `Alps` and `alps` are two
-             *     different names.
+             *     different names. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -10391,7 +13235,10 @@ export interface components {
              *     nullable: omit it to keep the current name. Refused with a `409` when
              *     another zone in the organization already carries it; names are compared
              *     exactly after trimming, case included, so `Alps` and `alps` are two
-             *     different names. Sending its current name again is not a conflict.
+             *     different names. Sending its current name again is not a conflict. A name
+             *     is one line: a tab, a line break or a line separator between two of its
+             *     characters is a `400`, and one at either end is trimmed with the
+             *     whitespace there.
              */
             name?: string | undefined;
             /**
@@ -10766,10 +13613,18 @@ export interface components {
              *     accepts either in the `frame-ancestors` policy that names the sites
              *     allowed to frame a page.
              *
-             *     Bounded because this list is walked on every publishable-key request: an
-             *     unbounded allowlist is per-request work an organization could grant itself
-             *     once and pay for forever. Thirty origins is well past what a publisher
-             *     with several sites needs, and an entry is a host name rather than a URL.
+             *     It holds as many entries as the organization's agreement allows, 1 by
+             *     default: the `allowed-domains` limit, which an agreement may raise, lower
+             *     or make unlimited. A write that would leave more entries than that limit,
+             *     and more than the list holds now, is a `429` coded `LIMIT_REACHED` at
+             *     `allowed-domains`, and nothing is changed. A list holding more than a
+             *     lowered limit is kept as it is: its entries may be edited or removed, and
+             *     none added until it holds fewer than the limit.
+             *
+             *     Apart from that limit, the list holds 100 entries at most, whatever the
+             *     agreement allows, since it is walked on every publishable-key request and
+             *     sent whole in the policy that names the sites allowed to frame the hosted
+             *     embed. More is a `400` naming the list.
              *
              *     Who sets it depends on how the organization is covered. On a self-serve
              *     organization, whose keys serve the Data API, it is its administrators',
@@ -11593,7 +14448,9 @@ export interface components {
              *     trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Refused with a `409` when another itinerary in the
              *     organization already carries it; names are compared exactly after
-             *     trimming, case included.
+             *     trimming, case included. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -11688,7 +14545,9 @@ export interface components {
              * @description Display name of the new itinerary, 2 to 30 characters as sent. Leading
              *     and trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Refused with a `409` when another itinerary in the
-             *     organization already carries it.
+             *     organization already carries it. A name is one line: a tab, a line break
+             *     or a line separator between two of its characters is a `400`, and one at
+             *     either end is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -11817,7 +14676,9 @@ export interface components {
              * @description Display name of the new itinerary, 2 to 30 characters as sent. Leading
              *     and trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Refused with a `409` when another itinerary in the
-             *     organization already carries it.
+             *     organization already carries it. A name is one line: a tab, a line break
+             *     or a line separator between two of its characters is a `400`, and one at
+             *     either end is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -11947,7 +14808,9 @@ export interface components {
             /**
              * @description Display name of the segment, 2 to 30 characters as sent. Leading and
              *     trailing whitespace is then trimmed, and what remains must still be at
-             *     least 2 characters.
+             *     least 2 characters. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -12008,7 +14871,9 @@ export interface components {
              * @description Display name of the waypoint, 2 to 30 characters as sent. Leading and
              *     trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Required when `mode` is `poi`; a `point` may omit it.
-             *     A `poi` sent without one is a `400` naming `name`.
+             *     A `poi` sent without one is a `400` naming `name`. A name is one line: a
+             *     tab, a line break or a line separator between two of its characters is a
+             *     `400`, and one at either end is trimmed with the whitespace there.
              */
             name?: string | undefined;
             /**
@@ -12807,7 +15672,9 @@ export interface components {
              *     least 2 characters. Omit to keep the current value. Refused with a `409`
              *     when another itinerary in the organization already carries it, names
              *     compared exactly after trimming, case included; sending its current name
-             *     again is not a conflict.
+             *     again is not a conflict. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name?: string | undefined;
         };
@@ -13989,7 +16856,9 @@ export interface components {
             /**
              * @description Display name of the organization: 2 to 30 characters as sent, and still
              *     at least 2 once leading and trailing whitespace is trimmed, which is the
-             *     form it is stored in.
+             *     form it is stored in. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -14198,7 +17067,9 @@ export interface components {
              * @description Display name of the organization: 2 to 30 characters as sent, and still
              *     at least 2 once leading and trailing whitespace is trimmed, which is the
              *     form it is stored in. Optional and not nullable: omit it to keep the
-             *     current name.
+             *     current name. A name is one line: a tab, a line break or a line separator
+             *     between two of its characters is a `400`, and one at either end is trimmed
+             *     with the whitespace there.
              */
             name?: string | undefined;
         };
@@ -14411,7 +17282,7 @@ export interface components {
          * @example seats
          * @enum {string}
          */
-        LimitKey: "pending-invitations" | "personal-itineraries" | "published-itineraries" | "published-zones" | "seats";
+        LimitKey: "allowed-domains" | "pending-invitations" | "personal-itineraries" | "published-itineraries" | "published-zones" | "seats" | "webhook-endpoints";
         /**
          * @description A feature of Map Studio a person may use in one organization, as
          *     `getMyOrganizations` answers it on each membership in
@@ -14534,7 +17405,9 @@ export interface components {
             /**
              * @description Display name of the publishable key: 2 to 30 characters as sent, and still
              *     at least 2 once leading and trailing whitespace is trimmed, which is the
-             *     form it is stored in.
+             *     form it is stored in. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -14626,7 +17499,9 @@ export interface components {
              * @description Display name of the publishable key. Omit to keep the current value.
              *     When sent, it is 2 to 30 characters as sent, and still at least 2 once
              *     leading and trailing whitespace is trimmed, which is the form it is
-             *     stored in.
+             *     stored in. A name is one line: a tab, a line break or a line separator
+             *     between two of its characters is a `400`, and one at either end is trimmed
+             *     with the whitespace there.
              */
             name?: string | undefined;
             /**
@@ -14808,6 +17683,13 @@ export interface components {
              */
             tax_id?: components["schemas"]["BillingInfoTaxIdParams"] | undefined;
         };
+        /**
+         * @description A part of an organization's billing information a change wrote: what its
+         *     invoices are addressed to.
+         * @example address
+         * @enum {string}
+         */
+        BillingInfoField: "name" | "email" | "address" | "tax-id";
         /**
          * @description The recurring interval a price bills on. It reads beside a catalog price's
          *     amount. Only recurring intervals appear: the catalog holds no one-time
@@ -15719,6 +18601,2616 @@ export interface components {
             requests: number;
         };
         /**
+         * @description An organization's AI provider configuration as a webhook event carries it: the
+         *     provider, the model, and the hint of the credential, which is never carried.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.ai_provider_config",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "provider": "anthropic",
+         *       "model": "claude-sonnet-5-5",
+         *       "credential_hint": "IjkL",
+         *       "version": 5
+         *     }
+         */
+        AiProviderConfigEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.ai_provider_config`: the family
+             *     of the event types that carry it, and what tells the members of
+             *     `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.ai_provider_config";
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the configuration belongs to.
+             */
+            organization_id: string;
+            /** @description The provider agent runs are routed through. */
+            provider: components["schemas"]["AiProvider"];
+            /** @description The provider's model agent runs use. */
+            model: string;
+            /**
+             * @description The last four characters of the stored credential, as
+             *     `getOrganizationAiProviderConfig` shows them, and empty for a credential shorter
+             *     than 12 characters, of which four would be too large a part.
+             */
+            credential_hint: string;
+            /**
+             * Format: int64
+             * @description The configuration's version once this change was made. It climbs with every change
+             *     a read of the configuration shows, so of two events about one configuration the
+             *     one carrying the higher `version` is the later state: events are not delivered in
+             *     order. A delete is the configuration's last version change:
+             *     `organization.ai_provider_config.deleted` carries a version past every one the
+             *     configuration held, and below the one a configuration created afterwards starts
+             *     at, so an event that arrives after the delete is never mistaken for the later
+             *     state.
+             */
+            version: number;
+        };
+        /**
+         * @description An organization's billing information as a webhook event carries it: whose it is, and
+         *     which of its parts the change wrote. What invoices are addressed to is never carried:
+         *     `getOrganizationBillingInfo` reads it.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.billing.info",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "fields": [
+         *         "address",
+         *         "tax-id"
+         *       ]
+         *     }
+         */
+        BillingInfoEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.billing.info`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.billing.info";
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the billing information belongs to.
+             */
+            organization_id: string;
+            /**
+             * @description The parts of the billing information the change wrote, each once. A part
+             *     written with the value it already held is listed too.
+             */
+            fields: [
+                components["schemas"]["BillingInfoField"],
+                ...components["schemas"]["BillingInfoField"][]
+            ];
+        };
+        /**
+         * @description A collection as a webhook event carries it: its identifiers, its name and description,
+         *     whether it is private, and its version. `getCollection` reads the itineraries and
+         *     zones it holds.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "collection",
+         *       "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "name": "Summer huts",
+         *       "description": "Hut to hut routes for the summer season",
+         *       "is_private": false,
+         *       "version": 12,
+         *       "created_by": {
+         *         "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+         *       },
+         *       "created_at": "2026-05-02T10:14:51Z",
+         *       "updated_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        CollectionEventObject: {
+            /**
+             * @description The kind of object this is, always `collection`: the family of the event types
+             *     that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "collection";
+            /**
+             * Format: uuid
+             * @description Identifier of the collection.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the collection belongs to.
+             */
+            organization_id: string;
+            /** @description The collection's name. */
+            name: string;
+            /** @description The collection's description, null when it has none. */
+            description: string | null;
+            /** @description Whether the collection is private to the organization. */
+            is_private: boolean;
+            /**
+             * Format: int64
+             * @description The collection's version once this change was made. It climbs with every change a
+             *     read of the collection shows, so of two events about one collection the one
+             *     carrying the higher `version` is the later state: events are not delivered in
+             *     order. A delete is the collection's last version change: `collection.deleted`
+             *     carries the version one past the last the collection held, so an event about it
+             *     that arrives after its delete is never the later state.
+             */
+            version: number;
+            /** @description The user who created the collection. */
+            created_by: components["schemas"]["RelationToUser"];
+            /**
+             * Format: date-time
+             * @description When the collection was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the collection last changed.
+             */
+            updated_at: Date;
+        };
+        /**
+         * @description An itinerary's place in a collection: which collection, which itinerary, and where it
+         *     sits. `getCollection` reads the order of the whole.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "collection.itinerary",
+         *       "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+         *       "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+         *       "position": 3,
+         *       "collection_version": 13
+         *     }
+         */
+        CollectionItineraryEventObject: {
+            /**
+             * @description The kind of object this is, always `collection.itinerary`: the family of the event
+             *     types that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "collection.itinerary";
+            /**
+             * Format: uuid
+             * @description Identifier of the collection.
+             */
+            collection_id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary.
+             */
+            itinerary_id: string;
+            /**
+             * Format: int32
+             * @description Where the itinerary sits in the collection once this change was made, counted from
+             *     0. Absent on `collection.itinerary.removed`. A move shifts the itineraries between
+             *     its two positions, which record no event of their own.
+             */
+            position?: number | undefined;
+            /**
+             * Format: int64
+             * @description The collection's `version` once this change was made, which every change to what
+             *     it holds moves. Of two events about one collection, the one carrying the higher
+             *     figure is the later state.
+             */
+            collection_version: number;
+        };
+        /**
+         * @description A collection's share link as a webhook event carries it: the collection it opens and
+         *     when its token was minted. The token itself is never carried: `getCollectionShareLink`
+         *     reads it.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "collection.share_link",
+         *       "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+         *       "created_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        CollectionShareLinkEventObject: {
+            /**
+             * @description The kind of object this is, always `collection.share_link`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "collection.share_link";
+            /**
+             * Format: uuid
+             * @description Identifier of the collection the link opens.
+             */
+            collection_id: string;
+            /**
+             * Format: date-time
+             * @description When the link's token was minted: when the link was created, or last rotated.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description A zone's membership of a collection: which collection and which zone.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "collection.zone",
+         *       "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+         *       "zone_id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+         *       "collection_version": 14
+         *     }
+         */
+        CollectionZoneEventObject: {
+            /**
+             * @description The kind of object this is, always `collection.zone`: the family of the event
+             *     types that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "collection.zone";
+            /**
+             * Format: uuid
+             * @description Identifier of the collection.
+             */
+            collection_id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the zone.
+             */
+            zone_id: string;
+            /**
+             * Format: int64
+             * @description The collection's `version` once this change was made, which every change to what
+             *     it holds moves. Of two events about one collection, the one carrying the higher
+             *     figure is the later state.
+             */
+            collection_version: number;
+        };
+        /**
+         * @description An invoice as a webhook event carries it: its identifier, its status and its amounts.
+         *     The links to the invoice's page and document are never carried:
+         *     `getOrganizationBillingInvoices` lists them.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.billing.invoice",
+         *       "id": "in_1QeX4bLmT2c9vR0a",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "status": "paid",
+         *       "total": 4900,
+         *       "amount_due": 0,
+         *       "currency": "eur",
+         *       "created_at": "2026-11-01T00:04:12Z"
+         *     }
+         */
+        InvoiceEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.billing.invoice`: the family of
+             *     the event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.billing.invoice";
+            /** @description Identifier of the invoice, as the payment provider issues it. It is not a UUID. */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the invoice is addressed to.
+             */
+            organization_id: string;
+            /** @description The invoice's status once this change was made. */
+            status: components["schemas"]["InvoiceStatus"];
+            /**
+             * Format: int64
+             * @description The invoice's total, in the currency's minor unit.
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description What is left to pay, in the currency's minor unit.
+             */
+            amount_due: number;
+            /** @description The invoice's currency, a lowercase ISO 4217 code. */
+            currency: string;
+            /**
+             * Format: date-time
+             * @description When the invoice was raised.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description An itinerary as a webhook event carries it: its identifiers, its name and description,
+         *     its status, whether it is private, and its version. Its segments, waypoints and
+         *     geometry are never carried: `getItinerary` reads them.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "itinerary",
+         *       "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "activity_id": "2a7d1e4c-8b90-4f35-a6c2-9e1b5d3f7a08",
+         *       "name": "Tour du Mont Blanc",
+         *       "description": "Eleven days around the massif, hut to hut",
+         *       "status": "draft",
+         *       "is_private": false,
+         *       "version": 31,
+         *       "created_by": {
+         *         "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+         *       },
+         *       "created_at": "2026-07-04T09:12:41Z",
+         *       "updated_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        ItineraryEventObject: {
+            /**
+             * @description The kind of object this is, always `itinerary`: the family of the event types that
+             *     carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "itinerary";
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the itinerary belongs to.
+             */
+            organization_id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary's activity, in the catalog `getActivities` lists.
+             */
+            activity_id: string;
+            /** @description The itinerary's name. */
+            name: string;
+            /** @description The itinerary's description, null when it has none. */
+            description: string | null;
+            /** @description Whether the itinerary has a live publication once this change was made. */
+            status: components["schemas"]["ItineraryStatus"];
+            /** @description Whether the itinerary is private to the organization. */
+            is_private: boolean;
+            /**
+             * Format: int64
+             * @description The itinerary's version once this change was made. It climbs with every change a
+             *     read of the itinerary shows, so of two events about one itinerary the one carrying
+             *     the higher `version` is the later state: events are not delivered in order. A
+             *     delete is the itinerary's last version change: `itinerary.deleted` carries the
+             *     version one past the last the itinerary held, so an event about it that arrives
+             *     after its delete is never the later state.
+             */
+            version: number;
+            /** @description How the itinerary came to be. Present on `itinerary.created` alone. */
+            origin?: components["schemas"]["ItineraryOrigin"] | undefined;
+            /** @description The user who created the itinerary. */
+            created_by: components["schemas"]["RelationToUser"];
+            /**
+             * Format: date-time
+             * @description When the itinerary was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the itinerary last changed.
+             */
+            updated_at: Date;
+        };
+        /**
+         * @description A segment as a webhook event carries it: its identifiers, its name and how it is
+         *     drawn. Its geometry and figures are never carried, and neither is its place in the
+         *     chain: an insert, a removal at the head, a merge or a split renumbers the segments
+         *     after it, which record no event of their own. `getItinerary` reads the whole chain.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "itinerary.segment",
+         *       "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+         *       "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+         *       "name": "Col de Balme",
+         *       "mode": "directions",
+         *       "itinerary_version": 32,
+         *       "created_at": "2026-07-04T09:20:05Z"
+         *     }
+         */
+        ItinerarySegmentEventObject: {
+            /**
+             * @description The kind of object this is, always `itinerary.segment`: the family of the event
+             *     types that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "itinerary.segment";
+            /**
+             * Format: uuid
+             * @description Identifier of the segment.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary the segment belongs to.
+             */
+            itinerary_id: string;
+            /** @description The segment's name. */
+            name: string;
+            /** @description How the segment is drawn once this change was made. */
+            mode: components["schemas"]["SegmentMode"];
+            /**
+             * Format: int64
+             * @description The itinerary's `version` once this change was made, which every change to its
+             *     segments, segment groups and waypoints moves. Of two events about one itinerary,
+             *     the one carrying the higher figure is the later state.
+             */
+            itinerary_version: number;
+            /**
+             * Format: date-time
+             * @description When the segment was created.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description A segment group as a webhook event carries it: its identifiers, its name and its
+         *     colour. Which segments it holds is not carried: `getItinerary` reads it.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "itinerary.segment_group",
+         *       "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34",
+         *       "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+         *       "name": "Day 3",
+         *       "color": "#3b82f6",
+         *       "itinerary_version": 33,
+         *       "created_at": "2026-07-05T07:41:18Z"
+         *     }
+         */
+        ItinerarySegmentGroupEventObject: {
+            /**
+             * @description The kind of object this is, always `itinerary.segment_group`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "itinerary.segment_group";
+            /**
+             * Format: uuid
+             * @description Identifier of the segment group.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary the group belongs to.
+             */
+            itinerary_id: string;
+            /** @description The segment group's name. */
+            name: string;
+            /** @description The group's colour, six lowercase hexadecimal digits after `#`. */
+            color: string;
+            /**
+             * Format: int64
+             * @description The itinerary's `version` once this change was made, which every change to its
+             *     segments, segment groups and waypoints moves. Of two events about one itinerary,
+             *     the one carrying the higher figure is the later state.
+             */
+            itinerary_version: number;
+            /**
+             * Format: date-time
+             * @description When the group was created.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description An itinerary's share link as a webhook event carries it: the itinerary it opens and
+         *     when its token was minted. The token itself is never carried: `getItineraryShareLink`
+         *     reads it.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "itinerary.share_link",
+         *       "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+         *       "created_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        ItineraryShareLinkEventObject: {
+            /**
+             * @description The kind of object this is, always `itinerary.share_link`: the family of the event
+             *     types that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "itinerary.share_link";
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary the link opens.
+             */
+            itinerary_id: string;
+            /**
+             * Format: date-time
+             * @description When the link's token was minted: when the link was created, or last rotated.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description A waypoint as a webhook event carries it: its identifiers, its name and its mode. Its
+         *     location and content are never carried: `getItinerary` reads them.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "itinerary.waypoint",
+         *       "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52",
+         *       "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+         *       "name": "Refuge du Lac Blanc",
+         *       "mode": "point",
+         *       "itinerary_version": 34,
+         *       "created_at": "2026-07-05T08:02:44Z"
+         *     }
+         */
+        ItineraryWaypointEventObject: {
+            /**
+             * @description The kind of object this is, always `itinerary.waypoint`: the family of the event
+             *     types that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "itinerary.waypoint";
+            /**
+             * Format: uuid
+             * @description Identifier of the waypoint.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the itinerary the waypoint belongs to.
+             */
+            itinerary_id: string;
+            /** @description The waypoint's name, null on one that carries none. */
+            name: string | null;
+            /** @description What kind of waypoint it is. */
+            mode: components["schemas"]["WaypointMode"];
+            /**
+             * Format: int64
+             * @description The itinerary's `version` once this change was made, which every change to its
+             *     segments, segment groups and waypoints moves. Of two events about one itinerary,
+             *     the one carrying the higher figure is the later state.
+             */
+            itinerary_version: number;
+            /**
+             * Format: date-time
+             * @description When the waypoint was created.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description What an organization holds, as a webhook event carries it: its capabilities and the
+         *     studio features its agreement grants.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.entitlements",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "capabilities": [
+         *         "data",
+         *         "publishing",
+         *         "studio-online"
+         *       ],
+         *       "studio_entitlements": [
+         *         "context-menu-insights",
+         *         "copilot",
+         *         "embed",
+         *         "map-overlays",
+         *         "map-pois",
+         *         "profile-insights",
+         *         "publish",
+         *         "video-export",
+         *         "video-organization-modes"
+         *       ]
+         *     }
+         */
+        OrganizationEntitlementsEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.entitlements`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.entitlements";
+            /**
+             * Format: uuid
+             * @description Identifier of the organization.
+             */
+            organization_id: string;
+            /** @description The capabilities the organization holds once this change was made. */
+            capabilities: components["schemas"]["Capability"][];
+            /** @description The studio features the organization's agreement grants once this change was made. */
+            studio_entitlements: components["schemas"]["StudioEntitlement"][];
+        };
+        /**
+         * @description An organization as a webhook event carries it: its identifier, its name and its
+         *     version. `getOrganization` reads the rest.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization",
+         *       "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "name": "Alpine Guides",
+         *       "version": 4,
+         *       "created_at": "2026-02-03T08:41:27Z",
+         *       "updated_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        OrganizationEventObject: {
+            /**
+             * @description The kind of object this is, always `organization`: the family of the event types
+             *     that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization";
+            /**
+             * Format: uuid
+             * @description Identifier of the organization.
+             */
+            id: string;
+            /** @description The organization's name. */
+            name: string;
+            /**
+             * Format: int64
+             * @description The organization's version once this change was made. It climbs with every change
+             *     a read of the organization shows, so of two events about one organization the one
+             *     carrying the higher `version` is the later state: events are not delivered in
+             *     order.
+             */
+            version: number;
+            /**
+             * Format: date-time
+             * @description When the organization was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the organization's own fields last changed.
+             */
+            updated_at: Date;
+        };
+        /**
+         * @description An invitation as a webhook event carries it: the address it names, the role it grants,
+         *     who made it and when it lapses. It is the invitation as it stood when the change was
+         *     made, so the one an `organization.invitation.accepted` carries is consumed by then.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.invitation",
+         *       "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+         *       "email": "camille@example.com",
+         *       "role": "contributor",
+         *       "invited_by": {
+         *         "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+         *       },
+         *       "created_at": "2026-10-20T09:12:44Z",
+         *       "expires_at": "2026-11-19T09:12:44Z"
+         *     }
+         */
+        OrganizationInvitationEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.invitation`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.invitation";
+            /**
+             * Format: uuid
+             * @description Identifier of the invitation.
+             */
+            id: string;
+            /**
+             * Format: email
+             * @description The address invited, trimmed and lowercased.
+             */
+            email: string;
+            /** @description The role the person holds once they accept. */
+            role: components["schemas"]["AssignableOrganizationRole"];
+            /** @description The member who made the invitation. */
+            invited_by: components["schemas"]["RelationToUser"];
+            /**
+             * Format: date-time
+             * @description When the invitation was made.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the invitation lapses unanswered, thirty days after it was made.
+             */
+            expires_at: Date;
+        };
+        /**
+         * @description A membership as a webhook event carries it: the member's account and the role they
+         *     hold. The member's address and name are not carried: `getOrganizationMembers` lists
+         *     them while they are a member.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.member",
+         *       "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *       "role": "contributor",
+         *       "joined_at": "2026-03-11T14:02:09Z"
+         *     }
+         */
+        OrganizationMemberEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.member`: the family of the event
+             *     types that carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.member";
+            /**
+             * Format: uuid
+             * @description Identifier of the member's account, the `user_id` that names them on
+             *     `patchOrganizationMember` and `deleteOrganizationMember`.
+             */
+            user_id: string;
+            /** @description The role the member holds once this change was made, or held when they left. */
+            role: components["schemas"]["OrganizationRole"];
+            /**
+             * Format: date-time
+             * @description When the member joined the organization.
+             */
+            joined_at: Date;
+            /** @description Why the membership ended. Present on `organization.member.deleted` alone. */
+            reason?: components["schemas"]["OrganizationMemberDeletionReason"] | undefined;
+        };
+        /**
+         * @description An organization's Map Publishing settings as a webhook event carries them: whose they
+         *     are, and their version. `getOrganizationSettings` reads the settings themselves.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.settings",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "version": 9
+         *     }
+         */
+        OrganizationSettingsEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.settings`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.settings";
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the settings belong to.
+             */
+            organization_id: string;
+            /**
+             * Format: int64
+             * @description The settings's version once this change was made. It climbs with every change a
+             *     read of the settings shows, so of two events about one settings the one carrying
+             *     the higher `version` is the later state: events are not delivered in order.
+             */
+            version: number;
+        };
+        /**
+         * @description An organization's Data API subscription as a webhook event carries it: its
+         *     identifier, its status, whether it is paused, and when its period ends.
+         *     `getOrganizationBillingSubscription` reads its items and discount.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.billing.subscription",
+         *       "id": "sub_1QeX2aLmT2c9vR0c",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "status": "active",
+         *       "paused": false,
+         *       "cancel_at_period_end": false,
+         *       "current_period_end_at": "2026-12-01T00:00:00Z"
+         *     }
+         */
+        OrganizationSubscriptionEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.billing.subscription`: the family
+             *     of the event types that carry it, and what tells the members of
+             *     `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.billing.subscription";
+            /**
+             * @description Identifier of the subscription, the payment provider's `sub_` identifier. It is
+             *     not a UUID. An organization holds one Data API subscription at a time, and one
+             *     opened after another ended carries another identifier: the events of one
+             *     subscription share it.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the subscription belongs to.
+             */
+            organization_id: string;
+            /** @description The subscription's status once this change was made. */
+            status: components["schemas"]["SubscriptionStatus"];
+            /** @description Whether collection on the subscription is paused. */
+            paused: boolean;
+            /** @description Whether the subscription ends when its current period does. */
+            cancel_at_period_end: boolean;
+            /**
+             * Format: date-time
+             * @description When the subscription's current period ends.
+             */
+            current_period_end_at: Date;
+        };
+        /**
+         * @description A payment method as a webhook event carries it: its identifier and whether it is the
+         *     one the organization is charged on. `getOrganizationBillingPaymentMethods` reads its
+         *     details.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.billing.payment_method",
+         *       "id": "pm_1QeX9kLmT2c9vR0b",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "is_default": true
+         *     }
+         */
+        PaymentMethodEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.billing.payment_method`: the
+             *     family of the event types that carry it, and what tells the members of
+             *     `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.billing.payment_method";
+            /**
+             * @description Identifier of the payment method, the payment provider's `pm_` identifier. It is
+             *     not a UUID.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the payment method belongs to.
+             */
+            organization_id: string;
+            /** @description Whether the organization is charged on it once this change was made. */
+            is_default: boolean;
+        };
+        /**
+         * @description A publishable key as a webhook event carries it: its identifiers, its name, its scopes
+         *     and the last four characters of its value. The value itself is never carried:
+         *     `getOrganizationPublishableKey` reads it.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.publishable_key",
+         *       "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "name": "Website embed",
+         *       "scopes": [
+         *         "publishing"
+         *       ],
+         *       "suffix": "2e5a",
+         *       "version": 3,
+         *       "created_at": "2026-02-03T11:45:02Z"
+         *     }
+         */
+        PublishableKeyEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.publishable_key`: the family of
+             *     the event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.publishable_key";
+            /**
+             * Format: uuid
+             * @description Identifier of the key.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the key belongs to.
+             */
+            organization_id: string;
+            /** @description The key's name. */
+            name: string;
+            /** @description The scopes the key carries once this change was made. */
+            scopes: components["schemas"]["PublishableKeyScope"][];
+            /** @description The last four characters of the key's value. */
+            suffix: string;
+            /**
+             * Format: int64
+             * @description The key's version once this change was made. It climbs with every change a read of
+             *     the key shows, so of two events about one key the one carrying the higher
+             *     `version` is the later state: events are not delivered in order.
+             */
+            version: number;
+            /**
+             * Format: date-time
+             * @description When the key was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the key was revoked. Present once it is.
+             */
+            revoked_at?: Date | undefined;
+        };
+        /**
+         * @description A secret key as a webhook event carries it: its identifiers, its name and the last
+         *     four characters of its value, which is never carried. Secret keys are made, renamed
+         *     and revoked signed in to Mountaya's web application, and this contract reads none.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.secret_key",
+         *       "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "name": "Session minting",
+         *       "suffix": "91c0",
+         *       "created_at": "2026-02-03T11:47:30Z"
+         *     }
+         */
+        SecretKeyEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.secret_key`: the family of the
+             *     event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.secret_key";
+            /**
+             * Format: uuid
+             * @description Identifier of the key.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the key belongs to.
+             */
+            organization_id: string;
+            /** @description The key's name. */
+            name: string;
+            /** @description The last four characters of the key's value. */
+            suffix: string;
+            /**
+             * Format: date-time
+             * @description When the key was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the key was revoked. Present once it is.
+             */
+            revoked_at?: Date | undefined;
+        };
+        /**
+         * @description How one attempt of a delivery ended.
+         * @example succeeded
+         * @enum {string}
+         */
+        WebhookAttemptOutcome: "succeeded" | "failed" | "canceled";
+        /**
+         * @description One delivery of a webhook event to one destination: one of the
+         *     organization's endpoints, or a notification email to one person. It
+         *     carries where it stands and its last attempt; `getOrganizationWebhookDelivery`
+         *     reads every attempt.
+         * @example {
+         *       "id": "019a8eee-07c2-7a1d-8f43-5b9e2c6d1a07",
+         *       "event_id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *       "event_type": "organization.member.updated",
+         *       "destination": "endpoint",
+         *       "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "trigger": "event",
+         *       "outcome": "retrying",
+         *       "attempt_count": 2,
+         *       "last_attempt_at": "2026-11-14T09:13:46Z",
+         *       "next_attempt_at": "2026-11-14T09:18:46Z",
+         *       "failure_kind": "http-status",
+         *       "failure_class": "receiver",
+         *       "response_status": 503,
+         *       "created_at": "2026-11-14T09:12:45Z"
+         *     }
+         */
+        WebhookDelivery: {
+            /**
+             * Format: uuid
+             * @description Identifier of the delivery.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the event delivered, which `getOrganizationWebhookEvent`
+             *     reads.
+             */
+            event_id: string;
+            /** @description The type of the event delivered. */
+            event_type: components["schemas"]["WebhookEventType"];
+            /** @description Where the delivery goes. */
+            destination: components["schemas"]["WebhookDestinationKind"];
+            /**
+             * Format: uuid
+             * @description Identifier of the endpoint, on a delivery to an endpoint.
+             */
+            webhook_endpoint_id?: string | undefined;
+            /** @description The person the email went to, on a notification email. */
+            recipient?: components["schemas"]["WebhookDeliveryRecipient"] | undefined;
+            /** @description Which notification the email was, on a notification email. */
+            notification?: components["schemas"]["NotificationType"] | undefined;
+            /** @description What started the delivery. */
+            trigger: components["schemas"]["WebhookDeliveryTriggerKind"];
+            /**
+             * Format: uuid
+             * @description Identifier of the resend, test or redelivery that started the delivery,
+             *     the `id` `postOrganizationWebhookDelivery` answered. Absent when the event
+             *     itself started it.
+             */
+            trigger_id?: string | undefined;
+            /** @description Where the delivery stands. */
+            outcome: components["schemas"]["WebhookDeliveryOutcome"];
+            /**
+             * Format: int32
+             * @description How many attempts were made, the canceled ones left out.
+             */
+            attempt_count: number;
+            /**
+             * Format: date-time
+             * @description When the last attempt was made. Absent before the first.
+             */
+            last_attempt_at?: Date | undefined;
+            /**
+             * Format: date-time
+             * @description When the next attempt is due, null when none is: the delivery succeeded,
+             *     was exhausted or canceled.
+             */
+            next_attempt_at: Date | null;
+            /** @description How the last attempt failed, present while that attempt is a failure. */
+            failure_kind?: components["schemas"]["WebhookFailureKind"] | undefined;
+            /** @description Whose the last attempt's failure is, present beside `failure_kind`. */
+            failure_class?: components["schemas"]["WebhookFailureClass"] | undefined;
+            /**
+             * Format: int32
+             * @description The HTTP status the endpoint answered the last attempt with, on a
+             *     delivery to an endpoint that answered at all.
+             */
+            response_status?: number | undefined;
+            /**
+             * Format: date-time
+             * @description When the delivery was started.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description One attempt of a delivery: when it was due and made, how it ended, and
+         *     what the endpoint answered. Nothing an attempt records names how Mountaya
+         *     made it.
+         * @example {
+         *       "attempt": 2,
+         *       "outcome": "failed",
+         *       "failure_kind": "http-status",
+         *       "failure_class": "receiver",
+         *       "scheduled_at": "2026-11-14T09:13:45Z",
+         *       "attempted_at": "2026-11-14T09:13:46Z",
+         *       "duration_ms": 212,
+         *       "response_status": 503,
+         *       "response_body": "Service Unavailable"
+         *     }
+         */
+        WebhookDeliveryAttempt: {
+            /**
+             * Format: int32
+             * @description Which attempt it is, from 1, the `Mountaya-Delivery-Attempt` it was
+             *     sent with.
+             */
+            attempt: number;
+            /** @description How the attempt ended. */
+            outcome: components["schemas"]["WebhookAttemptOutcome"];
+            /** @description How the attempt failed, present on a failed one. */
+            failure_kind?: components["schemas"]["WebhookFailureKind"] | undefined;
+            /** @description Whose the failure is, present on a failed attempt. */
+            failure_class?: components["schemas"]["WebhookFailureClass"] | undefined;
+            /**
+             * Format: date-time
+             * @description When the delivery schedule made the attempt due, a receiver's
+             *     `Retry-After` included.
+             */
+            scheduled_at: Date;
+            /**
+             * Format: date-time
+             * @description When the attempt was made, absent on one canceled before it was.
+             */
+            attempted_at?: Date | undefined;
+            /**
+             * Format: int32
+             * @description How long the endpoint took to answer, in milliseconds, on an attempt
+             *     that reached it.
+             */
+            duration_ms?: number | undefined;
+            /**
+             * Format: int32
+             * @description The HTTP status the endpoint answered, on an attempt it answered.
+             */
+            response_status?: number | undefined;
+            /**
+             * @description The first 2 KiB of the endpoint's answer, as it sent them, on an attempt
+             *     it answered with a body. A notification email's attempt carries none.
+             */
+            response_body?: string | undefined;
+        };
+        /**
+         * @description What to deliver to one of the organization's endpoints, beside
+         *     `webhook_endpoint_id`: exactly one of `event_id`, a resend of one event;
+         *     `test`, a test event; or `since`, a redelivery of every event the endpoint
+         *     was sent from an instant on. None of them, or more than one, is a `400`.
+         * @example {
+         *       "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "event_id": "019a8eed-e1ad-7753-b049-b0e20d79577a"
+         *     }
+         */
+        WebhookDeliveryCreateParams: {
+            /**
+             * Format: uuid
+             * @description Identifier of the endpoint to deliver to. A disabled one is a `409`:
+             *     enable it first.
+             */
+            webhook_endpoint_id: string;
+            /**
+             * Format: uuid
+             * @description A resend: the event to deliver again, recorded in the last 30 days,
+             *     whether or not the endpoint was sent it the first time or its
+             *     `enabled_events` names its type. It starts one delivery, its own
+             *     attempts on the delivery schedule.
+             */
+            event_id?: string | undefined;
+            /** @description A test: a test event of the type named, delivered once without retries. */
+            test?: components["schemas"]["WebhookDeliveryTestParams"] | undefined;
+            /**
+             * Format: date-time
+             * @description A redelivery: every event recorded from this instant on, at most 30 days
+             *     ago, whose type the endpoint's `enabled_events` names, delivered again
+             *     oldest first at a paced rate, each its own delivery carrying the
+             *     redelivery's `trigger_id`. An instant further back, or one still to
+             *     come, is a `400` naming it.
+             */
+            since?: Date | undefined;
+        };
+        /**
+         * @description Where a delivery stands.
+         * @example pending
+         * @enum {string}
+         */
+        WebhookDeliveryOutcome: "pending" | "retrying" | "succeeded" | "exhausted" | "canceled";
+        /**
+         * @description The person a notification email was sent to. It names who received the
+         *     email and never what it said: the content of a notification is not kept.
+         *     A member is named by their account, and `email` is the address that account
+         *     holds when the delivery is read, answered only while the account is still a
+         *     member of the organization: an address is never kept beyond the account it
+         *     belongs to, and never answered once that person has left. An invitation's
+         *     address, which the organization typed, is kept with the delivery. Either way
+         *     at least one of the two is present.
+         * @example {
+         *       "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *       "email": "camille@example.com"
+         *     }
+         */
+        WebhookDeliveryRecipient: {
+            /**
+             * Format: uuid
+             * @description Identifier of the recipient's account. Absent for an invitation, which
+             *     is sent to the address invited whatever account it belongs to, so the
+             *     delivery never tells whether one does.
+             */
+            user_id?: string | undefined;
+            /**
+             * Format: email
+             * @description The address of the invitation the email was sent for, or the address the
+             *     recipient's account holds when the delivery is read. Absent beside a
+             *     `user_id` when that account has left the organization or been deleted,
+             *     or when its address could not be read just then: the delivery is
+             *     answered all the same, and a later read may carry it.
+             */
+            email?: string | undefined;
+        };
+        /**
+         * @description A test event to send an endpoint.
+         * @example {
+         *       "type": "organization.member.updated"
+         *     }
+         */
+        WebhookDeliveryTestParams: {
+            /**
+             * @description The type of the test event. Its payload is the example this contract
+             *     gives for the type, with an `id` of its own, so a receiver can tell a
+             *     test by the identifiers it carries; it is recorded nowhere else, and
+             *     listed by no `getOrganizationWebhookEvents`. An endpoint is sent a test
+             *     of any type, whether or not its `enabled_events` names it.
+             */
+            type: components["schemas"]["WebhookEventType"];
+        };
+        /**
+         * @description A resend, a test or a redelivery `postOrganizationWebhookDelivery` started.
+         *     The deliveries it starts run after the answer, and each carries its `id` as
+         *     `trigger_id`, which `getOrganizationWebhookDeliveries` filters on.
+         * @example {
+         *       "id": "019a8ef1-3b6d-7c20-9a4e-1f8d2c7b5e93",
+         *       "kind": "resend",
+         *       "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "event_id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *       "delivery_id": "019a8ef1-3b70-7d14-8b2a-6c9e1f4d3a58",
+         *       "created_at": "2026-11-14T10:02:11Z"
+         *     }
+         */
+        WebhookDeliveryTrigger: {
+            /**
+             * Format: uuid
+             * @description Identifier of the resend, test or redelivery.
+             */
+            id: string;
+            /** @description Which of the three it is. */
+            kind: components["schemas"]["WebhookDeliveryTriggerKind"];
+            /**
+             * Format: uuid
+             * @description Identifier of the endpoint it delivers to.
+             */
+            webhook_endpoint_id: string;
+            /**
+             * Format: uuid
+             * @description The event resent, on a resend.
+             */
+            event_id?: string | undefined;
+            /** @description The type of the test event, on a test. */
+            event_type?: components["schemas"]["WebhookEventType"] | undefined;
+            /**
+             * Format: date-time
+             * @description The instant the redelivery starts from, on a redelivery.
+             */
+            since?: Date | undefined;
+            /**
+             * Format: uuid
+             * @description The delivery a resend or a test started, which
+             *     `getOrganizationWebhookDelivery` reads. Null on a redelivery, which
+             *     starts one delivery per event as it goes.
+             */
+            delivery_id: string | null;
+            /**
+             * Format: date-time
+             * @description When it was asked for.
+             */
+            created_at: Date;
+        };
+        /**
+         * @description What started a delivery.
+         * @example event
+         * @enum {string}
+         */
+        WebhookDeliveryTriggerKind: "event" | "resend" | "test" | "redelivery";
+        /**
+         * @description A delivery with every attempt made of it, the first one first.
+         * @example {
+         *       "id": "019a8eee-07c2-7a1d-8f43-5b9e2c6d1a07",
+         *       "event_id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *       "event_type": "organization.member.updated",
+         *       "destination": "endpoint",
+         *       "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "trigger": "event",
+         *       "outcome": "retrying",
+         *       "attempt_count": 2,
+         *       "last_attempt_at": "2026-11-14T09:13:46Z",
+         *       "next_attempt_at": "2026-11-14T09:18:46Z",
+         *       "failure_kind": "http-status",
+         *       "failure_class": "receiver",
+         *       "response_status": 503,
+         *       "created_at": "2026-11-14T09:12:45Z",
+         *       "attempts": [
+         *         {
+         *           "attempt": 1,
+         *           "outcome": "failed",
+         *           "failure_kind": "timeout",
+         *           "failure_class": "receiver",
+         *           "scheduled_at": "2026-11-14T09:12:45Z",
+         *           "attempted_at": "2026-11-14T09:12:45Z",
+         *           "duration_ms": 10000
+         *         },
+         *         {
+         *           "attempt": 2,
+         *           "outcome": "failed",
+         *           "failure_kind": "http-status",
+         *           "failure_class": "receiver",
+         *           "scheduled_at": "2026-11-14T09:13:45Z",
+         *           "attempted_at": "2026-11-14T09:13:46Z",
+         *           "duration_ms": 212,
+         *           "response_status": 503,
+         *           "response_body": "Service Unavailable"
+         *         }
+         *       ]
+         *     }
+         */
+        WebhookDeliveryWithAttempts: components["schemas"]["WebhookDelivery"] & {
+            /**
+             * @description Every attempt of the delivery, in the order they were due, a canceled
+             *     one included. At most one per step of the delivery schedule.
+             */
+            attempts: components["schemas"]["WebhookDeliveryAttempt"][];
+        };
+        /**
+         * @description Where a delivery goes.
+         * @example endpoint
+         * @enum {string}
+         */
+        WebhookDestinationKind: "endpoint" | "email";
+        /**
+         * @description A webhook endpoint: a URL of the organization's own that Mountaya delivers
+         *     webhook events to, signed with the endpoint's secret. The secret is answered
+         *     once, by `postOrganizationWebhookEndpoint`, and never by a read.
+         * @example {
+         *       "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "url": "https://hooks.example.com/mountaya",
+         *       "description": "Membership sync",
+         *       "enabled_events": [
+         *         "organization.member.*",
+         *         "organization.invitation.accepted"
+         *       ],
+         *       "status": "enabled",
+         *       "disabled_reason": null,
+         *       "disabled_at": null,
+         *       "failing_since": null,
+         *       "etag": "\"d6\"",
+         *       "created_by": {
+         *         "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+         *       },
+         *       "created_at": "2026-11-02T13:05:47Z",
+         *       "updated_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        WebhookEndpoint: {
+            /**
+             * Format: uuid
+             * @description Identifier of the endpoint, the `webhook_endpoint_id` a delivery names.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the endpoint belongs to.
+             */
+            organization_id: string;
+            /**
+             * Format: uri
+             * @description The URL Mountaya delivers to: `https`, on a host that resolves to a public
+             *     address, answered within 10 seconds. A redirect is never followed.
+             */
+            url: string;
+            /**
+             * @description What the endpoint is for, as the organization wrote it, null when it has
+             *     none.
+             */
+            description: string | null;
+            /**
+             * @description The event types the endpoint is sent: each a member of
+             *     `WebhookEventType`, a family followed by `.*` for every type of the
+             *     family, such as `organization.member.*`, or `*` for every public type,
+             *     those added to the contract later included.
+             */
+            enabled_events: string[];
+            /** @description Whether Mountaya delivers to the endpoint. */
+            status: components["schemas"]["WebhookEndpointStatus"];
+            /** @description Why the endpoint is disabled, null while it is enabled. */
+            disabled_reason: components["schemas"]["WebhookEndpointDisabledReason"] | null;
+            /**
+             * Format: date-time
+             * @description When the endpoint was disabled, null while it is enabled.
+             */
+            disabled_at: Date | null;
+            /**
+             * Format: date-time
+             * @description When the endpoint's run of failed deliveries began, null while its last
+             *     delivery succeeded. At 24 hours Mountaya records
+             *     `organization.webhook_endpoint.failing` and emails the organization's
+             *     owners and admins; at 72 hours it disables the endpoint. A delivery that
+             *     succeeds after the run was reported records
+             *     `organization.webhook_endpoint.recovered`. Read it before enabling a
+             *     disabled endpoint again, which clears it, to redeliver from it.
+             */
+            failing_since: Date | null;
+            /**
+             * @description The version of the endpoint, the one the `ETag` of a read of it carries,
+             *     opaque and compared whole. It moves on every change to the endpoint's
+             *     configuration and status, and never with its health: a delivery failing or
+             *     succeeding again moves `failing_since` and leaves it as it is. Send it as
+             *     `If-Match` to make `patchOrganizationWebhookEndpoint` or
+             *     `deleteOrganizationWebhookEndpoint` conditional.
+             */
+            etag: string;
+            /**
+             * @description The member who created the endpoint, null when their account has been
+             *     deleted.
+             */
+            created_by: components["schemas"]["RelationToUser"] | null;
+            /**
+             * Format: date-time
+             * @description When the endpoint was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the endpoint's configuration or status last changed. Its health,
+             *     `failing_since`, does not move it.
+             */
+            updated_at: Date;
+        };
+        /**
+         * @description A webhook endpoint to create: where Mountaya delivers, and which event types
+         *     it is sent.
+         * @example {
+         *       "url": "https://hooks.example.com/mountaya",
+         *       "description": "Membership sync",
+         *       "enabled_events": [
+         *         "organization.member.*",
+         *         "organization.invitation.accepted"
+         *       ]
+         *     }
+         */
+        WebhookEndpointCreateParams: {
+            /**
+             * Format: uri
+             * @description The URL Mountaya delivers to. It is `https`, written in printable ASCII,
+             *     at most 2048 characters, with no credentials before its host and no
+             *     fragment, its host, port included, at most 259 characters; and that host
+             *     resolves to a public address: a private, loopback or link-local one is a
+             *     `400` naming `url`, and so is one that cannot be resolved.
+             */
+            url: string;
+            /**
+             * @description What the endpoint is for, at most 100 characters, trimmed. Omitted, the
+             *     endpoint has none.
+             */
+            description?: string | undefined;
+            /**
+             * @description The event types the endpoint is sent: each a member of
+             *     `WebhookEventType`, a family followed by `.*`, or `*` for every public
+             *     type, those added later included. A type or a family the contract does
+             *     not publish is a `400` naming its position.
+             */
+            enabled_events: string[];
+        };
+        /**
+         * @description Why a webhook endpoint is disabled.
+         * @example requested
+         * @enum {string}
+         */
+        WebhookEndpointDisabledReason: "requested" | "failing";
+        /**
+         * @description A webhook endpoint as a webhook event carries it: its identifiers, the host of its
+         *     URL, its status and its version. Its URL is never carried, since a receiver's URL is
+         *     often a credential of its own, and neither are its secret and the event types it is
+         *     sent: `getOrganizationWebhookEndpoint` reads them.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "organization.webhook_endpoint",
+         *       "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "host": "hooks.example.com",
+         *       "status": "enabled",
+         *       "failing_since": null,
+         *       "version": 6,
+         *       "created_at": "2026-11-02T13:05:47Z",
+         *       "updated_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        WebhookEndpointEventObject: {
+            /**
+             * @description The kind of object this is, always `organization.webhook_endpoint`: the family of
+             *     the event types that carry it, and what tells the members of `WebhookEventObject`
+             *     apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "organization.webhook_endpoint";
+            /**
+             * Format: uuid
+             * @description Identifier of the endpoint.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the endpoint belongs to.
+             */
+            organization_id: string;
+            /**
+             * @description The host of the URL Mountaya delivers the endpoint's events to, with its port
+             *     when the URL names one: never its path, its query or the credentials it may
+             *     carry, which a receiver's URL often uses as its secret.
+             */
+            host: string;
+            /** @description Whether Mountaya delivers to the endpoint once this change was made. */
+            status: components["schemas"]["WebhookEndpointStatus"];
+            /** @description Why the endpoint is disabled. Present while it is. */
+            disabled_reason?: components["schemas"]["WebhookEndpointDisabledReason"] | undefined;
+            /**
+             * Format: date-time
+             * @description When the endpoint's run of failed deliveries began, null while its last delivery
+             *     succeeded.
+             */
+            failing_since: Date | null;
+            /**
+             * Format: int64
+             * @description The endpoint's version once this change was made. It climbs with every change to
+             *     the endpoint's configuration and status, so of two events about one endpoint the
+             *     one carrying the higher `version` is the later state: events are not delivered in
+             *     order. Its health, `failing_since`, does not move it: a delivery failing or
+             *     succeeding again changes no configuration, and a change asked with the endpoint's
+             *     `etag` is never refused for it.
+             */
+            version: number;
+            /**
+             * Format: date-time
+             * @description When the endpoint was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the endpoint's configuration or status last changed. Its health,
+             *     `failing_since`, does not move it.
+             */
+            updated_at: Date;
+        };
+        /**
+         * @description Whether Mountaya delivers events to a webhook endpoint.
+         * @example enabled
+         * @enum {string}
+         */
+        WebhookEndpointStatus: "enabled" | "disabled";
+        /**
+         * @description The changes to make to a webhook endpoint. Every field is optional, and an
+         *     omitted one keeps its value.
+         * @example {
+         *       "status": "enabled"
+         *     }
+         */
+        WebhookEndpointUpdateParams: {
+            /**
+             * Format: uri
+             * @description The URL Mountaya delivers to from the next delivery on, held to the rules
+             *     of a new endpoint's. A delivery still retrying is sent to it.
+             */
+            url?: string | undefined;
+            /**
+             * @description What the endpoint is for, at most 100 characters, trimmed. `null`
+             *     clears it.
+             */
+            description?: string | null | undefined;
+            /**
+             * @description The event types the endpoint is sent, replacing the list whole, as a new
+             *     endpoint's. The list is read when an event is handed to its deliveries, a
+             *     moment after it is recorded: an event recorded just before the change may
+             *     be delivered by either list, and every later one by the new.
+             */
+            enabled_events?: string[] | undefined;
+            /**
+             * @description `disabled` stops every delivery to the endpoint, those still retrying
+             *     included, with `disabled_reason` `requested`; `enabled` starts them
+             *     again from the next event, and clears `failing_since`. The events
+             *     recorded meanwhile are not sent on their own: `postOrganizationWebhookDelivery`
+             *     redelivers them.
+             */
+            status?: components["schemas"]["WebhookEndpointStatus"] | undefined;
+        };
+        /**
+         * @description A webhook endpoint as `postOrganizationWebhookEndpoint` answers it: the
+         *     endpoint, and the secret its deliveries are signed with. This is the one
+         *     answer that carries the secret, and it is never kept for the request's
+         *     `Idempotency-Key`, so store it before anything else.
+         * @example {
+         *       "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "url": "https://hooks.example.com/mountaya",
+         *       "description": "Membership sync",
+         *       "enabled_events": [
+         *         "organization.member.*",
+         *         "organization.invitation.accepted"
+         *       ],
+         *       "status": "enabled",
+         *       "disabled_reason": null,
+         *       "disabled_at": null,
+         *       "failing_since": null,
+         *       "etag": "\"d1\"",
+         *       "created_by": {
+         *         "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+         *       },
+         *       "created_at": "2026-11-02T13:05:47Z",
+         *       "updated_at": "2026-11-02T13:05:47Z",
+         *       "secret": "whsk_8f3c2a71b845d0e4c7a6b3f180d92e5a17c4e9b0d36f2a58e1c7b4093d6a2f15"
+         *     }
+         */
+        WebhookEndpointWithSecret: components["schemas"]["WebhookEndpoint"] & {
+            /**
+             * @description The endpoint's signing secret: `whsk_` and 64 lowercase hexadecimal
+             *     characters. Every delivery's `Mountaya-Signature` is the HMAC-SHA256
+             *     of the delivery keyed by it, as that header says. It is shown here
+             *     once.
+             */
+            secret: string;
+        };
+        /**
+         * @description A webhook event: a change Mountaya recorded, as it is delivered to an endpoint and
+         *     listed by `getOrganizationWebhookEvents`. The body of a delivery is exactly this
+         *     object, and its signature covers those bytes. Every public type and the lean object it
+         *     carries is an entry of this document's `webhooks`.
+         * @example {
+         *       "id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *       "object": "webhook_event",
+         *       "type": "organization.member.updated",
+         *       "api_version": "0.8.0",
+         *       "created_at": "2026-11-14T09:12:44Z",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "task": "organization.member.update",
+         *       "related_object": {
+         *         "type": "organization.member",
+         *         "id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+         *       },
+         *       "data": {
+         *         "object": {
+         *           "object": "organization.member",
+         *           "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *           "role": "contributor",
+         *           "joined_at": "2026-03-11T14:02:09Z"
+         *         },
+         *         "previous_attributes": {
+         *           "role": "viewer"
+         *         }
+         *       },
+         *       "request": {
+         *         "id": "2c5ed6d8b8f7c706e9a0d5c5144ed90b"
+         *       },
+         *       "actor": {
+         *         "type": "user",
+         *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+         *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+         *       }
+         *     }
+         */
+        WebhookEvent: {
+            /**
+             * Format: uuid
+             * @description Identifier of the event. Its leading bits are the moment it was recorded, so
+             *     identifiers sort by time. A delivery can arrive more than once, so a receiver
+             *     deduplicates on it.
+             */
+            id: string;
+            /**
+             * @description Always `webhook_event`.
+             * @constant
+             */
+            object: "webhook_event";
+            /** @description What happened. The family before its last dot names the kind of `data.object`. */
+            type: components["schemas"]["WebhookEventType"];
+            /**
+             * @description The contract version the payload follows: the `info.version` of the document that
+             *     describes it.
+             */
+            api_version: string;
+            /**
+             * Format: date-time
+             * @description When the change was made.
+             */
+            created_at: Date;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the change was made in.
+             */
+            organization_id: string;
+            /**
+             * @description The task that recorded the event: the resource's path and what was done, such as
+             *     `organization.member.update`. The contract's `tasks.yaml` lists every task with
+             *     what triggers it and the event types it records.
+             */
+            task: string;
+            /** @description The object the event is about. */
+            related_object: components["schemas"]["WebhookEventRelatedObject"];
+            /** @description The object, and what the change moved. */
+            data: components["schemas"]["WebhookEventData"];
+            /**
+             * @description The request that made the change, a change made signed in to Mountaya's web
+             *     application or by Mountaya's staff included. Null only when Mountaya made the
+             *     change on its own: a schedule, work finished after a request was answered, or the
+             *     payment provider's report.
+             */
+            request: components["schemas"]["WebhookEventRequest"] | null;
+            /** @description Who made the change. */
+            actor: components["schemas"]["WebhookEventActor"];
+        };
+        /**
+         * @description Who made the change a webhook event records.
+         * @example {
+         *       "type": "user",
+         *       "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+         *       "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+         *     }
+         */
+        WebhookEventActor: {
+            /** @description What kind of actor it is. */
+            type: components["schemas"]["WebhookEventActorType"];
+            /**
+             * Format: uuid
+             * @description Identifier of the person, when `type` is `user`. Absent on
+             *     `organization.invitation.declined`: its actor is the person invited, whom the
+             *     invitation names by the address it was sent to, and an organization is not told
+             *     which account answers an invitation it made to an address.
+             */
+            user_id?: string | undefined;
+            /**
+             * Format: uuid
+             * @description Identifier of the publishable key the request was made with: always when `type` is
+             *     `key`, and when `type` is `user` and the person acted through a key rather than
+             *     signed in to Mountaya's web application.
+             */
+            key_id?: string | undefined;
+        };
+        /**
+         * @description Who made the change a webhook event records.
+         * @example user
+         * @enum {string}
+         */
+        WebhookEventActorType: "user" | "key" | "mountaya";
+        /**
+         * @description A public webhook event type, as `getWebhookEventTypes` lists it.
+         * @example {
+         *       "type": "organization.member.updated",
+         *       "family": "organization.member",
+         *       "summary": "A member's role changed.",
+         *       "description": "A member's role changed: through `patchOrganizationMember`, or when ownership was handed on, which records one for each of the two members."
+         *     }
+         */
+        WebhookEventCatalogEntry: {
+            /** @description The event type. */
+            type: components["schemas"]["WebhookEventType"];
+            /**
+             * @description The type's family: the type without what happened, which names the kind
+             *     of object `data.object` holds. `enabled_events` takes a family followed
+             *     by `.*` for every type of it.
+             */
+            family: string;
+            /** @description What happened, in one line of at most 120 characters. */
+            summary: string;
+            /**
+             * @description When the event is recorded, as this document's entry for the type says.
+             *     Mountaya writes it rather than an organization, so the 100-character
+             *     ceiling of a description an organization writes does not apply to it;
+             *     it holds at most 2000 characters.
+             */
+            description: string;
+        };
+        /**
+         * @description What a webhook event says about its object.
+         * @example {
+         *       "object": {
+         *         "object": "organization.member",
+         *         "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *         "role": "contributor",
+         *         "joined_at": "2026-03-11T14:02:09Z"
+         *       },
+         *       "previous_attributes": {
+         *         "role": "viewer"
+         *       }
+         *     }
+         */
+        WebhookEventData: {
+            /**
+             * @description The object once the change was made, as lean as its kind allows: identifiers and
+             *     bounded figures, never geometry, a file or a credential. For a type ending in
+             *     `deleted`, `revoked`, `removed` or `detached`, the object as it was, its `status`
+             *     and every other member included. Where the object carries a `version`, a delete
+             *     is its last version change: the `deleted` event carries a version past the last
+             *     the object held, so a receiver that applies an event only when its `version` is
+             *     newer applies the delete too, and never an event that arrives after it. Its
+             *     `object` names its kind, which is the family of the event's type.
+             */
+            object: Omit<components["schemas"]["WebhookEventObject"], "object">;
+            /**
+             * @description The fields of `data.object` the change moved, each with the value it held before.
+             *     Present on the types whose entry in `webhooks` says so, such as
+             *     `organization.member.updated`, which carries the member's former `role`. A field
+             *     that did not move is not in it.
+             */
+            previous_attributes?: {
+                [key: string]: unknown;
+            } | undefined;
+        };
+        /**
+         * @description The object a webhook event carries at `data.object`: one lean object per kind, told
+         *     apart by its `object`, which is the family of the event's type.
+         */
+        WebhookEventObject: components["schemas"]["OrganizationEventObject"] | components["schemas"]["OrganizationMemberEventObject"] | components["schemas"]["OrganizationInvitationEventObject"] | components["schemas"]["CollectionEventObject"] | components["schemas"]["CollectionItineraryEventObject"] | components["schemas"]["CollectionZoneEventObject"] | components["schemas"]["CollectionShareLinkEventObject"] | components["schemas"]["ItineraryEventObject"] | components["schemas"]["ItinerarySegmentEventObject"] | components["schemas"]["ItinerarySegmentGroupEventObject"] | components["schemas"]["ItineraryWaypointEventObject"] | components["schemas"]["ItineraryShareLinkEventObject"] | components["schemas"]["ZoneEventObject"] | components["schemas"]["PublishableKeyEventObject"] | components["schemas"]["SecretKeyEventObject"] | components["schemas"]["AiProviderConfigEventObject"] | components["schemas"]["OrganizationSettingsEventObject"] | components["schemas"]["OrganizationEntitlementsEventObject"] | components["schemas"]["OrganizationSubscriptionEventObject"] | components["schemas"]["InvoiceEventObject"] | components["schemas"]["PaymentMethodEventObject"] | components["schemas"]["BillingInfoEventObject"] | components["schemas"]["WebhookEndpointEventObject"];
+        /**
+         * @description The object a webhook event is about, as a type and an identifier, so a receiver routes
+         *     the event before it reads `data`.
+         * @example {
+         *       "type": "organization.member",
+         *       "id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+         *     }
+         */
+        WebhookEventRelatedObject: {
+            /**
+             * @description The family of the event's type, which is the `object` of `data.object` too:
+             *     `organization.member` for `organization.member.updated`.
+             */
+            type: string;
+            /**
+             * @description The identifier a read of the object takes: `data.object.id` for most kinds; a
+             *     member's `user_id`; for a share link, the itinerary's or the collection's; for an
+             *     itinerary or a zone of a collection, the itinerary's or the zone's; and for an
+             *     organization's settings, entitlements, AI provider configuration and billing
+             *     information, the organization's. A Data API subscription's, an invoice's and a
+             *     payment method's are the payment provider's, and are not UUIDs.
+             */
+            id: string;
+        };
+        /**
+         * @description The API request that made the change a webhook event records.
+         * @example {
+         *       "id": "280bff032ca6aa74cc2c8b1dfba190e2"
+         *     }
+         */
+        WebhookEventRequest: {
+            /**
+             * @description The request's identifier, the `X-Request-Id` its answer carried: 32 lowercase
+             *     hexadecimal characters. `getOrganizationWebhookEvents` finds every event one
+             *     request made by it, as `request_id`.
+             */
+            id: string;
+        };
+        /**
+         * @description A webhook event type: the path of the resource the event is about, each segment's
+         *     hyphens written as underscores, then what happened to it, in the past tense.
+         *     Everything before the last dot is the type's family, the kind of object `data.object`
+         *     holds, which `related_object.type` names too. The members are the public types: each
+         *     is an entry of this document's `webhooks`, which describes its payload, and
+         *     `getWebhookEventTypes` lists them with their families.
+         * @example organization.member.updated
+         * @enum {string}
+         */
+        WebhookEventType: "organization.created" | "organization.updated" | "organization.member.created" | "organization.member.updated" | "organization.member.deleted" | "organization.invitation.created" | "organization.invitation.accepted" | "organization.invitation.declined" | "organization.invitation.revoked" | "organization.invitation.expired" | "organization.invitation.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "collection.itinerary.added" | "collection.itinerary.removed" | "collection.itinerary.moved" | "collection.zone.added" | "collection.zone.removed" | "collection.share_link.created" | "collection.share_link.rotated" | "collection.share_link.deleted" | "itinerary.created" | "itinerary.updated" | "itinerary.deleted" | "itinerary.published" | "itinerary.unpublished" | "itinerary.segment.created" | "itinerary.segment.updated" | "itinerary.segment.deleted" | "itinerary.segment.merged" | "itinerary.segment.split" | "itinerary.segment.converted" | "itinerary.segment_group.created" | "itinerary.segment_group.updated" | "itinerary.segment_group.deleted" | "itinerary.waypoint.created" | "itinerary.waypoint.updated" | "itinerary.waypoint.deleted" | "itinerary.share_link.created" | "itinerary.share_link.rotated" | "itinerary.share_link.deleted" | "zone.created" | "zone.updated" | "zone.deleted" | "zone.published" | "zone.unpublished" | "organization.publishable_key.created" | "organization.publishable_key.updated" | "organization.publishable_key.revoked" | "organization.secret_key.created" | "organization.secret_key.updated" | "organization.secret_key.revoked" | "organization.ai_provider_config.created" | "organization.ai_provider_config.updated" | "organization.ai_provider_config.deleted" | "organization.settings.updated" | "organization.entitlements.updated" | "organization.billing.subscription.created" | "organization.billing.subscription.updated" | "organization.billing.subscription.paused" | "organization.billing.subscription.resumed" | "organization.billing.subscription.canceled" | "organization.billing.invoice.paid" | "organization.billing.invoice.payment_failed" | "organization.billing.invoice.payment_action_required" | "organization.billing.payment_method.attached" | "organization.billing.payment_method.updated" | "organization.billing.payment_method.detached" | "organization.billing.info.updated" | "organization.webhook_endpoint.created" | "organization.webhook_endpoint.updated" | "organization.webhook_endpoint.deleted" | "organization.webhook_endpoint.enabled" | "organization.webhook_endpoint.disabled" | "organization.webhook_endpoint.failing" | "organization.webhook_endpoint.recovered" | "organization.webhook_endpoint.secret_rotated";
+        /**
+         * @description A webhook event with the deliveries made of it: one per endpoint it was
+         *     sent to, per notification email it caused, and per resend or redelivery
+         *     since. An event no destination was recorded for carries none.
+         * @example {
+         *       "id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *       "object": "webhook_event",
+         *       "type": "organization.member.updated",
+         *       "api_version": "0.8.0",
+         *       "created_at": "2026-11-14T09:12:44Z",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "task": "organization.member.update",
+         *       "related_object": {
+         *         "type": "organization.member",
+         *         "id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+         *       },
+         *       "data": {
+         *         "object": {
+         *           "object": "organization.member",
+         *           "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *           "role": "contributor",
+         *           "joined_at": "2026-03-11T14:02:09Z"
+         *         },
+         *         "previous_attributes": {
+         *           "role": "viewer"
+         *         }
+         *       },
+         *       "request": {
+         *         "id": "2c5ed6d8b8f7c706e9a0d5c5144ed90b"
+         *       },
+         *       "actor": {
+         *         "type": "user",
+         *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+         *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+         *       },
+         *       "delivery_count": 2,
+         *       "deliveries": [
+         *         {
+         *           "id": "019a8eee-07c2-7a1d-8f43-5b9e2c6d1a07",
+         *           "event_id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *           "event_type": "organization.member.updated",
+         *           "destination": "endpoint",
+         *           "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *           "trigger": "event",
+         *           "outcome": "succeeded",
+         *           "attempt_count": 1,
+         *           "last_attempt_at": "2026-11-14T09:12:45Z",
+         *           "next_attempt_at": null,
+         *           "response_status": 204,
+         *           "created_at": "2026-11-14T09:12:45Z"
+         *         },
+         *         {
+         *           "id": "019a8eee-07c9-7b52-a1d4-3e7f0c9b2d61",
+         *           "event_id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+         *           "event_type": "organization.member.updated",
+         *           "destination": "email",
+         *           "recipient": {
+         *             "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *             "email": "camille@example.com"
+         *           },
+         *           "notification": "member-role-changed",
+         *           "trigger": "event",
+         *           "outcome": "succeeded",
+         *           "attempt_count": 1,
+         *           "last_attempt_at": "2026-11-14T09:12:47Z",
+         *           "next_attempt_at": null,
+         *           "created_at": "2026-11-14T09:12:45Z"
+         *         }
+         *       ]
+         *     }
+         */
+        WebhookEventWithDeliveries: components["schemas"]["WebhookEvent"] & {
+            /**
+             * Format: int32
+             * @description How many deliveries were made of the event, whatever `deliveries`
+             *     carries of them.
+             */
+            delivery_count: number;
+            /**
+             * @description The deliveries of the event, the first one started first: every one of
+             *     them up to 100, and the 100 most recently started when `delivery_count`
+             *     says there are more, which `getOrganizationWebhookDeliveries` pages in
+             *     full by `event_id`. Each carries its last attempt;
+             *     `getOrganizationWebhookDelivery` reads them all.
+             */
+            deliveries: components["schemas"]["WebhookDelivery"][];
+        };
+        /**
+         * @description Whose a failed attempt is. A receiver's failure counts against the endpoint's success
+         *     rate; Mountaya's counts against Mountaya's service availability, never against the
+         *     endpoint.
+         * @example receiver
+         * @enum {string}
+         */
+        WebhookFailureClass: "receiver" | "mountaya";
+        /**
+         * @description How an attempt failed. `internal` is Mountaya's; every other kind is the receiver's.
+         * @example timeout
+         * @enum {string}
+         */
+        WebhookFailureKind: "timeout" | "connection" | "tls" | "redirect" | "http-status" | "refused-address" | "bounced" | "unknown-mailbox" | "blocklisted" | "spam" | "internal";
+        /**
+         * @description The reliability of an organization's webhooks over a span of time: Mountaya's
+         *     service availability apart from each endpoint's success, as totals, as a
+         *     series of hours or days, and one line per destination. It covers the
+         *     organization's endpoints and its notification emails, or one endpoint.
+         * @example {
+         *       "start_at": "2026-11-13T10:00:00Z",
+         *       "end_at": "2026-11-14T10:00:00Z",
+         *       "granularity": "hour",
+         *       "totals": {
+         *         "events_recorded": 1284,
+         *         "attempts_due": 1312,
+         *         "attempts_made": 1312,
+         *         "availability": 1,
+         *         "dispatch_delay_p50_ms": 410,
+         *         "dispatch_delay_p95_ms": 1730,
+         *         "dispatched_within_60s": 1,
+         *         "first_attempt_success_rate": 0.982,
+         *         "eventual_success_rate": 1,
+         *         "response_time_p50_ms": 182,
+         *         "response_time_p95_ms": 640,
+         *         "deliveries_succeeded": 1290,
+         *         "deliveries_pending": 2,
+         *         "deliveries_exhausted": 0,
+         *         "deliveries_canceled": 0,
+         *         "failures": [
+         *           {
+         *             "failure_kind": "http-status",
+         *             "failure_class": "receiver",
+         *             "count": 14
+         *           },
+         *           {
+         *             "failure_kind": "timeout",
+         *             "failure_class": "receiver",
+         *             "count": 6
+         *           }
+         *         ]
+         *       },
+         *       "series": [
+         *         {
+         *           "start_at": "2026-11-13T10:00:00Z",
+         *           "events_recorded": 58,
+         *           "attempts_due": 60,
+         *           "attempts_made": 60,
+         *           "availability": 1,
+         *           "dispatch_delay_p50_ms": 395,
+         *           "dispatch_delay_p95_ms": 1210,
+         *           "dispatched_within_60s": 1,
+         *           "first_attempt_success_rate": 0.966,
+         *           "eventual_success_rate": 1,
+         *           "response_time_p50_ms": 176,
+         *           "response_time_p95_ms": 598,
+         *           "deliveries_succeeded": 58,
+         *           "deliveries_pending": 0,
+         *           "deliveries_exhausted": 0,
+         *           "deliveries_canceled": 0,
+         *           "failures": [
+         *             {
+         *               "failure_kind": "http-status",
+         *               "failure_class": "receiver",
+         *               "count": 2
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "start_at": "2026-11-14T09:00:00Z",
+         *           "events_recorded": 58,
+         *           "attempts_due": 60,
+         *           "attempts_made": 60,
+         *           "availability": 1,
+         *           "dispatch_delay_p50_ms": 395,
+         *           "dispatch_delay_p95_ms": 1210,
+         *           "dispatched_within_60s": 1,
+         *           "first_attempt_success_rate": 0.966,
+         *           "eventual_success_rate": 1,
+         *           "response_time_p50_ms": 176,
+         *           "response_time_p95_ms": 598,
+         *           "deliveries_succeeded": 58,
+         *           "deliveries_pending": 0,
+         *           "deliveries_exhausted": 0,
+         *           "deliveries_canceled": 0,
+         *           "failures": [
+         *             {
+         *               "failure_kind": "http-status",
+         *               "failure_class": "receiver",
+         *               "count": 2
+         *             }
+         *           ]
+         *         }
+         *       ],
+         *       "destinations": [
+         *         {
+         *           "destination": "endpoint",
+         *           "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *           "status": "enabled",
+         *           "failing_since": null,
+         *           "last_success_at": "2026-11-14T09:58:12Z",
+         *           "attempts_made": 1240,
+         *           "first_attempt_success_rate": 0.982,
+         *           "eventual_success_rate": 1,
+         *           "deliveries_exhausted": 0
+         *         },
+         *         {
+         *           "destination": "email",
+         *           "last_success_at": "2026-11-14T09:12:47Z",
+         *           "attempts_made": 44,
+         *           "first_attempt_success_rate": 1,
+         *           "eventual_success_rate": 1,
+         *           "deliveries_exhausted": 0
+         *         }
+         *       ]
+         *     }
+         */
+        WebhookHealth: {
+            /**
+             * Format: uuid
+             * @description The endpoint the report is narrowed to, when it is.
+             */
+            webhook_endpoint_id?: string | undefined;
+            /**
+             * Format: date-time
+             * @description The first instant the report covers, inclusive.
+             */
+            start_at: Date;
+            /**
+             * Format: date-time
+             * @description The instant the report ends at, exclusive.
+             */
+            end_at: Date;
+            /** @description How long each point of `series` covers. */
+            granularity: components["schemas"]["WebhookHealthGranularity"];
+            /** @description The figures of the whole span. */
+            totals: components["schemas"]["WebhookHealthFigures"];
+            /**
+             * @description The figures of each hour or day of the span, oldest first, every one of
+             *     them present, an empty one with zero counts and null rates.
+             */
+            series: components["schemas"]["WebhookHealthPoint"][];
+            /**
+             * @description One line per destination: each endpoint of the organization, or the one
+             *     endpoint the report is narrowed to, and the notification emails, on a
+             *     report that is not narrowed.
+             */
+            destinations: components["schemas"]["WebhookHealthDestination"][];
+        };
+        /**
+         * @description One destination's line of a webhook reliability report: an endpoint, or the
+         *     organization's notification emails taken together.
+         * @example {
+         *       "destination": "endpoint",
+         *       "webhook_endpoint_id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+         *       "status": "enabled",
+         *       "failing_since": null,
+         *       "last_success_at": "2026-11-14T09:58:12Z",
+         *       "attempts_made": 1240,
+         *       "first_attempt_success_rate": 0.982,
+         *       "eventual_success_rate": 1,
+         *       "deliveries_exhausted": 0
+         *     }
+         */
+        WebhookHealthDestination: {
+            /** @description Which kind of destination the line is. */
+            destination: components["schemas"]["WebhookDestinationKind"];
+            /**
+             * Format: uuid
+             * @description Identifier of the endpoint, on an endpoint's line.
+             */
+            webhook_endpoint_id?: string | undefined;
+            /**
+             * @description Whether Mountaya delivers to the endpoint, on an endpoint's line. Absent
+             *     on the line of an endpoint the organization has deleted, which a report
+             *     narrowed to it still carries.
+             */
+            status?: components["schemas"]["WebhookEndpointStatus"] | undefined;
+            /**
+             * Format: date-time
+             * @description When the endpoint's run of failed deliveries began, on an endpoint's
+             *     line, null while its last delivery succeeded.
+             */
+            failing_since?: Date | null | undefined;
+            /**
+             * Format: date-time
+             * @description When a delivery to the destination last succeeded. An endpoint's is
+             *     its own last success, however long ago, and null when it never had
+             *     one; the notification emails' is null when none succeeded in the 13
+             *     months deliveries are kept.
+             */
+            last_success_at: Date | null;
+            /**
+             * Format: int64
+             * @description The attempts made to the destination in the span.
+             */
+            attempts_made: number;
+            /**
+             * Format: double
+             * @description The share of the destination's deliveries that succeeded at their first
+             *     attempt, null when none was made.
+             */
+            first_attempt_success_rate: number | null;
+            /**
+             * Format: double
+             * @description The share of the destination's deliveries settled in the span that
+             *     succeeded, null when none settled.
+             */
+            eventual_success_rate: number | null;
+            /**
+             * Format: int64
+             * @description The destination's deliveries whose every attempt failed.
+             */
+            deliveries_exhausted: number;
+        };
+        /**
+         * @description The failed attempts of one kind in a webhook reliability report.
+         * @example {
+         *       "failure_kind": "http-status",
+         *       "failure_class": "receiver",
+         *       "count": 14
+         *     }
+         */
+        WebhookHealthFailure: {
+            /** @description How the attempts failed. */
+            failure_kind: components["schemas"]["WebhookFailureKind"];
+            /** @description Whose the failures are, which the kind decides. */
+            failure_class: components["schemas"]["WebhookFailureClass"];
+            /**
+             * Format: int64
+             * @description How many attempts failed this way.
+             */
+            count: number;
+        };
+        /**
+         * @description The reliability figures of a span of time: what was recorded and delivered,
+         *     how fast, and how often it failed, split by whose the failure was. A rate is
+         *     a share between 0 and 1, null where nothing it divides by happened.
+         * @example {
+         *       "events_recorded": 1284,
+         *       "attempts_due": 1312,
+         *       "attempts_made": 1312,
+         *       "availability": 1,
+         *       "dispatch_delay_p50_ms": 410,
+         *       "dispatch_delay_p95_ms": 1730,
+         *       "dispatched_within_60s": 1,
+         *       "first_attempt_success_rate": 0.982,
+         *       "eventual_success_rate": 1,
+         *       "response_time_p50_ms": 182,
+         *       "response_time_p95_ms": 640,
+         *       "deliveries_succeeded": 1290,
+         *       "deliveries_pending": 2,
+         *       "deliveries_exhausted": 0,
+         *       "deliveries_canceled": 0,
+         *       "failures": [
+         *         {
+         *           "failure_kind": "http-status",
+         *           "failure_class": "receiver",
+         *           "count": 14
+         *         },
+         *         {
+         *           "failure_kind": "timeout",
+         *           "failure_class": "receiver",
+         *           "count": 6
+         *         }
+         *       ]
+         *     }
+         */
+        WebhookHealthFigures: {
+            /**
+             * Format: int64
+             * @description The public events recorded, whether or not anything was sent them.
+             */
+            events_recorded: number;
+            /**
+             * Format: int64
+             * @description The attempts the delivery schedule made due.
+             */
+            attempts_due: number;
+            /**
+             * Format: int64
+             * @description The attempts made.
+             */
+            attempts_made: number;
+            /**
+             * Format: double
+             * @description Mountaya's service availability: the share of the attempts due that
+             *     were made on schedule with no failure of Mountaya's. A receiver's
+             *     failure counts here as an attempt made; only a failure classed
+             *     `mountaya` and an attempt made late lower it.
+             */
+            availability: number | null;
+            /**
+             * Format: int64
+             * @description The median time from an event being recorded to its first attempt, in
+             *     milliseconds.
+             */
+            dispatch_delay_p50_ms: number | null;
+            /**
+             * Format: int64
+             * @description The 95th percentile of the time from an event being recorded to its
+             *     first attempt, in milliseconds.
+             */
+            dispatch_delay_p95_ms: number | null;
+            /**
+             * Format: double
+             * @description The share of the deliveries whose first attempt was made within 60
+             *     seconds of the event.
+             */
+            dispatched_within_60s: number | null;
+            /**
+             * Format: double
+             * @description The share of the deliveries that succeeded at their first attempt.
+             */
+            first_attempt_success_rate: number | null;
+            /**
+             * Format: double
+             * @description The share of the deliveries settled in the span that succeeded, at any
+             *     attempt.
+             */
+            eventual_success_rate: number | null;
+            /**
+             * Format: int64
+             * @description The median time an endpoint took to answer an attempt, in
+             *     milliseconds. Notification emails are left out.
+             */
+            response_time_p50_ms: number | null;
+            /**
+             * Format: int64
+             * @description The 95th percentile of the time an endpoint took to answer an attempt,
+             *     in milliseconds. Notification emails are left out.
+             */
+            response_time_p95_ms: number | null;
+            /**
+             * Format: int64
+             * @description The deliveries that succeeded.
+             */
+            deliveries_succeeded: number;
+            /**
+             * Format: int64
+             * @description The deliveries still unsettled at the end of the span: waiting for an
+             *     attempt, or for a retry.
+             */
+            deliveries_pending: number;
+            /**
+             * Format: int64
+             * @description The deliveries whose every attempt failed.
+             */
+            deliveries_exhausted: number;
+            /**
+             * Format: int64
+             * @description The deliveries canceled because their endpoint was disabled or deleted.
+             */
+            deliveries_canceled: number;
+            /**
+             * @description The failed attempts, one entry per kind that happened, the most frequent
+             *     first.
+             */
+            failures: components["schemas"]["WebhookHealthFailure"][];
+        };
+        /**
+         * @description How long each point of a webhook reliability report's series covers.
+         * @example hour
+         * @enum {string}
+         */
+        WebhookHealthGranularity: "hour" | "day";
+        /**
+         * @description One point of a webhook reliability report's series: the figures of one hour
+         *     or one day.
+         * @example {
+         *       "start_at": "2026-11-14T09:00:00Z",
+         *       "events_recorded": 58,
+         *       "attempts_due": 60,
+         *       "attempts_made": 60,
+         *       "availability": 1,
+         *       "dispatch_delay_p50_ms": 395,
+         *       "dispatch_delay_p95_ms": 1210,
+         *       "dispatched_within_60s": 1,
+         *       "first_attempt_success_rate": 0.966,
+         *       "eventual_success_rate": 1,
+         *       "response_time_p50_ms": 176,
+         *       "response_time_p95_ms": 598,
+         *       "deliveries_succeeded": 58,
+         *       "deliveries_pending": 0,
+         *       "deliveries_exhausted": 0,
+         *       "deliveries_canceled": 0,
+         *       "failures": [
+         *         {
+         *           "failure_kind": "http-status",
+         *           "failure_class": "receiver",
+         *           "count": 2
+         *         }
+         *       ]
+         *     }
+         */
+        WebhookHealthPoint: components["schemas"]["WebhookHealthFigures"] & {
+            /**
+             * Format: date-time
+             * @description When the hour or the day the point covers begins, in UTC.
+             */
+            start_at: Date;
+        };
+        /**
+         * @description The window a webhook reliability report covers, ending at the hour the report is asked
+         *     in.
+         * @example 24h
+         * @enum {string}
+         */
+        WebhookHealthWindow: "24h" | "7d" | "30d";
+        /**
+         * @description A zone as a webhook event carries it: its identifiers, its name and description, its
+         *     level, mode and validity window, its status, whether it is private, and its version.
+         *     Its geometry and source are never carried: `getZone` reads them.
+         *
+         *     Every string it carries is bounded, and it carries no geometry, no file and no
+         *     credential, so a payload stays small whatever the resource holds.
+         * @example {
+         *       "object": "zone",
+         *       "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "name": "Glacier closure",
+         *       "description": "Crevasse risk above 2800 m",
+         *       "level": "warning",
+         *       "mode": "polygon",
+         *       "status": "draft",
+         *       "is_private": false,
+         *       "start_at": "2026-11-01T00:00:00Z",
+         *       "end_at": null,
+         *       "version": 7,
+         *       "created_by": {
+         *         "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+         *       },
+         *       "created_at": "2026-10-28T16:22:03Z",
+         *       "updated_at": "2026-11-14T09:12:44Z"
+         *     }
+         */
+        ZoneEventObject: {
+            /**
+             * @description The kind of object this is, always `zone`: the family of the event types that
+             *     carry it, and what tells the members of `WebhookEventObject` apart. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            object: "zone";
+            /**
+             * Format: uuid
+             * @description Identifier of the zone.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the zone belongs to.
+             */
+            organization_id: string;
+            /** @description The zone's name. */
+            name: string;
+            /** @description The zone's description, null when it has none. */
+            description: string | null;
+            /** @description The zone's severity level. */
+            level: components["schemas"]["ZoneLevel"];
+            /** @description How the zone's area was drawn. */
+            mode: components["schemas"]["ZoneMode"];
+            /** @description Whether the zone has a live publication once this change was made. */
+            status: components["schemas"]["ZoneStatus"];
+            /** @description Whether the zone is private to the organization. */
+            is_private: boolean;
+            /**
+             * Format: date-time
+             * @description When the zone's validity window opens, null when it has always been in force.
+             */
+            start_at: Date | null;
+            /**
+             * Format: date-time
+             * @description When the zone's validity window closes, null when it never lapses.
+             */
+            end_at: Date | null;
+            /**
+             * Format: int64
+             * @description The zone's version once this change was made. It climbs with every change a read
+             *     of the zone shows, so of two events about one zone the one carrying the higher
+             *     `version` is the later state: events are not delivered in order. A delete is the
+             *     zone's last version change: `zone.deleted` carries the version one past the last
+             *     the zone held, so an event about it that arrives after its delete is never the
+             *     later state.
+             */
+            version: number;
+            /** @description The user who created the zone. */
+            created_by: components["schemas"]["RelationToUser"];
+            /**
+             * Format: date-time
+             * @description When the zone was created.
+             */
+            created_at: Date;
+            /**
+             * Format: date-time
+             * @description When the zone last changed.
+             */
+            updated_at: Date;
+        };
+        /**
+         * @description Whether a member receives one notification email about an organization.
+         * @example {
+         *       "notification": "member-role-changed",
+         *       "email": true,
+         *       "locked": true,
+         *       "locked_reason": "Security notifications are always sent."
+         *     }
+         */
+        NotificationPreference: {
+            /** @description The notification. */
+            notification: components["schemas"]["NotificationType"];
+            /** @description Whether the member is sent it by email. On by default. */
+            email: boolean;
+            /**
+             * @description Whether the member may turn it off. A security notification is always
+             *     sent, and is locked.
+             */
+            locked: boolean;
+            /**
+             * @description Why it cannot be turned off, in the request's `Accept-Language`, null on
+             *     a notification that can.
+             */
+            locked_reason: string | null;
+        };
+        /**
+         * @description Whether to send a member one notification email.
+         * @example {
+         *       "notification": "collection-deleted",
+         *       "email": false
+         *     }
+         */
+        NotificationPreferenceUpdate: {
+            /**
+             * @description The notification. A locked one, a security notification, is a `400`
+             *     naming it, and so is one the member is not listed for, such as a
+             *     webhook endpoint's for a member who is neither owner nor admin.
+             */
+            notification: components["schemas"]["NotificationType"];
+            /** @description Whether the member is sent it by email. */
+            email: boolean;
+        };
+        /**
+         * @description Which notification emails about an organization a member receives. A
+         *     member is sent each one unless they turned it off, and a security
+         *     notification is always sent.
+         * @example {
+         *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+         *       "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+         *       "notifications": [
+         *         {
+         *           "notification": "member-role-changed",
+         *           "email": true,
+         *           "locked": true,
+         *           "locked_reason": "Security notifications are always sent."
+         *         },
+         *         {
+         *           "notification": "member-removed",
+         *           "email": true,
+         *           "locked": true,
+         *           "locked_reason": "Security notifications are always sent."
+         *         },
+         *         {
+         *           "notification": "collection-deleted",
+         *           "email": false,
+         *           "locked": false,
+         *           "locked_reason": null
+         *         }
+         *       ]
+         *     }
+         */
+        NotificationPreferences: {
+            /**
+             * Format: uuid
+             * @description Identifier of the organization the notifications are about.
+             */
+            organization_id: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the member, the user the session token names.
+             */
+            user_id: string;
+            /**
+             * @description One entry per notification the member can receive in the organization:
+             *     the security notifications, `member-role-changed` and `member-removed`,
+             *     locked on; `collection-deleted`; and for an owner or an admin,
+             *     `webhook-endpoint-failing` and `webhook-endpoint-disabled`. The
+             *     `invitation` email goes to an address before it is a member's, and is
+             *     never listed.
+             */
+            notifications: components["schemas"]["NotificationPreference"][];
+        };
+        /**
+         * @description The notification emails to turn on or off. A notification left out keeps
+         *     its setting.
+         * @example {
+         *       "notifications": [
+         *         {
+         *           "notification": "collection-deleted",
+         *           "email": false
+         *         }
+         *       ]
+         *     }
+         */
+        NotificationPreferencesUpdateParams: {
+            /**
+             * @description One entry per notification to set, at least one, each notification at
+             *     most once: naming one twice is a `400` naming the second.
+             */
+            notifications: components["schemas"]["NotificationPreferenceUpdate"][];
+        };
+        /**
+         * @description A notification email Mountaya sends a person about an organization.
+         * @example collection-deleted
+         * @enum {string}
+         */
+        NotificationType: "invitation" | "member-role-changed" | "member-removed" | "collection-deleted" | "webhook-endpoint-failing" | "webhook-endpoint-disabled";
+        /**
+         * @description Why a membership ended.
+         * @example removed
+         * @enum {string}
+         */
+        OrganizationMemberDeletionReason: "removed" | "left";
+        /**
+         * @description How an itinerary came to be.
+         * @example created
+         * @enum {string}
+         */
+        ItineraryOrigin: "created" | "imported" | "duplicated";
+        /**
          * @description A built-in overlay layer drawn on top of a terrain base map, such as slope
          *     steepness or snow depth. Carries everything needed to add it to a map: the
          *     tile sources to register and which side of the wire handles each optional
@@ -16586,7 +22078,9 @@ export interface components {
             /**
              * @description Display name of the segment, 2 to 30 characters as sent. Leading and
              *     trailing whitespace is then trimmed, and what remains must still be at
-             *     least 2 characters.
+             *     least 2 characters. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -16641,7 +22135,9 @@ export interface components {
             /**
              * @description Display name of the segment group, 2 to 30 characters as sent. Leading and
              *     trailing whitespace is then trimmed, and what remains must still be at
-             *     least 2 characters.
+             *     least 2 characters. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             name: string;
             /**
@@ -16698,7 +22194,9 @@ export interface components {
              * @description Display name of the segment group, 2 to 30 characters as sent. Leading and
              *     trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Optional and not nullable: omit it to keep the current
-             *     name.
+             *     name. A name is one line: a tab, a line break or a line separator between
+             *     two of its characters is a `400`, and one at either end is trimmed with
+             *     the whitespace there.
              */
             name?: string | undefined;
             /**
@@ -16772,7 +22270,9 @@ export interface components {
              * @description Display name for the first half, the one that keeps the original segment's
              *     identifier. Omit to leave the original's name unchanged. 2 to 30
              *     characters as sent; leading and trailing whitespace is then trimmed, and
-             *     what remains must still be at least 2 characters.
+             *     what remains must still be at least 2 characters. A name is one line: a
+             *     tab, a line break or a line separator between two of its characters is a
+             *     `400`, and one at either end is trimmed with the whitespace there.
              */
             first_name?: string | undefined;
             /**
@@ -16785,7 +22285,9 @@ export interface components {
              * @description Display name for the second half, the segment created after the first.
              *     Omit to inherit the original's name. 2 to 30 characters as sent; leading
              *     and trailing whitespace is then trimmed, and what remains must still be at
-             *     least 2 characters.
+             *     least 2 characters. A name is one line: a tab, a line break or a line
+             *     separator between two of its characters is a `400`, and one at either end
+             *     is trimmed with the whitespace there.
              */
             second_name?: string | undefined;
         };
@@ -16865,7 +22367,9 @@ export interface components {
             /**
              * @description Display name of the segment. Omit to keep the current value. 2 to 30
              *     characters as sent; leading and trailing whitespace is then trimmed, and
-             *     what remains must still be at least 2 characters.
+             *     what remains must still be at least 2 characters. A name is one line: a
+             *     tab, a line break or a line separator between two of its characters is a
+             *     `400`, and one at either end is trimmed with the whitespace there.
              */
             name?: string | undefined;
             /**
@@ -17918,7 +23422,9 @@ export interface components {
              * @description Display name of the waypoint, 2 to 30 characters as sent. Leading and
              *     trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Required when `mode` is `poi`; a `point` may omit it.
-             *     A `poi` sent without one is a `400` naming `name`.
+             *     A `poi` sent without one is a `400` naming `name`. A name is one line: a
+             *     tab, a line break or a line separator between two of its characters is a
+             *     `400`, and one at either end is trimmed with the whitespace there.
              */
             name?: string | undefined;
             /**
@@ -18232,7 +23738,9 @@ export interface components {
              *     trailing whitespace is then trimmed, and what remains must still be at
              *     least 2 characters. Omit to keep the current value; `null` clears it. A
              *     `poi` requires a name, so clearing a `poi`'s name is a `400` naming
-             *     `name`; a `point` may be unnamed.
+             *     `name`; a `point` may be unnamed. A name is one line: a tab, a line break
+             *     or a line separator between two of its characters is a `400`, and one at
+             *     either end is trimmed with the whitespace there.
              */
             name?: string | null | undefined;
             /**
@@ -18348,7 +23856,7 @@ export interface components {
                  * @example VALIDATION_FAILED
                  * @enum {string}
                  */
-                code: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "PAYMENT_REQUIRED" | "LIMIT_REACHED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "AI_PROVIDER_NOT_CONFIGURED" | "IDEMPOTENCY_KEY_IN_USE" | "IDEMPOTENCY_ANSWER_UNAVAILABLE" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "NOT_IMPLEMENTED" | "BAD_GATEWAY" | "SERVICE_UNAVAILABLE" | "GATEWAY_TIMEOUT";
+                code: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "PAYMENT_REQUIRED" | "LIMIT_REACHED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "AI_PROVIDER_NOT_CONFIGURED" | "IDEMPOTENCY_KEY_IN_USE" | "IDEMPOTENCY_ANSWER_UNAVAILABLE" | "REDELIVERY_IN_PROGRESS" | "SECRET_ROTATION_IN_OVERLAP" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "NOT_IMPLEMENTED" | "BAD_GATEWAY" | "SERVICE_UNAVAILABLE" | "GATEWAY_TIMEOUT";
             };
         };
         /**
@@ -18790,6 +24298,28 @@ export interface components {
          */
         PaymentMethodIdPath: string;
         /**
+         * @description Identifier of the webhook endpoint, the `id` a `WebhookEndpoint` carries.
+         *     One that names no endpoint of the organization, another organization's
+         *     included, is answered `404`, so an endpoint id cannot be probed here.
+         * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+         */
+        WebhookEndpointIdPath: string;
+        /**
+         * @description Identifier of the webhook event, the `id` a `WebhookEvent` carries and the
+         *     `Mountaya-Event-Id` header of each of its deliveries. One that names no
+         *     event of the organization within the 13 months events are kept is answered
+         *     `404`.
+         * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+         */
+        WebhookEventIdPath: string;
+        /**
+         * @description Identifier of the delivery, the `id` a `WebhookDelivery` carries. One that
+         *     names no delivery of the organization within the 13 months deliveries are
+         *     kept is answered `404`.
+         * @example 019a8eee-07c2-7a1d-8f43-5b9e2c6d1a07
+         */
+        WebhookDeliveryIdPath: string;
+        /**
          * @description First day to report, inclusive, as a UTC calendar day. Omitted together with
          *     `end_at`, the range is the current month plus the three complete months before
          *     it. Sent alone, the range runs from it to the end of the current month, or to
@@ -18918,6 +24448,62 @@ export interface components {
          * @example false
          */
         IsPrivateQuery: boolean;
+        /**
+         * @description Keep only what concerns this webhook endpoint of the organization: one it
+         *     holds, or one it deleted, whose deliveries stay readable for the 13 months
+         *     they are kept. One that names no endpoint the organization held in those 13
+         *     months is a `400` naming it. Omitted, every destination is covered, the
+         *     notification emails included.
+         * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+         */
+        WebhookEndpointIdQuery: string;
+        /**
+         * @description The first instant covered, inclusive, as an RFC 3339 date-time. Events and
+         *     deliveries are kept 13 months, so an instant before that covers nothing
+         *     more. A `start_at` after `end_at` is a `400` naming both.
+         * @example 2026-11-01T00:00:00Z
+         */
+        WebhookStartAtQuery: string;
+        /**
+         * @description The instant the range ends at, exclusive, as an RFC 3339 date-time.
+         *     Omitted, the range runs to the moment the request is answered.
+         * @example 2026-11-15T00:00:00Z
+         */
+        WebhookEndAtQuery: string;
+        /**
+         * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+         *     time in seconds the attempt was signed at, and `v1` the lowercase
+         *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+         *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+         *     exactly as it arrived. While a rotated secret overlaps its successor, for
+         *     up to 7 days, the header carries one `v1` for each, and either verifies.
+         *     Accept a delivery when one `v1` equals the signature computed with your
+         *     secret, compared in constant time, and `t` is within 300 seconds of your
+         *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+         *     show each case.
+         * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+         */
+        MountayaSignatureHeader: string;
+        /**
+         * @description The event's `id`, the same in every attempt of every delivery of it.
+         *     Informational: it is not signed, so read the `id` of the verified body
+         *     before relying on it.
+         * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+         */
+        MountayaEventIdHeader: string;
+        /**
+         * @description The event's `type`, so a receiver can route a delivery before it parses the
+         *     body. Informational: it is not signed.
+         * @example organization.member.updated
+         */
+        MountayaEventTypeHeader: components["schemas"]["WebhookEventType"];
+        /**
+         * @description Which attempt of the delivery this is, from 1. An attempt after the first
+         *     repeats an event the receiver may already have processed. Informational:
+         *     it is not signed.
+         * @example 1
+         */
+        MountayaDeliveryAttemptHeader: number;
     };
     requestBodies: never;
     headers: {
@@ -32759,7 +38345,7 @@ export interface operations {
             409: components["responses"]["IdempotencyKeyInUse"];
             412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["PayloadTooLarge"];
-            429: components["responses"]["TooManyRequests"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
@@ -34978,6 +40564,292 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    getMyOrganizationNotificationPreferences: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description The notification emails the user receives about the organization. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["NotificationPreferences"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description A plain `PAYMENT_REQUIRED`, with no per-entry refinement: the organization does
+             *     not hold Embedded Studio, the product the `studio-embedded` scope belongs to and
+             *     the one a publishable key needs to act as a user. It is agreed rather than
+             *     bought, so it clears when the organization's agreement changes rather than when
+             *     the request does. The product is checked before the key's scopes, so a key that
+             *     lacks the scope as well is answered this rather than a `403`.
+             *
+             *     It asks for Embedded Studio alone and never for Map Studio: notification emails
+             *     belong to the person rather than to anything Map Studio makes.
+             */
+            402: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRequiredResponse"];
+                };
+            };
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `studio-embedded` scope, or the path names an organization other than
+             *     the key's own, whether or not it exists, or the user the session token names is
+             *     not a member of the key's organization, as a user whose invitation is still
+             *     waiting, or who has been removed or has left, is not. Any role passes. The
+             *     blanket refusal in this document's introduction, an `Origin` or `Referer` the
+             *     organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The account the session token names does not exist, as when the person deleted
+             *     it after the token was minted. The answer is the same opaque one an identifier
+             *     naming nobody gets. Mint a token for a user who exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    patchMyOrganizationNotificationPreferences: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description A value the caller chooses once per logical write and sends again, unchanged,
+                 *     on every retry of it, so a write whose answer was lost runs at most once. A
+                 *     UUID is the usual choice; any 1 to 255 printable ASCII characters without a
+                 *     space are accepted. The key is held for 12 hours, for the credential that
+                 *     sent it (the publishable key and the user its session token names) and for
+                 *     this operation.
+                 *
+                 *     The first request runs. A request repeating the key with the same method,
+                 *     path, query and body, sent as the same media type, is answered with the first
+                 *     one's stored status and body, its `Location` and `ETag` included, and carries
+                 *     `Idempotent-Replayed: true`; nothing runs a second time and no limit is
+                 *     charged again. `Content-Type` is compared as the media type it names, with its
+                 *     `charset`, rather than as the header was written, so the letter case of the
+                 *     type and the spacing around its parameters do not make two requests different.
+                 *     `If-Match` is not compared: a key sent again after a `412`, with a fresh tag,
+                 *     is answered with that same `412`, so a write retried with a new tag takes a
+                 *     new key. Every answer below `500` other than a `429` is stored that way, a
+                 *     refusal included, so a retried request that was refused is refused again in
+                 *     the same words. A request refused before the write is reached stores
+                 *     nothing, and a retry with the same key runs again: every `401`, and every
+                 *     `413` refusing a body over the operation's ceiling. The `413` that
+                 *     `postItineraryPreview` answers for the source it has read, a file or a
+                 *     track too large, is stored as any other refusal is.
+                 *
+                 *     A `5xx` answered before anything was written stores nothing and releases
+                 *     the key: a retry with the same key runs again. A `5xx` answered after the
+                 *     write was made keeps the key, and a request repeating it is a `409` whose
+                 *     entry is coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`, as is a request repeating
+                 *     the key of an answer too large to store whole. Either way the write was
+                 *     made: the `409` carries no `Location`, and its `extensions.metadata`
+                 *     (`ResponseMetadataIdempotentAnswer`) names the `status` the first request
+                 *     was answered with and, where that answer carried them, its `location` and
+                 *     `etag`. Read the resource again rather than sending the write once more,
+                 *     which is answered the same way.
+                 *
+                 *     The same key with a different request is a `400` at
+                 *     `["request", "headers", "Idempotency-Key"]`, and nothing runs, whether the
+                 *     first request is still running or was answered. The same request while its
+                 *     first one is still running is a `409` whose entry is coded
+                 *     `IDEMPOTENCY_KEY_IN_USE`, carrying `Retry-After`: send it again once that has
+                 *     passed. Without the header a write runs every time it is sent, which is
+                 *     harmless on the writes `x-idempotent` marks safe to repeat and creates a
+                 *     second resource on the others. A stream's answer is never stored.
+                 *
+                 *     Keys are kept on a best-effort basis. While Mountaya cannot read or record
+                 *     them, a write runs as if it carried no key, so a retry sent in that moment
+                 *     can run it a second time.
+                 * @example 2b0f6c4e-8a51-4e37-9d2c-61f0a4b8e7d3
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKeyHeader"] | undefined;
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /** @description The notifications to turn on or off. Send only what is changing. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferencesUpdateParams"];
+            };
+        };
+        responses: {
+            /**
+             * @description Every notification email the user receives about the organization after the
+             *     change, not only the ones that changed.
+             */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["NotificationPreferences"];
+                    };
+                };
+            };
+            /**
+             * @description The request was malformed, or a field failed validation: each entry names what,
+             *     a field-level one at its `path`. A locked notification, one the member is not
+             *     listed for, and a notification named twice are each refused at its position in
+             *     `notifications`, and nothing is changed. The same `Idempotency-Key` sent with
+             *     another request is refused here too, at `["request", "headers",
+             *     "Idempotency-Key"]`. A refusal the write itself made is stored for its key, so a
+             *     repeat of the key is refused again in the same words, marked
+             *     `Idempotent-Replayed: true`.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description A plain `PAYMENT_REQUIRED`, with no per-entry refinement: the organization does
+             *     not hold Embedded Studio, the product the `studio-embedded` scope belongs to and
+             *     the one a publishable key needs to act as a user. It is agreed rather than
+             *     bought, so it clears when the organization's agreement changes rather than when
+             *     the request does. The product is checked before the key's scopes, so a key that
+             *     lacks the scope as well is answered this rather than a `403`.
+             *
+             *     It asks for Embedded Studio alone and never for Map Studio: notification emails
+             *     belong to the person rather than to anything Map Studio makes.
+             */
+            402: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRequiredResponse"];
+                };
+            };
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `studio-embedded` scope, or the path names an organization other than
+             *     the key's own, whether or not it exists, or the user the session token names is
+             *     not a member of the key's organization, as a user whose invitation is still
+             *     waiting, or who has been removed or has left, is not. Any role passes. The
+             *     blanket refusal in this document's introduction, an `Origin` or `Referer` the
+             *     organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The account the session token names does not exist, as when the person deleted
+             *     it after the token was minted. The answer is the same opaque one an identifier
+             *     naming nobody gets. Mint a token for a user who exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            409: components["responses"]["IdempotencyKeyInUse"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     getOrganizationAiProviderConfig: {
         parameters: {
             query?: undefined;
@@ -36550,6 +42422,1719 @@ export interface operations {
             };
             412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookEndpoints: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Where the page starts: the `next_cursor` the previous page reported at
+                 *     `extensions.metadata.pagination`, sent back unchanged. Omitted, the listing
+                 *     starts at its first item.
+                 *
+                 *     A cursor is opaque: it is not an offset and not an identifier, and a client
+                 *     never builds or edits one, and it is never longer than 1024 characters. It
+                 *     is bound to the operation that issued it, to its filters and its `sort`,
+                 *     and to the scope it listed, such as the organization or the collection in
+                 *     the path or the key's own organization. On `getItineraries`, `getZones`
+                 *     and `getCollections`, whose scope `organization_id` may leave implicit, it
+                 *     is bound as well to the tier of the credential it was issued to, a key
+                 *     alone (or with a session token naming nobody, which reads as one) or a key
+                 *     with a session token naming a member. The next page is asked for the same
+                 *     way. A cursor sent to another operation, with different filters, a
+                 *     different `sort`, another scope or, on those three, another tier of
+                 *     credential, or altered in any way, is a `400` at
+                 *     `["request", "query", "cursor"]`. On every listing, each page applies the
+                 *     read tier of the credential that asks for it. Paging is by position in the
+                 *     sort order rather than by count, so an item whose sort key does not change
+                 *     is never skipped or served twice, whatever is created or deleted between
+                 *     two pages.
+                 * @example eyJ2IjoxLCJzIjoiLXVwZGF0ZWRfYXQifQ
+                 */
+                cursor?: components["parameters"]["PaginationCursor"] | undefined;
+                /**
+                 * @description How many items one page holds, between 1 and 100; 50 when omitted, on every
+                 *     listing that pages. `extensions.metadata.pagination.limit` reports the size
+                 *     the page was served at. A page shorter than `limit` is not how the end is
+                 *     told: the end is a `next_cursor` of `null`. The page is cut after
+                 *     authorization, so it never widens what a caller can read.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["PaginationLimit"] | undefined;
+            } | undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /**
+             * @description One page of the organization's webhook endpoints, oldest first.
+             *     `extensions.metadata.pagination.next_cursor` asks for the next page, and is
+             *     `null` on the last.
+             */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookEndpoint"][];
+                        /**
+                         * @description The envelope's second half, everything the answer carries that is
+                         *     not the answer itself. Here that is `metadata.pagination` alone: the
+                         *     `limit` this page was served at, and the `next_cursor` of the page
+                         *     after it, null on the last.
+                         */
+                        extensions: {
+                            metadata: components["schemas"]["ListMetadata"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: the path names an organization
+             *     the person is not a member of, or one that does not exist. The two answer alike,
+             *     so the path cannot be used to learn which organizations exist. Under a
+             *     publishable key an identifier other than the key's organization is a `403`
+             *     instead, whether or not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    postOrganizationWebhookEndpoint: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description A value the caller chooses once per logical write and sends again, unchanged,
+                 *     on every retry of it, so a write whose answer was lost runs at most once. A
+                 *     UUID is the usual choice; any 1 to 255 printable ASCII characters without a
+                 *     space are accepted. The key is held for 12 hours, for the credential that
+                 *     sent it (the publishable key and the user its session token names) and for
+                 *     this operation.
+                 *
+                 *     The first request runs. A request repeating the key with the same method,
+                 *     path, query and body, sent as the same media type, is answered with the first
+                 *     one's stored status and body, its `Location` and `ETag` included, and carries
+                 *     `Idempotent-Replayed: true`; nothing runs a second time and no limit is
+                 *     charged again. `Content-Type` is compared as the media type it names, with its
+                 *     `charset`, rather than as the header was written, so the letter case of the
+                 *     type and the spacing around its parameters do not make two requests different.
+                 *     `If-Match` is not compared: a key sent again after a `412`, with a fresh tag,
+                 *     is answered with that same `412`, so a write retried with a new tag takes a
+                 *     new key. Every answer below `500` other than a `429` is stored that way, a
+                 *     refusal included, so a retried request that was refused is refused again in
+                 *     the same words. A request refused before the write is reached stores
+                 *     nothing, and a retry with the same key runs again: every `401`, and every
+                 *     `413` refusing a body over the operation's ceiling. The `413` that
+                 *     `postItineraryPreview` answers for the source it has read, a file or a
+                 *     track too large, is stored as any other refusal is.
+                 *
+                 *     A `5xx` answered before anything was written stores nothing and releases
+                 *     the key: a retry with the same key runs again. A `5xx` answered after the
+                 *     write was made keeps the key, and a request repeating it is a `409` whose
+                 *     entry is coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`, as is a request repeating
+                 *     the key of an answer too large to store whole. Either way the write was
+                 *     made: the `409` carries no `Location`, and its `extensions.metadata`
+                 *     (`ResponseMetadataIdempotentAnswer`) names the `status` the first request
+                 *     was answered with and, where that answer carried them, its `location` and
+                 *     `etag`. Read the resource again rather than sending the write once more,
+                 *     which is answered the same way.
+                 *
+                 *     The same key with a different request is a `400` at
+                 *     `["request", "headers", "Idempotency-Key"]`, and nothing runs, whether the
+                 *     first request is still running or was answered. The same request while its
+                 *     first one is still running is a `409` whose entry is coded
+                 *     `IDEMPOTENCY_KEY_IN_USE`, carrying `Retry-After`: send it again once that has
+                 *     passed. Without the header a write runs every time it is sent, which is
+                 *     harmless on the writes `x-idempotent` marks safe to repeat and creates a
+                 *     second resource on the others. A stream's answer is never stored.
+                 *
+                 *     Keys are kept on a best-effort basis. While Mountaya cannot read or record
+                 *     them, a write runs as if it carried no key, so a retry sent in that moment
+                 *     can run it a second time.
+                 * @example 2b0f6c4e-8a51-4e37-9d2c-61f0a4b8e7d3
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKeyHeader"] | undefined;
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /** @description Where to deliver, and which event types. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookEndpointCreateParams"];
+            };
+        };
+        responses: {
+            /**
+             * @description The endpoint as created, with its secret, shown here once. `Location` names it,
+             *     `/v1/organizations/{organization_id}/webhook-endpoints/{webhook_endpoint_id}`,
+             *     the path `getOrganizationWebhookEndpoint` reads it at.
+             */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    ETag: components["headers"]["ETag"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedResponse"] & {
+                        data: components["schemas"]["WebhookEndpointWithSecret"];
+                    };
+                };
+            };
+            /**
+             * @description The request was malformed, or a field failed validation: each entry names what,
+             *     a field-level one at its `path`. A `url` that is not `https`, or whose host
+             *     resolves to an address Mountaya never delivers to, is refused at `url`; a type
+             *     or a family the contract does not publish at its position in `enabled_events`.
+             *     The same `Idempotency-Key` sent with another request is refused here too, at
+             *     `["request", "headers", "Idempotency-Key"]`. A refusal the write itself made is
+             *     stored for its key, so a repeat of the key is refused again in the same words,
+             *     marked `Idempotent-Replayed: true`.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the user the session token names is not
+             *     a member of the key's organization, or is a member who is neither owner nor
+             *     admin. A user outside the organization and a member without the role answer
+             *     alike. The blanket refusal in this document's introduction, an `Origin` or
+             *     `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: the path names an organization
+             *     the person is not a member of, or one that does not exist. The two answer alike,
+             *     so the path cannot be used to learn which organizations exist. Under a
+             *     publishable key an identifier other than the key's organization is a `403`
+             *     instead, whether or not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            409: components["responses"]["IdempotencyKeyInUse"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequestsOrLimitReached"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookEndpoint: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the webhook endpoint, the `id` a `WebhookEndpoint` carries.
+                 *     One that names no endpoint of the organization, another organization's
+                 *     included, is answered `404`, so an endpoint id cannot be probed here.
+                 * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+                 */
+                webhook_endpoint_id: components["parameters"]["WebhookEndpointIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description The endpoint, without its secret. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookEndpoint"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The organization has no webhook endpoint with the identifier given, one of
+             *     another organization included, so an endpoint id cannot be probed here. Answered
+             *     only from Mountaya's web application: the path names an organization the person
+             *     is not a member of, or one that does not exist. The two answer alike, so the
+             *     path cannot be used to learn which organizations exist. Under a publishable key
+             *     an identifier other than the key's organization is a `403` instead, whether or
+             *     not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    deleteOrganizationWebhookEndpoint: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description A value the caller chooses once per logical write and sends again, unchanged,
+                 *     on every retry of it, so a write whose answer was lost runs at most once. A
+                 *     UUID is the usual choice; any 1 to 255 printable ASCII characters without a
+                 *     space are accepted. The key is held for 12 hours, for the credential that
+                 *     sent it (the publishable key and the user its session token names) and for
+                 *     this operation.
+                 *
+                 *     The first request runs. A request repeating the key with the same method,
+                 *     path, query and body, sent as the same media type, is answered with the first
+                 *     one's stored status and body, its `Location` and `ETag` included, and carries
+                 *     `Idempotent-Replayed: true`; nothing runs a second time and no limit is
+                 *     charged again. `Content-Type` is compared as the media type it names, with its
+                 *     `charset`, rather than as the header was written, so the letter case of the
+                 *     type and the spacing around its parameters do not make two requests different.
+                 *     `If-Match` is not compared: a key sent again after a `412`, with a fresh tag,
+                 *     is answered with that same `412`, so a write retried with a new tag takes a
+                 *     new key. Every answer below `500` other than a `429` is stored that way, a
+                 *     refusal included, so a retried request that was refused is refused again in
+                 *     the same words. A request refused before the write is reached stores
+                 *     nothing, and a retry with the same key runs again: every `401`, and every
+                 *     `413` refusing a body over the operation's ceiling. The `413` that
+                 *     `postItineraryPreview` answers for the source it has read, a file or a
+                 *     track too large, is stored as any other refusal is.
+                 *
+                 *     A `5xx` answered before anything was written stores nothing and releases
+                 *     the key: a retry with the same key runs again. A `5xx` answered after the
+                 *     write was made keeps the key, and a request repeating it is a `409` whose
+                 *     entry is coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`, as is a request repeating
+                 *     the key of an answer too large to store whole. Either way the write was
+                 *     made: the `409` carries no `Location`, and its `extensions.metadata`
+                 *     (`ResponseMetadataIdempotentAnswer`) names the `status` the first request
+                 *     was answered with and, where that answer carried them, its `location` and
+                 *     `etag`. Read the resource again rather than sending the write once more,
+                 *     which is answered the same way.
+                 *
+                 *     The same key with a different request is a `400` at
+                 *     `["request", "headers", "Idempotency-Key"]`, and nothing runs, whether the
+                 *     first request is still running or was answered. The same request while its
+                 *     first one is still running is a `409` whose entry is coded
+                 *     `IDEMPOTENCY_KEY_IN_USE`, carrying `Retry-After`: send it again once that has
+                 *     passed. Without the header a write runs every time it is sent, which is
+                 *     harmless on the writes `x-idempotent` marks safe to repeat and creates a
+                 *     second resource on the others. A stream's answer is never stored.
+                 *
+                 *     Keys are kept on a best-effort basis. While Mountaya cannot read or record
+                 *     them, a write runs as if it carried no key, so a retry sent in that moment
+                 *     can run it a second time.
+                 * @example 2b0f6c4e-8a51-4e37-9d2c-61f0a4b8e7d3
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKeyHeader"] | undefined;
+                /**
+                 * @description Makes the write conditional on the resource still being the version the
+                 *     caller read: the `ETag` an earlier answer carried, which is also that
+                 *     resource's `etag` field, or `*` for any version. When the resource has
+                 *     changed since, the write is refused with `412` `PRECONDITION_FAILED`, nothing
+                 *     is changed, and the answer carries the current `ETag`, so the caller reads
+                 *     the resource again and decides. Omitted, the write is unconditional and the
+                 *     last write wins.
+                 *
+                 *     One strong tag in double quotes, or `*`. A list of tags, a weak tag (`W/`)
+                 *     or any other spelling is a `400` naming the header. A resource the caller
+                 *     cannot see is answered `404` before the condition is asked, so a stale tag
+                 *     never tells a caller anything a read would not.
+                 * @example "d42"
+                 */
+                "If-Match"?: components["parameters"]["IfMatchHeader"] | undefined;
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the webhook endpoint, the `id` a `WebhookEndpoint` carries.
+                 *     One that names no endpoint of the organization, another organization's
+                 *     included, is answered `404`, so an endpoint id cannot be probed here.
+                 * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+                 */
+                webhook_endpoint_id: components["parameters"]["WebhookEndpointIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description The endpoint is deleted. There is no payload. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: null;
+                    };
+                };
+            };
+            /** @description The request was malformed, or a field failed validation: each entry names what, a field-level one at its `path`. The same `Idempotency-Key` sent with another request is refused here too, at `["request", "headers", "Idempotency-Key"]`. A refusal the write itself made is stored for its key, so a repeat of the key is refused again in the same words, marked `Idempotent-Replayed: true`. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the user the session token names is not
+             *     a member of the key's organization, or is a member who is neither owner nor
+             *     admin. A user outside the organization and a member without the role answer
+             *     alike. The blanket refusal in this document's introduction, an `Origin` or
+             *     `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The organization has no webhook endpoint with the identifier given, one of
+             *     another organization included, so an endpoint id cannot be probed here. Answered
+             *     only from Mountaya's web application: the path names an organization the person
+             *     is not a member of, or one that does not exist. The two answer alike, so the
+             *     path cannot be used to learn which organizations exist. Under a publishable key
+             *     an identifier other than the key's organization is a `403` instead, whether or
+             *     not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            409: components["responses"]["IdempotencyKeyInUse"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    patchOrganizationWebhookEndpoint: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description A value the caller chooses once per logical write and sends again, unchanged,
+                 *     on every retry of it, so a write whose answer was lost runs at most once. A
+                 *     UUID is the usual choice; any 1 to 255 printable ASCII characters without a
+                 *     space are accepted. The key is held for 12 hours, for the credential that
+                 *     sent it (the publishable key and the user its session token names) and for
+                 *     this operation.
+                 *
+                 *     The first request runs. A request repeating the key with the same method,
+                 *     path, query and body, sent as the same media type, is answered with the first
+                 *     one's stored status and body, its `Location` and `ETag` included, and carries
+                 *     `Idempotent-Replayed: true`; nothing runs a second time and no limit is
+                 *     charged again. `Content-Type` is compared as the media type it names, with its
+                 *     `charset`, rather than as the header was written, so the letter case of the
+                 *     type and the spacing around its parameters do not make two requests different.
+                 *     `If-Match` is not compared: a key sent again after a `412`, with a fresh tag,
+                 *     is answered with that same `412`, so a write retried with a new tag takes a
+                 *     new key. Every answer below `500` other than a `429` is stored that way, a
+                 *     refusal included, so a retried request that was refused is refused again in
+                 *     the same words. A request refused before the write is reached stores
+                 *     nothing, and a retry with the same key runs again: every `401`, and every
+                 *     `413` refusing a body over the operation's ceiling. The `413` that
+                 *     `postItineraryPreview` answers for the source it has read, a file or a
+                 *     track too large, is stored as any other refusal is.
+                 *
+                 *     A `5xx` answered before anything was written stores nothing and releases
+                 *     the key: a retry with the same key runs again. A `5xx` answered after the
+                 *     write was made keeps the key, and a request repeating it is a `409` whose
+                 *     entry is coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`, as is a request repeating
+                 *     the key of an answer too large to store whole. Either way the write was
+                 *     made: the `409` carries no `Location`, and its `extensions.metadata`
+                 *     (`ResponseMetadataIdempotentAnswer`) names the `status` the first request
+                 *     was answered with and, where that answer carried them, its `location` and
+                 *     `etag`. Read the resource again rather than sending the write once more,
+                 *     which is answered the same way.
+                 *
+                 *     The same key with a different request is a `400` at
+                 *     `["request", "headers", "Idempotency-Key"]`, and nothing runs, whether the
+                 *     first request is still running or was answered. The same request while its
+                 *     first one is still running is a `409` whose entry is coded
+                 *     `IDEMPOTENCY_KEY_IN_USE`, carrying `Retry-After`: send it again once that has
+                 *     passed. Without the header a write runs every time it is sent, which is
+                 *     harmless on the writes `x-idempotent` marks safe to repeat and creates a
+                 *     second resource on the others. A stream's answer is never stored.
+                 *
+                 *     Keys are kept on a best-effort basis. While Mountaya cannot read or record
+                 *     them, a write runs as if it carried no key, so a retry sent in that moment
+                 *     can run it a second time.
+                 * @example 2b0f6c4e-8a51-4e37-9d2c-61f0a4b8e7d3
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKeyHeader"] | undefined;
+                /**
+                 * @description Makes the write conditional on the resource still being the version the
+                 *     caller read: the `ETag` an earlier answer carried, which is also that
+                 *     resource's `etag` field, or `*` for any version. When the resource has
+                 *     changed since, the write is refused with `412` `PRECONDITION_FAILED`, nothing
+                 *     is changed, and the answer carries the current `ETag`, so the caller reads
+                 *     the resource again and decides. Omitted, the write is unconditional and the
+                 *     last write wins.
+                 *
+                 *     One strong tag in double quotes, or `*`. A list of tags, a weak tag (`W/`)
+                 *     or any other spelling is a `400` naming the header. A resource the caller
+                 *     cannot see is answered `404` before the condition is asked, so a stale tag
+                 *     never tells a caller anything a read would not.
+                 * @example "d42"
+                 */
+                "If-Match"?: components["parameters"]["IfMatchHeader"] | undefined;
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the webhook endpoint, the `id` a `WebhookEndpoint` carries.
+                 *     One that names no endpoint of the organization, another organization's
+                 *     included, is answered `404`, so an endpoint id cannot be probed here.
+                 * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+                 */
+                webhook_endpoint_id: components["parameters"]["WebhookEndpointIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /** @description What to change. Send only what is changing. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookEndpointUpdateParams"];
+            };
+        };
+        responses: {
+            /** @description The endpoint after the change, without its secret. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookEndpoint"];
+                    };
+                };
+            };
+            /**
+             * @description The request was malformed, or a field failed validation: each entry names what,
+             *     a field-level one at its `path`, as on a new endpoint. The same
+             *     `Idempotency-Key` sent with another request is refused here too, at `["request",
+             *     "headers", "Idempotency-Key"]`. A refusal the write itself made is stored for
+             *     its key, so a repeat of the key is refused again in the same words, marked
+             *     `Idempotent-Replayed: true`.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the user the session token names is not
+             *     a member of the key's organization, or is a member who is neither owner nor
+             *     admin. A user outside the organization and a member without the role answer
+             *     alike. The blanket refusal in this document's introduction, an `Origin` or
+             *     `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The organization has no webhook endpoint with the identifier given, one of
+             *     another organization included, so an endpoint id cannot be probed here. Answered
+             *     only from Mountaya's web application: the path names an organization the person
+             *     is not a member of, or one that does not exist. The two answer alike, so the
+             *     path cannot be used to learn which organizations exist. Under a publishable key
+             *     an identifier other than the key's organization is a `403` instead, whether or
+             *     not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            409: components["responses"]["IdempotencyKeyInUse"];
+            412: components["responses"]["PreconditionFailed"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookEvents: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Where the page starts: the `next_cursor` the previous page reported at
+                 *     `extensions.metadata.pagination`, sent back unchanged. Omitted, the listing
+                 *     starts at its first item.
+                 *
+                 *     A cursor is opaque: it is not an offset and not an identifier, and a client
+                 *     never builds or edits one, and it is never longer than 1024 characters. It
+                 *     is bound to the operation that issued it, to its filters and its `sort`,
+                 *     and to the scope it listed, such as the organization or the collection in
+                 *     the path or the key's own organization. On `getItineraries`, `getZones`
+                 *     and `getCollections`, whose scope `organization_id` may leave implicit, it
+                 *     is bound as well to the tier of the credential it was issued to, a key
+                 *     alone (or with a session token naming nobody, which reads as one) or a key
+                 *     with a session token naming a member. The next page is asked for the same
+                 *     way. A cursor sent to another operation, with different filters, a
+                 *     different `sort`, another scope or, on those three, another tier of
+                 *     credential, or altered in any way, is a `400` at
+                 *     `["request", "query", "cursor"]`. On every listing, each page applies the
+                 *     read tier of the credential that asks for it. Paging is by position in the
+                 *     sort order rather than by count, so an item whose sort key does not change
+                 *     is never skipped or served twice, whatever is created or deleted between
+                 *     two pages.
+                 * @example eyJ2IjoxLCJzIjoiLXVwZGF0ZWRfYXQifQ
+                 */
+                cursor?: components["parameters"]["PaginationCursor"] | undefined;
+                /**
+                 * @description How many items one page holds, between 1 and 100; 50 when omitted, on every
+                 *     listing that pages. `extensions.metadata.pagination.limit` reports the size
+                 *     the page was served at. A page shorter than `limit` is not how the end is
+                 *     told: the end is a `next_cursor` of `null`. The page is cut after
+                 *     authorization, so it never widens what a caller can read.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["PaginationLimit"] | undefined;
+                /**
+                 * @description Keep only the events of this type.
+                 * @example organization.member.updated
+                 */
+                type?: (string & components["schemas"]["WebhookEventType"]) | undefined;
+                /**
+                 * @description Keep only the events of this family, every type of it: `organization.member` keeps
+                 *     `organization.member.created`, `.updated` and `.deleted`. A family the contract
+                 *     does not publish is a `400`.
+                 * @example organization.member
+                 */
+                family?: string | undefined;
+                /**
+                 * @description Keep only the events about this object, the `related_object.id` they carry: a
+                 *     UUID, or an invoice's or a payment method's identifier.
+                 * @example 7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1
+                 */
+                related_object_id?: string | undefined;
+                /**
+                 * @description Keep only the events this API request recorded: the `X-Request-Id` its answer
+                 *     carried, 32 lowercase hexadecimal characters.
+                 * @example 2c5ed6d8b8f7c706e9a0d5c5144ed90b
+                 */
+                request_id?: string | undefined;
+                /**
+                 * @description Keep only the events this kind of actor made.
+                 * @example user
+                 */
+                actor_type?: (string & components["schemas"]["WebhookEventActorType"]) | undefined;
+                /**
+                 * @description Keep only the events this person made.
+                 * @example 1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18
+                 */
+                actor_user_id?: string | undefined;
+                /**
+                 * @description Keep only the events with at least one delivery standing so: `exhausted` lists
+                 *     what an endpoint never received.
+                 * @example exhausted
+                 */
+                delivery_outcome?: (string & components["schemas"]["WebhookDeliveryOutcome"]) | undefined;
+                /**
+                 * @description The first instant covered, inclusive, as an RFC 3339 date-time. Events and
+                 *     deliveries are kept 13 months, so an instant before that covers nothing
+                 *     more. A `start_at` after `end_at` is a `400` naming both.
+                 * @example 2026-11-01T00:00:00Z
+                 */
+                start_at?: components["parameters"]["WebhookStartAtQuery"] | undefined;
+                /**
+                 * @description The instant the range ends at, exclusive, as an RFC 3339 date-time.
+                 *     Omitted, the range runs to the moment the request is answered.
+                 * @example 2026-11-15T00:00:00Z
+                 */
+                end_at?: components["parameters"]["WebhookEndAtQuery"] | undefined;
+            } | undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /**
+             * @description One page of the organization's webhook events, the most recent first.
+             *     `extensions.metadata.pagination.next_cursor` asks for the next page, and is
+             *     `null` on the last.
+             */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookEvent"][];
+                        /**
+                         * @description The envelope's second half, everything the answer carries that is
+                         *     not the answer itself. Here that is `metadata.pagination` alone: the
+                         *     `limit` this page was served at, and the `next_cursor` of the page
+                         *     after it, null on the last.
+                         */
+                        extensions: {
+                            metadata: components["schemas"]["ListMetadata"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: the path names an organization
+             *     the person is not a member of, or one that does not exist. The two answer alike,
+             *     so the path cannot be used to learn which organizations exist. Under a
+             *     publishable key an identifier other than the key's organization is a `403`
+             *     instead, whether or not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookEvent: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the webhook event, the `id` a `WebhookEvent` carries and the
+                 *     `Mountaya-Event-Id` header of each of its deliveries. One that names no
+                 *     event of the organization within the 13 months events are kept is answered
+                 *     `404`.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                event_id: components["parameters"]["WebhookEventIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description The event, with its deliveries. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookEventWithDeliveries"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The organization has no webhook event with the identifier given within the 13
+             *     months events are kept, one of another organization included. Answered only from
+             *     Mountaya's web application: the path names an organization the person is not a
+             *     member of, or one that does not exist. The two answer alike, so the path cannot
+             *     be used to learn which organizations exist. Under a publishable key an
+             *     identifier other than the key's organization is a `403` instead, whether or not
+             *     it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookDeliveries: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Where the page starts: the `next_cursor` the previous page reported at
+                 *     `extensions.metadata.pagination`, sent back unchanged. Omitted, the listing
+                 *     starts at its first item.
+                 *
+                 *     A cursor is opaque: it is not an offset and not an identifier, and a client
+                 *     never builds or edits one, and it is never longer than 1024 characters. It
+                 *     is bound to the operation that issued it, to its filters and its `sort`,
+                 *     and to the scope it listed, such as the organization or the collection in
+                 *     the path or the key's own organization. On `getItineraries`, `getZones`
+                 *     and `getCollections`, whose scope `organization_id` may leave implicit, it
+                 *     is bound as well to the tier of the credential it was issued to, a key
+                 *     alone (or with a session token naming nobody, which reads as one) or a key
+                 *     with a session token naming a member. The next page is asked for the same
+                 *     way. A cursor sent to another operation, with different filters, a
+                 *     different `sort`, another scope or, on those three, another tier of
+                 *     credential, or altered in any way, is a `400` at
+                 *     `["request", "query", "cursor"]`. On every listing, each page applies the
+                 *     read tier of the credential that asks for it. Paging is by position in the
+                 *     sort order rather than by count, so an item whose sort key does not change
+                 *     is never skipped or served twice, whatever is created or deleted between
+                 *     two pages.
+                 * @example eyJ2IjoxLCJzIjoiLXVwZGF0ZWRfYXQifQ
+                 */
+                cursor?: components["parameters"]["PaginationCursor"] | undefined;
+                /**
+                 * @description How many items one page holds, between 1 and 100; 50 when omitted, on every
+                 *     listing that pages. `extensions.metadata.pagination.limit` reports the size
+                 *     the page was served at. A page shorter than `limit` is not how the end is
+                 *     told: the end is a `next_cursor` of `null`. The page is cut after
+                 *     authorization, so it never widens what a caller can read.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["PaginationLimit"] | undefined;
+                /**
+                 * @description Keep only what concerns this webhook endpoint of the organization: one it
+                 *     holds, or one it deleted, whose deliveries stay readable for the 13 months
+                 *     they are kept. One that names no endpoint the organization held in those 13
+                 *     months is a `400` naming it. Omitted, every destination is covered, the
+                 *     notification emails included.
+                 * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+                 */
+                webhook_endpoint_id?: components["parameters"]["WebhookEndpointIdQuery"] | undefined;
+                /**
+                 * @description Keep only the deliveries of this event, by the `id`
+                 *     `getOrganizationWebhookEvents` lists: every one of them, where
+                 *     `getOrganizationWebhookEvent` carries the 100 most recently started.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                event_id?: string | undefined;
+                /**
+                 * @description Keep only the deliveries to this kind of destination: `email` keeps the
+                 *     notification emails.
+                 * @example endpoint
+                 */
+                destination?: (string & components["schemas"]["WebhookDestinationKind"]) | undefined;
+                /**
+                 * @description Keep only the deliveries standing so.
+                 * @example retrying
+                 */
+                outcome?: (string & components["schemas"]["WebhookDeliveryOutcome"]) | undefined;
+                /**
+                 * @description Keep only the deliveries whose last attempt failed, and whose failure is this
+                 *     one's.
+                 * @example receiver
+                 */
+                failure_class?: (string & components["schemas"]["WebhookFailureClass"]) | undefined;
+                /**
+                 * @description Keep only the deliveries whose last attempt failed this way.
+                 * @example timeout
+                 */
+                failure_kind?: (string & components["schemas"]["WebhookFailureKind"]) | undefined;
+                /**
+                 * @description Keep only the deliveries of events of this type.
+                 * @example organization.member.updated
+                 */
+                event_type?: (string & components["schemas"]["WebhookEventType"]) | undefined;
+                /**
+                 * @description Keep only the deliveries one resend, test or redelivery started, by the `id`
+                 *     `postOrganizationWebhookDelivery` answered.
+                 * @example 019a8ef1-3b6d-7c20-9a4e-1f8d2c7b5e93
+                 */
+                trigger_id?: string | undefined;
+                /**
+                 * @description The first instant covered, inclusive, as an RFC 3339 date-time. Events and
+                 *     deliveries are kept 13 months, so an instant before that covers nothing
+                 *     more. A `start_at` after `end_at` is a `400` naming both.
+                 * @example 2026-11-01T00:00:00Z
+                 */
+                start_at?: components["parameters"]["WebhookStartAtQuery"] | undefined;
+                /**
+                 * @description The instant the range ends at, exclusive, as an RFC 3339 date-time.
+                 *     Omitted, the range runs to the moment the request is answered.
+                 * @example 2026-11-15T00:00:00Z
+                 */
+                end_at?: components["parameters"]["WebhookEndAtQuery"] | undefined;
+            } | undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /**
+             * @description One page of the organization's webhook deliveries, the most recently started
+             *     first. `extensions.metadata.pagination.next_cursor` asks for the next page, and
+             *     is `null` on the last.
+             */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookDelivery"][];
+                        /**
+                         * @description The envelope's second half, everything the answer carries that is
+                         *     not the answer itself. Here that is `metadata.pagination` alone: the
+                         *     `limit` this page was served at, and the `next_cursor` of the page
+                         *     after it, null on the last.
+                         */
+                        extensions: {
+                            metadata: components["schemas"]["ListMetadata"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: the path names an organization
+             *     the person is not a member of, or one that does not exist. The two answer alike,
+             *     so the path cannot be used to learn which organizations exist. Under a
+             *     publishable key an identifier other than the key's organization is a `403`
+             *     instead, whether or not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    postOrganizationWebhookDelivery: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description A value the caller chooses once per logical write and sends again, unchanged,
+                 *     on every retry of it, so a write whose answer was lost runs at most once. A
+                 *     UUID is the usual choice; any 1 to 255 printable ASCII characters without a
+                 *     space are accepted. The key is held for 12 hours, for the credential that
+                 *     sent it (the publishable key and the user its session token names) and for
+                 *     this operation.
+                 *
+                 *     The first request runs. A request repeating the key with the same method,
+                 *     path, query and body, sent as the same media type, is answered with the first
+                 *     one's stored status and body, its `Location` and `ETag` included, and carries
+                 *     `Idempotent-Replayed: true`; nothing runs a second time and no limit is
+                 *     charged again. `Content-Type` is compared as the media type it names, with its
+                 *     `charset`, rather than as the header was written, so the letter case of the
+                 *     type and the spacing around its parameters do not make two requests different.
+                 *     `If-Match` is not compared: a key sent again after a `412`, with a fresh tag,
+                 *     is answered with that same `412`, so a write retried with a new tag takes a
+                 *     new key. Every answer below `500` other than a `429` is stored that way, a
+                 *     refusal included, so a retried request that was refused is refused again in
+                 *     the same words. A request refused before the write is reached stores
+                 *     nothing, and a retry with the same key runs again: every `401`, and every
+                 *     `413` refusing a body over the operation's ceiling. The `413` that
+                 *     `postItineraryPreview` answers for the source it has read, a file or a
+                 *     track too large, is stored as any other refusal is.
+                 *
+                 *     A `5xx` answered before anything was written stores nothing and releases
+                 *     the key: a retry with the same key runs again. A `5xx` answered after the
+                 *     write was made keeps the key, and a request repeating it is a `409` whose
+                 *     entry is coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`, as is a request repeating
+                 *     the key of an answer too large to store whole. Either way the write was
+                 *     made: the `409` carries no `Location`, and its `extensions.metadata`
+                 *     (`ResponseMetadataIdempotentAnswer`) names the `status` the first request
+                 *     was answered with and, where that answer carried them, its `location` and
+                 *     `etag`. Read the resource again rather than sending the write once more,
+                 *     which is answered the same way.
+                 *
+                 *     The same key with a different request is a `400` at
+                 *     `["request", "headers", "Idempotency-Key"]`, and nothing runs, whether the
+                 *     first request is still running or was answered. The same request while its
+                 *     first one is still running is a `409` whose entry is coded
+                 *     `IDEMPOTENCY_KEY_IN_USE`, carrying `Retry-After`: send it again once that has
+                 *     passed. Without the header a write runs every time it is sent, which is
+                 *     harmless on the writes `x-idempotent` marks safe to repeat and creates a
+                 *     second resource on the others. A stream's answer is never stored.
+                 *
+                 *     Keys are kept on a best-effort basis. While Mountaya cannot read or record
+                 *     them, a write runs as if it carried no key, so a retry sent in that moment
+                 *     can run it a second time.
+                 * @example 2b0f6c4e-8a51-4e37-9d2c-61f0a4b8e7d3
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKeyHeader"] | undefined;
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        /** @description The endpoint, and the event, the test or the instant to redeliver from. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookDeliveryCreateParams"];
+            };
+        };
+        responses: {
+            /**
+             * @description The resend, test or redelivery started. Its deliveries run after the answer,
+             *     each carrying its `id` as `trigger_id`; a resend's or a test's one delivery is
+             *     `delivery_id`.
+             */
+            202: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedResponse"] & {
+                        data: components["schemas"]["WebhookDeliveryTrigger"];
+                    };
+                };
+            };
+            /**
+             * @description The request was malformed, or a field failed validation: each entry names what,
+             *     a field-level one at its `path`. A body naming none of `event_id`, `test` and
+             *     `since`, or more than one, is refused at `["request", "body"]`; an `event_id`
+             *     naming no event of the organization recorded in the last 30 days at `event_id`;
+             *     a `since` more than 30 days ago, or after now, at `since`; a `webhook_endpoint_id` naming no
+             *     endpoint of the organization at `webhook_endpoint_id`. The same
+             *     `Idempotency-Key` sent with another request is refused here too, at `["request",
+             *     "headers", "Idempotency-Key"]`. A refusal the write itself made is stored for
+             *     its key, so a repeat of the key is refused again in the same words, marked
+             *     `Idempotent-Replayed: true`.
+             */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the user the session token names is not
+             *     a member of the key's organization, or is a member who is neither owner nor
+             *     admin. A user outside the organization and a member without the role answer
+             *     alike. The blanket refusal in this document's introduction, an `Origin` or
+             *     `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: the path names an organization
+             *     the person is not a member of, or one that does not exist. The two answer alike,
+             *     so the path cannot be used to learn which organizations exist. Under a
+             *     publishable key an identifier other than the key's organization is a `403`
+             *     instead, whether or not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            /**
+             * @description The endpoint is disabled, and nothing is started. Enable it with
+             *     `patchOrganizationWebhookEndpoint` first.
+             *
+             *     A redelivery asked while another to the same endpoint is still running starts
+             *     nothing: its entry is coded `REDELIVERY_IN_PROGRESS`, and `extensions.metadata`
+             *     is the `WebhookDeliveryTrigger` of the redelivery running, whose deliveries are
+             *     listed with its `id` as `trigger_id`. Ask again once it is over. The same request
+             *     sent again with its `Idempotency-Key` is answered as it was the first time.
+             *
+             *     A request carrying the same `Idempotency-Key` as one still running is refused
+             *     here too: its entry is coded `IDEMPOTENCY_KEY_IN_USE` and it carries
+             *     `Retry-After`, after which the same request is answered with the first one's
+             *     outcome.
+             *
+             *     A request repeating the key of one whose answer cannot be replayed is refused
+             *     here as well, its entry coded `IDEMPOTENCY_ANSWER_UNAVAILABLE`: the answer was
+             *     too large to keep whole, or the request failed with a `5xx` after its write was
+             *     made. Either way that write was made, and `extensions.metadata` is the
+             *     `ResponseMetadataIdempotentAnswer` naming how it was answered, so read the
+             *     resource again rather than sending the write once more.
+             */
+            409: {
+                headers: {
+                    "Retry-After": components["headers"]["IdempotencyRetryAfter"];
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictResponse"] & {
+                        /**
+                         * @description The envelope's second half, everything the answer carries that is
+                         *     not the answer itself. Here that is `metadata`: the first answer the
+                         *     write was given, on the refusal coded
+                         *     `IDEMPOTENCY_ANSWER_UNAVAILABLE`, and the redelivery running, on the
+                         *     refusal coded `REDELIVERY_IN_PROGRESS`.
+                         */
+                        extensions?: {
+                            metadata?: components["schemas"]["ResponseMetadataIdempotentAnswer"] | components["schemas"]["WebhookDeliveryTrigger"] | undefined;
+                        } | undefined;
+                    };
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookDelivery: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+                /**
+                 * @description Identifier of the delivery, the `id` a `WebhookDelivery` carries. One that
+                 *     names no delivery of the organization within the 13 months deliveries are
+                 *     kept is answered `404`.
+                 * @example 019a8eee-07c2-7a1d-8f43-5b9e2c6d1a07
+                 */
+                delivery_id: components["parameters"]["WebhookDeliveryIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description The delivery, with its attempts. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookDeliveryWithAttempts"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description The organization has no webhook delivery with the identifier given within the 13
+             *     months deliveries are kept, one of another organization included. Answered only
+             *     from Mountaya's web application: the path names an organization the person is
+             *     not a member of, or one that does not exist. The two answer alike, so the path
+             *     cannot be used to learn which organizations exist. Under a publishable key an
+             *     identifier other than the key's organization is a `403` instead, whether or not
+             *     it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getOrganizationWebhookHealth: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Keep only what concerns this webhook endpoint of the organization: one it
+                 *     holds, or one it deleted, whose deliveries stay readable for the 13 months
+                 *     they are kept. One that names no endpoint the organization held in those 13
+                 *     months is a `400` naming it. Omitted, every destination is covered, the
+                 *     notification emails included.
+                 * @example e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85
+                 */
+                webhook_endpoint_id?: components["parameters"]["WebhookEndpointIdQuery"] | undefined;
+                /**
+                 * @description The window to report on, ending at the hour the request is answered in. Omitted
+                 *     with no range, it is `24h`; beside `start_at` or `end_at` it is a `400`.
+                 * @example 7d
+                 */
+                window?: (string & components["schemas"]["WebhookHealthWindow"]) | undefined;
+                /**
+                 * @description The first instant covered, inclusive, as an RFC 3339 date-time. Events and
+                 *     deliveries are kept 13 months, so an instant before that covers nothing
+                 *     more. A `start_at` after `end_at` is a `400` naming both.
+                 * @example 2026-11-01T00:00:00Z
+                 */
+                start_at?: components["parameters"]["WebhookStartAtQuery"] | undefined;
+                /**
+                 * @description The instant the range ends at, exclusive, as an RFC 3339 date-time.
+                 *     Omitted, the range runs to the moment the request is answered.
+                 * @example 2026-11-15T00:00:00Z
+                 */
+                end_at?: components["parameters"]["WebhookEndAtQuery"] | undefined;
+            } | undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path: {
+                /**
+                 * @description Identifier of the organization the operation acts on. A publishable key
+                 *     reaches only its own organization: any other identifier is a 403, whether or
+                 *     not it exists, so the parameter cannot be used to probe which organization ids
+                 *     exist.
+                 * @example d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b
+                 */
+                organization_id: components["parameters"]["OrganizationIdPath"];
+            };
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description The reliability report. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookHealth"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the path names an organization other than the
+             *     key's own, whether or not it exists, or the session token names a user without
+             *     the owner or admin role in the organization. A session token minted for `api`
+             *     without a user is asked for no role: it IS the organization's own backend's
+             *     credential, minted server-side from its secret key, so it authorizes the read
+             *     without a member behind it. One minted for `studio-embedded` without a user is
+             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
+             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
+            /**
+             * @description Answered only from Mountaya's web application: the path names an organization
+             *     the person is not a member of, or one that does not exist. The two answer alike,
+             *     so the path cannot be used to learn which organizations exist. Under a
+             *     publishable key an identifier other than the key's organization is a `403`
+             *     instead, whether or not it exists.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    getWebhookEventTypes: {
+        parameters: {
+            query?: undefined;
+            header?: {
+                /**
+                 * @description The languages the caller reads, as an HTTP language preference list. It
+                 *     selects the language of each error `message`, and of the names a read
+                 *     localizes, from the languages Mountaya translates into; a language it does
+                 *     not translate into, or no header at all, is answered in English. It never
+                 *     changes a shape, an identifier or a code, so a client branches on
+                 *     `extensions.code` whatever it asks for. An SDK sets it once for the client
+                 *     rather than taking it on each call.
+                 * @example fr-CH, fr;q=0.9, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguageHeader"] | undefined;
+            } | undefined;
+            path?: undefined;
+            cookie?: undefined;
+        };
+        requestBody?: undefined;
+        responses: {
+            /** @description Every public webhook event type, ordered by type. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"] & {
+                        data: components["schemas"]["WebhookEventCatalogEntry"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The credential is valid and this operation is not open to it: the key does not
+             *     carry the `management` scope, or the session token names a user without the
+             *     owner or admin role in the key's organization. A session token minted for `api`
+             *     without a user is asked for no role. One minted for `studio-embedded` without a
+             *     user is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenResponse"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -39279,6 +46864,9554 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    webhookOrganizationCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.created` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8a13-e7a8-7e00-b97a-63ee6b123e40",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.create",
+                 *       "related_object": {
+                 *         "type": "organization",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization",
+                 *           "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Alpine Guides",
+                 *           "version": 4,
+                 *           "created_at": "2026-02-03T08:41:27Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "0b26f17b42bbdce314db231df3030caf"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.created`.
+                     * @constant
+                     */
+                    type?: "organization.created" | undefined;
+                    data?: {
+                        /** @description The organization. */
+                        object?: components["schemas"]["OrganizationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.updated` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8ea5-9ada-7132-bc39-f3484cdcbc28",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.update",
+                 *       "related_object": {
+                 *         "type": "organization",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization",
+                 *           "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Alpine Guides",
+                 *           "version": 4,
+                 *           "created_at": "2026-02-03T08:41:27Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "name": "Alpine Guide"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "1b6d99211445b27d5182882687dcc64c"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.updated`.
+                     * @constant
+                     */
+                    type?: "organization.updated" | undefined;
+                    data?: {
+                        /** @description The organization. */
+                        object?: components["schemas"]["OrganizationEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationMemberCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.member.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a85f4-ce55-7aeb-997f-0825d763826d",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.member.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.create",
+                 *       "related_object": {
+                 *         "type": "organization.member",
+                 *         "id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.member",
+                 *           "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+                 *           "role": "contributor",
+                 *           "joined_at": "2026-03-11T14:02:09Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "2e3b6f1fdcce38c156852baf24aa5ad2"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.member.created`.
+                     * @constant
+                     */
+                    type?: "organization.member.created" | undefined;
+                    data?: {
+                        /** @description The organization member. */
+                        object?: components["schemas"]["OrganizationMemberEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationMemberUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.member.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8eed-e1ad-7753-b049-b0e20d79577a",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.member.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.member.update",
+                 *       "related_object": {
+                 *         "type": "organization.member",
+                 *         "id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.member",
+                 *           "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+                 *           "role": "contributor",
+                 *           "joined_at": "2026-03-11T14:02:09Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "role": "viewer"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "2c5ed6d8b8f7c706e9a0d5c5144ed90b"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.member.updated`.
+                     * @constant
+                     */
+                    type?: "organization.member.updated" | undefined;
+                    data?: {
+                        /** @description The organization member. */
+                        object?: components["schemas"]["OrganizationMemberEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `role`. */
+                            role?: components["schemas"]["OrganizationRole"] | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationMemberDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.member.deleted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8fa0-173f-7c6e-8f09-333d323e0845",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.member.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.member.delete",
+                 *       "related_object": {
+                 *         "type": "organization.member",
+                 *         "id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.member",
+                 *           "user_id": "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+                 *           "role": "contributor",
+                 *           "joined_at": "2026-03-11T14:02:09Z",
+                 *           "reason": "removed"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "8f6cc7be71f5b5a666097724358d28c0"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.member.deleted`.
+                     * @constant
+                     */
+                    type?: "organization.member.deleted" | undefined;
+                    data?: {
+                        /** @description The organization member. */
+                        object?: components["schemas"]["OrganizationMemberEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationInvitationCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.invitation.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a856b-8011-7595-9a21-57760b421719",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.invitation.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.invitation.create",
+                 *       "related_object": {
+                 *         "type": "organization.invitation",
+                 *         "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.invitation",
+                 *           "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+                 *           "email": "camille@example.com",
+                 *           "role": "contributor",
+                 *           "invited_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-20T09:12:44Z",
+                 *           "expires_at": "2026-11-19T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "ca2719afa5fd6e71d6066a27ab6cc8da"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.invitation.created`.
+                     * @constant
+                     */
+                    type?: "organization.invitation.created" | undefined;
+                    data?: {
+                        /** @description The organization invitation. */
+                        object?: components["schemas"]["OrganizationInvitationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationInvitationAccepted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.invitation.accepted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8a7d-af44-7594-ba88-c4d1e98a6edf",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.invitation.accepted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.invitation.accept",
+                 *       "related_object": {
+                 *         "type": "organization.invitation",
+                 *         "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.invitation",
+                 *           "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+                 *           "email": "camille@example.com",
+                 *           "role": "contributor",
+                 *           "invited_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-20T09:12:44Z",
+                 *           "expires_at": "2026-11-19T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "ad130fb23849368df134896f21a75976"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.invitation.accepted`.
+                     * @constant
+                     */
+                    type?: "organization.invitation.accepted" | undefined;
+                    data?: {
+                        /** @description The organization invitation. */
+                        object?: components["schemas"]["OrganizationInvitationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationInvitationDeclined: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.invitation.declined` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8ee1-f450-7f00-bdf2-3dee20a14d83",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.invitation.declined",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.invitation.decline",
+                 *       "related_object": {
+                 *         "type": "organization.invitation",
+                 *         "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.invitation",
+                 *           "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+                 *           "email": "camille@example.com",
+                 *           "role": "contributor",
+                 *           "invited_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-20T09:12:44Z",
+                 *           "expires_at": "2026-11-19T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "e050cef9f3335ec952ac3094dbf9de36"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.invitation.declined`.
+                     * @constant
+                     */
+                    type?: "organization.invitation.declined" | undefined;
+                    data?: {
+                        /** @description The organization invitation. */
+                        object?: components["schemas"]["OrganizationInvitationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationInvitationRevoked: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.invitation.revoked` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a81a1-5748-7f75-87e0-9f7135307e3e",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.invitation.revoked",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.invitation.revoke",
+                 *       "related_object": {
+                 *         "type": "organization.invitation",
+                 *         "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.invitation",
+                 *           "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+                 *           "email": "camille@example.com",
+                 *           "role": "contributor",
+                 *           "invited_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-20T09:12:44Z",
+                 *           "expires_at": "2026-11-19T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "0ef4984b339edd0dc93cf0075aa065cf"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.invitation.revoked`.
+                     * @constant
+                     */
+                    type?: "organization.invitation.revoked" | undefined;
+                    data?: {
+                        /** @description The organization invitation. */
+                        object?: components["schemas"]["OrganizationInvitationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationInvitationExpired: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.invitation.expired` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a84f9-b4d4-7981-89eb-84aca3a50edb",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.invitation.expired",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.invitation.create",
+                 *       "related_object": {
+                 *         "type": "organization.invitation",
+                 *         "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.invitation",
+                 *           "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+                 *           "email": "camille@example.com",
+                 *           "role": "contributor",
+                 *           "invited_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-20T09:12:44Z",
+                 *           "expires_at": "2026-11-19T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "7c807e3026262d8bb01cda80b724eded"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.invitation.expired`.
+                     * @constant
+                     */
+                    type?: "organization.invitation.expired" | undefined;
+                    data?: {
+                        /** @description The organization invitation. */
+                        object?: components["schemas"]["OrganizationInvitationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationInvitationDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.invitation.deleted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8978-e964-7030-9eff-96c5e47ac894",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.invitation.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.invitation.accept",
+                 *       "related_object": {
+                 *         "type": "organization.invitation",
+                 *         "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.invitation",
+                 *           "id": "3d6f0a2b-4c1e-4f87-9b25-7e0c1d9a6f43",
+                 *           "email": "camille@example.com",
+                 *           "role": "contributor",
+                 *           "invited_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-20T09:12:44Z",
+                 *           "expires_at": "2026-11-19T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "f14b50576fb22a9e4b019f749d928cda"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.invitation.deleted`.
+                     * @constant
+                     */
+                    type?: "organization.invitation.deleted" | undefined;
+                    data?: {
+                        /** @description The organization invitation. */
+                        object?: components["schemas"]["OrganizationInvitationEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.created` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8ea0-8e70-72c7-a9f5-7b84755adc82",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.create",
+                 *       "related_object": {
+                 *         "type": "collection",
+                 *         "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection",
+                 *           "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Summer huts",
+                 *           "description": "Hut to hut routes for the summer season",
+                 *           "is_private": false,
+                 *           "version": 12,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-05-02T10:14:51Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "f2cc21fff52ca71ba4e9be0adf104467"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.created`.
+                     * @constant
+                     */
+                    type?: "collection.created" | undefined;
+                    data?: {
+                        /** @description The collection. */
+                        object?: components["schemas"]["CollectionEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.updated` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d5b-1059-73c5-849c-ffaf86349866",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.update",
+                 *       "related_object": {
+                 *         "type": "collection",
+                 *         "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection",
+                 *           "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Summer huts",
+                 *           "description": "Hut to hut routes for the summer season",
+                 *           "is_private": false,
+                 *           "version": 12,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-05-02T10:14:51Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "name": "Summer hut routes"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "bc15b5586ef05d578a65cc992b823c74"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.updated`.
+                     * @constant
+                     */
+                    type?: "collection.updated" | undefined;
+                    data?: {
+                        /** @description The collection. */
+                        object?: components["schemas"]["CollectionEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                            /** @description The former `description`. */
+                            description?: string | null | undefined;
+                            /** @description The former `is_private`. */
+                            is_private?: boolean | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.deleted` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a83f0-b980-732e-8b6e-f561e8ffadc6",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.delete",
+                 *       "related_object": {
+                 *         "type": "collection",
+                 *         "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection",
+                 *           "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Summer huts",
+                 *           "description": "Hut to hut routes for the summer season",
+                 *           "is_private": false,
+                 *           "version": 12,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-05-02T10:14:51Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "5adc0bfc55b445cab9aa2629e93d7fed"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.deleted`.
+                     * @constant
+                     */
+                    type?: "collection.deleted" | undefined;
+                    data?: {
+                        /** @description The collection. */
+                        object?: components["schemas"]["CollectionEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionItineraryAdded: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.itinerary.added` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8cf6-65a8-7e51-a3ac-f59b51053c16",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.itinerary.added",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.itinerary.add",
+                 *       "related_object": {
+                 *         "type": "collection.itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.itinerary",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "position": 3,
+                 *           "collection_version": 13
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "07bcfc33a260182f2223f288ba994f42"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.itinerary.added`.
+                     * @constant
+                     */
+                    type?: "collection.itinerary.added" | undefined;
+                    data?: {
+                        /** @description The itinerary of a collection. */
+                        object?: components["schemas"]["CollectionItineraryEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionItineraryRemoved: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.itinerary.removed` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a89c5-b1cb-74bd-bef4-ea111d5af842",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.itinerary.removed",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.delete",
+                 *       "related_object": {
+                 *         "type": "collection.itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.itinerary",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "collection_version": 13
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "ceb40714b51baba9fcc8e5fa168f64ff"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.itinerary.removed`.
+                     * @constant
+                     */
+                    type?: "collection.itinerary.removed" | undefined;
+                    data?: {
+                        /** @description The itinerary of a collection. */
+                        object?: components["schemas"]["CollectionItineraryEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionItineraryMoved: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.itinerary.moved` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8571-1be9-7458-b65a-a17bd5d9ae89",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.itinerary.moved",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.itinerary.move",
+                 *       "related_object": {
+                 *         "type": "collection.itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.itinerary",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "position": 3,
+                 *           "collection_version": 13
+                 *         },
+                 *         "previous_attributes": {
+                 *           "position": 0
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "4fbd9c576dc103e51db341f52a751b99"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.itinerary.moved`.
+                     * @constant
+                     */
+                    type?: "collection.itinerary.moved" | undefined;
+                    data?: {
+                        /** @description The itinerary of a collection. */
+                        object?: components["schemas"]["CollectionItineraryEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /**
+                             * Format: int32
+                             * @description The former `position`.
+                             */
+                            position?: number | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionZoneAdded: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.zone.added` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a869f-c443-7f22-8796-9696e800aebc",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.zone.added",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.zone.add",
+                 *       "related_object": {
+                 *         "type": "collection.zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.zone",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "zone_id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "collection_version": 14
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "e07197b35474496d39cb128fa9912736"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.zone.added`.
+                     * @constant
+                     */
+                    type?: "collection.zone.added" | undefined;
+                    data?: {
+                        /** @description The zone of a collection. */
+                        object?: components["schemas"]["CollectionZoneEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionZoneRemoved: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.zone.removed` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a80f1-8507-7ab8-8019-2338e1dab61c",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.zone.removed",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "zone.delete",
+                 *       "related_object": {
+                 *         "type": "collection.zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.zone",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "zone_id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "collection_version": 14
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "461276445e290621a35d4fd89709fed9"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.zone.removed`.
+                     * @constant
+                     */
+                    type?: "collection.zone.removed" | undefined;
+                    data?: {
+                        /** @description The zone of a collection. */
+                        object?: components["schemas"]["CollectionZoneEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionShareLinkCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.share_link.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a800f-8f05-7d3b-9208-ff37f9fd813d",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.share_link.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.share_link.create",
+                 *       "related_object": {
+                 *         "type": "collection.share_link",
+                 *         "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.share_link",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "created_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "d84bd58b63cde12ff29894193b5c5c10"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.share_link.created`.
+                     * @constant
+                     */
+                    type?: "collection.share_link.created" | undefined;
+                    data?: {
+                        /** @description The collection share link. */
+                        object?: components["schemas"]["CollectionShareLinkEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionShareLinkRotated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.share_link.rotated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a87a9-8cde-75ba-93a6-c36dcdff77d0",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.share_link.rotated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.share_link.rotate",
+                 *       "related_object": {
+                 *         "type": "collection.share_link",
+                 *         "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.share_link",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "created_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "d568226b47f913ba2c8256861317a713"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.share_link.rotated`.
+                     * @constant
+                     */
+                    type?: "collection.share_link.rotated" | undefined;
+                    data?: {
+                        /** @description The collection share link. */
+                        object?: components["schemas"]["CollectionShareLinkEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookCollectionShareLinkDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `collection.share_link.deleted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a870e-81a0-7014-a8d7-263e718e2d4f",
+                 *       "object": "webhook_event",
+                 *       "type": "collection.share_link.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "collection.share_link.delete",
+                 *       "related_object": {
+                 *         "type": "collection.share_link",
+                 *         "id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "collection.share_link",
+                 *           "collection_id": "5f1c8a94-2d63-4e07-b9a1-0c4e7d2f8b36",
+                 *           "created_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "469355c383cfb49ac49ce3abff1a1219"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `collection.share_link.deleted`.
+                     * @constant
+                     */
+                    type?: "collection.share_link.deleted" | undefined;
+                    data?: {
+                        /** @description The collection share link. */
+                        object?: components["schemas"]["CollectionShareLinkEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.created` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a89f8-18cc-7883-aac0-1bb2a3eb0dac",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.create",
+                 *       "related_object": {
+                 *         "type": "itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary",
+                 *           "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "activity_id": "2a7d1e4c-8b90-4f35-a6c2-9e1b5d3f7a08",
+                 *           "name": "Tour du Mont Blanc",
+                 *           "description": "Eleven days around the massif, hut to hut",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "version": 1,
+                 *           "origin": "created",
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-07-04T09:12:41Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "3ee1e0b0702c7cb0986827b38dbdd8c9"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.created`.
+                     * @constant
+                     */
+                    type?: "itinerary.created" | undefined;
+                    data?: {
+                        /** @description The itinerary. */
+                        object?: components["schemas"]["ItineraryEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.updated` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8e51-d054-7e20-b7c5-53482c2653c8",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.update",
+                 *       "related_object": {
+                 *         "type": "itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary",
+                 *           "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "activity_id": "2a7d1e4c-8b90-4f35-a6c2-9e1b5d3f7a08",
+                 *           "name": "Tour du Mont Blanc",
+                 *           "description": "Eleven days around the massif, hut to hut",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "version": 31,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-07-04T09:12:41Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "is_private": true
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "5314f83b0a3c5571b58968f9682165c0"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.updated`.
+                     * @constant
+                     */
+                    type?: "itinerary.updated" | undefined;
+                    data?: {
+                        /** @description The itinerary. */
+                        object?: components["schemas"]["ItineraryEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                            /** @description The former `description`. */
+                            description?: string | null | undefined;
+                            /** @description The former `is_private`. */
+                            is_private?: boolean | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.deleted` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8945-fc36-7c7e-af78-f3f1783aa6a1",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.delete",
+                 *       "related_object": {
+                 *         "type": "itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary",
+                 *           "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "activity_id": "2a7d1e4c-8b90-4f35-a6c2-9e1b5d3f7a08",
+                 *           "name": "Tour du Mont Blanc",
+                 *           "description": "Eleven days around the massif, hut to hut",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "version": 31,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-07-04T09:12:41Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "66ee89eb3cb02bbba68d9e5e42aa9d60"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.deleted`.
+                     * @constant
+                     */
+                    type?: "itinerary.deleted" | undefined;
+                    data?: {
+                        /** @description The itinerary. */
+                        object?: components["schemas"]["ItineraryEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryPublished: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.published` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8194-a5c5-7c40-a05b-983eddf3a7e5",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.published",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.publish",
+                 *       "related_object": {
+                 *         "type": "itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary",
+                 *           "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "activity_id": "2a7d1e4c-8b90-4f35-a6c2-9e1b5d3f7a08",
+                 *           "name": "Tour du Mont Blanc",
+                 *           "description": "Eleven days around the massif, hut to hut",
+                 *           "status": "published",
+                 *           "is_private": false,
+                 *           "version": 31,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-07-04T09:12:41Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "06be40aea4d4a22e3e12c330cb1f3b97"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.published`.
+                     * @constant
+                     */
+                    type?: "itinerary.published" | undefined;
+                    data?: {
+                        /** @description The itinerary. */
+                        object?: components["schemas"]["ItineraryEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryUnpublished: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.unpublished` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8722-a9c2-75f8-8862-ad5cc189ddcb",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.unpublished",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.unpublish",
+                 *       "related_object": {
+                 *         "type": "itinerary",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary",
+                 *           "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "activity_id": "2a7d1e4c-8b90-4f35-a6c2-9e1b5d3f7a08",
+                 *           "name": "Tour du Mont Blanc",
+                 *           "description": "Eleven days around the massif, hut to hut",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "version": 31,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-07-04T09:12:41Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "80f6c4f9b64a7c801c62ebd5a2acef74"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.unpublished`.
+                     * @constant
+                     */
+                    type?: "itinerary.unpublished" | undefined;
+                    data?: {
+                        /** @description The itinerary. */
+                        object?: components["schemas"]["ItineraryEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment.created` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8506-1dc0-74c9-a82f-b60642ee2c6a",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.create",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment",
+                 *         "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment",
+                 *           "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Col de Balme",
+                 *           "mode": "directions",
+                 *           "itinerary_version": 32,
+                 *           "created_at": "2026-07-04T09:20:05Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "2e4499c6ad352d2c2895ea2593d3dd1a"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment.created`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment.created" | undefined;
+                    data?: {
+                        /** @description The itinerary segment. */
+                        object?: components["schemas"]["ItinerarySegmentEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment.updated` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d0d-92a7-71d4-8962-3d43c0eadc41",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.insert",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment",
+                 *         "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment",
+                 *           "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Col de Balme",
+                 *           "mode": "directions",
+                 *           "itinerary_version": 32,
+                 *           "created_at": "2026-07-04T09:20:05Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "name": "Col de la Balme"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "ed162ee46f9fe56686f049d45c390a97"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment.updated`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment.updated" | undefined;
+                    data?: {
+                        /** @description The itinerary segment. */
+                        object?: components["schemas"]["ItinerarySegmentEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment.deleted` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8b3d-9c59-7087-b26e-e3bba4f1da4e",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.delete",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment",
+                 *         "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment",
+                 *           "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Col de Balme",
+                 *           "mode": "directions",
+                 *           "itinerary_version": 32,
+                 *           "created_at": "2026-07-04T09:20:05Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "1784ede558e7e65e742dca094f19678d"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment.deleted`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment.deleted" | undefined;
+                    data?: {
+                        /** @description The itinerary segment. */
+                        object?: components["schemas"]["ItinerarySegmentEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentMerged: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment.merged` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8b67-78d9-7729-af63-fdcbf059efb3",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment.merged",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.merge",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment",
+                 *         "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment",
+                 *           "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Col de Balme",
+                 *           "mode": "directions",
+                 *           "itinerary_version": 32,
+                 *           "created_at": "2026-07-04T09:20:05Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "3c8826cbca7320dfdc3b22a2fa83d978"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment.merged`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment.merged" | undefined;
+                    data?: {
+                        /** @description The itinerary segment. */
+                        object?: components["schemas"]["ItinerarySegmentEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentSplit: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment.split` event, in the envelope every webhook event shares.
+         *     Verify `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8e63-4d7b-7c40-a4af-cc9da43398eb",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment.split",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.split",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment",
+                 *         "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment",
+                 *           "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Col de Balme",
+                 *           "mode": "directions",
+                 *           "itinerary_version": 32,
+                 *           "created_at": "2026-07-04T09:20:05Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "13aab252485ce53e4d857082b3e112a2"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment.split`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment.split" | undefined;
+                    data?: {
+                        /** @description The itinerary segment. */
+                        object?: components["schemas"]["ItinerarySegmentEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentConverted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment.converted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a89d0-0218-71f3-9878-f1054ccbebad",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment.converted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.convert",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment",
+                 *         "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment",
+                 *           "id": "4e8a1c37-6f20-4b95-8d13-a7c9e2f05b61",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Col de Balme",
+                 *           "mode": "linestring",
+                 *           "itinerary_version": 32,
+                 *           "created_at": "2026-07-04T09:20:05Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "mode": "directions"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "23a1a6ed93e623843cd59b270607615f"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment.converted`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment.converted" | undefined;
+                    data?: {
+                        /** @description The itinerary segment. */
+                        object?: components["schemas"]["ItinerarySegmentEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `mode`. */
+                            mode?: components["schemas"]["SegmentMode"] | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentGroupCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment_group.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d92-df3b-737c-9cd2-c26fd8df6673",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment_group.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment_group.create",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment_group",
+                 *         "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment_group",
+                 *           "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Day 3",
+                 *           "color": "#3b82f6",
+                 *           "itinerary_version": 33,
+                 *           "created_at": "2026-07-05T07:41:18Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "217f3f6b2d4870e4ef1ddf584ddc209a"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment_group.created`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment_group.created" | undefined;
+                    data?: {
+                        /** @description The itinerary segment group. */
+                        object?: components["schemas"]["ItinerarySegmentGroupEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentGroupUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment_group.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8747-8da9-7f40-a71d-6d225d101087",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment_group.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment_group.update",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment_group",
+                 *         "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment_group",
+                 *           "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Day 3",
+                 *           "color": "#3b82f6",
+                 *           "itinerary_version": 33,
+                 *           "created_at": "2026-07-05T07:41:18Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "name": "Day three"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "6c2cf5caa47ff3f35d48fc67d8ead64c"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment_group.updated`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment_group.updated" | undefined;
+                    data?: {
+                        /** @description The itinerary segment group. */
+                        object?: components["schemas"]["ItinerarySegmentGroupEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                            /** @description The former `color`. */
+                            color?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItinerarySegmentGroupDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.segment_group.deleted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8dca-33f4-72ac-aa55-f21d9311756b",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.segment_group.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.segment.delete",
+                 *       "related_object": {
+                 *         "type": "itinerary.segment_group",
+                 *         "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.segment_group",
+                 *           "id": "6b3d9f12-7e45-4a80-b1c6-2d8e5f0a9c34",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Day 3",
+                 *           "color": "#3b82f6",
+                 *           "itinerary_version": 33,
+                 *           "created_at": "2026-07-05T07:41:18Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "a39b47696f7c0369369fc15e52668d3f"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.segment_group.deleted`.
+                     * @constant
+                     */
+                    type?: "itinerary.segment_group.deleted" | undefined;
+                    data?: {
+                        /** @description The itinerary segment group. */
+                        object?: components["schemas"]["ItinerarySegmentGroupEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryWaypointCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.waypoint.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8f13-446a-73aa-9430-9e15ff5f5287",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.waypoint.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.waypoint.create",
+                 *       "related_object": {
+                 *         "type": "itinerary.waypoint",
+                 *         "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.waypoint",
+                 *           "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Refuge du Lac Blanc",
+                 *           "mode": "point",
+                 *           "itinerary_version": 34,
+                 *           "created_at": "2026-07-05T08:02:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "b6aa82262aeb24b51da8bb26b0a10acc"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.waypoint.created`.
+                     * @constant
+                     */
+                    type?: "itinerary.waypoint.created" | undefined;
+                    data?: {
+                        /** @description The itinerary waypoint. */
+                        object?: components["schemas"]["ItineraryWaypointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryWaypointUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.waypoint.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d9f-dfbb-78ee-9b06-7f5a06734f3d",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.waypoint.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.waypoint.update",
+                 *       "related_object": {
+                 *         "type": "itinerary.waypoint",
+                 *         "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.waypoint",
+                 *           "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Refuge du Lac Blanc",
+                 *           "mode": "point",
+                 *           "itinerary_version": 34,
+                 *           "created_at": "2026-07-05T08:02:44Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "name": "Lac Blanc"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "30a4f7ba07c71d02a9870ec800017374"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.waypoint.updated`.
+                     * @constant
+                     */
+                    type?: "itinerary.waypoint.updated" | undefined;
+                    data?: {
+                        /** @description The itinerary waypoint. */
+                        object?: components["schemas"]["ItineraryWaypointEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | null | undefined;
+                            /** @description The former `mode`. */
+                            mode?: components["schemas"]["WaypointMode"] | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryWaypointDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.waypoint.deleted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8690-dc70-7c0f-bbe2-2b3c12990b93",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.waypoint.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.waypoint.delete",
+                 *       "related_object": {
+                 *         "type": "itinerary.waypoint",
+                 *         "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.waypoint",
+                 *           "id": "f2a96c18-3d5b-4e71-8c04-9a6e1b7d3f52",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "name": "Refuge du Lac Blanc",
+                 *           "mode": "point",
+                 *           "itinerary_version": 34,
+                 *           "created_at": "2026-07-05T08:02:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "73dcb24f915df29b1e8ba29a0412679b"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.waypoint.deleted`.
+                     * @constant
+                     */
+                    type?: "itinerary.waypoint.deleted" | undefined;
+                    data?: {
+                        /** @description The itinerary waypoint. */
+                        object?: components["schemas"]["ItineraryWaypointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryShareLinkCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.share_link.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d06-6fe5-7fc9-90c0-857cbb801bfc",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.share_link.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.share_link.create",
+                 *       "related_object": {
+                 *         "type": "itinerary.share_link",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.share_link",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "created_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "690ee11ec7d559937b46ef341f1cd85e"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.share_link.created`.
+                     * @constant
+                     */
+                    type?: "itinerary.share_link.created" | undefined;
+                    data?: {
+                        /** @description The itinerary share link. */
+                        object?: components["schemas"]["ItineraryShareLinkEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryShareLinkRotated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.share_link.rotated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a84fb-56d3-7df6-84dd-4ab8283fc41d",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.share_link.rotated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.share_link.rotate",
+                 *       "related_object": {
+                 *         "type": "itinerary.share_link",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.share_link",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "created_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "52eade80235cfe78ebf70973abf87012"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.share_link.rotated`.
+                     * @constant
+                     */
+                    type?: "itinerary.share_link.rotated" | undefined;
+                    data?: {
+                        /** @description The itinerary share link. */
+                        object?: components["schemas"]["ItineraryShareLinkEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookItineraryShareLinkDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `itinerary.share_link.deleted` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a80e4-d6c9-76b9-b971-1896a8df3c10",
+                 *       "object": "webhook_event",
+                 *       "type": "itinerary.share_link.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "itinerary.share_link.delete",
+                 *       "related_object": {
+                 *         "type": "itinerary.share_link",
+                 *         "id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "itinerary.share_link",
+                 *           "itinerary_id": "9c2e4f81-5a37-4d06-b8e2-1f7a3c5d9e40",
+                 *           "created_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "0923756135999a94506c89f44b9277fa"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `itinerary.share_link.deleted`.
+                     * @constant
+                     */
+                    type?: "itinerary.share_link.deleted" | undefined;
+                    data?: {
+                        /** @description The itinerary share link. */
+                        object?: components["schemas"]["ItineraryShareLinkEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookZoneCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `zone.created` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a832e-a111-7e04-8ec5-c1e259be4af9",
+                 *       "object": "webhook_event",
+                 *       "type": "zone.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "zone.create",
+                 *       "related_object": {
+                 *         "type": "zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "zone",
+                 *           "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Glacier closure",
+                 *           "description": "Crevasse risk above 2800 m",
+                 *           "level": "warning",
+                 *           "mode": "polygon",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "start_at": "2026-11-01T00:00:00Z",
+                 *           "end_at": null,
+                 *           "version": 7,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-28T16:22:03Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "61c8c63b8335cd8d30cc07a2c114eb59"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `zone.created`.
+                     * @constant
+                     */
+                    type?: "zone.created" | undefined;
+                    data?: {
+                        /** @description The zone. */
+                        object?: components["schemas"]["ZoneEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookZoneUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `zone.updated` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a87f3-9ecd-78b9-b2ec-ea09d1148b22",
+                 *       "object": "webhook_event",
+                 *       "type": "zone.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "zone.update",
+                 *       "related_object": {
+                 *         "type": "zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "zone",
+                 *           "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Glacier closure",
+                 *           "description": "Crevasse risk above 2800 m",
+                 *           "level": "warning",
+                 *           "mode": "polygon",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "start_at": "2026-11-01T00:00:00Z",
+                 *           "end_at": null,
+                 *           "version": 7,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-28T16:22:03Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "level": "info"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "c2dd7a185e675b3e07c168a1935492ef"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `zone.updated`.
+                     * @constant
+                     */
+                    type?: "zone.updated" | undefined;
+                    data?: {
+                        /** @description The zone. */
+                        object?: components["schemas"]["ZoneEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                            /** @description The former `description`. */
+                            description?: string | null | undefined;
+                            /** @description The former `level`. */
+                            level?: components["schemas"]["ZoneLevel"] | undefined;
+                            /** @description The former `mode`. */
+                            mode?: components["schemas"]["ZoneMode"] | undefined;
+                            /** @description The former `is_private`. */
+                            is_private?: boolean | undefined;
+                            /**
+                             * Format: date-time
+                             * @description The former `start_at`.
+                             */
+                            start_at?: Date | null | undefined;
+                            /**
+                             * Format: date-time
+                             * @description The former `end_at`.
+                             */
+                            end_at?: Date | null | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookZoneDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `zone.deleted` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a876b-4486-71df-9015-d6284d0008b9",
+                 *       "object": "webhook_event",
+                 *       "type": "zone.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "zone.delete",
+                 *       "related_object": {
+                 *         "type": "zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "zone",
+                 *           "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Glacier closure",
+                 *           "description": "Crevasse risk above 2800 m",
+                 *           "level": "warning",
+                 *           "mode": "polygon",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "start_at": "2026-11-01T00:00:00Z",
+                 *           "end_at": null,
+                 *           "version": 7,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-28T16:22:03Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "0b55f0abc52db0dd03ee7a103b5a179b"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `zone.deleted`.
+                     * @constant
+                     */
+                    type?: "zone.deleted" | undefined;
+                    data?: {
+                        /** @description The zone. */
+                        object?: components["schemas"]["ZoneEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookZonePublished: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `zone.published` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a858d-321a-78b3-a72e-1c2e5d517550",
+                 *       "object": "webhook_event",
+                 *       "type": "zone.published",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "zone.publish",
+                 *       "related_object": {
+                 *         "type": "zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "zone",
+                 *           "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Glacier closure",
+                 *           "description": "Crevasse risk above 2800 m",
+                 *           "level": "warning",
+                 *           "mode": "polygon",
+                 *           "status": "published",
+                 *           "is_private": false,
+                 *           "start_at": "2026-11-01T00:00:00Z",
+                 *           "end_at": null,
+                 *           "version": 7,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-28T16:22:03Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "e7106cf2515aac4b846f67fdb3c064f0"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `zone.published`.
+                     * @constant
+                     */
+                    type?: "zone.published" | undefined;
+                    data?: {
+                        /** @description The zone. */
+                        object?: components["schemas"]["ZoneEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookZoneUnpublished: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `zone.unpublished` event, in the envelope every webhook event shares. Verify
+         *     `Mountaya-Signature` over these bytes as they arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8fd4-2365-799c-827c-628ced51e726",
+                 *       "object": "webhook_event",
+                 *       "type": "zone.unpublished",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "zone.unpublish",
+                 *       "related_object": {
+                 *         "type": "zone",
+                 *         "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "zone",
+                 *           "id": "a8c4e2f6-1b39-4d75-9e08-3f6a2c1d7b94",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Glacier closure",
+                 *           "description": "Crevasse risk above 2800 m",
+                 *           "level": "warning",
+                 *           "mode": "polygon",
+                 *           "status": "draft",
+                 *           "is_private": false,
+                 *           "start_at": "2026-11-01T00:00:00Z",
+                 *           "end_at": null,
+                 *           "version": 7,
+                 *           "created_by": {
+                 *             "id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *           },
+                 *           "created_at": "2026-10-28T16:22:03Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "3bd174d67d566626cdcfe857c489fe9c"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `zone.unpublished`.
+                     * @constant
+                     */
+                    type?: "zone.unpublished" | undefined;
+                    data?: {
+                        /** @description The zone. */
+                        object?: components["schemas"]["ZoneEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationPublishableKeyCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.publishable_key.created` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8647-4d15-76ff-a1b1-7f6a8ed47802",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.publishable_key.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.publishable_key.create",
+                 *       "related_object": {
+                 *         "type": "organization.publishable_key",
+                 *         "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.publishable_key",
+                 *           "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Website embed",
+                 *           "scopes": [
+                 *             "publishing"
+                 *           ],
+                 *           "suffix": "2e5a",
+                 *           "version": 3,
+                 *           "created_at": "2026-02-03T11:45:02Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "68c220177e4b4b3ee4c0b3f745888276"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.publishable_key.created`.
+                     * @constant
+                     */
+                    type?: "organization.publishable_key.created" | undefined;
+                    data?: {
+                        /** @description The publishable key. */
+                        object?: components["schemas"]["PublishableKeyEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationPublishableKeyUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.publishable_key.updated` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a81e1-0cc6-7306-babc-44b07e617290",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.publishable_key.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.publishable_key.update",
+                 *       "related_object": {
+                 *         "type": "organization.publishable_key",
+                 *         "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.publishable_key",
+                 *           "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Website embed",
+                 *           "scopes": [
+                 *             "publishing"
+                 *           ],
+                 *           "suffix": "2e5a",
+                 *           "version": 3,
+                 *           "created_at": "2026-02-03T11:45:02Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "scopes": [
+                 *             "publishing",
+                 *             "tiles"
+                 *           ]
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "9a309cd7e7684ca077b3eddc97075a91"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.publishable_key.updated`.
+                     * @constant
+                     */
+                    type?: "organization.publishable_key.updated" | undefined;
+                    data?: {
+                        /** @description The publishable key. */
+                        object?: components["schemas"]["PublishableKeyEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                            /** @description The former `scopes`. */
+                            scopes?: components["schemas"]["PublishableKeyScope"][] | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationPublishableKeyRevoked: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.publishable_key.revoked` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d5c-d44b-7820-a470-ce64bbbabe33",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.publishable_key.revoked",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.publishable_key.revoke",
+                 *       "related_object": {
+                 *         "type": "organization.publishable_key",
+                 *         "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.publishable_key",
+                 *           "id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Website embed",
+                 *           "scopes": [
+                 *             "publishing"
+                 *           ],
+                 *           "suffix": "2e5a",
+                 *           "version": 3,
+                 *           "created_at": "2026-02-03T11:45:02Z",
+                 *           "revoked_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "b0f8805659c4b8378b42f75924df3068"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.publishable_key.revoked`.
+                     * @constant
+                     */
+                    type?: "organization.publishable_key.revoked" | undefined;
+                    data?: {
+                        /** @description The publishable key. */
+                        object?: components["schemas"]["PublishableKeyEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationSecretKeyCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.secret_key.created` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8431-80cc-7a2d-8fb4-8213514e5f6a",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.secret_key.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.secret_key.create",
+                 *       "related_object": {
+                 *         "type": "organization.secret_key",
+                 *         "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.secret_key",
+                 *           "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Session minting",
+                 *           "suffix": "91c0",
+                 *           "created_at": "2026-02-03T11:47:30Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "4f1d8a27c93e60b5d2a7e18f0c6b3954"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.secret_key.created`.
+                     * @constant
+                     */
+                    type?: "organization.secret_key.created" | undefined;
+                    data?: {
+                        /** @description The secret key. */
+                        object?: components["schemas"]["SecretKeyEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationSecretKeyUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.secret_key.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8bae-ea32-7b45-82db-e38a9e134cc9",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.secret_key.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.secret_key.update",
+                 *       "related_object": {
+                 *         "type": "organization.secret_key",
+                 *         "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.secret_key",
+                 *           "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Session minting",
+                 *           "suffix": "91c0",
+                 *           "created_at": "2026-02-03T11:47:30Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "name": "Sessions"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "9b3e07c5a1f24d68e0b9c3a71f5d2e86"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.secret_key.updated`.
+                     * @constant
+                     */
+                    type?: "organization.secret_key.updated" | undefined;
+                    data?: {
+                        /** @description The secret key. */
+                        object?: components["schemas"]["SecretKeyEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `name`. */
+                            name?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationSecretKeyRevoked: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.secret_key.revoked` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8e44-a877-72b4-aa46-76ebbad09f0e",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.secret_key.revoked",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.secret_key.revoke",
+                 *       "related_object": {
+                 *         "type": "organization.secret_key",
+                 *         "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.secret_key",
+                 *           "id": "8e2d4a61-0b7f-4c39-a5d2-6f1e9b3c7a08",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "name": "Session minting",
+                 *           "suffix": "91c0",
+                 *           "created_at": "2026-02-03T11:47:30Z",
+                 *           "revoked_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "d27a6f1e0b84c39a5e1f7d20c8b46a93"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.secret_key.revoked`.
+                     * @constant
+                     */
+                    type?: "organization.secret_key.revoked" | undefined;
+                    data?: {
+                        /** @description The secret key. */
+                        object?: components["schemas"]["SecretKeyEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationAiProviderConfigCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.ai_provider_config.created` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8c7e-13d3-75fb-816b-2e1284e80131",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.ai_provider_config.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.ai_provider_config.create",
+                 *       "related_object": {
+                 *         "type": "organization.ai_provider_config",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.ai_provider_config",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "provider": "anthropic",
+                 *           "model": "claude-sonnet-5-5",
+                 *           "credential_hint": "IjkL",
+                 *           "version": 5
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "7ab922480d41bedf76de1533f8ce1250"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.ai_provider_config.created`.
+                     * @constant
+                     */
+                    type?: "organization.ai_provider_config.created" | undefined;
+                    data?: {
+                        /** @description The AI provider configuration. */
+                        object?: components["schemas"]["AiProviderConfigEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationAiProviderConfigUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.ai_provider_config.updated` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a87c4-637f-7acd-a5fb-1310eb2e6962",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.ai_provider_config.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.ai_provider_config.update",
+                 *       "related_object": {
+                 *         "type": "organization.ai_provider_config",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.ai_provider_config",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "provider": "anthropic",
+                 *           "model": "claude-sonnet-5-5",
+                 *           "credential_hint": "IjkL",
+                 *           "version": 5
+                 *         },
+                 *         "previous_attributes": {
+                 *           "model": "claude-sonnet-5"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "d1a92d4b8ae9f552ef0cb981cdc152d1"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.ai_provider_config.updated`.
+                     * @constant
+                     */
+                    type?: "organization.ai_provider_config.updated" | undefined;
+                    data?: {
+                        /** @description The AI provider configuration. */
+                        object?: components["schemas"]["AiProviderConfigEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `model`. */
+                            model?: string | undefined;
+                            /** @description The former `credential_hint`. */
+                            credential_hint?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationAiProviderConfigDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.ai_provider_config.deleted` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8636-f968-7c55-9172-a1ed75d59491",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.ai_provider_config.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.ai_provider_config.delete",
+                 *       "related_object": {
+                 *         "type": "organization.ai_provider_config",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.ai_provider_config",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "provider": "anthropic",
+                 *           "model": "claude-sonnet-5-5",
+                 *           "credential_hint": "IjkL",
+                 *           "version": 5
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "dce3c0ee3d6d9f8cb9555d52f2879959"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.ai_provider_config.deleted`.
+                     * @constant
+                     */
+                    type?: "organization.ai_provider_config.deleted" | undefined;
+                    data?: {
+                        /** @description The AI provider configuration. */
+                        object?: components["schemas"]["AiProviderConfigEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationSettingsUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.settings.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8d9b-7862-7f7f-8985-38df14d3bbbb",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.settings.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.settings.update",
+                 *       "related_object": {
+                 *         "type": "organization.settings",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.settings",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "version": 9
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "8b0a90feadd3459014cf1850eda552c6"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.settings.updated`.
+                     * @constant
+                     */
+                    type?: "organization.settings.updated" | undefined;
+                    data?: {
+                        /** @description The organization settings. */
+                        object?: components["schemas"]["OrganizationSettingsEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationEntitlementsUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.entitlements.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8ade-0f80-73e0-98f7-72b8580d27ce",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.entitlements.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.entitlements.update",
+                 *       "related_object": {
+                 *         "type": "organization.entitlements",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.entitlements",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "capabilities": [
+                 *             "data",
+                 *             "publishing",
+                 *             "studio-online"
+                 *           ],
+                 *           "studio_entitlements": [
+                 *             "context-menu-insights",
+                 *             "copilot",
+                 *             "embed",
+                 *             "map-overlays",
+                 *             "map-pois",
+                 *             "profile-insights",
+                 *             "publish",
+                 *             "video-export",
+                 *             "video-organization-modes"
+                 *           ]
+                 *         },
+                 *         "previous_attributes": {
+                 *           "capabilities": [
+                 *             "publishing",
+                 *             "studio-online"
+                 *           ]
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "a83f5c2e17d94b06e8c1a5f3027d9b4e"
+                 *       },
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.entitlements.updated`.
+                     * @constant
+                     */
+                    type?: "organization.entitlements.updated" | undefined;
+                    data?: {
+                        /** @description The organization entitlements. */
+                        object?: components["schemas"]["OrganizationEntitlementsEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `capabilities`. */
+                            capabilities?: components["schemas"]["Capability"][] | undefined;
+                            /** @description The former `studio_entitlements`. */
+                            studio_entitlements?: components["schemas"]["StudioEntitlement"][] | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingSubscriptionCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.subscription.created` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8532-b54e-72c3-a89a-1558f8628f10",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.subscription.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.subscription.run",
+                 *       "related_object": {
+                 *         "type": "organization.billing.subscription",
+                 *         "id": "sub_1QeX2aLmT2c9vR0c"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.subscription",
+                 *           "id": "sub_1QeX2aLmT2c9vR0c",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "active",
+                 *           "paused": false,
+                 *           "cancel_at_period_end": false,
+                 *           "current_period_end_at": "2026-12-01T00:00:00Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "18083c430b8d7045b94575b709cc6051"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.subscription.created`.
+                     * @constant
+                     */
+                    type?: "organization.billing.subscription.created" | undefined;
+                    data?: {
+                        /** @description The Data API subscription. */
+                        object?: components["schemas"]["OrganizationSubscriptionEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingSubscriptionUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.subscription.updated` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8de2-456a-746a-b558-923aa1e3deaf",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.subscription.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.subscription.run",
+                 *       "related_object": {
+                 *         "type": "organization.billing.subscription",
+                 *         "id": "sub_1QeX2aLmT2c9vR0c"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.subscription",
+                 *           "id": "sub_1QeX2aLmT2c9vR0c",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "active",
+                 *           "paused": false,
+                 *           "cancel_at_period_end": true,
+                 *           "current_period_end_at": "2026-12-01T00:00:00Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "cancel_at_period_end": false
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "49a5821c6541be7fcdbe5abd14432f35"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.subscription.updated`.
+                     * @constant
+                     */
+                    type?: "organization.billing.subscription.updated" | undefined;
+                    data?: {
+                        /** @description The Data API subscription. */
+                        object?: components["schemas"]["OrganizationSubscriptionEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `status`. */
+                            status?: components["schemas"]["SubscriptionStatus"] | undefined;
+                            /** @description The former `cancel_at_period_end`. */
+                            cancel_at_period_end?: boolean | undefined;
+                            /**
+                             * Format: date-time
+                             * @description The former `current_period_end_at`.
+                             */
+                            current_period_end_at?: Date | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingSubscriptionPaused: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.subscription.paused` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8c78-2019-726e-9a99-213f8e7a398f",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.subscription.paused",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.subscription.sync",
+                 *       "related_object": {
+                 *         "type": "organization.billing.subscription",
+                 *         "id": "sub_1QeX2aLmT2c9vR0c"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.subscription",
+                 *           "id": "sub_1QeX2aLmT2c9vR0c",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "active",
+                 *           "paused": true,
+                 *           "cancel_at_period_end": false,
+                 *           "current_period_end_at": "2026-12-01T00:00:00Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.subscription.paused`.
+                     * @constant
+                     */
+                    type?: "organization.billing.subscription.paused" | undefined;
+                    data?: {
+                        /** @description The Data API subscription. */
+                        object?: components["schemas"]["OrganizationSubscriptionEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingSubscriptionResumed: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.subscription.resumed` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8923-dc74-7c8a-83f6-617358205f0b",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.subscription.resumed",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.subscription.sync",
+                 *       "related_object": {
+                 *         "type": "organization.billing.subscription",
+                 *         "id": "sub_1QeX2aLmT2c9vR0c"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.subscription",
+                 *           "id": "sub_1QeX2aLmT2c9vR0c",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "active",
+                 *           "paused": false,
+                 *           "cancel_at_period_end": false,
+                 *           "current_period_end_at": "2026-12-01T00:00:00Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.subscription.resumed`.
+                     * @constant
+                     */
+                    type?: "organization.billing.subscription.resumed" | undefined;
+                    data?: {
+                        /** @description The Data API subscription. */
+                        object?: components["schemas"]["OrganizationSubscriptionEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingSubscriptionCanceled: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.subscription.canceled` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8410-0ba8-7ec2-beee-e4d728186c64",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.subscription.canceled",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.subscription.sync",
+                 *       "related_object": {
+                 *         "type": "organization.billing.subscription",
+                 *         "id": "sub_1QeX2aLmT2c9vR0c"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.subscription",
+                 *           "id": "sub_1QeX2aLmT2c9vR0c",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "canceled",
+                 *           "paused": false,
+                 *           "cancel_at_period_end": false,
+                 *           "current_period_end_at": "2026-12-01T00:00:00Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.subscription.canceled`.
+                     * @constant
+                     */
+                    type?: "organization.billing.subscription.canceled" | undefined;
+                    data?: {
+                        /** @description The Data API subscription. */
+                        object?: components["schemas"]["OrganizationSubscriptionEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingInvoicePaid: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.invoice.paid` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a88f4-db33-77db-8cb0-94f5ecf02f1a",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.invoice.paid",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.invoice.record",
+                 *       "related_object": {
+                 *         "type": "organization.billing.invoice",
+                 *         "id": "in_1QeX4bLmT2c9vR0a"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.invoice",
+                 *           "id": "in_1QeX4bLmT2c9vR0a",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "paid",
+                 *           "total": 4900,
+                 *           "amount_due": 0,
+                 *           "currency": "eur",
+                 *           "created_at": "2026-11-01T00:04:12Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.invoice.paid`.
+                     * @constant
+                     */
+                    type?: "organization.billing.invoice.paid" | undefined;
+                    data?: {
+                        /** @description The invoice. */
+                        object?: components["schemas"]["InvoiceEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingInvoicePaymentFailed: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.invoice.payment_failed` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8c5b-6300-7386-a04b-966237356c5f",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.invoice.payment_failed",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.invoice.record",
+                 *       "related_object": {
+                 *         "type": "organization.billing.invoice",
+                 *         "id": "in_1QeX4bLmT2c9vR0a"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.invoice",
+                 *           "id": "in_1QeX4bLmT2c9vR0a",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "open",
+                 *           "total": 4900,
+                 *           "amount_due": 4900,
+                 *           "currency": "eur",
+                 *           "created_at": "2026-11-01T00:04:12Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.invoice.payment_failed`.
+                     * @constant
+                     */
+                    type?: "organization.billing.invoice.payment_failed" | undefined;
+                    data?: {
+                        /** @description The invoice. */
+                        object?: components["schemas"]["InvoiceEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingInvoicePaymentActionRequired: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.invoice.payment_action_required` event, in the envelope
+         *     every webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8cba-ee96-7d51-ab95-dda96ad5038d",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.invoice.payment_action_required",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.invoice.record",
+                 *       "related_object": {
+                 *         "type": "organization.billing.invoice",
+                 *         "id": "in_1QeX4bLmT2c9vR0a"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.invoice",
+                 *           "id": "in_1QeX4bLmT2c9vR0a",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "status": "open",
+                 *           "total": 4900,
+                 *           "amount_due": 4900,
+                 *           "currency": "eur",
+                 *           "created_at": "2026-11-01T00:04:12Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.invoice.payment_action_required`.
+                     * @constant
+                     */
+                    type?: "organization.billing.invoice.payment_action_required" | undefined;
+                    data?: {
+                        /** @description The invoice. */
+                        object?: components["schemas"]["InvoiceEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingPaymentMethodAttached: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.payment_method.attached` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a87c0-1548-7d75-8f53-3c57183fffdf",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.payment_method.attached",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.payment_method.attach",
+                 *       "related_object": {
+                 *         "type": "organization.billing.payment_method",
+                 *         "id": "pm_1QeX9kLmT2c9vR0b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.payment_method",
+                 *           "id": "pm_1QeX9kLmT2c9vR0b",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "is_default": true
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "26b028a2f250a35bdd05890e2f117bbb"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.payment_method.attached`.
+                     * @constant
+                     */
+                    type?: "organization.billing.payment_method.attached" | undefined;
+                    data?: {
+                        /** @description The payment method. */
+                        object?: components["schemas"]["PaymentMethodEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingPaymentMethodUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.payment_method.updated` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8339-4a10-74bd-a72e-1ef308a09010",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.payment_method.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.payment_method.attach",
+                 *       "related_object": {
+                 *         "type": "organization.billing.payment_method",
+                 *         "id": "pm_1QeX9kLmT2c9vR0b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.payment_method",
+                 *           "id": "pm_1QeX9kLmT2c9vR0b",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "is_default": true
+                 *         },
+                 *         "previous_attributes": {
+                 *           "is_default": false
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "96818287a055aa7519a3ed6356c4c691"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.payment_method.updated`.
+                     * @constant
+                     */
+                    type?: "organization.billing.payment_method.updated" | undefined;
+                    data?: {
+                        /** @description The payment method. */
+                        object?: components["schemas"]["PaymentMethodEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `is_default`. */
+                            is_default?: boolean | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingPaymentMethodDetached: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.payment_method.detached` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8897-2139-7e9d-84d5-037395cf492e",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.payment_method.detached",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.payment_method.detach",
+                 *       "related_object": {
+                 *         "type": "organization.billing.payment_method",
+                 *         "id": "pm_1QeX9kLmT2c9vR0b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.payment_method",
+                 *           "id": "pm_1QeX9kLmT2c9vR0b",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "is_default": false
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "4fd767197ee7814a7be14cabcdf64443"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.payment_method.detached`.
+                     * @constant
+                     */
+                    type?: "organization.billing.payment_method.detached" | undefined;
+                    data?: {
+                        /** @description The payment method. */
+                        object?: components["schemas"]["PaymentMethodEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationBillingInfoUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.billing.info.updated` event, in the envelope every webhook event
+         *     shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a858b-1105-707a-bd1f-6430c82397c8",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.billing.info.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.billing.info.update",
+                 *       "related_object": {
+                 *         "type": "organization.billing.info",
+                 *         "id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.billing.info",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "fields": [
+                 *             "address",
+                 *             "tax-id"
+                 *           ]
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "64533832df588120bab251dc9bc69596"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.billing.info.updated`.
+                     * @constant
+                     */
+                    type?: "organization.billing.info.updated" | undefined;
+                    data?: {
+                        /** @description The billing information. */
+                        object?: components["schemas"]["BillingInfoEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointCreated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.created` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a832a-a372-7e2f-9870-cbfaaad05c9b",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.created",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.create",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": null,
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "fb8284e409435e37ec49b0a815406ebd"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.created`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.created" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointUpdated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.updated` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a847f-2835-739b-892b-f48afe1b2d8a",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.updated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.update",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": null,
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         },
+                 *         "previous_attributes": {
+                 *           "host": "old-hooks.example.com"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "3a57f7035a6ecec4891a2b5a5467ef77"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.updated`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.updated" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                        /**
+                         * @description The former value of each field of `data.object` the change moved,
+                         *     and of no other.
+                         */
+                        previous_attributes?: {
+                            /** @description The former `host`. */
+                            host?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointDeleted: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.deleted` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a86d1-1131-732c-8cb7-eeed9f71c62c",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.deleted",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.delete",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": null,
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "42f1c08a1c274e634c5bbaf05e00c19a"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.deleted`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.deleted" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointEnabled: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.enabled` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a84d1-f432-7377-87c5-cc7f08f067ab",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.enabled",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.update",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": null,
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "99fdd95cdfa1f2cc6ef2323ec0458810"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.enabled`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.enabled" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointDisabled: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.disabled` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a89bd-310d-75cf-9999-8cea8053e6ab",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.disabled",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.update",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "disabled",
+                 *           "disabled_reason": "failing",
+                 *           "failing_since": "2026-11-11T09:00:00Z",
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "5f41f723c2765214e5e6cabdd6d4e2be"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18",
+                 *         "key_id": "3b1f9c02-6d4e-4a87-b5c1-70e2af3d8916"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.disabled`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.disabled" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointFailing: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.failing` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8995-e00d-73c1-b3ac-787728159317",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.failing",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.monitor",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": "2026-11-13T09:00:00Z",
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.failing`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.failing" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointRecovered: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.recovered` event, in the envelope every webhook
+         *     event shares. Verify `Mountaya-Signature` over these bytes as they arrived, before
+         *     parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8a1c-4b62-7e05-a8d3-5c91f0e27b64",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.recovered",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T11:37:08Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.monitor",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": null,
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": null,
+                 *       "actor": {
+                 *         "type": "mountaya"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.recovered`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.recovered" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
+    webhookOrganizationWebhookEndpointSecretRotated: {
+        parameters: {
+            query?: undefined;
+            header: {
+                /**
+                 * @description The delivery's signature, `t=<timestamp>,v1=<signature>`. `t` is the Unix
+                 *     time in seconds the attempt was signed at, and `v1` the lowercase
+                 *     hexadecimal HMAC-SHA256 of `<t>.<body>`, keyed by the endpoint's secret as
+                 *     UTF-8 bytes, `whsk_` prefix included, where `<body>` is the request body
+                 *     exactly as it arrived. While a rotated secret overlaps its successor, for
+                 *     up to 7 days, the header carries one `v1` for each, and either verifies.
+                 *     Accept a delivery when one `v1` equals the signature computed with your
+                 *     secret, compared in constant time, and `t` is within 300 seconds of your
+                 *     clock. The test vectors in this contract's `webhooks/signature-vectors.json`
+                 *     show each case.
+                 * @example t=1763111564,v1=ad18de77c0892dba398f210f0f3205666e41c17025feaf8d42ae5998d8545f5d
+                 */
+                "Mountaya-Signature": components["parameters"]["MountayaSignatureHeader"];
+                /**
+                 * @description The event's `id`, the same in every attempt of every delivery of it.
+                 *     Informational: it is not signed, so read the `id` of the verified body
+                 *     before relying on it.
+                 * @example 019a8eed-e1ad-7753-b049-b0e20d79577a
+                 */
+                "Mountaya-Event-Id": components["parameters"]["MountayaEventIdHeader"];
+                /**
+                 * @description The event's `type`, so a receiver can route a delivery before it parses the
+                 *     body. Informational: it is not signed.
+                 * @example organization.member.updated
+                 */
+                "Mountaya-Event-Type": components["parameters"]["MountayaEventTypeHeader"];
+                /**
+                 * @description Which attempt of the delivery this is, from 1. An attempt after the first
+                 *     repeats an event the receiver may already have processed. Informational:
+                 *     it is not signed.
+                 * @example 1
+                 */
+                "Mountaya-Delivery-Attempt": components["parameters"]["MountayaDeliveryAttemptHeader"];
+            };
+            path?: undefined;
+            cookie?: undefined;
+        };
+        /**
+         * @description The `organization.webhook_endpoint.secret_rotated` event, in the envelope every
+         *     webhook event shares. Verify `Mountaya-Signature` over these bytes as they
+         *     arrived, before parsing them.
+         */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "019a8f8a-a4dc-7195-a2ea-d2e783685621",
+                 *       "object": "webhook_event",
+                 *       "type": "organization.webhook_endpoint.secret_rotated",
+                 *       "api_version": "0.8.0",
+                 *       "created_at": "2026-11-14T09:12:44Z",
+                 *       "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *       "task": "organization.webhook_endpoint.secret.rotate",
+                 *       "related_object": {
+                 *         "type": "organization.webhook_endpoint",
+                 *         "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85"
+                 *       },
+                 *       "data": {
+                 *         "object": {
+                 *           "object": "organization.webhook_endpoint",
+                 *           "id": "e4b7a1d9-5c26-4f83-a0e1-7d2c9b6f3a85",
+                 *           "organization_id": "d5a83e17-92c6-4b0f-a7d3-1e6482f9c05b",
+                 *           "host": "hooks.example.com",
+                 *           "status": "enabled",
+                 *           "failing_since": null,
+                 *           "version": 6,
+                 *           "created_at": "2026-11-02T13:05:47Z",
+                 *           "updated_at": "2026-11-14T09:12:44Z"
+                 *         }
+                 *       },
+                 *       "request": {
+                 *         "id": "61c0e9b4f27a8d35b1e6c04a9f3d7e28"
+                 *       },
+                 *       "actor": {
+                 *         "type": "user",
+                 *         "user_id": "1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookEvent"] & {
+                    /**
+                     * @description Always `organization.webhook_endpoint.secret_rotated`.
+                     * @constant
+                     */
+                    type?: "organization.webhook_endpoint.secret_rotated" | undefined;
+                    data?: {
+                        /** @description The webhook endpoint. */
+                        object?: components["schemas"]["WebhookEndpointEventObject"] | undefined;
+                    } | undefined;
+                };
+            };
+        };
+        responses: {
+            /**
+             * @description Any `2xx` answered within 10 seconds acknowledges the delivery, whatever its
+             *     body, of which Mountaya keeps the first 2 KiB. Answer before doing slow work.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+            /**
+             * @description Any other answer, a `3xx` included, is a failed attempt, retried on the delivery
+             *     schedule. Answer `400` to a signature that does not verify.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: undefined;
+            };
+        };
+    };
 }
 
 // Named schema exports, so a caller writes Itinerary rather than
@@ -39472,6 +56605,7 @@ export type Address = _schemas["Address"];
 export type BillingInfo = _schemas["BillingInfo"];
 export type BillingInfoTaxIdParams = _schemas["BillingInfoTaxIdParams"];
 export type BillingInfoUpdateParams = _schemas["BillingInfoUpdateParams"];
+export type BillingInfoField = _schemas["BillingInfoField"];
 export type BillingInterval = _schemas["BillingInterval"];
 export type BillingPricing = _schemas["BillingPricing"];
 export type BillingProduct = _schemas["BillingProduct"];
@@ -39501,6 +56635,72 @@ export type UsageStatusClass = _schemas["UsageStatusClass"];
 export type UsageTileResourceType = _schemas["UsageTileResourceType"];
 export type UsageTileSurface = _schemas["UsageTileSurface"];
 export type UsageTilePoint = _schemas["UsageTilePoint"];
+export type AiProviderConfigEventObject = _schemas["AiProviderConfigEventObject"];
+export type BillingInfoEventObject = _schemas["BillingInfoEventObject"];
+export type CollectionEventObject = _schemas["CollectionEventObject"];
+export type CollectionItineraryEventObject = _schemas["CollectionItineraryEventObject"];
+export type CollectionShareLinkEventObject = _schemas["CollectionShareLinkEventObject"];
+export type CollectionZoneEventObject = _schemas["CollectionZoneEventObject"];
+export type InvoiceEventObject = _schemas["InvoiceEventObject"];
+export type ItineraryEventObject = _schemas["ItineraryEventObject"];
+export type ItinerarySegmentEventObject = _schemas["ItinerarySegmentEventObject"];
+export type ItinerarySegmentGroupEventObject = _schemas["ItinerarySegmentGroupEventObject"];
+export type ItineraryShareLinkEventObject = _schemas["ItineraryShareLinkEventObject"];
+export type ItineraryWaypointEventObject = _schemas["ItineraryWaypointEventObject"];
+export type OrganizationEntitlementsEventObject = _schemas["OrganizationEntitlementsEventObject"];
+export type OrganizationEventObject = _schemas["OrganizationEventObject"];
+export type OrganizationInvitationEventObject = _schemas["OrganizationInvitationEventObject"];
+export type OrganizationMemberEventObject = _schemas["OrganizationMemberEventObject"];
+export type OrganizationSettingsEventObject = _schemas["OrganizationSettingsEventObject"];
+export type OrganizationSubscriptionEventObject = _schemas["OrganizationSubscriptionEventObject"];
+export type PaymentMethodEventObject = _schemas["PaymentMethodEventObject"];
+export type PublishableKeyEventObject = _schemas["PublishableKeyEventObject"];
+export type SecretKeyEventObject = _schemas["SecretKeyEventObject"];
+export type WebhookAttemptOutcome = _schemas["WebhookAttemptOutcome"];
+export type WebhookDelivery = _schemas["WebhookDelivery"];
+export type WebhookDeliveryAttempt = _schemas["WebhookDeliveryAttempt"];
+export type WebhookDeliveryCreateParams = _schemas["WebhookDeliveryCreateParams"];
+export type WebhookDeliveryOutcome = _schemas["WebhookDeliveryOutcome"];
+export type WebhookDeliveryRecipient = _schemas["WebhookDeliveryRecipient"];
+export type WebhookDeliveryTestParams = _schemas["WebhookDeliveryTestParams"];
+export type WebhookDeliveryTrigger = _schemas["WebhookDeliveryTrigger"];
+export type WebhookDeliveryTriggerKind = _schemas["WebhookDeliveryTriggerKind"];
+export type WebhookDeliveryWithAttempts = _schemas["WebhookDeliveryWithAttempts"];
+export type WebhookDestinationKind = _schemas["WebhookDestinationKind"];
+export type WebhookEndpoint = _schemas["WebhookEndpoint"];
+export type WebhookEndpointCreateParams = _schemas["WebhookEndpointCreateParams"];
+export type WebhookEndpointDisabledReason = _schemas["WebhookEndpointDisabledReason"];
+export type WebhookEndpointEventObject = _schemas["WebhookEndpointEventObject"];
+export type WebhookEndpointStatus = _schemas["WebhookEndpointStatus"];
+export type WebhookEndpointUpdateParams = _schemas["WebhookEndpointUpdateParams"];
+export type WebhookEndpointWithSecret = _schemas["WebhookEndpointWithSecret"];
+export type WebhookEvent = _schemas["WebhookEvent"];
+export type WebhookEventActor = _schemas["WebhookEventActor"];
+export type WebhookEventActorType = _schemas["WebhookEventActorType"];
+export type WebhookEventCatalogEntry = _schemas["WebhookEventCatalogEntry"];
+export type WebhookEventData = _schemas["WebhookEventData"];
+export type WebhookEventObject = _schemas["WebhookEventObject"];
+export type WebhookEventRelatedObject = _schemas["WebhookEventRelatedObject"];
+export type WebhookEventRequest = _schemas["WebhookEventRequest"];
+export type WebhookEventType = _schemas["WebhookEventType"];
+export type WebhookEventWithDeliveries = _schemas["WebhookEventWithDeliveries"];
+export type WebhookFailureClass = _schemas["WebhookFailureClass"];
+export type WebhookFailureKind = _schemas["WebhookFailureKind"];
+export type WebhookHealth = _schemas["WebhookHealth"];
+export type WebhookHealthDestination = _schemas["WebhookHealthDestination"];
+export type WebhookHealthFailure = _schemas["WebhookHealthFailure"];
+export type WebhookHealthFigures = _schemas["WebhookHealthFigures"];
+export type WebhookHealthGranularity = _schemas["WebhookHealthGranularity"];
+export type WebhookHealthPoint = _schemas["WebhookHealthPoint"];
+export type WebhookHealthWindow = _schemas["WebhookHealthWindow"];
+export type ZoneEventObject = _schemas["ZoneEventObject"];
+export type NotificationPreference = _schemas["NotificationPreference"];
+export type NotificationPreferenceUpdate = _schemas["NotificationPreferenceUpdate"];
+export type NotificationPreferences = _schemas["NotificationPreferences"];
+export type NotificationPreferencesUpdateParams = _schemas["NotificationPreferencesUpdateParams"];
+export type NotificationType = _schemas["NotificationType"];
+export type OrganizationMemberDeletionReason = _schemas["OrganizationMemberDeletionReason"];
+export type ItineraryOrigin = _schemas["ItineraryOrigin"];
 export type Overlay = _schemas["Overlay"];
 export type OverlayCapabilities = _schemas["OverlayCapabilities"];
 export type OverlayContentType = _schemas["OverlayContentType"];

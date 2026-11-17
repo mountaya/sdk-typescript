@@ -149,6 +149,11 @@ class FakeMap {
     this.shown = options.style;
   }
 
+  /** The element the map was built into, as MapLibre answers it, where its controls are drawn. */
+  getContainer(): HTMLElement {
+    return this.options.container as HTMLElement;
+  }
+
   /**
    * Commits the document asked for, and answers whether it changed anything of the style on the
    * map, as MapLibre 6.10 reads it on a real canvas. It applies a swap as a diff against the
@@ -1461,6 +1466,85 @@ describe("construction", () => {
     expect(fake.options.attributionControl).toEqual({
       compact: true,
       customAttribution: "© Someone",
+    });
+  });
+
+  test("draws the credit line in the form the caller states, beside the Mountaya credit", () => {
+    // Two maps of different widths show their credits alike only when the form is stated, so
+    // either answer reaches MapLibre as written, and the backstop credit stays with it.
+    expect(build({ compactAttribution: true }).fake.options.attributionControl).toEqual({
+      compact: true,
+      customAttribution: BASEMAP_ATTRIBUTION,
+    });
+    expect(build({ compactAttribution: false }).fake.options.attributionControl).toEqual({
+      compact: false,
+      customAttribution: BASEMAP_ATTRIBUTION,
+    });
+  });
+
+  test("leaves the credit line's form to MapLibre when the caller states none", () => {
+    // A `compact` key holding `undefined` reads as a stated form, so it is not named at all.
+    const { fake } = build({ compactAttribution: undefined });
+
+    expect(fake.options.attributionControl).not.toHaveProperty("compact");
+  });
+
+  describe("a credit line collapsed from the start", () => {
+    /** The renderer's credit line as it draws one into the map's container, compact and open or closed. */
+    const credits = (container: HTMLElement, open: boolean): HTMLElement => {
+      const line = document.createElement("details");
+      line.className = `maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact${open ? " maplibregl-compact-show" : ""}`;
+      container.append(line);
+
+      return line;
+    };
+    const isOpen = (line: HTMLElement): boolean =>
+      line.classList.contains("maplibregl-compact-show");
+
+    test("is a compact one, beside the Mountaya credit", () => {
+      const { fake } = build({ compactAttribution: "collapsed" });
+
+      expect(fake.options.attributionControl).toEqual({
+        compact: true,
+        customAttribution: BASEMAP_ATTRIBUTION,
+      });
+    });
+
+    test("is closed at once where the renderer opened it as the control was added", () => {
+      const container = document.createElement("div");
+      const line = credits(container, true);
+
+      build({ compactAttribution: "collapsed", container });
+
+      expect(isOpen(line)).toBe(false);
+    });
+
+    test("is closed in the step the renderer opens it, once, and a line the reader opens stays open", () => {
+      // The renderer compacts and opens the line as the style states its first credit, which a
+      // style still loading has not: the map closes it then, and only then.
+      const container = document.createElement("div");
+      const { fake } = build({ compactAttribution: "collapsed", container });
+      const line = credits(container, false);
+      fake.fire("styledata");
+      expect(isOpen(line)).toBe(false);
+
+      line.classList.add("maplibregl-compact-show");
+      fake.fire("sourcedata");
+      expect(isOpen(line)).toBe(false);
+
+      line.classList.add("maplibregl-compact-show");
+      fake.fire("sourcedata");
+      fake.fire("styledata");
+      expect(isOpen(line)).toBe(true);
+    });
+
+    test("is no line of a map that keeps the renderer's own opening", () => {
+      const container = document.createElement("div");
+      const line = credits(container, true);
+      const { fake } = build({ compactAttribution: true, container });
+      fake.fire("sourcedata");
+
+      expect(isOpen(line)).toBe(true);
     });
   });
 });
@@ -7547,6 +7631,9 @@ describe("a destroyed map", () => {
     getSpecifications: (map) => map.getSpecifications(),
     getTerrain: (map) => map.getTerrain(),
     getTerrainVariant: (map) => map.getTerrainVariant(),
+    // A read of the renderer too, as getCamera is: the window it ended on, held with the pose in
+    // the case below.
+    getZoomLimits: () => undefined,
     isKeyVisible: (map) => map.isKeyVisible("lines"),
     isLayerVisible: (map) => map.isLayerVisible("held-line"),
     itinerariesAt: (map) => map.itinerariesAt([1, 2]),
@@ -7645,11 +7732,14 @@ describe("a destroyed map", () => {
 
   test("keeps answering what it showed, and a later call changes none of it", async () => {
     const live = build();
+    live.map.setConstraints({ zoom: { max: 12, min: 8 } });
     const camera = live.map.getCamera();
     live.map.destroy();
     live.map.jumpTo({ zoom: 3 });
-    // The pose the renderer ended on, which a removed renderer keeps.
+    live.map.setConstraints({ zoom: { max: 5, min: 2 } });
+    // The pose and the zoom window the renderer ended on, which a removed renderer keeps.
     expect(live.map.getCamera()).toEqual(camera);
+    expect(live.map.getZoomLimits()).toEqual({ max: 12, min: 8 });
 
     const { ids, map } = await destroyed();
 
@@ -10090,6 +10180,43 @@ describe("a zoom window", () => {
 
     expect([fake.getMinZoom(), fake.getMaxZoom()]).toEqual([8, 12]);
     expect(fake.maxBoundsCalls).toEqual([]);
+  });
+
+  test("is answered by getZoomLimits, as the renderer holds it", () => {
+    const { map } = build();
+
+    map.setConstraints({ zoom: { max: 12, min: 8 } });
+
+    expect(map.getZoomLimits()).toEqual({ max: 12, min: 8 });
+  });
+
+  test("that moves is told once, with the window it leaves, and one that stays is told to nobody", () => {
+    // What a zoom button gated on the limits follows: a window that moves with the camera standing
+    // still moves no camera, so `move` cannot tell it.
+    const { map } = build();
+    const told: { max: number; min: number }[] = [];
+    map.on("zoomlimitschange", (window) => told.push(window));
+
+    map.setConstraints({ zoom: { max: 12, min: 8 } });
+    map.setConstraints({ zoom: { max: 12, min: 8 } });
+    map.setConstraints({ maxBounds: null });
+    map.setConstraints({ zoom: { max: 14 } });
+
+    expect(told).toEqual([
+      { max: 12, min: 8 },
+      { max: 14, min: 8 },
+    ]);
+  });
+
+  test("refused tells nobody", () => {
+    const { map } = build();
+    map.setConstraints({ zoom: { max: 12, min: 8 } });
+    const told = vi.fn();
+    map.on("zoomlimitschange", told);
+
+    expect(() => map.setConstraints({ zoom: { min: 13 } })).toThrow(MountayaElementsError);
+
+    expect(told).not.toHaveBeenCalled();
   });
 
   test("stated at construction is what the map is built with, above MapLibre's default ceiling too", () => {

@@ -231,6 +231,19 @@ export interface MapViewProps extends Omit<MountayaMapOptions, "container" | "ic
    */
   readonly constraints?: MountayaMapOptions["constraints"];
   /**
+   * Whether the map's credit line is drawn in its compact form: a button at the canvas's corner
+   * that opens the credits. `true` shows the credits open as the map loads and closes them once
+   * the reader first drags the map; `"collapsed"` keeps them closed from the start, one press of
+   * the button away; `false` draws them in full whatever the width.
+   *
+   * Two maps of different widths in one product show their credits alike only when this is
+   * stated. A seed, read once as the map is built: a map built with another form is remounted
+   * with a `key`.
+   *
+   * @default Compact on a canvas 640 pixels wide or less, in full on a wider one.
+   */
+  readonly compactAttribution?: MountayaMapOptions["compactAttribution"];
+  /**
    * Replaces the transform the map derives from its client and its `credential`, for every
    * request MapLibre makes.
    *
@@ -266,6 +279,7 @@ const SEEDS = [
   "markerIcons",
   "geolocation",
   "maplibre",
+  "compactAttribution",
 ] as const;
 
 /**

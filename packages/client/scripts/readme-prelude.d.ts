@@ -64,6 +64,9 @@ declare const file: File;
 declare const storedItinerary: string;
 declare const storedItineraries: readonly unknown[];
 
+/** The signing secret of the reader's webhook endpoint, in the snippet that receives a delivery. */
+declare const webhookSecret: string;
+
 /** The reader's own fetch, typed by the option that accepts it. */
 declare const myInstrumentedFetch: NonNullable<ReadmeOptions["fetch"]>;
 

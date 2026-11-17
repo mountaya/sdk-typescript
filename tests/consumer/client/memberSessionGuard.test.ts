@@ -32,6 +32,7 @@ const memberReadOperations = {
   getItineraryEvents: true,
   getItineraryShareLink: true,
   getMyInvitations: true,
+  getMyOrganizationNotificationPreferences: true,
   getMyOrganizations: true,
   getMyPreferences: true,
   getOrganizationEvents: true,

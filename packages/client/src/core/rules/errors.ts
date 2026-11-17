@@ -672,7 +672,8 @@ export const MOUNTAYA_API_ERROR_NAMES: readonly string[] = [
 
 /**
  * MOUNTAYA_ERROR_NAMES holds the name each error of the family declares: the failures the API
- * answered, and those no answer came with, the event-stream parser's among them.
+ * answered, and those no answer came with, the event-stream parser's and the webhook
+ * verification's among them.
  *
  * Spelled as each class declares its name, the `Mountaya` prefix included and
  * `SseBufferOverflowError` without one, because a thrown value carries that spelling and no other.
@@ -685,6 +686,7 @@ export const MOUNTAYA_ERROR_NAMES: readonly string[] = [
   "MountayaConnectionError",
   "MountayaError",
   "MountayaSelectionError",
+  "MountayaWebhookSignatureError",
   "SseBufferOverflowError",
 ];
 

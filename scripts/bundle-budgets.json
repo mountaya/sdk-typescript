@@ -2,13 +2,13 @@
   "packages": {
     "@mountaya/client": {
       ".": {
-        "gz": 37
+        "gz": 40
       },
       "./browser": {
-        "gz": 37
+        "gz": 40
       },
       "./events": {
-        "gz": 21
+        "gz": 23
       }
     },
     "@mountaya/client-react": {

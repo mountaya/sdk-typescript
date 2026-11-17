@@ -1501,3 +1501,81 @@ describe("the agent registry's bounds", () => {
     expect(stated.CLIENT_TOOL_NAME_MAX).toBe(name.maxLength);
   });
 });
+
+/**
+ * The webhook events are the contract's own, and so is the signature that vouches for them.
+ *
+ * `webhookEvents.gen.ts` is printed here, from the model, by `scripts/generate-webhook-events.mjs`
+ * rather than by the platform's generator, so nothing else regenerates it when the contract adds
+ * an event type: rendering it from the checkout and comparing it with the file is what holds the
+ * two together. The signature vectors are the cases the platform signs and the docs show, published
+ * beside the bundle rather than as a registry fixture, and the verification is driven through each
+ * of them, at the tolerance the file states, so a receiver built on this client agrees with them
+ * whatever the fixture restates.
+ */
+describe("the webhook events", () => {
+  it("are the module the model prints", async () => {
+    const model = readModel();
+    if (model === null) return void withoutCheckout("the webhook event types");
+
+    const { renderWebhookEvents, TARGET_PATH } = await import("./generate-webhook-events.mjs");
+
+    expect(
+      readFileSync(TARGET_PATH, "utf8"),
+      "webhookEvents.gen.ts has drifted from the model: run `npm run generate:webhooks`",
+    ).toBe(renderWebhookEvents(model));
+  });
+
+  it("verify as each of the contract's signature vectors says", async () => {
+    const path = join(SCHEMAS, "openapi", "api", "webhooks", "signature-vectors.json");
+    if (!existsSync(path)) return void withoutCheckout("the webhook signature vectors");
+
+    const vectors = JSON.parse(readFileSync(path, "utf8"));
+    const { verifiedWebhookEvent } = await import(
+      "../packages/client/src/webhooks/rules/constructWebhookEvent.ts"
+    );
+
+    // The extraction's controls: an empty list agrees with any verifier, and a tolerance other
+    // than the client's default would hold the vectors to a rule the default does not apply.
+    expect(vectors.cases.length).toBeGreaterThan(0);
+    expect(vectors.algorithm).toBe("hmac-sha256");
+
+    const outcomes = await Promise.all(
+      vectors.cases.map(({ body, header, name, now, secret }) =>
+        verifiedWebhookEvent(body, header, secret, undefined, () => now * 1000).then(
+          () => ({ name, valid: true }),
+          (error) => ({ name, reason: error.reason, valid: false }),
+        ),
+      ),
+    );
+
+    expect(outcomes).toStrictEqual(
+      vectors.cases.map(({ expect: expected, name }) => ({ name, ...expected })),
+    );
+
+    const [first] = vectors.cases;
+    const signedAt = Number(/t=(\d+)/.exec(first.header)[1]);
+    const at = (seconds) => () => (signedAt + seconds) * 1000;
+
+    // The default the vectors state, at its edge: the distance it names is accepted, one second
+    // past it refused.
+    await expect(
+      verifiedWebhookEvent(
+        first.signed_body ?? first.body,
+        first.header,
+        first.secret,
+        undefined,
+        at(vectors.tolerance_seconds),
+      ),
+    ).resolves.toBeTypeOf("object");
+    await expect(
+      verifiedWebhookEvent(
+        first.signed_body ?? first.body,
+        first.header,
+        first.secret,
+        undefined,
+        at(vectors.tolerance_seconds + 1),
+      ),
+    ).rejects.toMatchObject({ reason: "timestamp" });
+  });
+});

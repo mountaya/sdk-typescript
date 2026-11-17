@@ -87,6 +87,11 @@ export interface AllowlistFieldProps {
    * reader removes, rather than in a toast. Left out, the field shows none.
    */
   error?: ReactNode | undefined;
+  /**
+   * Whether the list is a value its request cannot do without, which the label marks with the
+   * required asterisk, as every required field's is. Left out, the label carries none.
+   */
+  required?: boolean | undefined;
 }
 
 /**
@@ -332,7 +337,8 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
  * however many entries it holds: it names as many as the line holds whole and counts the rest
  * (SelectionSummary),
  * and lists every entry, checked, in its dropdown. When a description is present, the row sits an `xs` gap below it so the help
- * text never crowds the controls (flush under the label otherwise), matching UnitPickerField. The
+ * text never crowds the controls (flush under the label otherwise), matching UnitPickerField and
+ * as replaceable by a host's own field layout. The
  * field's label names the select, the control it labels, and the picker after it.
  *
  * The mode is local state seeded from the derived mode and latched: it re-derives
@@ -358,6 +364,7 @@ export const AllowlistField = ({
   disabled,
   readOnly,
   error,
+  required,
 }: AllowlistFieldProps) => {
   const id = useId();
   // The search typed into the picker, which takes the summary's place while it is typed.
@@ -451,8 +458,8 @@ export const AllowlistField = ({
 
   return (
     // The wrapper's label is the select's (`id` is the select's input), and names the picker too.
-    <Input.Wrapper description={description} id={id} label={label}>
-      <Box mt={description ? "xs" : 0}>
+    <Input.Wrapper description={description} id={id} label={label} required={required}>
+      <Box className="mtya-field-control" mod={{ described: Boolean(description) }}>
         <SimpleGrid cols={2} spacing="xs">
           <Select
             allowDeselect={false}

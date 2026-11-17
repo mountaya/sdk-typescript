@@ -9,6 +9,7 @@ import type { RoadAccessInfo, TileSchema } from "@mountaya/client";
 import { MapEventEngine } from "../../compose/engines/events.js";
 import { ZOOM_EASE_MS } from "../../compose/engines/mountayaMap.js";
 import type { Overlay } from "../../compose/rules/types.js";
+import { MAP_ZOOM_FLOOR } from "../../compose/rules/viewOptions.js";
 import { TerraDrawZoneEngine } from "../../draw/engines/zoneEngine.js";
 import {
   MountayaElementsError,
@@ -1844,6 +1845,26 @@ test("setConstraints applies only the provided fields", () => {
   expect(fake.maxZoom).toBe(17);
   // maxBounds was not provided, so it is left untouched.
   expect(fake.maxBounds).toBeUndefined();
+});
+
+test("setConstraints writes the zoom window through the map, which tells its listeners a window that moved", () => {
+  // A zoom control over the map greys its buttons at the limits by the map's
+  // `zoomlimitschange`, which only the map's own `setConstraints` tells: a window the client
+  // wrote straight onto the renderer would move with nobody told.
+  const double = createMountayaMapDouble(asMap(new FakeMap()));
+  const written = vi.spyOn(double, "setConstraints");
+  const own = new MapLibreClient(double);
+
+  own.setConstraints({ maxZoom: 14, minZoom: 6 });
+  own.setConstraints({ maxBounds: [6, 45, 7, 46] });
+  own.setConstraints({ minZoom: null });
+
+  expect(written.mock.calls).toEqual([
+    [{ zoom: { max: 14, min: 6 } }],
+    [{ zoom: { min: MAP_ZOOM_FLOOR } }],
+  ]);
+  expect(double.getZoomLimits()).toEqual({ max: 14, min: MAP_ZOOM_FLOOR });
+  own.dispose();
 });
 
 describe("setConstraints with a zoom window", () => {

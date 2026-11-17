@@ -62,7 +62,7 @@ export const EmbedBaseMapPicker = ({
 
   return (
     <Input.Wrapper description={description} label={label}>
-      <Box mt={description ? "xs" : 0}>
+      <Box className="mtya-field-control" mod={{ described: Boolean(description) }}>
         <Radio.Group
           onChange={(slug) => {
             if (slug) {

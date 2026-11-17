@@ -31,13 +31,17 @@ const french = { fr: frElementsStrings };
 const fakeMap = () => {
   const calls: string[] = [];
   const listeners = new Set<(camera: unknown) => void>();
-  // The pose the map answers when read, moved before its listeners are told, as a map's is.
+  // The pose and the zoom window the map answers when read, moved before its listeners are
+  // told, as a map's are.
   let bearing = 0;
+  let zoom = 12;
+  let limits = { max: 22, min: -2 };
 
   const map = {
     geolocation: { permission: async () => "prompt" as const },
-    getCamera: () => ({ bearing, center: [0, 0], pitch: 0, zoom: 12 }),
+    getCamera: () => ({ bearing, center: [0, 0], pitch: 0, zoom }),
     getLanguage: () => "en",
+    getZoomLimits: () => limits,
     loadLayers: async () => ({ overlays: [], terrains: [] }),
     locate: async () => {
       calls.push("locate");
@@ -54,14 +58,25 @@ const fakeMap = () => {
     zoomOut: () => calls.push("zoomOut"),
   };
 
-  const moveTo = (next: number) => {
-    bearing = next;
+  const tell = () => {
     for (const listener of listeners) {
-      listener({ bearing, center: [0, 0], pitch: 0, zoom: 12 });
+      listener({ bearing, center: [0, 0], pitch: 0, zoom });
     }
   };
+  const moveTo = (next: number) => {
+    bearing = next;
+    tell();
+  };
+  const zoomTo = (next: number) => {
+    zoom = next;
+    tell();
+  };
+  const limitTo = (next: { max: number; min: number }) => {
+    limits = next;
+    tell();
+  };
 
-  return { calls, map: map as unknown as MountayaMap, moveTo };
+  return { calls, limitTo, map: map as unknown as MountayaMap, moveTo, zoomTo };
 };
 
 const withMap = (map: MountayaMap | null, children: ReactNode) => (
@@ -239,6 +254,77 @@ describe("readiness and the run lock", () => {
     for (const button of screen.getAllByRole("button")) {
       expect(button).toHaveProperty("disabled", true);
     }
+  });
+});
+
+describe("the zoom pair follows the map's zoom window", () => {
+  /** Whether the named half of the pair is disabled. */
+  const isDisabled = (name: "Zoom in" | "Zoom out"): boolean =>
+    (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+
+  test("zoom in shuts at the ceiling and zoom out at the floor, each following the camera", () => {
+    const { limitTo, map, zoomTo } = fakeMap();
+    act(() => limitTo({ max: 14, min: 10 }));
+    render(withMap(map, <ZoomControl />));
+
+    expect([isDisabled("Zoom in"), isDisabled("Zoom out")]).toEqual([false, false]);
+
+    act(() => zoomTo(14));
+    expect([isDisabled("Zoom in"), isDisabled("Zoom out")]).toEqual([true, false]);
+
+    act(() => zoomTo(10));
+    expect([isDisabled("Zoom in"), isDisabled("Zoom out")]).toEqual([false, true]);
+  });
+
+  test("a window of one zoom shuts both halves", () => {
+    const { limitTo, map, zoomTo } = fakeMap();
+    act(() => {
+      limitTo({ max: 12, min: 12 });
+      zoomTo(12);
+    });
+    render(withMap(map, <ZoomControl />));
+
+    expect([isDisabled("Zoom in"), isDisabled("Zoom out")]).toEqual([true, true]);
+  });
+
+  test("a window that moves with the camera standing still opens the half it held shut", () => {
+    // The camera stays at 14 and the ceiling rises past it: nothing moves, so only the window's
+    // own change can tell the pair that zoom in is open again.
+    const { limitTo, map, zoomTo } = fakeMap();
+    act(() => {
+      limitTo({ max: 14, min: 10 });
+      zoomTo(14);
+    });
+    render(withMap(map, <ZoomControl />));
+    expect(isDisabled("Zoom in")).toBe(true);
+
+    act(() => limitTo({ max: 16, min: 10 }));
+
+    expect(isDisabled("Zoom in")).toBe(false);
+  });
+
+  test("a handler is gated by the window of the map in context, as the default is", () => {
+    // The studio routes a press through its bus, which zooms this same map: a press past the
+    // ceiling would do nothing, so the half is shut either way.
+    const { limitTo, map, zoomTo } = fakeMap();
+    act(() => {
+      limitTo({ max: 14, min: 10 });
+      zoomTo(14);
+    });
+    const onZoomIn = vi.fn();
+    render(withMap(map, <ZoomControl onZoomIn={onZoomIn} />));
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+
+    expect(isDisabled("Zoom in")).toBe(true);
+    expect(onZoomIn).not.toHaveBeenCalled();
+  });
+
+  test("disabled shuts both halves whatever the window", () => {
+    const { map } = fakeMap();
+    render(withMap(map, <ZoomControl disabled />));
+
+    expect([isDisabled("Zoom in"), isDisabled("Zoom out")]).toEqual([true, true]);
   });
 });
 

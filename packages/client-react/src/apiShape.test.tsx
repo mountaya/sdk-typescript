@@ -179,7 +179,11 @@ describe("the rules with no subject here", () => {
       typeof value === "function" ||
       (typeof value === "object" && value !== null && "$$typeof" in value);
 
-    const components = Object.entries(clientReact)
+    // Read as a record of unknown values: inferring one type for every value the barrel
+    // publishes, each hook typed over every operation of the client, builds a union past what the
+    // compiler represents.
+    const published: Readonly<Record<string, unknown>> = clientReact;
+    const components = Object.entries(published)
       .filter(([name, value]) => /^[A-Z]/.test(name) && isComponent(value))
       .map(([name]) => name)
       .sort();

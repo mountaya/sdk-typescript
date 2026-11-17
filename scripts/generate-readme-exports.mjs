@@ -441,6 +441,10 @@ const starNames = (file, seen = new Set()) => {
  * placed by the module that declares it, as a named re-export of it would be. And a declaration
  * the barrel carries itself, `export class Mountaya`, is placed by the barrel.
  *
+ * A name the barrel publishes by a statement of its own and a star reaches too is the
+ * statement's: a module's own export shadows a star's, so a consumer importing the name gets what
+ * the statement names, and the table lists it there alone.
+ *
  * A reader who finds no row for a name concludes it is not shipped, so an export the table
  * cannot place ends the run by its line (`unplaced`) and is never stepped over: a default
  * export in any spelling, which has no name a consumer imports it by; a namespace or an import
@@ -451,6 +455,7 @@ const publication = (barrel) => {
   const source = parse(barrel);
   const bindings = bindingsOf(source);
   const published = [];
+  const starred = [];
   const publish = (column, name, module) => published.push({ column, module, name });
 
   for (const statement of source.statements) {
@@ -511,7 +516,7 @@ const publication = (barrel) => {
           for (const [name, columns] of starNames(target)) {
             const module = declarationOf(target, name) ?? { path: target };
             for (const column of statement.isTypeOnly ? ["types"] : columns) {
-              publish(column, name, module);
+              starred.push({ column, module, name });
             }
           }
         }
@@ -576,7 +581,9 @@ const publication = (barrel) => {
     }
   }
 
-  return published;
+  const own = new Set(published.map(({ name }) => name));
+
+  return [...published, ...starred.filter(({ name }) => !own.has(name))];
 };
 
 /**

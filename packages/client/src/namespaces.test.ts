@@ -45,14 +45,15 @@ describe("client namespaces", () => {
 
   it("groups the organization and the acting user under admin", () => {
     // The contract draws this line as a rule rather than an intention: a resource an API key
-    // reaches is published. A key reaches an organization's keys, members, usage and billing,
-    // each taking `management` plus a session token, which is a narrowing of the credential
-    // rather than a different one. It also reaches the acting user's own membership and
+    // reaches is published. A key reaches an organization's keys, members, usage, billing and
+    // webhooks, each taking `management` plus a session token, which is a narrowing of the
+    // credential rather than a different one. It also reaches the acting user's own membership and
     // preferences, which take the `studio-embedded` scope and name that user.
     //
-    // Members and invitations have namespaces of their own, usage sits under `organizations`,
-    // and the acting user's memberships, invitations and preferences under `users`. Each is the
-    // contract's own grouping (`x-sdk-namespace`), not a decision made here.
+    // Members, invitations and webhooks have namespaces of their own, usage sits under
+    // `organizations`, and the acting user's memberships, invitations, preferences and
+    // notification preferences under `users`. Each is the contract's own grouping
+    // (`x-sdk-namespace`), not a decision made here.
     expect(Object.keys(client.admin).sort()).toEqual([
       "billing",
       "invitations",
@@ -61,6 +62,7 @@ describe("client namespaces", () => {
       "organizations",
       "sessions",
       "users",
+      "webhooks",
     ]);
   });
 
@@ -77,6 +79,8 @@ describe("client namespaces", () => {
     expect(client.admin.invitations.postOrganizationInvitation).toBeTypeOf("function");
     expect(client.admin.users.getMyOrganizations).toBeTypeOf("function");
     expect(client.admin.sessions.postSession).toBeTypeOf("function");
+    expect(client.admin.webhooks.postOrganizationWebhookEndpoint).toBeTypeOf("function");
+    expect(client.admin.users.patchMyOrganizationNotificationPreferences).toBeTypeOf("function");
     expect(client.agent.runs.postAgentRun).toBeTypeOf("function");
     expect(client.studio.collab.postItineraryCollab).toBeTypeOf("function");
   });
@@ -196,6 +200,7 @@ describe("client namespaces", () => {
       "MountayaRateLimitError",
       "MountayaSelectionError",
       "MountayaServerError",
+      "MountayaWebhookSignatureError",
     ];
 
     // Classes only: a class is spelled in PascalCase, so the predicates that end in `Error`

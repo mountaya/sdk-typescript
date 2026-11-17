@@ -3840,9 +3840,10 @@ export class MapLibreViewClient implements MapClient {
    * present. A `maxBounds` box is handed over as `toMaxBounds` writes it, and null
    * clears a bound set earlier.
    *
-   * The renderer holds each zoom limit against the other as it stands and throws for one that
-   * crosses it, so a window is written in the order that never crosses: the maximum first
-   * when the new minimum is above the maximum in force, the minimum first otherwise.
+   * The zoom window is written through the façade's `setConstraints`, which writes it in the
+   * order the renderer takes (the far limit first when the window moves past the one in force)
+   * and tells the map's listeners a window that moved (`zoomlimitschange`): a zoom control greys
+   * its buttons at the limits from it, whichever of the map and the client set them.
    *
    * A zoom limit stated as `null` is released: it is written as the limit a map is built with
    * when it is given none, `MAP_ZOOM_FLOOR` for the floor and `MAP_ZOOM_DEFAULT_CEILING` for the
@@ -3852,17 +3853,13 @@ export class MapLibreViewClient implements MapClient {
   private applyConstraints(constraints: MapConstraints): void {
     const minZoom = constraints.minZoom === null ? MAP_ZOOM_FLOOR : constraints.minZoom;
     const maxZoom = constraints.maxZoom === null ? MAP_ZOOM_DEFAULT_CEILING : constraints.maxZoom;
-    if (minZoom !== undefined && maxZoom !== undefined && minZoom > this.map.getMaxZoom()) {
-      this.map.setMaxZoom(maxZoom);
-      this.map.setMinZoom(minZoom);
-    } else {
-      if (minZoom !== undefined) {
-        this.map.setMinZoom(minZoom);
-      }
-
-      if (maxZoom !== undefined) {
-        this.map.setMaxZoom(maxZoom);
-      }
+    if (minZoom !== undefined || maxZoom !== undefined) {
+      this.mountayaMap.setConstraints({
+        zoom: {
+          ...(maxZoom === undefined ? {} : { max: maxZoom }),
+          ...(minZoom === undefined ? {} : { min: minZoom }),
+        },
+      });
     }
 
     if (constraints.maxBounds !== undefined) {

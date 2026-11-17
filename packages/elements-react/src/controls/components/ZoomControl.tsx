@@ -1,3 +1,7 @@
+import { useCallback, useSyncExternalStore } from "react";
+
+import type { MountayaMap } from "@mountaya/elements";
+
 import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
 import {
   type ScopedElementStrings,
@@ -12,6 +16,59 @@ const SECTIONS = ["controls", "tooltips"] as const;
 
 /** An override of the words {@link ZoomControl} renders. */
 export type ZoomControlStrings = ScopedElementStrings<(typeof SECTIONS)[number]>;
+
+/** Which end of its zoom window the camera stands at: one end, both (a window of one zoom), or neither. */
+type ZoomLimitReached = "ceiling" | "floor" | "both" | "none";
+
+/** What a tree with no map unsubscribes with: it subscribed to nothing, so it releases nothing. */
+const releaseNothing = (): void => undefined;
+
+/** What a tree with no map reads: no window, so no end is reached. */
+const reachedNothing = (): ZoomLimitReached => "none";
+
+/**
+ * useZoomLimitReached reads which end of the map's zoom window the camera stands at, and renders
+ * its caller again when that answer changes and for no other frame.
+ *
+ * It follows both things that move the answer: the camera's zoom (`move`, every frame of a pinch)
+ * and the window itself (`zoomlimitschange`, a window that moved with the camera standing still).
+ * The answer is a word React compares by value, so a pinch between the two ends redraws nothing.
+ */
+const useZoomLimitReached = (map: MountayaMap | null): ZoomLimitReached => {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (map === null) {
+        return releaseNothing;
+      }
+
+      const releaseMove = map.on("move", onChange);
+      const releaseLimits = map.on("zoomlimitschange", onChange);
+
+      return () => {
+        releaseMove();
+        releaseLimits();
+      };
+    },
+    [map],
+  );
+  const read = useCallback((): ZoomLimitReached => {
+    if (map === null) {
+      return "none";
+    }
+
+    const { zoom } = map.getCamera();
+    const { max, min } = map.getZoomLimits();
+    const atCeiling = zoom >= max;
+    const atFloor = zoom <= min;
+    if (atCeiling && atFloor) {
+      return "both";
+    }
+
+    return atCeiling ? "ceiling" : atFloor ? "floor" : "none";
+  }, [map]);
+
+  return useSyncExternalStore(subscribe, read, reachedNothing);
+};
 
 /** The props of {@link ZoomControl}. */
 export interface ZoomControlProps {
@@ -45,6 +102,12 @@ export interface ZoomControlProps {
 /**
  * ZoomControl is the +/- pair, as one flush chip.
  *
+ * With a map in context, each half follows the map's zoom window: zoom in is disabled while the
+ * camera stands at the window's ceiling, and zoom out while it stands at its floor, as the map's
+ * `constraints` or a later `setConstraints` set them. Both follow the camera through a pinch and
+ * a window that moves with the camera standing still. `disabled` disables both whatever the
+ * window.
+ *
  * MapLibre ships a NavigationControl that does this, and it is deliberately not used,
  * here or anywhere else in the package. Its markup, its focus ring and its a11y decisions
  * are its own, and a map wearing both MapLibre's chrome and ours reads as two products
@@ -60,15 +123,19 @@ export const ZoomControl = ({
 }: ZoomControlProps) => {
   const map = useMountayaMap();
   const { controls, tooltips } = useMountayaScopedStrings(SECTIONS, strings);
+  const reached = useZoomLimitReached(map);
+  const atCeiling = reached === "ceiling" || reached === "both";
+  const atFloor = reached === "floor" || reached === "both";
 
   // Inert while there is nothing to drive AND nothing to call. A control whose default is
   // suppressed is not waiting for a map, so gating it on one would render a presentational
-  // stack (the studio's, an application's own) permanently dead with no error anywhere.
+  // stack (the studio's, an application's own) permanently dead with no error anywhere. A
+  // handler drives the map in context all the same, so the map's window gates it too.
   return (
     <ControlGroup className={className} style={style}>
       <ControlTooltip description={tooltips.zoomIn.description} title={tooltips.zoomIn.title}>
         <ControlButton
-          disabled={disabled || (map === null && onZoomIn === undefined)}
+          disabled={disabled || atCeiling || (map === null && onZoomIn === undefined)}
           glyph="zoom-in"
           kind="zoom-in"
           label={controls.zoomIn}
@@ -77,7 +144,7 @@ export const ZoomControl = ({
       </ControlTooltip>
       <ControlTooltip description={tooltips.zoomOut.description} title={tooltips.zoomOut.title}>
         <ControlButton
-          disabled={disabled || (map === null && onZoomOut === undefined)}
+          disabled={disabled || atFloor || (map === null && onZoomOut === undefined)}
           glyph="zoom-out"
           kind="zoom-out"
           label={controls.zoomOut}

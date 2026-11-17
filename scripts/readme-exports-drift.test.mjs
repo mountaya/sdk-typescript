@@ -292,6 +292,34 @@ test("the table names what a barrel declares itself, and what it publishes throu
   }
 });
 
+test("a name the barrel exports itself is listed where its own statement places it, not under a star", () => {
+  // A module's own export shadows a star's: `Event` below resolves to the rule's declaration for
+  // every consumer, so a row for the star's `Event` would offer a type nobody can import.
+  const root = scaffold(
+    [
+      'export type * from "./resources.gen.js";',
+      'export type { Event } from "./rules/event.js";',
+      "",
+    ].join("\n"),
+    "",
+    {
+      "resources.gen.ts": "export type Event = string;\nexport type Envelope = string;\n",
+      "rules/event.ts": "export type Event = number;\n",
+    },
+  );
+
+  try {
+    execFileSync("node", [SCRIPT], { cwd: root, stdio: "pipe" });
+
+    expect(rows(root)).toEqual([
+      "| rules | none | `Event` |",
+      "| generated from the contract | none | `Envelope` |",
+    ]);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 test("a star's names are placed by the module that declares each, and a mirrored subpath is named", () => {
   // The root republishes `./sub` whole. Each name it reaches is placed where it is declared, as a
   // named re-export of it would be, so the root mirrors `./sub` and says so. A name declared as

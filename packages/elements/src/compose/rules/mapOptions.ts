@@ -236,6 +236,20 @@ export interface MountayaMapOptions {
    */
   readonly constraints?: CameraConstraints | undefined;
   /**
+   * Whether the map's credit line is drawn in its compact form: a button at the canvas's corner
+   * that opens the credits. `true` shows the credits open as the map loads and closes them once
+   * the reader first drags the map; `"collapsed"` keeps them closed from the start, one press of
+   * the button away; `false` draws them in full whatever the width.
+   *
+   * Two maps of different widths in one product show their credits alike only when this is
+   * stated: left out, the form follows the canvas, compact at 640 pixels wide or less and in full
+   * on a wider one. It shapes the credit line and never removes it; the `maplibre` option's
+   * `attributionControl` is what replaces the credit line. Read once, as the map is built.
+   *
+   * @default Compact on a canvas 640 pixels wide or less, in full on a wider one.
+   */
+  readonly compactAttribution?: boolean | "collapsed" | undefined;
+  /**
    * A complete style to start on, instead of a terrain from the manifest.
    *
    * The escape hatch for a map whose base map is not one of the catalogue's. `setTerrain` still

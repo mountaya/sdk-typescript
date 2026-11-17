@@ -330,6 +330,24 @@
 }
 
 /* ------------------------------------------------------------------------------------------
+ * A labelled field's control
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The body a picker field lays under its Input.Wrapper (the unit, theme, tint and base map
+ * pickers, the allowlist): an `xs` gap under the field's description, none under a bare label,
+ * whose own margin spaces it. Mantine offsets only an input of the wrapper's own, so a body of
+ * cards or of two controls takes its gap here.
+ *
+ * Under `:where()`, so the rule weighs nothing: a host whose theme lays its fields out on an
+ * anatomy of its own (one gap from a field's text to its control, whatever the control) keeps
+ * it, which an inline margin would outrank.
+ */
+:where(.mtya-field-control[data-described]) {
+  margin-top: var(--mantine-spacing-xs);
+}
+
+/* ------------------------------------------------------------------------------------------
  * Segment rows
  * ---------------------------------------------------------------------------------------- */
 

@@ -24,3 +24,10 @@ Initial public release: the package root, and the entry points `./agent`, `./cam
 `./collab`, `./data`, `./editor`, `./errors`, `./geo`, `./i18n`, `./i18n/fr`, `./icons`,
 `./layers`, `./map-client`, `./navigation`, `./profile`, `./seams`, `./search`, `./style`,
 `./testing`, `./timezone`, `./units`, `./video`, `./view`.
+
+A map's credit line takes the form its host states: `MountayaMapOptions.compactAttribution` set
+to true draws it as the compact button, open as the map loads and closed at the reader's first
+drag; set to "collapsed", the same button closed from the start, the credits one press away; set
+to false, the credits in full, whatever the canvas's width. Left out, the form follows the width. `MountayaMap.getZoomLimits()` answers the zoom window the
+camera is held to, and `MountayaMapEvents.zoomlimitschange` tells each window that moved, whether
+`MountayaMap.setConstraints` moved it or `MapClient.setConstraints` on a client over the map.

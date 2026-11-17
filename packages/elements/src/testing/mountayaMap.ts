@@ -133,6 +133,7 @@ type StubbedFacade = Pick<
   | "geolocation"
   | "getLanguage"
   | "getSpecifications"
+  | "getZoomLimits"
   | "icons"
   | "isLayerVisible"
   | "raw"
@@ -512,6 +513,12 @@ export const createMountayaMapDouble = (
       [...desiredBySlot.keys()]
         .filter((slot) => slot.startsWith(SPECIFICATION_SLOT_PREFIX))
         .map((slot) => slot.slice(SPECIFICATION_SLOT_PREFIX.length)),
+    // Read off the raw map, as the façade reads it, so the window `setConstraints` wrote is the
+    // window answered.
+    getZoomLimits: (): { readonly max: number; readonly min: number } => ({
+      max: map.getMaxZoom(),
+      min: map.getMinZoom(),
+    }),
     // The glyph set every sprite the renderer bakes is drawn from. The double carries the
     // application's real provider rather than an empty one, so a sprite assertion runs
     // against the glyph table it was written for.

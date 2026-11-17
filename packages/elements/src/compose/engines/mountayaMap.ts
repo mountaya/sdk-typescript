@@ -199,6 +199,12 @@ const EMPHASIS_COLOR = "#e9501e";
  */
 export const ZOOM_EASE_MS = 250;
 
+/** The class of the renderer's credit line, which `collapseCredits` finds it by. */
+const ATTRIBUTION_CONTROL_CLASS = "maplibregl-ctrl-attrib";
+
+/** The class the renderer marks a compact credit line open with. */
+const ATTRIBUTION_SHOWN_CLASS = "maplibregl-compact-show";
+
 /**
  * What failed, for each failure the map reports on `error` with no call to reject: the sentence
  * {@link errorFrom} opens a wrap with where the value caught is no `Error`.
@@ -692,7 +698,16 @@ export class MountayaMap {
       // Named before the caller's own MapLibre options, and it is the one default they replace:
       // an integrator who composes their own credit line writes
       // `maplibre: { attributionControl: false }` and takes responsibility for the licence.
-      attributionControl: { customAttribution: BASEMAP_ATTRIBUTION },
+      //
+      // `compact` is named only where the caller stated a form: left out, MapLibre picks the form
+      // by the canvas's width, and a key holding `undefined` would read as a stated one. A credit
+      // line collapsed from the start is a compact one; the map closes it (collapseCredits).
+      attributionControl: {
+        customAttribution: BASEMAP_ATTRIBUTION,
+        ...(options.compactAttribution === undefined
+          ? {}
+          : { compact: options.compactAttribution !== false }),
+      },
       // The caller's own MapLibre options, before everything the map states for itself, so they
       // add to it and replace none of it. Applied last, one key here would replace the derived
       // transform, and every tile would leave with no credential and nothing thrown.
@@ -780,6 +795,9 @@ export class MountayaMap {
         : { style: options.style, terrain: null, transformStyle: undefined },
     );
     this.bindMapEvents();
+    if (options.compactAttribution === "collapsed") {
+      this.collapseCredits();
+    }
 
     if (lock !== undefined) {
       this.raw.setMaxBounds(lock);
@@ -2363,6 +2381,18 @@ export class MountayaMap {
   }
 
   /**
+   * The zoom window the camera is held to: the lowest zoom it may reach and the highest.
+   *
+   * The window the map is built with (its `constraints`, or a floor of -2 and a ceiling of 22
+   * when it is given none), as `setConstraints` on the map, or on a client over it, last moved
+   * it. `zoomlimitschange` tells each move. Read off the renderer, which keeps the window once
+   * it is removed, so a destroyed map answers the window it ended on.
+   */
+  getZoomLimits(): { readonly max: number; readonly min: number } {
+    return { max: this.raw.getMaxZoom(), min: this.raw.getMinZoom() };
+  }
+
+  /**
    * Moves the camera immediately, with no animation.
    *
    * A member the pose leaves out, or states as `undefined`, stays where the camera has it.
@@ -2536,7 +2566,8 @@ export class MountayaMap {
    * A zoom window is applied whatever window is in place, a window above the current ceiling
    * included. One the map cannot hold is refused, and the call applies nothing, its lock
    * included: a limit that is no finite number, a floor under -2, and a floor above the ceiling,
-   * the one stated beside it or the one the map holds when the floor is stated alone.
+   * the one stated beside it or the one the map holds when the floor is stated alone. A window
+   * that moves is told as `zoomlimitschange`.
    *
    * @throws {MountayaElementsError} When `maxBounds` has no width, no height or an edge at no
    *   finite coordinate, when MapLibre cannot read it, and when `zoom` names a window the map
@@ -2556,7 +2587,15 @@ export class MountayaMap {
     const lock =
       constraints.maxBounds == null ? constraints.maxBounds : readMaxBounds(constraints.maxBounds);
 
+    const held = this.getZoomLimits();
     this.applyConstraints(zoom, lock);
+
+    // Told after the write, and only for a window that moved: a call that restates the window,
+    // as a base-map switch does, or that sets the pan lock alone, tells nobody.
+    const window = this.getZoomLimits();
+    if (window.max !== held.max || window.min !== held.min) {
+      this.emit("zoomlimitschange", window);
+    }
   }
 
   /**
@@ -3388,6 +3427,48 @@ export class MountayaMap {
    * The window is written far limit first. MapLibre refuses a floor above the ceiling it holds,
    * so a window above the current one has its ceiling raised before its floor.
    */
+  /**
+   * collapseCredits closes the compact credit line the first time the renderer opens it, so a
+   * map built with `compactAttribution: "collapsed"` shows the button alone from the start.
+   *
+   * The renderer opens a compact credit line as it compacts it, and closes it at the reader's
+   * first drag: there is no option for a line closed from the start. It compacts the line as the
+   * control is added, or, while the style has stated no credit yet, as the first credit arrives
+   * with the style or a source, so the line is closed at once where it is open already and
+   * otherwise in the step that opens it, after the control's own listener. Once closed, the
+   * button is the reader's: a line they open stays open.
+   */
+  private collapseCredits(): void {
+    const close = (): boolean => {
+      const credits = this.raw.getContainer().querySelector(`.${ATTRIBUTION_CONTROL_CLASS}`);
+      if (credits === null || !credits.classList.contains(ATTRIBUTION_SHOWN_CLASS)) {
+        return false;
+      }
+
+      credits.classList.remove(ATTRIBUTION_SHOWN_CLASS);
+
+      return true;
+    };
+
+    if (close()) {
+      return;
+    }
+
+    const releases: (() => void)[] = [];
+    const closeOnce = () => {
+      if (close()) {
+        for (const release of releases) {
+          release();
+        }
+      }
+    };
+    releases.push(
+      this.eventEngine.on("styledata", closeOnce),
+      this.eventEngine.on("sourcedata", closeOnce),
+      this.eventEngine.on("terrain", closeOnce),
+    );
+  }
+
   private applyConstraints(zoom: ZoomLimitsWrite, lock: LngLatBoundsLike | null | undefined): void {
     if (zoom.ceilingFirst && zoom.max !== undefined) {
       this.raw.setMaxZoom(zoom.max);

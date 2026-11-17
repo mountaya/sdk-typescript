@@ -65,6 +65,7 @@ npx vitest run scripts/<file>             # one root gate, whichever project col
 npm run lint:structure                    # the layout law, once at the root
 npm run lint:naming                       # the naming law, once at the root
 npm run generate:readme -w <package>      # rewrite a README's generated tables
+npm run generate:webhooks                 # rewrite the client's webhook event types from ../schemas
 
 npm run lint:examples      # the examples type-check (examples/next-app against dist)
 npm run build:examples     # a real bundler builds each example
@@ -260,8 +261,11 @@ bundle for everything the studio places (`apiShape.test.tsx` derives it), and `c
 ## Generated code
 
 - `packages/client/src/**/*.gen.ts` comes from the public OpenAPI bundles and the contract model
-  in `mountayaapp/schemas`, written by `scripts/generate-sdks.sh` in `mountayaapp/platform`.
-  `scripts/contract-checkout.test.mjs` holds it to the bundles and the model.
+  in `mountayaapp/schemas`, written by `scripts/generate-sdks.sh` in `mountayaapp/platform`, all
+  but `packages/client/src/webhooks/rules/webhookEvents.gen.ts`, which this repository's
+  `scripts/generate-webhook-events.mjs` prints from the model's `rest.webhooks`
+  (`npm run generate:webhooks`). `scripts/contract-checkout.test.mjs` holds each to the bundles
+  and the model.
 - `packages/studio/src/agent/rules/*.gen.ts` is the agent's catalogue, written from the agent's
   descriptions in `mountayaapp/platform` by its `scripts/generate-agent.sh`.
 - `packages/elements/src/icons/rules/*.gen.ts` comes from that package's

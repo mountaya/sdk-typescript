@@ -2622,4 +2622,32 @@ export const transportRunners = {
       vi.useRealTimers();
     }
   },
+
+  "transport.webhooks.verify-signature": async ({ input }) => {
+    // Through the published function, on a clock the case states: the receiver's `now` is the
+    // only instant the rule reads, and it reads it off `Date`, which is all that is faked. The MAC
+    // is Web Crypto's, run as it runs in a receiver.
+    const { constructWebhookEvent } = await import(
+      "../../packages/client/src/webhooks/rules/constructWebhookEvent.ts"
+    );
+
+    vi.useFakeTimers({ now: input.now * 1000, toFake: ["Date"] });
+
+    try {
+      const event = await constructWebhookEvent(
+        input.body,
+        input.header,
+        input.secret,
+        input.toleranceSeconds === undefined
+          ? undefined
+          : { toleranceSeconds: input.toleranceSeconds },
+      );
+
+      return { event: { id: event.id, type: event.type }, valid: true };
+    } catch (error) {
+      return { error: contractName(error), reason: error.reason ?? null, valid: false };
+    } finally {
+      vi.useRealTimers();
+    }
+  },
 };

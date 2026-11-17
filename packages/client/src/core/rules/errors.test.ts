@@ -1001,11 +1001,12 @@ describe("the structural predicates", () => {
     name,
   });
 
-  it("covers the whole family, the stream parser's error included", () => {
+  it("covers the whole family, the stream parser's and the webhook verification's errors included", () => {
     // The derivation's own control: a filter that matched nothing would hold every rule below.
     expect(family.length).toBeGreaterThan(12);
     expect(family.map(([name]) => name)).toContain("SseBufferOverflowError");
     expect(family.map(([name]) => name)).toContain("MountayaSelectionError");
+    expect(family.map(([name]) => name)).toContain("MountayaWebhookSignatureError");
   });
 
   it("names exactly the family, in both directions", () => {

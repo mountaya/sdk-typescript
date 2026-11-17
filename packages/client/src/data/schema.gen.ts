@@ -484,12 +484,17 @@ export type ElevationSummary = {
  * sent with an Idempotency-Key, whose first request is still running or whose
  * first answer cannot be replayed, and PRECONDITION_FAILED (on the Map Studio
  * API) is the 412 of a write whose If-Match names a version the resource has moved
- * on from; this API takes no write, so it takes neither header. LIMIT_REACHED (on
+ * on from; this API takes no write, so it takes neither header.
+ * REDELIVERY_IN_PROGRESS and SECRET_ROTATION_IN_OVERLAP (on the Map Studio API)
+ * refine the 409 of a webhook endpoint's redelivery asked while another still
+ * runs, and of its signing secret's rotation asked while the secret an earlier one
+ * replaced still signs; this API takes no write. LIMIT_REACHED (on
  * the Map Studio API) refines the 429 that refuses a ceiling rather than a limit
  * counted over a window, and carries no Retry-After: the seats, the published
  * itineraries, the published zones, the invitations an organization may have
- * waiting at once (`pending-invitations`) or the personal space's itineraries,
- * none of which this API reaches.
+ * waiting at once (`pending-invitations`), the webhook endpoints it may hold,
+ * the allowed domains it may list or the personal space's itineraries, none of
+ * which this API reaches.
  */
 export type ErrorCode =
   /** Never sent by this API. Part of the shared vocabulary. */

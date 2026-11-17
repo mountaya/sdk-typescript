@@ -22,15 +22,26 @@ import { describe, expect, it } from "vitest";
 const SRC = import.meta.dirname;
 
 /**
- * The names the ROOT publishes that the browser entry deliberately withholds.
+ * The names the ROOT publishes that the browser entry deliberately withholds: what takes one of
+ * the two secrets a page must never hold.
  *
- * All three are the same decision seen from three angles. `SecretCredential` is the shape a
+ * The first three are the secret key, seen from three angles. `SecretCredential` is the shape a
  * secret key is passed as; `Credential` is the union that contains it, so exporting the union
  * would hand back what the narrowing just removed; and `ClientOptions` carries `credential:
- * Credential`, which is why the browser entry declares `BrowserClientOptions` instead. There
- * is no fourth: anything else absent here is an omission rather than a decision.
+ * Credential`, which is why the browser entry declares `BrowserClientOptions` instead.
+ *
+ * The other two are a webhook endpoint's signing secret: `constructWebhookEvent` takes one, so it
+ * runs where a delivery arrives, on a server, and its options go with it. The event's type and the
+ * error a refused delivery throws hold no secret, and both entries publish them, as they publish
+ * every class of the family. Anything else absent here is an omission rather than a decision.
  */
-const WITHHELD_FROM_BROWSER = ["ClientOptions", "Credential", "SecretCredential"];
+const WITHHELD_FROM_BROWSER = [
+  "ClientOptions",
+  "ConstructWebhookEventOptions",
+  "Credential",
+  "SecretCredential",
+  "constructWebhookEvent",
+];
 
 /**
  * The names the BROWSER entry adds, which is exactly the narrowed options type.

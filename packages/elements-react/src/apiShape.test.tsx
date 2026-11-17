@@ -271,6 +271,7 @@ const fakeMap = () =>
     geolocation: { permission: async () => "prompt" as const },
     getCamera: () => ({ bearing: 0, center: [0, 0], pitch: 0, zoom: 14 }),
     getLanguage: () => "en",
+    getZoomLimits: () => ({ max: 22, min: -2 }),
     isKeyVisible: () => true,
     loadLayers: async () => ({ overlays: [], terrains: [] }),
     on: () => () => undefined,
