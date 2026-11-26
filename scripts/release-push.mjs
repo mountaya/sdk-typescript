@@ -11,6 +11,12 @@
  * again pushes the rest. No branch is pushed: the preflight holds the commit to the one `origin`'s
  * `main` is at before anything is published.
  *
+ * `changeset publish` writes only its name into a tag. Before a tag first reaches `origin`, this
+ * writes the package's notes for the version into it, from the package's CHANGELOG.md and kept
+ * verbatim, under the tag's name on the first line: the mirror makes a GitHub Release of every
+ * release tag, named as the tag is and noted with its message past the first line. A tag `origin`
+ * holds already is left as it is, since a tag never moves once out.
+ *
  * The mirror, https://github.com/mountaya/sdk-typescript, is the read-only copy on GitHub that the
  * registry's pages send a reader to. Nothing pushes to it by hand: the Depot workflow mirror.yml
  * pushes every push of `main` and every release tag there from `origin`. So the push is followed by
@@ -24,10 +30,12 @@
  *    `changeset publish` tags only what it published, on the commit it stands on, so either the
  *    publish never reached that package or the clone is on another commit since.
  *
- * 2. The push to `origin` fails. The packages are on the registry by then, and some or all of their
+ * 2. `origin` cannot be asked which of the tags it holds, so none is noted or pushed.
+ *
+ * 3. The push to `origin` fails. The packages are on the registry by then, and some or all of their
  *    tags only in this clone.
  *
- * 3. The mirror does not list every tag in time, or lists one at another object. The release itself
+ * 4. The mirror does not list every tag in time, or lists one at another object. The release itself
  *    is done by then, the packages on the registry and their tags on `origin`, so the fix is in the
  *    mirror's workflow and never a second release.
  *
@@ -77,6 +85,34 @@ export const releaseTagsOf = ({ config, manifests }) => {
     .filter((name) => typeof name === "string" && versions.get(name) !== undefined)
     .map((name) => `${name}@${versions.get(name)}`);
 };
+
+/**
+ * notesOf answers what `changelog` notes for `version`: the lines under its `## [<version>]`
+ * heading, dated or not, up to the next `## [` heading, without the blank lines around them. A
+ * changelog with no such heading answers "".
+ */
+export const notesOf = (changelog, version) => {
+  const lines = changelog.split("\n");
+  const heading = `## [${version}]`;
+  const start = lines.findIndex((line) => line === heading || line.startsWith(`${heading} `));
+
+  if (start === -1) {
+    return "";
+  }
+
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("## ["));
+
+  return (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
+};
+
+/**
+ * tagMessageOf answers the message of a release tag: the tag itself on its first line, then the
+ * package's notes for the version. The mirror's GitHub Release of a tag is named as the tag is and
+ * noted with its message past the first line, so those notes are what the Release shows.
+ */
+export const tagMessageOf = ({ notes, tag }) =>
+  notes === "" ? `${tag}\n` : `${tag}\n\n${notes}\n`;
 
 /**
  * pushArgumentsOf answers the git arguments that push `tags` to `origin` in one push. Not
@@ -149,6 +185,19 @@ export const pushRefusal = (tags) =>
     "       waits for the mirror. The push alone is:",
     "",
     `    git ${pushArgumentsOf(tags).join(" ")}`,
+  ].join("\n");
+
+/**
+ * originRefusal answers the refusal of a release whose tags `origin` could not be asked about, as
+ * `failure` says, before any was pushed or noted.
+ */
+export const originRefusal = (failure) =>
+  [
+    `Asking \`origin\` which of the release's tags it holds failed: ${failure}`,
+    "The packages are on the registry, and their tags are only in this clone.",
+    "",
+    "  Fix: once `origin` answers, run `node scripts/release-push.mjs`, which notes and pushes them",
+    "       and waits for the mirror.",
   ].join("\n");
 
 /**
@@ -236,12 +285,22 @@ export const mirrorRefusal = ({ astray, failure, mirror, missing }) => {
   ].join("\n");
 };
 
-/** The manifest of each package under `packages/`, as its name and the version it carries. */
+/**
+ * The manifest of each package under `packages/`, as its name and the version it carries, beside
+ * the directory that holds it.
+ */
 const packageManifests = () =>
   (existsSync(join(ROOT, "packages")) ? readdirSync(join(ROOT, "packages")) : [])
-    .map((name) => join(ROOT, "packages", name, "package.json"))
-    .filter((file) => existsSync(file))
-    .map((file) => JSON.parse(readFileSync(file, "utf8")));
+    .map((name) => join(ROOT, "packages", name))
+    .filter((dir) => existsSync(join(dir, "package.json")))
+    .map((dir) => ({ dir, ...JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) }));
+
+/** The notes a package's CHANGELOG.md holds for its version, or "" where it has none. */
+const packageNotesOf = ({ dir, version }) => {
+  const changelog = join(dir, "CHANGELOG.md");
+
+  return existsSync(changelog) ? notesOf(readFileSync(changelog, "utf8"), version) : "";
+};
 
 /** What git printed for `args` in the repository; it throws where git failed. */
 const git = (...args) =>
@@ -265,9 +324,10 @@ if (isDirectRun(import.meta.url)) {
     process.exit(1);
   };
   const config = join(ROOT, ".changeset", "config.json");
+  const manifests = packageManifests();
   const tags = releaseTagsOf({
     config: existsSync(config) ? JSON.parse(readFileSync(config, "utf8")) : undefined,
-    manifests: packageManifests(),
+    manifests,
   });
 
   if (tags.length === 0) {
@@ -289,6 +349,40 @@ if (isDirectRun(import.meta.url)) {
 
   if (unheld !== null) {
     refuse(unheld);
+  }
+
+  // `changeset publish` writes only its name into a tag. Before a tag first reaches `origin`, its
+  // message becomes the package's notes for the version, kept verbatim, which the mirror's Release
+  // of the tag shows. A tag `origin` holds already stays as it is: a tag is never moved once out.
+  let onOrigin;
+
+  try {
+    onOrigin = listedTagsOf(git("ls-remote", "origin", ...tags.map(refOf)));
+  } catch (error) {
+    refuse(originRefusal(failureOf(error)));
+  }
+
+  for (const tag of tags.filter((tag) => !onOrigin.has(tag))) {
+    const manifest = manifests.find(({ name, version }) => `${name}@${version}` === tag);
+
+    execFileSync(
+      "git",
+      [
+        "tag",
+        "--force",
+        "--annotate",
+        "--cleanup=verbatim",
+        "--file=-",
+        tag,
+        local.get(tag).commit,
+      ],
+      {
+        cwd: ROOT,
+        input: tagMessageOf({ notes: packageNotesOf(manifest), tag }),
+        stdio: ["pipe", "ignore", "pipe"],
+      },
+    );
+    local.set(tag, localTagOf(tag));
   }
 
   const pushed = spawnSync("git", pushArgumentsOf(tags), { cwd: ROOT, stdio: "inherit" });

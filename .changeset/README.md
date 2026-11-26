@@ -37,11 +37,13 @@ provenance attestation: the registry mints one only from a hosted build's identi
 nothing here runs on a host.
 
 `changeset publish` tags each package it publishes, `<name>@<version>`, and pushes no tag.
-`npm run release` then runs `scripts/release-push.mjs`, which pushes the tags this release
-created, one per package of the `fixed` group, to `origin` in one push (Entire takes no atomic
-push, so one stopped part-way is run again), and waits up to ten minutes for the read-only
-mirror on GitHub, https://github.com/mountaya/sdk-typescript, to list them. The Depot workflow mirror.yml pushes every push of `main` and every release tag
-there from `origin`, and nothing pushes to the mirror by hand. A tag missing from the clone or a
+`npm run release` then runs `scripts/release-push.mjs`, which writes each package's
+`CHANGELOG.md` section for the version into its tag, pushes the tags this release created, one
+per package of the `fixed` group, to `origin` in one push (Entire takes no atomic push, so one
+stopped part-way is run again), and waits up to ten minutes for the read-only mirror on GitHub,
+https://github.com/mountaya/sdk-typescript, to list them. The Depot workflow mirror.yml pushes
+every push of `main` and every release tag there from `origin`, and makes a GitHub Release of
+each tag, named as the tag is and noted with that section; nothing pushes to the mirror by hand. A tag missing from the clone or a
 failed push is refused with its fix, and `node scripts/release-push.mjs` takes the step up again
 on its own. A mirror that never lists the tags is refused with where to look,
 `depot ci run list`, the release itself being done by then. The last line names the mirror's

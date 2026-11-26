@@ -18,9 +18,12 @@ import {
   localRefusal,
   MIRROR,
   mirrorRefusal,
+  notesOf,
+  originRefusal,
   pushArgumentsOf,
   pushRefusal,
   releaseTagsOf,
+  tagMessageOf,
   waitForMirror,
 } from "./release-push.mjs";
 
@@ -118,6 +121,52 @@ describe("the push", () => {
     );
     expect(refusal).toContain("`node scripts/release-push.mjs`");
     expect(refusal).toContain("The packages are on the");
+  });
+});
+
+describe("the notes a tag carries", () => {
+  const CHANGELOG = [
+    "# Changelog",
+    "",
+    "## [Unreleased]",
+    "",
+    "- Next.",
+    "",
+    "## [1.2.3] - 2026-11-26",
+    "",
+    "### Added",
+    "",
+    "- A thing.",
+    "",
+    "## [1.2.30]",
+    "",
+    "- Another.",
+    "",
+  ].join("\n");
+
+  it("are the lines under the version's heading, dated or not, up to the next version's", () => {
+    expect(notesOf(CHANGELOG, "1.2.3")).toBe("### Added\n\n- A thing.");
+    expect(notesOf("## [1.2.3]\n\n- Undated.\n", "1.2.3")).toBe("- Undated.");
+  });
+
+  it("are the version's alone, never a version its name begins, and nothing where it has no heading", () => {
+    expect(notesOf(CHANGELOG, "1.2.30")).toBe("- Another.");
+    expect(notesOf(CHANGELOG, "1.2")).toBe("");
+    expect(notesOf("", "1.2.3")).toBe("");
+  });
+
+  it("follow the tag's name, which opens the message, and are left out where there are none", () => {
+    expect(tagMessageOf({ notes: "- A thing.", tag: "@planted/a@1.2.3" })).toBe(
+      "@planted/a@1.2.3\n\n- A thing.\n",
+    );
+    expect(tagMessageOf({ notes: "", tag: "@planted/a@1.2.3" })).toBe("@planted/a@1.2.3\n");
+  });
+
+  it("are written into no tag where origin cannot be asked, and the refusal says why", () => {
+    const refusal = originRefusal("fatal: could not read from remote repository");
+
+    expect(refusal).toContain("failed: fatal: could not read from remote repository");
+    expect(refusal).toContain("`node scripts/release-push.mjs`");
   });
 });
 
@@ -321,7 +370,7 @@ describe("a run of the script", () => {
    * annotated tag on it for each name of `tagged`, as `changeset publish` makes one. Beside it
    * stands an empty bare repository, `mirror`, that a test fills as mirror.yml would.
    */
-  const repository = ({ tagged = TAGS } = {}) => {
+  const repository = ({ changelogs = {}, tagged = TAGS } = {}) => {
     const workspace = mkdtempSync(join(tmpdir(), "release-push-"));
     const root = join(workspace, "planted");
     const origin = join(workspace, "origin.git");
@@ -347,6 +396,9 @@ describe("a run of the script", () => {
     );
     write("packages/a/package.json", JSON.stringify(MANIFESTS[0]));
     write("packages/b/package.json", JSON.stringify(MANIFESTS[1]));
+    for (const [dir, text] of Object.entries(changelogs)) {
+      write(`packages/${dir}/CHANGELOG.md`, text);
+    }
 
     // The branch is named, because the name `git init` gives one is a setting of the machine.
     git("init", "--quiet", "--initial-branch=main");
@@ -374,8 +426,16 @@ describe("a run of the script", () => {
         .filter(Boolean)
         .map((line) => line.split("\t")[1]);
 
+    /** The message of a tag as `bare` holds it, verbatim. */
+    const messageIn = (bare, tag) =>
+      execFileSync("git", [`--git-dir=${bare}`, "cat-file", "tag", `refs/tags/${tag}`], {
+        encoding: "utf8",
+        env: environment,
+      }).replace(/^[\s\S]*?\n\n/, "");
+
     return {
       git,
+      messageIn,
       mirror,
       origin,
       run: (variables = {}) =>
@@ -400,6 +460,37 @@ describe("a run of the script", () => {
       true,
     );
     expect(tagsIn(origin)).toEqual(TAGS.map((tag) => `refs/tags/${tag}`));
+  });
+
+  it("notes each tag with its package's changelog for the version, headings kept, before it reaches origin", () => {
+    const { messageIn, origin, run } = repository({
+      changelogs: {
+        a: "# Changelog\n\n## [Unreleased]\n\n## [1.2.3] - 2026-11-26\n\n### Added\n\n- A first thing.\n\n## [1.2.2]\n\n- Before.\n",
+      },
+    });
+    const passed = run({ RELEASE_MIRROR_URL: origin });
+
+    expect(passed.status).toBe(0);
+    expect(messageIn(origin, "@planted/a@1.2.3")).toBe(
+      "@planted/a@1.2.3\n\n### Added\n\n- A first thing.\n",
+    );
+    // A package with no changelog has nothing to note: its tag carries its name alone.
+    expect(messageIn(origin, "@planted/b@1.2.3")).toBe("@planted/b@1.2.3\n");
+  });
+
+  it("leaves a tag origin holds already as it is, and notes the others", () => {
+    const { git, messageIn, origin, run } = repository({
+      changelogs: { a: "## [1.2.3]\n\n- A.\n", b: "## [1.2.3]\n\n- B.\n" },
+    });
+
+    git("push", "--quiet", "origin", "refs/tags/@planted/a@1.2.3");
+    const held = git("rev-parse", "refs/tags/@planted/a@1.2.3").trim();
+    const passed = run({ RELEASE_MIRROR_URL: origin });
+
+    expect(passed.status).toBe(0);
+    expect(git("ls-remote", "origin", "refs/tags/@planted/a@1.2.3").split("\t")[0]).toBe(held);
+    expect(messageIn(origin, "@planted/a@1.2.3")).toBe("@planted/a@1.2.3\n");
+    expect(messageIn(origin, "@planted/b@1.2.3")).toBe("@planted/b@1.2.3\n\n- B.\n");
   });
 
   it("pushes nothing and exits 1 where a tag of the release is missing from the clone", () => {
