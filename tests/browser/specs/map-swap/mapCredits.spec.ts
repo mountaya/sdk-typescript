@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { StyleSpecification } from "maplibre-gl";
 
+import { harnessUrl } from "../../harnesses.js";
 import { expect, test } from "../../pageErrors.js";
 import { serveAndOpen } from "./served.js";
 
@@ -15,7 +16,8 @@ import { serveAndOpen } from "./served.js";
  * built here does not write its credits: it hands MapLibre's own control the Mountaya credit, and
  * the control reads every other credit off the sources the style draws. So each case is drawn
  * here, its sources as the style's, a layer drawing each source the case draws, and the credits
- * the control shows are held to the case's, by the text each shows.
+ * the control shows are held to the case's, by the text each shows. A source the case names by
+ * its TileJSON's address is named by an address of the page, which answers that TileJSON.
  */
 
 /** This repository's root, from this spec's directory. */
@@ -37,6 +39,8 @@ interface CreditedSource {
   readonly attribution?: string | null;
   readonly drawn: boolean;
   readonly id: string;
+  /** The TileJSON the address the style names the source by answers, where it names one. */
+  readonly tileJson?: { readonly attribution?: string | null };
 }
 
 /** One case of the fixture: the style's sources, and the credits shown. */
@@ -51,31 +55,57 @@ const cases: readonly CreditCase[] = existsSync(FIXTURE)
   ? (JSON.parse(readFileSync(FIXTURE, "utf8")) as { cases: CreditCase[] }).cases
   : [];
 
-/** A style drawing a case's sources: each as one point, under a layer where the case draws it. */
+/** The path a source named by its TileJSON's address is answered under, on the page's origin. */
+const TILEJSON_PATH = "/tilejson/";
+
+/** The address every TileJSON of a case, and every tile one names, is answered under. */
+const TILEJSON_ADDRESS = new URL(TILEJSON_PATH, harnessUrl("map-swap")).href;
+
+/** The TileJSON a source's address answers: the case's, naming tiles the page answers empty. */
+const tileJsonOf = (id: string, stated: NonNullable<CreditedSource["tileJson"]>) => ({
+  ...stated,
+  tilejson: "3.0.0",
+  tiles: [`${TILEJSON_ADDRESS}${id}/{z}/{x}/{y}`],
+});
+
+/** The source-layer a source named by its TileJSON is drawn from: its tiles are answered empty. */
+const TILEJSON_SOURCE_LAYER = "points";
+
+/**
+ * A style drawing a case's sources, under a layer where the case draws it: each as one point, or,
+ * where the case names it by its TileJSON's address, as the vector source that address answers.
+ */
 const styleOf = (sources: readonly CreditedSource[]): StyleSpecification => ({
   layers: [
     { id: "background", paint: { "background-color": "#fff" }, type: "background" },
     ...sources
       .filter(({ drawn }) => drawn)
-      .map(({ id }) => ({ id: `${id}-circle`, source: id, type: "circle" as const })),
+      .map(({ id, tileJson }) => ({
+        id: `${id}-circle`,
+        source: id,
+        type: "circle" as const,
+        ...(tileJson === undefined ? {} : { "source-layer": TILEJSON_SOURCE_LAYER }),
+      })),
   ],
   sources: Object.fromEntries(
-    sources.map(({ attribution, id }) => [
+    sources.map(({ attribution, id, tileJson }) => [
       id,
-      {
-        data: {
-          features: [
-            {
-              geometry: { coordinates: [6.86, 45.83], type: "Point" },
-              properties: {},
-              type: "Feature",
+      tileJson === undefined
+        ? {
+            data: {
+              features: [
+                {
+                  geometry: { coordinates: [6.86, 45.83], type: "Point" },
+                  properties: {},
+                  type: "Feature",
+                },
+              ],
+              type: "FeatureCollection",
             },
-          ],
-          type: "FeatureCollection",
-        },
-        type: "geojson",
-        ...(typeof attribution === "string" ? { attribution } : {}),
-      },
+            type: "geojson",
+            ...(typeof attribution === "string" ? { attribution } : {}),
+          }
+        : { type: "vector", url: `${TILEJSON_ADDRESS}${id}.json` },
     ]),
   ),
   version: 8,
@@ -89,6 +119,22 @@ test("the contract's credits fixture is beside this repository", () => {
 
 for (const { expect: credits, input, name } of cases) {
   test(`the credit line shows what the contract states: ${name}`, async ({ page }) => {
+    // Each TileJSON the case states, under the address its source is named by, and the tiles it
+    // names, answered empty.
+    const tileJsons = new Map<string, ReturnType<typeof tileJsonOf>>(
+      input.sources.flatMap(({ id, tileJson }) =>
+        tileJson === undefined ? [] : [[`${TILEJSON_PATH}${id}.json`, tileJsonOf(id, tileJson)]],
+      ),
+    );
+    await page.route(
+      (url) => url.pathname.startsWith(TILEJSON_PATH),
+      async (route) => {
+        const tileJson = tileJsons.get(new URL(route.request().url()).pathname);
+        await (tileJson === undefined
+          ? route.fulfill({ body: "", status: 204 })
+          : route.fulfill({ json: tileJson }));
+      },
+    );
     await serveAndOpen(page);
 
     const shown = await page.evaluate(

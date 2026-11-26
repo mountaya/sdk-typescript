@@ -25,6 +25,8 @@ import {
   layersDrawnFrom,
   locales,
   nextFrame,
+  ORGANIZATION_LOOKUP_PATH,
+  organization,
   STYLE_URL,
   tileLine,
 } from "./scene";
@@ -338,10 +340,11 @@ class StudioViewerHarnessImpl implements StudioViewerHarness {
   private detailHoldMs = 0;
 
   /**
-   * The API, as the client's `fetch`: the manifest, the activity catalogue, an itinerary's detail
-   * and its tile specification, and the 404 both answer for a missing itinerary. Anything else
-   * is answered 404 and kept, so a spec can assert the viewer asked for nothing the scene does
-   * not model. A detail is held for as long as {@link holdItineraryDetails} last said.
+   * The API, as the client's `fetch`: the manifest, the activity catalogue, the organization the
+   * key belongs to, an itinerary's detail and its tile specification, and the 404 both answer for
+   * a missing itinerary. Anything else is answered 404 and kept, so a spec can assert the viewer
+   * asked for nothing the scene does not model. A detail is held for as long as
+   * {@link holdItineraryDetails} last said.
    */
   private readonly api: typeof fetch = async (input) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input);
@@ -353,6 +356,11 @@ class StudioViewerHarnessImpl implements StudioViewerHarness {
     // The activity catalogue, which the viewer's controls read and this scene offers none of.
     if (pathname === "/v1/activities") {
       return json({ data: [] });
+    }
+
+    // The organization the map's watermark is drawn from.
+    if (pathname === ORGANIZATION_LOOKUP_PATH) {
+      return json({ data: organization });
     }
 
     const specification = /^\/v1\/itineraries\/([^/]+)\/specification$/.exec(pathname)?.[1];

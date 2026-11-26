@@ -1162,6 +1162,31 @@ describe("OverlayRenderer restricted stretches", () => {
     expect(rankOf(ICONS)).toBe(LayerRank.ITINERARY_POINT);
   });
 
+  test("a stretch the map drew and the style refused is not asked of the style again", async () => {
+    const map = new FakeMap();
+    const double = createMountayaMapDouble(asMap(map));
+    const mount = double.setSpecification.bind(double);
+    // The map lists the stripes among the layers it drew, as a map that draws a source's
+    // stretches itself does, and the style holds none of them: the style refused them.
+    vi.spyOn(double, "setSpecification").mockImplementation((name, specification, options = {}) =>
+      mount(name, specification, {
+        ...options,
+        onMounted: (drawn) =>
+          options.onMounted?.({ ...drawn, layerIds: [...drawn.layerIds, STRIPES] }),
+      }),
+    );
+    const adds = vi.spyOn(double, "addLayer");
+    const refused = new OverlayRenderer(double, asEvents(new FakeEvents()));
+    refused.addTileSources([itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)])]);
+    await settle(refused);
+
+    const asked = adds.mock.calls.map(([spec]) => spec.id);
+    // The refusal reached the map's `error` once, and asking again would report it twice.
+    expect(asked).not.toContain(STRIPES);
+    // The icons the map did not draw are drawn here, as they are for a map that draws none.
+    expect(asked).toContain(ICONS);
+  });
+
   test("hiding the stretches hides both layers in place, and showing them draws them again", () => {
     renderer.setAccessRestrictionsVisibility(false);
 

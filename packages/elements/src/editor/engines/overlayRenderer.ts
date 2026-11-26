@@ -1210,7 +1210,7 @@ export class OverlayRenderer {
       // the missing-image resolver remains the net if the warm-load loses the race.
       void loadDirectionArrowIcon(this.map);
       this.addDirectionLayers(source, companionLayerIds);
-      this.addRoadAccessLayers(source, companionLayerIds);
+      this.addRoadAccessLayers(source, companionLayerIds, mounted.layerIds);
     }
 
     if (hasZoneLayer(source)) {
@@ -2211,10 +2211,16 @@ export class OverlayRenderer {
    *
    * A map that draws the source draws its stretches itself, and a pair already in the style takes
    * this renderer's word on whether the stretches are shown, since a base-map switch draws them
-   * again before this runs. Every id it names is appended to `companionLayerIds` so the source's
-   * teardown takes them off before the source.
+   * again before this runs. A layer the map lists among those it drew (`drawnLayerIds`) and the
+   * style does not hold is one the style refused, and it is not asked of the style again: the
+   * refusal reached `error` once already. Every id it names is appended to `companionLayerIds` so
+   * the source's teardown takes them off before the source.
    */
-  private addRoadAccessLayers(source: TileSchema.TileSource, companionLayerIds: string[]): void {
+  private addRoadAccessLayers(
+    source: TileSchema.TileSource,
+    companionLayerIds: string[],
+    drawnLayerIds: readonly string[],
+  ): void {
     const layers = roadAccessLayersOf(source, { visible: this.accessRestrictionsVisible });
     if (layers.length === 0) {
       return;
@@ -2232,7 +2238,7 @@ export class OverlayRenderer {
           "visibility",
           this.accessRestrictionsVisible ? "visible" : "none",
         );
-      } else {
+      } else if (!drawnLayerIds.includes(layer.id)) {
         this.addLayerOrdered(layer, rank);
       }
     }

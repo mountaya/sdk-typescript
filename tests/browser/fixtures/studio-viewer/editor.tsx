@@ -33,6 +33,8 @@ import {
   layersDrawnFrom,
   locales,
   nextFrame,
+  ORGANIZATION_LOOKUP_PATH,
+  organization,
   STYLE_URL,
   tileLine,
 } from "./scene";
@@ -305,7 +307,10 @@ class StudioEditorHarnessImpl implements StudioEditorHarness {
   private readonly refused: string[] = [];
   private store: ReturnType<typeof createUiStore> | null = null;
 
-  /** The API, as the client's `fetch`: the manifest, the activities and the itinerary. */
+  /**
+   * The API, as the client's `fetch`: the manifest, the activities, the organization the key
+   * belongs to and the itinerary.
+   */
   private readonly api: typeof fetch = (input) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input);
 
@@ -315,6 +320,10 @@ class StudioEditorHarnessImpl implements StudioEditorHarness {
 
     if (pathname === "/v1/activities") {
       return Promise.resolve(json({ data: [] }));
+    }
+
+    if (pathname === ORGANIZATION_LOOKUP_PATH) {
+      return Promise.resolve(json({ data: organization }));
     }
 
     if (pathname === `/v1/itineraries/${ITINERARY_ID}`) {

@@ -110,13 +110,17 @@ test("a WebGL context the browser takes away reaches the error listeners once, a
     };
   });
 
+  // The itinerary's line and the stripes and warning icon of its restricted stretches, then the
+  // highlight, which draws at the chrome band above every band of content.
   const drawn = {
     layers: [
       "background-a",
+      "probe-line",
+      "probe-line__road-access-stripe",
+      "probe-line__road-access-icon",
       "mountaya-highlight-casing",
       "mountaya-highlight-line",
       "mountaya-highlight-point",
-      "probe-line",
     ],
     pixel: [255, 0, 0, 255],
     sources: ["mountaya-highlight", "probe-source"],
@@ -390,7 +394,8 @@ test("a base-map switch whose document cannot be fetched is reported, leaves the
     };
   });
 
-  expect(again).toEqual({ layers: ["background-b"], terrain: "b" });
+  // The layer of the caller's own goes with the switch that lands, as every switch carries one.
+  expect(again).toEqual({ layers: ["background-b", "own"], terrain: "b" });
 });
 
 test("a zoom window raised above the one in place is the transform's window, and a window the map cannot hold builds nothing", async ({

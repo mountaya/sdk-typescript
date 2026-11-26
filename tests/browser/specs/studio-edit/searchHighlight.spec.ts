@@ -7,16 +7,12 @@ import { expect, test } from "../../pageErrors.js";
  *
  * What `searchHighlight.ts` is, is a chain: a result the studio highlights arrives as a `way`
  * that may carry a polyline, may carry only a bbox, and may carry neither, and the renderer
- * picks a DIFFERENT primitive for each (a line layer, a dashed rectangle, a DOM marker). Which
- * one appeared is therefore the assertion. "It rendered something" is satisfied by every rung
- * including the wrong one, which is exactly the defect a chain of fallbacks produces: the last
- * rung is the one that always works, so a broken guard above it degrades silently to a pin.
- *
- * It needs a browser for a reason the pin makes plain. The polyline and the rectangle are GL
- * layers; the pin is a marker element the façade adds to the container, so no single reading
- * covers the chain: a canvas probe cannot see the pin and a DOM probe cannot see the line. The
- * suite reads both and compares the whole row, so a rung that took a neighbour's primitive is
- * named rather than merely counted.
+ * picks a DIFFERENT layer for each (a line, a dashed rectangle, a symbol stamping the pin).
+ * Which one appeared is therefore the assertion. "It rendered something" is satisfied by every
+ * rung including the wrong one, which is exactly the defect a chain of fallbacks produces: the
+ * last rung is the one that always works, so a broken guard above it degrades silently to a pin.
+ * The suite compares the whole row, so a rung that took a neighbour's layer is named rather than
+ * merely counted.
  *
  * The degenerate inputs are the half worth having a real renderer for. A one-vertex coordinate
  * list is a list that looks drawable and paints a line of zero length; a zero-area bbox is a
@@ -34,22 +30,22 @@ import { expect, test } from "../../pageErrors.js";
  * sit next to each other and the differences between them are the specification.
  */
 const RUNGS: Array<{
-  expected: { boundsLayerPresent: boolean; lineLayerPresent: boolean; markerCount: number };
+  expected: { boundsLayerPresent: boolean; lineLayerPresent: boolean; pinLayerPresent: boolean };
   variant: SearchHighlightVariant;
   what: string;
 }> = [
   {
-    expected: { boundsLayerPresent: false, lineLayerPresent: true, markerCount: 0 },
+    expected: { boundsLayerPresent: false, lineLayerPresent: true, pinLayerPresent: false },
     variant: "polyline",
     what: "a way carrying a drawable polyline draws the line and nothing else",
   },
   {
-    expected: { boundsLayerPresent: true, lineLayerPresent: false, markerCount: 0 },
+    expected: { boundsLayerPresent: true, lineLayerPresent: false, pinLayerPresent: false },
     variant: "bounds",
     what: "a way whose polyline is one vertex falls through to its bbox rectangle",
   },
   {
-    expected: { boundsLayerPresent: false, lineLayerPresent: false, markerCount: 1 },
+    expected: { boundsLayerPresent: false, lineLayerPresent: false, pinLayerPresent: true },
     variant: "pin",
     what: "a way with one vertex and a zero-area bbox falls all the way through to the pin",
   },
@@ -79,16 +75,16 @@ test.describe("search highlight: the way fallback chain against real WebGL", () 
         type: "search-highlight",
       });
 
-      // The whole row at once, so a rung that landed on a neighbour's primitive is reported as
-      // the swap it is (which primitive appeared instead of which) rather than as one
-      // boolean that came back false.
+      // The whole row at once, so a rung that landed on a neighbour's layer is reported as the
+      // swap it is (which layer appeared instead of which) rather than as one boolean that came
+      // back false.
       expect(
         {
           boundsLayerPresent: report.boundsLayerPresent,
           lineLayerPresent: report.lineLayerPresent,
-          markerCount: report.markerCount,
+          pinLayerPresent: report.pinLayerPresent,
         },
-        `${rung.variant}: the chain came to rest on a different primitive`,
+        `${rung.variant}: the chain came to rest on a different layer`,
       ).toEqual(rung.expected);
 
       // And it PAINTED. This is the half the layer rungs need a real renderer for: a line of
@@ -100,6 +96,8 @@ test.describe("search highlight: the way fallback chain against real WebGL", () 
       // says where it drew as well as that it drew. The rectangle is read as coverage over the
       // whole frame, because an outline never crosses the middle of its own bounding box and a
       // dashed one is present-or-absent at any single point along the edge that it does cross.
+      // The pin is read as coverage too: what its sprite holds at the anchor is the glyph's to
+      // decide, and a sprite that never registered stamps nothing anywhere.
       if (rung.variant === "polyline") {
         expect(
           report.pixel,
@@ -111,6 +109,13 @@ test.describe("search highlight: the way fallback chain against real WebGL", () 
         expect(
           report.paintedPixels,
           "bounds: the rectangle layer is present and not one pixel of the frame changed: the bbox that reached it is degenerate",
+        ).toBeGreaterThan(0);
+      }
+
+      if (rung.variant === "pin") {
+        expect(
+          report.paintedPixels,
+          "pin: the pin layer is present and not one pixel of the frame changed: its sprite stamped nothing",
         ).toBeGreaterThan(0);
       }
     });

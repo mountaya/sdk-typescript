@@ -28,6 +28,82 @@ export const STYLE_URL = `data:application/json,${encodeURIComponent(
   }),
 )}`;
 
+/** The path the organization a publishable key belongs to is read at. */
+export const ORGANIZATION_LOOKUP_PATH = "/v1/organizations/lookup";
+
+/**
+ * The organization every key of the scene belongs to, as `POST /v1/organizations/lookup` answers
+ * it: one holding no white label, so a map draws the Mountaya mark over its canvas once it has
+ * read it.
+ */
+export const organization = {
+  awaiting_agreement: false,
+  created_at: "2026-06-01T08:00:00Z",
+  etag: '"o1"',
+  id: "55555555-5555-4555-8555-555555555555",
+  name: "Compagnie des Guides",
+  settings: {
+    default_props: {
+      preferred_language: "en",
+      preferred_theme: "auto",
+      preferred_unit_length: "metric",
+      preferred_unit_pace: "per-time",
+      preferred_unit_slope: "percentage",
+      preferred_unit_temperature: "celsius",
+      segments_color: "#3a4bdd",
+      terrain: "topo",
+      terrain_variant: "light",
+      with_access_restrictions: true,
+      with_collection_itineraries: false,
+      with_collection_zones: false,
+      with_directions_control: false,
+      with_download_control: false,
+      with_navigation_control: true,
+      with_overlays: [],
+      with_overlays_control: false,
+      with_preferences_control: false,
+      with_profile_analysis: false,
+      with_profile_characteristics: false,
+      with_profile_elevation: false,
+      with_profile_pace_control: false,
+      with_streetview_control: false,
+      with_terrains: ["topo"],
+    },
+    etag: '"s1"',
+    safety_rules: {
+      boundaries: [],
+      domains: [],
+      require_session_token: true,
+      with_collection_itineraries: false,
+      with_collection_zones: false,
+      with_overlays: [],
+      with_overlays_control: false,
+      with_profile_analysis: false,
+      with_profile_elevation: false,
+      zoom_max: 22,
+      zoom_min: 0,
+    },
+    theme: {
+      colors: {
+        ui: [
+          "#eef0fc",
+          "#d9ddf6",
+          "#b0b8ee",
+          "#8591e6",
+          "#6270df",
+          "#4c5bdb",
+          "#3a4bdd",
+          "#2e3dc4",
+          "#2636b0",
+          "#1b2d9c",
+        ],
+      },
+    },
+  },
+  updated_at: "2026-06-01T08:00:00Z",
+  white_label: false,
+};
+
 /** An overlay the manifest names and a scene draws nothing from. */
 export const emptyOverlay = (slug: string) => ({
   capabilities: { client: { timestamp: false }, server: { timestamp: false } },

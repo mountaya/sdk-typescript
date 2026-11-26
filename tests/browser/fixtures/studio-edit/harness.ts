@@ -1,7 +1,12 @@
 import type { GeoJSONSource } from "maplibre-gl";
 
 import type { TileSchema } from "@mountaya/client";
-import { DEGREES_PER_TURN, EDIT_CROSS_CURSOR, waypointIconImageId } from "@mountaya/elements";
+import {
+  DEGREES_PER_TURN,
+  EDIT_CROSS_CURSOR,
+  maplibregl,
+  waypointIconImageId,
+} from "@mountaya/elements";
 import type {
   ItineraryPreviewRender,
   SearchHighlight,
@@ -212,6 +217,7 @@ const PREVIEW_PREFIX = "itinerary-preview";
 const SEARCH_HIGHLIGHT_PREFIX = "search-highlight";
 const SEARCH_HIGHLIGHT_LINE_LAYER = "search-highlight-line";
 const SEARCH_HIGHLIGHT_BOUNDS_LAYER = "search-highlight-bounds";
+const SEARCH_HIGHLIGHT_PIN_LAYER = "search-highlight-place";
 
 /**
  * A line and a waypoint straddling the target, in the colours the preview paints.
@@ -1505,9 +1511,15 @@ class StudioEditHarnessImpl implements StudioEditHarness {
     // renderer is the part a Node fake cannot do.
     const cursorWhileArmed = container.dataset.cursorLock ?? null;
 
-    // The click the pick converts into a split fraction above the map. fire() drives
-    // the same delegated listener a real press reaches.
-    map.fire("click", { lngLat: { lat: 4, lng: 6 }, point: { x: 200, y: 200 } });
+    // The click the pick converts into a split fraction above the map, fired as the renderer
+    // hands every click to its listeners: an event a listener marks taken, as the pick marks
+    // the click it takes. fire() drives the same delegated listener a real press reaches.
+    map.fire(
+      new maplibregl.MapMouseEvent("click", map, new MouseEvent("click"), {
+        lngLat: { lat: 4, lng: 6 },
+        point: { x: 200, y: 200 },
+      }),
+    );
     await settle();
 
     client.endPointPick();
@@ -2154,9 +2166,9 @@ class StudioEditHarnessImpl implements StudioEditHarness {
    *
    * What `searchHighlight.ts` is, is the chain: a polyline when the way carries two or more
    * vertices, a dashed rectangle when it carries only a non-degenerate bbox, and the generic pin
-   * when it carries neither. Each rung is a different renderer primitive (a line layer, a dashed
-   * line layer, a DOM marker through the façade's registry), so which one appeared is the
-   * assertion, and "something rendered" is not.
+   * when it carries neither. Each rung is a different layer (a line, a dashed line, a symbol
+   * stamping the pin's sprite), so which one appeared is the assertion, and "something rendered"
+   * is not.
    *
    * The degenerate inputs are the interesting half. A ONE-vertex coordinate list is a list that
    * looks drawable and renders a line of zero length; a zero-area bbox is a rectangle that
@@ -2203,10 +2215,8 @@ class StudioEditHarnessImpl implements StudioEditHarness {
     const report: SearchHighlightReport = {
       boundsLayerPresent: map.getLayer(SEARCH_HIGHLIGHT_BOUNDS_LAYER) !== undefined,
       lineLayerPresent: map.getLayer(SEARCH_HIGHLIGHT_LINE_LAYER) !== undefined,
-      // Counted off the DOM, because the pin is a marker element rather than a layer, which is
-      // exactly why a canvas assertion cannot stand in for this rung of the chain.
-      markerCount: map.getContainer().querySelectorAll(".maplibregl-marker").length,
       paintedPixels: coverage.differing,
+      pinLayerPresent: map.getLayer(SEARCH_HIGHLIGHT_PIN_LAYER) !== undefined,
       pixel: sample.pixel,
       pixelBefore: before.pixel,
     };

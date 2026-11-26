@@ -177,12 +177,14 @@ test.describe("emphasis line-width rewrite: every base shape against real WebGL"
       // Measured rather than assumed, and recorded because the rewrite has a branch for this
       // shape. The colour interpolations demand colour outputs, so as a line-width the renderer
       // rejects the layer before any emphasis is applied, which means that branch is reached
-      // by nothing, here or in production.
+      // by nothing, here or in production. The stripes of the line's restricted stretches take
+      // its width, so they are refused with it, once.
       expect(
         rendererErrors(report.errors),
         `${kind}: the renderer accepted a colour interpolation as a width`,
       ).toEqual([
         "layers.harness-itineraries/lines.paint.line-width[4]: Expected color but found number instead.",
+        "layers.harness-itineraries/lines__road-access-stripe.paint.line-width[4]: Expected color but found number instead.",
       ]);
     });
   }

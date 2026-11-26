@@ -439,14 +439,14 @@ export type SearchHighlightVariant = "bounds" | "pin" | "polyline";
  *
  * The whole content of `searchHighlight.ts` is a three-rung fallback: a polyline when the way
  * carries one, a dashed rectangle when it carries only a bbox, and the generic pin when it
- * carries neither. Each rung is a DIFFERENT renderer primitive (a line layer, a dashed line
- * layer, a DOM marker), so "it rendered something" is not an assertion about the chain; which
- * primitive appeared is.
+ * carries neither. Each rung is a DIFFERENT layer (a line, a dashed line, a symbol stamping the
+ * pin's sprite), so "it rendered something" is not an assertion about the chain; which layer
+ * appeared is.
  */
 export interface SearchHighlightReport {
   boundsLayerPresent: boolean;
   lineLayerPresent: boolean;
-  markerCount: number;
+  pinLayerPresent: boolean;
   /**
    * How much of the frame differs from the scene the probe started from.
    *
