@@ -212,7 +212,8 @@ commit has to be the one `origin`'s `main` is at, with `../ai` and `../schemas` 
 `siblings.lock` pins, which is what CI tested. With nothing else to refuse, the preflight then runs
 the gate itself, once, on both Nodes, and refuses if it fails. Its header names every refusal.
 Once the packages are published, `release-push.mjs` pushes the tags the publish created to
-`origin` in one atomic push and waits until the read-only mirror,
+`origin` in one push (Entire takes no atomic push, so a run stopped part-way is run again) and
+waits until the read-only mirror,
 [`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript) on GitHub, lists them.
 The mirror is filled from `origin` by the Depot workflow mirror.yml, never by hand.
 

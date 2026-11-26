@@ -6,9 +6,10 @@
  * `changeset publish` tags each package it publishes, `<name>@<version>`, and pushes no tag. A tag
  * that stays in one clone names a release whose source nobody else can check out, so this pushes
  * them itself: one for each package of each `fixed` group in `.changeset/config.json`, at the
- * version its manifest carries, to `origin` (the repository on Entire), in one atomic push, so that
- * every tag lands or none does. No branch is pushed: the preflight holds the commit to the one
- * `origin`'s `main` is at before anything is published.
+ * version its manifest carries, to `origin` (the repository on Entire), in one push. Entire takes no
+ * atomic push, so one that fails part-way can leave some tags there and the rest here; running this
+ * again pushes the rest. No branch is pushed: the preflight holds the commit to the one `origin`'s
+ * `main` is at before anything is published.
  *
  * The mirror, https://github.com/mountaya/sdk-typescript, is the read-only copy on GitHub that the
  * registry's pages send a reader to. Nothing pushes to it by hand: the Depot workflow mirror.yml
@@ -23,8 +24,8 @@
  *    `changeset publish` tags only what it published, on the commit it stands on, so either the
  *    publish never reached that package or the clone is on another commit since.
  *
- * 2. The push to `origin` fails. The packages are on the registry by then, and their tags only in
- *    this clone.
+ * 2. The push to `origin` fails. The packages are on the registry by then, and some or all of their
+ *    tags only in this clone.
  *
  * 3. The mirror does not list every tag in time, or lists one at another object. The release itself
  *    is done by then, the packages on the registry and their tags on `origin`, so the fix is in the
@@ -77,8 +78,11 @@ export const releaseTagsOf = ({ config, manifests }) => {
     .map((name) => `${name}@${versions.get(name)}`);
 };
 
-/** pushArgumentsOf answers the git arguments that push `tags` to `origin`, every one or none. */
-export const pushArgumentsOf = (tags) => ["push", "--atomic", "origin", ...tags.map(refOf)];
+/**
+ * pushArgumentsOf answers the git arguments that push `tags` to `origin` in one push. Not
+ * `--atomic`: Entire refuses it ("the receiving end does not support --atomic push").
+ */
+export const pushArgumentsOf = (tags) => ["push", "origin", ...tags.map(refOf)];
 
 /**
  * listedTagsOf answers what `git ls-remote` printed of a remote's tags, as each tag's name beside
@@ -139,7 +143,7 @@ export const localRefusal = ({ head, local, tags }) => {
 export const pushRefusal = (tags) =>
   [
     "Pushing the release's tags to `origin` failed (git said why above). The packages are on the",
-    "registry, and their tags are only in this clone.",
+    "registry, and some or all of their tags are only in this clone.",
     "",
     "  Fix: once `origin` takes the push, run `node scripts/release-push.mjs`, which pushes them and",
     "       waits for the mirror. The push alone is:",

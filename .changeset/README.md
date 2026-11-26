@@ -18,7 +18,8 @@ changeset as described below.
 ## Releasing
 
 A release is run by a person, in order, from `main`. `npm run version` consumes the pending
-changesets, and its diff of version numbers and changelogs is reviewed, committed and pushed like
+changesets, and its diff of version numbers and changelogs is reviewed, committed as
+`version: Release vX.Y.Z` (the commit message every Mountaya SDK's release takes) and pushed like
 any other change, and CI runs the gate on it. `npm run release` then publishes from that commit,
 once its preflight has run the gate again there. The preflight refuses a run off `main`, on a commit other than the one `origin`'s
 `main` is at (or with no `origin` to ask), on a Node other than the one `mise.toml` pins, with
@@ -37,9 +38,9 @@ nothing here runs on a host.
 
 `changeset publish` tags each package it publishes, `<name>@<version>`, and pushes no tag.
 `npm run release` then runs `scripts/release-push.mjs`, which pushes the tags this release
-created, one per package of the `fixed` group, to `origin` in one atomic push, and waits up to
-ten minutes for the read-only mirror on GitHub, https://github.com/mountaya/sdk-typescript, to
-list them. The Depot workflow mirror.yml pushes every push of `main` and every release tag
+created, one per package of the `fixed` group, to `origin` in one push (Entire takes no atomic
+push, so one stopped part-way is run again), and waits up to ten minutes for the read-only
+mirror on GitHub, https://github.com/mountaya/sdk-typescript, to list them. The Depot workflow mirror.yml pushes every push of `main` and every release tag
 there from `origin`, and nothing pushes to the mirror by hand. A tag missing from the clone or a
 failed push is refused with its fix, and `node scripts/release-push.mjs` takes the step up again
 on its own. A mirror that never lists the tags is refused with where to look,

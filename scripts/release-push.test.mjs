@@ -101,10 +101,9 @@ describe("the tags a release creates", () => {
 });
 
 describe("the push", () => {
-  it("names each tag as a whole ref, to origin, all of them or none", () => {
+  it("names each tag as a whole ref, to origin, in one push that is not atomic, which Entire refuses", () => {
     expect(pushArgumentsOf(TAGS)).toEqual([
       "push",
-      "--atomic",
       "origin",
       "refs/tags/@planted/a@1.2.3",
       "refs/tags/@planted/b@1.2.3",
@@ -115,7 +114,7 @@ describe("the push", () => {
     const refusal = pushRefusal(TAGS);
 
     expect(refusal).toContain(
-      "\n    git push --atomic origin refs/tags/@planted/a@1.2.3 refs/tags/@planted/b@1.2.3",
+      "\n    git push origin refs/tags/@planted/a@1.2.3 refs/tags/@planted/b@1.2.3",
     );
     expect(refusal).toContain("`node scripts/release-push.mjs`");
     expect(refusal).toContain("The packages are on the");
