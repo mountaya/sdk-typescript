@@ -13,6 +13,8 @@
 
 import type { DataSchema } from "@mountaya/client";
 
+import { endonyms } from "./endonyms.gen.js";
+
 /** MAP_LANGUAGES are the languages the base map labels in, one per `name:{lang}` variant. */
 export const MAP_LANGUAGES = ["en", "fr", "es", "it", "de", "zh", "ja"] as const;
 
@@ -28,17 +30,11 @@ export type MapLanguage = (typeof MAP_LANGUAGES)[number];
  * rather than a copy key, and it is the same table in every locale.
  *
  * Keyed by {@link MapLanguage} so one code drives the label, the map's own labels and whatever
- * mark a picker draws beside it, with no parallel string union to keep in step.
+ * mark a picker draws beside it, with no parallel string union to keep in step. The names are the
+ * contract's, printed from its words table (`endonyms.gen.ts`), so every Mountaya SDK offers them
+ * alike; the annotation is what holds the table to {@link MAP_LANGUAGES}.
  */
-export const languageEndonym: Readonly<Record<MapLanguage, string>> = {
-  de: "Deutsch",
-  en: "English",
-  es: "Español",
-  fr: "Français",
-  it: "Italiano",
-  ja: "日本語",
-  zh: "中文",
-};
+export const languageEndonym: Readonly<Record<MapLanguage, string>> = endonyms;
 
 /**
  * clampMapLanguage reads a language tag by its primary subtag, compared without regard to case

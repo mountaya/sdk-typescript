@@ -3,11 +3,13 @@ import { describe, expect, test } from "vitest";
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
 import {
+  accuracyBounds,
   boundingBoxSpanMeters,
   boundsWithPixelPadding,
   EFFECTIVE_MIN_ZOOM_FLOOR,
   EFFECTIVE_ZOOM_MIN_SPAN,
   effectiveZoomBounds,
+  LOCATE_MAX_ZOOM,
   MAX_BOUNDS_MIN_PAD_DEG,
   MAX_BOUNDS_PAD_FRACTION,
   maxBoundsLongitudes,
@@ -20,6 +22,7 @@ import {
   ZOOM_BUFFER,
 } from "./camera.js";
 import { haversineMeters, METERS_PER_DEGREE_MEAN_SPHERE } from "./geodesy.js";
+import type { BoundingBox } from "./types.js";
 
 test("effectiveZoomBounds clamps the minimum up to the floor and buffers the maximum", () => {
   expect(effectiveZoomBounds({ zoomMax: 18, zoomMin: 0 })).toEqual({
@@ -559,4 +562,40 @@ describe("specificationBounds", () => {
   test("keeps null, the box of a collection with nothing to fit to", () => {
     expect(specificationBounds(null)).toBeNull();
   });
+});
+
+describe("accuracyBounds", () => {
+  test("spans the radius as an arc of the Web Mercator circumference, wider in longitude", () => {
+    const [west, south, east, north] = accuracyBounds([-73.9749, 40.7736], 100);
+    // 360 times 100 m over 40,075,016.686 m, in latitude, and that over cos(40.7736) in longitude.
+    const latitude = (360 * 100) / 40_075_016.686;
+    const longitude = latitude / Math.cos(40.7736 * DEGREES_TO_RADIANS);
+
+    expect(north - 40.7736).toBeCloseTo(latitude, 12);
+    expect(40.7736 - south).toBeCloseTo(latitude, 12);
+    expect(east + 73.9749).toBeCloseTo(longitude, 12);
+    expect(-73.9749 - west).toBeCloseTo(longitude, 12);
+  });
+
+  test("frames a fix of no accuracy as its position, and keeps an east edge past 180", () => {
+    expect(accuracyBounds([6.86, 45.83], 0)).toEqual([6.86, 45.83, 6.86, 45.83]);
+    expect(accuracyBounds([179.9995, -16.5], 100)[2]).toBeGreaterThan(180);
+  });
+
+  test("frames a fix at zoom 16 at most", () => {
+    expect(LOCATE_MAX_ZOOM).toBe(16);
+  });
+});
+
+test("normalizeBoundingBox reads a box that is not four numbers as no box, every edge NaN", () => {
+  // The six numbers of a box that states its altitudes, which a destructuring of the first four
+  // would read as a box from 6.86 to 1000 degrees.
+  const withAltitudes = [6.86, 45.8, 1000, 6.9, 45.92, 2500] as unknown as BoundingBox;
+
+  expect(normalizeBoundingBox(withAltitudes)).toEqual([
+    Number.NaN,
+    Number.NaN,
+    Number.NaN,
+    Number.NaN,
+  ]);
 });

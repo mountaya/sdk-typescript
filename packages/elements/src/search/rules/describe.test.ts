@@ -334,6 +334,24 @@ test("describePoi states a distance and an elevation in the reader's units and d
   expect(spaced(describePoi(hut, imperial))).toBe("Hut · 8,146 ft");
 });
 
+test("describePoi writes a distance's unit from the contract's table, as every other measure", () => {
+  const parking = (distanceMeters: number): PoiRow =>
+    poi({ category: "PARKING", distanceMeters, name: "P1" });
+
+  // A language outside the table sets its own number in the English pattern, where the runtime's
+  // locale services write a word of their own ("1,2 mili", "330 м").
+  expect(
+    spaced(
+      describePoi(parking(1931), {
+        units: { ...defaultUnits, language: "pl", length: "imperial" },
+      }),
+    ),
+  ).toBe("Parking · 1,2 mi");
+  expect(spaced(describePoi(parking(330), { units: { ...defaultUnits, language: "ru" } }))).toBe(
+    "Parking · 330 m",
+  );
+});
+
 /** The words a French reader is given, for the values these tests name. */
 const frenchWords: Readonly<Record<SearchLabel["kind"], Readonly<Record<string, string>>>> = {
   highway: { path: "Sentier" },

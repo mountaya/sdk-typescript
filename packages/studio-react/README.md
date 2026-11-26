@@ -150,8 +150,8 @@ tiles and its Data API requests among them, is recorded apart and never counted 
 organization's limits, allowances or invoice. The host reads the surface off the token its client
 carries and refuses a token minted for any other with a `MountayaConfigurationError`, before the
 studio sends anything, and refuses a publishable key given no session token the same way: a studio
-has no map of its own to draw under a key alone. A viewer's session names nobody: leave `user_id`
-out of its mint, and keep `surface`. A viewer naming nobody shows what the organization has
+has no map of its own to draw under a key alone. A viewer's session acts for no member: leave
+`user_id` out of its mint, and keep `surface`. Such a viewer shows what the organization has
 published, as the key alone would; to preview drafts, mint the viewer's session for the member who
 looks.
 
@@ -199,9 +199,9 @@ moving between the assembled studio and your own arrangement restates nothing.
 
 A group may be written inline, and so may most of its members. The host holds
 `appearance.header`, `appearance.paint`, `appearance.tokens`, `behavior.navigation`,
-`behavior.seams`, `behavior.url`, `data.viewer`, `data.persistence`, the glyph tables and the
-word bundles by their members, `appearance.theme` by its content and `i18n.languages` by its
-codes, and it reads `behavior.handlers`, `behavior.recognizers`, `behavior.confirm`,
+`behavior.seams`, `behavior.url`, `behavior.video`, `data.viewer`, `data.persistence`, the glyph
+tables and the word bundles by their members, `appearance.theme` by its content and
+`i18n.languages` by its codes, and it reads `behavior.handlers`, `behavior.recognizers`, `behavior.confirm`,
 `behavior.onDispatch`, `behavior.threadsUrl`, `behavior.invalidateAiConfig`,
 `behavior.invalidateMemberships`, `behavior.onSignInRefused`, `behavior.recoveryAddendum` and
 `plugins.onError` when it uses them.
@@ -218,6 +218,16 @@ in the render body is a new state, or a new cache, at every render.
 There is no tile transform to write: the map derives one from whichever client is drawing it,
 and `transformRequest` overrides it. `@mountaya/elements`' README says what the derived one
 holds and when to write your own, in "`transformRequest` is derived, not required".
+
+The video wizard is the studio's too. "Export as video" in an itinerary's menu opens it, and
+`MountayaStudio` mounts it, drawing its preview through the studio map's own client and with a
+transform derived as the map's is, which also asks the Tile API for each itinerary's published
+snapshot (`surface=published`): a video is a published artifact, so it never records the draft the
+editor holds. `behavior.video` states what only you can say about it: `recoveryAddendum`, your
+remedy for a failed call of its director, and `transformRequest`, which replaces the derived
+transform whole, so one of yours carries the credential and asks for `surface=published` itself.
+Its director shares `behavior.invalidateAiConfig` with the co-pilot. The wizard's layout carries
+the class `mtya-video-wizard`, for a stylesheet that styles that wizard and no other.
 
 Make it yours without leaving the call:
 
@@ -262,8 +272,9 @@ the root on screen.
 
 `data.viewer` says who reads the studio and what they may use of it. Mountaya answers what a person
 may use in each scope (the features in `studio_entitlements`) on the memberships
-`admin.users.getMyOrganizations` returns for the user the session token was minted for, and
-`usePlatformViewer` builds the viewer from that answer with nothing decided on the way:
+`new MountayaAdmin(mountaya).users.getMyOrganizations` (from `@mountaya/client/admin`) returns
+for the user the session token was minted for, and `usePlatformViewer` builds the viewer from
+that answer with nothing decided on the way:
 
 ```tsx
 import { QueryClient } from "@tanstack/react-query";
@@ -317,8 +328,8 @@ where `with_profile_analysis` is set, `map-pois` only where the overlay allowlis
 admits the points of interest, and `map-overlays` only where it admits another overlay. Where your
 studio draws no overlays, check those rules, not your agreement.
 
-Until the read lands, while the session names no user, and where it is refused, the viewer holds
-nothing; the studio's surfaces follow it when the answer arrives, and when `organizationId` names
+Until the read lands, while the session is minted without `user_id`, and where it is refused, the
+viewer holds nothing; the studio's surfaces follow it when the answer arrives, and when `organizationId` names
 another scope. `viewer` answers the rest: who the person is (the user the session token was minted
 for, whose memberships are read), their units and where a preference is kept. A membership states
 no itinerary ceiling: the personal space's answer states one. The read runs on the cache you hand the host, or on the
@@ -328,8 +339,10 @@ A viewer that holds nothing looks the same whatever the reason, so the hook says
 stands: `status` is `"pending"` until it lands, `"success"` once it has, and `"error"` when it
 failed, with `error` holding what the client raised. A 402 says your organization does not hold
 Embedded Studio, a 401 that the session token has expired or is unknown, and a 403 that the key does
-not carry the `studio-embedded` scope: each is a configuration to fix rather than an agreement that
-covers nothing, and
+not carry the `studio-embedded` scope, or that the page is not one of your organization's allowed
+domains (Mountaya lists the sites under your agreement, so tell us its host, and an owner or
+admin adds `localhost` with its port under **Organization → Security** in the Mountaya app while
+you develop): each is a configuration to fix rather than an agreement that covers nothing, and
 the co-pilot would otherwise tell your user that a feature is not held. The client sends a read
 refused for the quota or by a failing gateway again itself, and the hook asks again, twice at most,
 after a server failure the client leaves alone.
@@ -364,8 +377,8 @@ changes shows or hides the edits as the new roster lands. The verbs ask the same
 they send anything and refuse anyone else with `forbidden`. A host that states no roster asks no
 role, and the API refuses what it refuses.
 
-Every write acts as the user the client's session token was minted for. Under a token minted for
-no user the studio is read-only, whatever `data.capabilities` grants: it holds neither `editor`
+Every write acts as the user the client's session token was minted for. Under a token minted
+without `user_id` the studio is read-only, whatever `data.capabilities` grants: it holds neither `editor`
 nor `authenticated` until a token naming a user replaces it, and a studio that states
 `data.persistence` keeps its grants, since its writes go nowhere a member is asked for.
 
@@ -576,7 +589,7 @@ A surface you mount YOURSELF takes one of its own, scoped to the sections it say
 <!-- typecheck:skip an opening tag with no children, which cannot parse and cannot be closed here -->
 
 ```tsx
-<VideoExportWizard strings={{ video: { title: "Export a flythrough" } }}>
+<EmbedWizard strings={{ embed: { title: "Put this map on your site" } }}>
 ```
 
 It folds onto whatever the provider resolved (an override naming one key leaves the rest of the
@@ -758,6 +771,7 @@ mount is `client` and `children` and nothing else.
 | `seams` | `StudioSeamOverrides` | The capabilities the studio takes from the world around it, wholly or in part. |
 | `threadsUrl` | `AgentThreadsUrlSeam` | How the open co-pilot thread is mirrored into the address bar, and read back out of it. |
 | `url` | `StudioUrlSeam` | The studio's own slice of the address bar, which a content-open verb patches so a reload reopens what was open. |
+| `video` | `StudioVideoConfig` | What the export-as-video wizard `MountayaStudio` opens is bound to: its director's remedy for a failed call, and the transform its preview map's tile requests ride. |
 
 ##### `data`
 
@@ -877,9 +891,9 @@ The itinerary was read under the publishable key alone, which the API answers wi
 published snapshot, whose segments and waypoints carry ids of their own that name nothing in the
 draft, and with `404` for an itinerary never published. The client was built over `getToken`
 rather than `session`, or the first mint failed. Build the client over `session`, as
-[A whole studio](#a-whole-studio) does. Or the token was minted without `user_id`: a token naming
-nobody reads as the key alone, so mint the editor's with `user_id` set to the member your backend
-signed in.
+[A whole studio](#a-whole-studio) does. Or the token was minted without `user_id`: such a token
+reads as the key alone, so mint the editor's with `user_id` set to the member your backend signed
+in.
 
 ### The map mounts and draws no tile, with nothing thrown
 
@@ -892,6 +906,12 @@ Troubleshooting section of `@mountaya/elements`' README has the fix for a build 
 
 The host states no `behavior.copilot`: a studio with no co-pilot seam runs no co-pilot. State the
 seam on `MountayaStudioHost`.
+
+### "Export as video" opens two wizards, or a wizard whose preview stays black
+
+A `VideoExportWizard` of your own is mounted beside `MountayaStudio`, which mounts one itself. The
+one beside it reads the map's layer catalogue from no map, so its preview resolves no base map.
+Remove yours, and state its `recoveryAddendum` and `transformRequest` on `behavior.video`.
 
 Or the viewer is not granted the `copilot` entitlement, and the co-pilot seam states no
 `withheldNotice` to show in the conversation's place. A viewer the co-pilot is withheld from has
@@ -983,10 +1003,10 @@ The root also publishes every export of `@mountaya/studio-react/headless` and `@
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| components | `ActivityIcon`, `AgentEntityIndicator`, `AllowlistField`, `AppModal`, `ConfirmModal`, `CopilotNoAccessCard`, `DescriptiveMenuItem`, `DialogSubject`, `DisabledActionsButton`, `DraftProvenanceBanner`, `DraftSegmentRow`, `EditorListSection`, `EditorSaveFooter`, `EmptyState`, `ErrorAlert`, `FormErrorAlert`, `FullscreenHeader`, `FullscreenModal`, `ItineraryActionsMenu`, `ItineraryForm`, `ItineraryHeaderIdentity`, `ItineraryHeaderMeta`, `ItineraryHeaderTitle`, `ItineraryProfilePanel`, `ItinerarySegmentList`, `ItinerarySubHeader`, `ItineraryWaypointList`, `LanguageSelect`, `ListSkeleton`, `LockedActionsButton`, `METADATA_SEPARATOR`, `ModalFooter`, `MountayaStudio`, `MountayaStudioHost`, `MountayaStudioViewer`, `OrganizationScopeIcon`, `OrganizationScopeItem`, `OrganizationScopeOptionRow`, `PeerEntityIndicator`, `PeerLockTooltip`, `PersistedSegmentRow`, `PresenceRoster`, `PrivacyControl`, `PublicationNotice`, `RadioOptionCard`, `ReadOnlySegmentList`, `RenameInput`, `RowMetadata`, `SegmentGroupModal`, `SegmentList`, `SegmentSeam`, `SegmentSelect`, `ShareViewModal`, `SidenavContentBody`, `SidenavContentHeader`, `SidenavFormActions`, `StagingCreateFooter`, `StudioControls`, `StudioHeader`, `StudioPortalScope`, `StudioSectionBoundary`, `StudioToggleRow`, `SuggestForm`, `UnitPickerField`, `UnpublishedPanel`, `WarningAlert`, `WaypointIconCircle`, `WaypointList`, `WaypointRow`, `ZoneActionsMenu`, `ZoneForm`, `ZoneSubHeader` | `ActivityIconProps`, `AddSegmentButtonProps`, `AgentEntityIndicatorProps`, `AllowlistFieldProps`, `AllowlistVariant`, `AppModalProps`, `ConfirmModalProps`, `DescriptiveMenuItemProps`, `DialogSubjectProps`, `DisabledActionsButtonProps`, `DraftProvenanceBannerProps`, `DraftProvenanceBannerStrings`, `DraftSegmentRowProps`, `DraftSegmentRowStrings`, `EditorListSectionProps`, `EditorSaveFooterProps`, `EditorSaveFooterStrings`, `EmptyStateProps`, `EmptyStateSize`, `ErrorAlertProps`, `FormErrorAlertProps`, `FullscreenHeaderProps`, `FullscreenModalProps`, `ItineraryActionsMenuProps`, `ItineraryFormProps`, `ItineraryFormStrings`, `ItineraryHeaderTitleProps`, `ItineraryHeaderTitleStrings`, `ItineraryProfilePanelProps`, `LanguageSelectProps`, `ListSkeletonProps`, `LockedActionsButtonProps`, `MessageRating`, `ModalFooterProps`, `MountayaStudioHostProps`, `MountayaStudioProps`, `MountayaStudioViewerProps`, `OrganizationScopeIconProps`, `OrganizationScopeItemProps`, `OrganizationScopeItemStrings`, `OrganizationScopeOptionRowProps`, `PeerEntityIndicatorProps`, `PeerLockTooltipProps`, `PersistedSegmentRowProps`, `PresenceRosterProps`, `PresenceRosterStrings`, `PrivacyControlProps`, `PublicationNoticeProps`, `RadioOptionCardProps`, `ReadOnlySegmentListProps`, `RenameInputProps`, `RowMetadataProps`, `SegmentListProps`, `SegmentListRow`, `SegmentOption`, `SegmentRowChainActions`, `SegmentRowChainOptions`, `SegmentRowGroupActions`, `SegmentRowGroupRail`, `SegmentRowProps`, `SegmentSeamGroup`, `SegmentSeamProps`, `SegmentSelectProps`, `ShareViewModalProps`, `ShareViewModalStrings`, `SidenavContentBodyProps`, `SidenavContentHeaderProps`, `SidenavFormActionsProps`, `StagingCreateFooterProps`, `StagingCreateFooterStrings`, `StudioControlsProps`, `StudioPortalScopeProps`, `StudioSectionBoundaryProps`, `StudioToggleRowProps`, `UnitPickerFieldProps`, `UnpublishedPanelProps`, `ViewerProfileOptions`, `WarningAlertProps`, `WaypointIconCircleProps`, `WaypointListProps`, `WaypointListRow`, `WaypointRowProps`, `ZoneActionsMenuProps`, `ZoneActionsMenuStrings` |
-| hooks | `scopeSubjectToSegment`, `useItinerarySubject`, `useItineraryUsage`, `useLayerCatalogOptions`, `usePeerLockLabels`, `usePublishableScope`, `usePublishedItinerary`, `useStudioItinerary` | `AgreementLimits`, `CatalogOptionGroup`, `ItinerarySubject`, `ItineraryUsage`, `LayerCatalogOptions`, `PublishedItinerary` |
+| components | `ActivityIcon`, `AgentEntityIndicator`, `AllowlistField`, `AppModal`, `ConfirmModal`, `CopilotNoAccessCard`, `DescriptiveMenuItem`, `DialogSubject`, `DisabledActionsButton`, `DraftProvenanceBanner`, `DraftSegmentRow`, `EditorListSection`, `EditorSaveFooter`, `EmptyState`, `ErrorAlert`, `FormErrorAlert`, `FullscreenHeader`, `FullscreenModal`, `ItineraryActionsMenu`, `ItineraryForm`, `ItineraryHeaderIdentity`, `ItineraryHeaderMeta`, `ItineraryHeaderTitle`, `ItineraryProfilePanel`, `ItinerarySegmentList`, `ItinerarySubHeader`, `ItineraryWaypointList`, `LanguageSelect`, `ListSkeleton`, `LockedActionsButton`, `METADATA_SEPARATOR`, `ModalFooter`, `MountayaStudio`, `MountayaStudioHost`, `MountayaStudioViewer`, `OrganizationScopeIcon`, `OrganizationScopeItem`, `OrganizationScopeOptionRow`, `PeerEntityIndicator`, `PeerLockTooltip`, `PersistedSegmentRow`, `PresenceRoster`, `PrivacyControl`, `PublicationNotice`, `RadioOptionCard`, `ReadOnlySegmentList`, `RenameInput`, `RowMetadata`, `SegmentGroupModal`, `SegmentList`, `SegmentSeam`, `SegmentSelect`, `ShareViewModal`, `SidenavContentBody`, `SidenavContentHeader`, `SidenavFormActions`, `StagingCreateFooter`, `StudioControls`, `StudioHeader`, `StudioPortalScope`, `StudioSectionBoundary`, `StudioToggleRow`, `SuggestForm`, `UnitPickerField`, `UnpublishedPanel`, `WarningAlert`, `WaypointIconCircle`, `WaypointList`, `WaypointRow`, `ZoneActionsMenu`, `ZoneForm`, `ZoneSubHeader` | `ActivityIconProps`, `AddSegmentButtonProps`, `AgentEntityIndicatorProps`, `AllowlistFieldProps`, `AllowlistVariant`, `AppModalProps`, `ConfirmModalProps`, `DescriptiveMenuItemProps`, `DialogSubjectProps`, `DisabledActionsButtonProps`, `DraftProvenanceBannerProps`, `DraftProvenanceBannerStrings`, `DraftSegmentRowProps`, `EditorListSectionProps`, `EditorSaveFooterProps`, `EditorSaveFooterStrings`, `EmptyStateProps`, `EmptyStateSize`, `ErrorAlertProps`, `FormErrorAlertProps`, `FullscreenHeaderProps`, `FullscreenModalProps`, `ItineraryActionsMenuProps`, `ItineraryActionsMenuStrings`, `ItineraryFormProps`, `ItineraryFormStrings`, `ItineraryHeaderTitleProps`, `ItineraryHeaderTitleStrings`, `ItineraryProfilePanelProps`, `LanguageSelectProps`, `ListSkeletonProps`, `LockedActionsButtonProps`, `MessageRating`, `ModalFooterProps`, `MountayaStudioHostProps`, `MountayaStudioProps`, `MountayaStudioViewerProps`, `OrganizationScopeIconProps`, `OrganizationScopeItemProps`, `OrganizationScopeItemStrings`, `OrganizationScopeOptionRowProps`, `PeerEntityIndicatorProps`, `PeerLockTooltipProps`, `PersistedSegmentRowProps`, `PresenceRosterProps`, `PresenceRosterStrings`, `PrivacyControlProps`, `PublicationNoticeProps`, `RadioOptionCardProps`, `ReadOnlySegmentListProps`, `RenameInputProps`, `RowMetadataProps`, `SegmentListProps`, `SegmentListRow`, `SegmentOption`, `SegmentRowChainActions`, `SegmentRowChainOptions`, `SegmentRowGroupActions`, `SegmentRowGroupRail`, `SegmentRowProps`, `SegmentSeamGroup`, `SegmentSeamProps`, `SegmentSelectProps`, `ShareViewModalProps`, `ShareViewModalStrings`, `SidenavContentBodyProps`, `SidenavContentHeaderProps`, `SidenavFormActionsProps`, `StagingCreateFooterProps`, `StagingCreateFooterStrings`, `StudioControlsProps`, `StudioPortalScopeProps`, `StudioSectionBoundaryProps`, `StudioToggleRowProps`, `UnitPickerFieldProps`, `UnpublishedPanelProps`, `ViewerProfileOptions`, `WarningAlertProps`, `WaypointIconCircleProps`, `WaypointListProps`, `WaypointListRow`, `WaypointRowProps`, `ZoneActionsMenuProps`, `ZoneActionsMenuStrings` |
+| hooks | `scopeSubjectToSegment`, `useDiscardGuard`, `useItinerarySubject`, `useItineraryUsage`, `useLayerCatalogOptions`, `usePeerLockLabels`, `usePublishableScope`, `usePublishedItinerary`, `useStudioItinerary` | `AgreementLimits`, `CatalogOptionGroup`, `DiscardGuard`, `DiscardGuardCopy`, `DiscardGuardOptions`, `ItinerarySubject`, `ItineraryUsage`, `LayerCatalogOptions`, `PublishedItinerary` |
 | providers | `AgentThreadsProvider`, `ItineraryViewProvider`, `StudioHostRegistryProvider`, `useAgentThreads`, `useStudioHostRegistry` | `AgentThreadsProviderProps`, `AgentThreadsValue`, `ItineraryViewProviderPersistedProps`, `ItineraryViewProviderPreviewProps`, `StudioHostRegistry`, `StudioHostRegistryProviderProps` |
-| rules | `ACTIVITY_BADGE_BACKGROUND`, `ACTIVITY_GLYPH_COLOR`, `iconSizes`, `INPUT_LABEL_MARGIN_BOTTOM`, `menuActionIcons`, `mountayaStudioTheme`, `resolvePoiGlyph`, `STUDIO_NAVBAR_WIDTH`, `SWATCH_SECTION_WIDTH`, `SWATCH_SIZE`, `WAYPOINT_FALLBACK_ICON` | `MenuAction`, `StudioHostAppearanceConfig`, `StudioHostBehaviorConfig`, `StudioHostDataConfig`, `StudioPluginsConfig`, `StudioSize`, `StudioSpace`, `StudioTone` |
+| rules | `ACTIVITY_BADGE_BACKGROUND`, `ACTIVITY_GLYPH_COLOR`, `iconSizes`, `INPUT_LABEL_MARGIN_BOTTOM`, `menuActionIcons`, `mountayaStudioTheme`, `resolvePoiGlyph`, `STUDIO_NAVBAR_WIDTH`, `SWATCH_SECTION_WIDTH`, `SWATCH_SIZE`, `WAYPOINT_FALLBACK_ICON` | `MenuAction`, `StudioHostAppearanceConfig`, `StudioHostBehaviorConfig`, `StudioHostDataConfig`, `StudioPluginsConfig`, `StudioSize`, `StudioSpace`, `StudioTone`, `StudioVideoConfig` |
 | `@mountaya/elements-react` | none | `ElementStyle` |
 | `@mountaya/elements/profile` | none | `UnitFormatOptions` |
 | `@mountaya/studio/agent` | none | `AgentThreadsStore`, `AgentThreadsStoreApi` |
@@ -1017,7 +1037,7 @@ The root also publishes every export of `@mountaya/studio-react/headless` and `@
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| components | `ImportItineraryContent`, `ImportPreviewLegend`, `ImportRoutingGuideLink` | none |
+| components | `DraftEntityList`, `ImportItineraryContent`, `ImportPreviewLegend`, `ImportRoutingGuideLink` | `DraftEntityListProps`, `DraftEntityListStrings` |
 | providers | `ImportRoutingGuideProvider`, `useImportRoutingGuide` | `ImportRoutingGuideControls`, `ImportRoutingGuideProviderProps` |
 | rules | none | `ImportRoutingGuidePictures` |
 
@@ -1045,10 +1065,10 @@ The root also publishes every export of `@mountaya/studio-react/headless` and `@
 ## Contributing
 
 Published from
-[`packages/studio-react`](https://entire.com/et/mountaya/sdk-typescript)
-in `mountayaapp/sdk-typescript`, alongside the rest of the TypeScript SDKs and releasing with
+[`packages/studio-react`](https://github.com/mountaya/sdk-typescript/tree/main/packages/studio-react)
+in `mountaya/sdk-typescript`, alongside the rest of the TypeScript SDKs and releasing with
 them. The rules this package renders are
-[`packages/studio`](https://entire.com/et/mountaya/sdk-typescript) in the same
+[`packages/studio`](https://github.com/mountaya/sdk-typescript/tree/main/packages/studio) in the same
 repository, so a change spanning both is one commit. The exports and props tables above are
 generated: run `npm run generate:readme` rather than editing them, and `npm run lint` checks
 both.

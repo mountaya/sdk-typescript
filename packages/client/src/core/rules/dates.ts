@@ -12,6 +12,8 @@
  * without help.
  */
 
+import { MountayaError } from "./errors.js";
+
 /**
  * DateMask names the instants in a JSON value: the strings a response decodes to a `Date`.
  *
@@ -32,9 +34,9 @@ export type DateMask = true | { readonly [field: string]: DateMask } | readonly 
  * isoDate matches an ISO 8601 date-time carrying a zone, and captures the fields the calendar
  * check reads: year, month, day, hour, minute, second, and the offset's hours and minutes.
  *
- * Anchored and specific even inside a declared field: a date-only value, a time with no zone
- * and a sentence that contains a timestamp name no instant a caller could rely on, so each stays
- * the string it was.
+ * Anchored and specific even inside a declared field: a date-only value, a time with no zone,
+ * a lowercase `t` or `z`, an offset without its colon and a sentence that contains a timestamp
+ * name no instant a caller could rely on.
  */
 const isoDate =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/;
@@ -66,10 +68,9 @@ const daysIn = (year: number, month: number): number =>
  *
  * The calendar is checked after the shape. `new Date` reads `2026-02-30T00:00:00Z` as the second
  * of March, a different instant from the one the value names, and reads a thirteenth month or a
- * sixtieth second as an Invalid Date. Neither is an instant the API wrote, so each stays the
- * string it was rather than failing the response it arrived in.
+ * sixtieth second as an Invalid Date. Neither is an instant the API wrote.
  */
-const instantOf = (value: string): Date | undefined => {
+export const instantOf = (value: string): Date | undefined => {
   if (value.length < ISO_DATE_MIN_LENGTH || value.charCodeAt(10) !== ISO_DATE_SEPARATOR) {
     return undefined;
   }
@@ -113,29 +114,49 @@ const isList = (value: unknown): value is unknown[] => Array.isArray(value);
  * decodeDates decodes to a `Date` each instant `mask` names in `value`, in place, and answers
  * the value: the object or list it was given, or the `Date` a string at the root decodes to.
  *
- * A string the mask marks becomes a `Date` only where it is a full ISO 8601 timestamp carrying
- * a zone and naming an instant a `Date` holds; every other string stays one, the ones the mask
- * does not reach above all. A value whose shape differs from its mask (a `null` where an object
- * is declared, an object where a list is) is left as it arrived: a body that disagrees with its
- * declaration is the server's to answer for, and no response fails over one field. A field the
- * value does not own is never read, so a mask cannot reach an inherited member.
+ * A string the mask marks becomes a `Date` where it is a full ISO 8601 timestamp carrying a zone
+ * and naming an instant a `Date` holds. One that names none fails the decode: the contract
+ * declares an instant there, and kept as a string it would reach a caller behind a type that says
+ * `Date`. Every string the mask does not reach stays one. A value whose shape differs from its
+ * mask (a `null` where an instant or an object is declared, an object where a list is) is left as
+ * it arrived: a body that disagrees with its declaration in shape is the server's to answer for.
+ * A field the value does not own is never read, so a mask cannot reach an inherited member.
  *
  * With no mask, nothing is decoded.
+ *
+ * @param field - The name a failure gives the value, the nearest field holding it, which a
+ *   decode at the root leaves as `the answer`.
+ * @throws `MountayaError` for a string the mask marks that names no instant, naming its field.
  */
-export const decodeDates = (value: unknown, mask: DateMask | undefined): unknown => {
+export const decodeDates = (
+  value: unknown,
+  mask: DateMask | undefined,
+  field = "the answer",
+): unknown => {
   if (mask === undefined) {
     return value;
   }
 
   if (mask === true) {
-    return typeof value === "string" ? (instantOf(value) ?? value) : value;
+    if (typeof value !== "string") {
+      return value;
+    }
+
+    const instant = instantOf(value);
+    if (instant === undefined) {
+      throw new MountayaError(
+        `${field}, which the contract declares an instant, holds a string that names none: an instant is a full ISO 8601 timestamp carrying its zone.`,
+      );
+    }
+
+    return instant;
   }
 
   if (isListMask(mask)) {
     if (isList(value)) {
       const [element] = mask;
       for (let index = 0; index < value.length; index += 1) {
-        value[index] = decodeDates(value[index], element);
+        value[index] = decodeDates(value[index], element, field);
       }
     }
 
@@ -143,14 +164,14 @@ export const decodeDates = (value: unknown, mask: DateMask | undefined): unknown
   }
 
   if (typeof value === "object" && value !== null && !isList(value)) {
-    for (const [field, fieldMask] of Object.entries(mask)) {
-      if (Object.hasOwn(value, field)) {
-        const current: unknown = Reflect.get(value, field);
-        const decoded = decodeDates(current, fieldMask);
+    for (const [member, memberMask] of Object.entries(mask)) {
+      if (Object.hasOwn(value, member)) {
+        const current: unknown = Reflect.get(value, member);
+        const decoded = decodeDates(current, memberMask, member);
 
         // Only a string becomes something else; an object or a list is decoded where it lies.
         if (decoded !== current) {
-          Reflect.set(value, field, decoded);
+          Reflect.set(value, member, decoded);
         }
       }
     }
@@ -172,7 +193,8 @@ export const decodeDates = (value: unknown, mask: DateMask | undefined): unknown
  * endpoints answer with no body at all, so a parser that threw on empty would turn the
  * success path of a whole verb into an error.
  *
- * @throws `SyntaxError` for a body that is not JSON.
+ * @throws `SyntaxError` for a body that is not JSON, and `MountayaError` for a string the mask
+ *   marks that names no instant.
  */
 export const parseJsonWithDates = (text: string, mask?: DateMask): unknown =>
   text.length > 0 ? decodeDates(JSON.parse(text), mask) : undefined;

@@ -9,7 +9,7 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import { type FormEvent, memo, useCallback, useMemo, useRef, useState } from "react";
+import { type FormEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type CollectionFormValues,
@@ -22,6 +22,7 @@ import {
 } from "@mountaya/studio";
 import { mapToolError } from "@mountaya/studio/strings";
 
+import { useUnsavedEditsGuard } from "../../guards/hooks/useUnsavedEditsGuard.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useUiStore } from "../../headless/hooks/useUiStore.js";
 import { useStudioNotify } from "../../headless/providers/notify.js";
@@ -40,7 +41,7 @@ import { iconSizes } from "../../rules/sizing.js";
 import { useEntityCollections } from "../hooks/useEntityCollections.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
-const SECTIONS = ["actions", "formError", "manageCollections", "privacy"] as const;
+const SECTIONS = ["actions", "editor", "formError", "manageCollections", "privacy"] as const;
 
 /**
  * ManageCollectionsIcon is the collection glyph, read from the registry the menu item
@@ -214,6 +215,40 @@ const useFileNewCollection = ({ organizationId, target }: NewCollectionFiling) =
 };
 
 /**
+ * useCreateCollectionDraft holds the inline create's fields.
+ *
+ * The dialog holds them rather than the form, because the dialog is what a dismissal reaches:
+ * its close button, Escape and the overlay ask before dropping a name the reader typed, and
+ * can only ask about a draft they can read.
+ */
+const useCreateCollectionDraft = () => {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [isPrivate, setIsPrivate] = useState(true);
+
+  const reset = useCallback(() => {
+    setName("");
+    setDescription("");
+    setIsPrivate(true);
+  }, []);
+
+  return {
+    /** Whether the draft differs from the empty, private form it opens on. */
+    changed: name !== "" || description !== "" || !isPrivate,
+    description,
+    isPrivate,
+    name,
+    reset,
+    setDescription,
+    setIsPrivate,
+    setName,
+  };
+};
+
+/** CreateCollectionDraft is the inline create's fields, their setters and whether they moved. */
+type CreateCollectionDraft = ReturnType<typeof useCreateCollectionDraft>;
+
+/**
  * CreateCollectionForm is the inline "create a collection in the process" form. It
  * dispatches studio.collection.create in the TARGET's organization, passing the
  * itinerary id for an itinerary target so the new collection is created and the
@@ -232,11 +267,13 @@ const useFileNewCollection = ({ organizationId, target }: NewCollectionFiling) =
  * studio form panels use.
  */
 const CreateCollectionForm = ({
+  draft,
   onCancel,
   onCreated,
   organizationId,
   target,
 }: {
+  draft: CreateCollectionDraft;
   onCancel: () => void;
   onCreated: () => void;
   organizationId: string | null;
@@ -245,9 +282,16 @@ const CreateCollectionForm = ({
   const words = useStudioScopedStrings(SECTIONS);
   const fileNewCollection = useFileNewCollection({ organizationId, target });
 
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [isPrivate, setIsPrivate] = useState(true);
+  const { description, isPrivate, name, setDescription, setIsPrivate, setName } = draft;
+
+  // The form takes the place of the button that opened it, which held the focus and is gone:
+  // the name takes it, as a dialog's first field does on opening. The dialog's own focus trap
+  // only places the focus once, when the dialog opens on its list.
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
+
   const [nameError, setNameError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -291,9 +335,6 @@ const CreateCollectionForm = ({
           return;
         }
 
-        setName("");
-        setDescription("");
-        setIsPrivate(true);
         onCreated();
       } finally {
         setSubmitting(false);
@@ -311,6 +352,7 @@ const CreateCollectionForm = ({
           mb={0}
           mt={0}
           onChange={(event) => setName(event.currentTarget.value)}
+          ref={nameRef}
           required
           value={name}
         />
@@ -526,6 +568,33 @@ const ManageCollectionsModalBody = ({ target }: { target: CollectionsTarget }) =
     void dispatch("studio.collection.manage.close", {});
   }, [dispatch]);
 
+  // The inline create's fields, and the way back from it: the list, with the draft cleared so
+  // the next opening of the form starts empty.
+  const draft = useCreateCollectionDraft();
+  const { reset: resetDraft } = draft;
+  const collapse = useCallback(() => {
+    resetDraft();
+    setCreateOpen(false);
+  }, [resetDraft]);
+
+  // Two ways lead out of a draft, and both drop it: the dialog's own dismissal (the close
+  // button, Escape, the overlay) and the form's Cancel, which goes back to the list. They share
+  // one question, and the answer that discards takes the exit that was asked for. The exit is
+  // recorded only while no question stands: the dialog hears the Escape that answers one too.
+  const exitRef = useRef(close);
+  const guard = useUnsavedEditsGuard({
+    changed: createOpen && draft.changed,
+    onClose: () => exitRef.current(),
+  });
+  const { dismiss, question } = guard;
+  const leaveBy = (exit: () => void) => (): void => {
+    if (question === null) {
+      exitRef.current = exit;
+    }
+
+    dismiss();
+  };
+
   // The one dialog that holds no record of its own: its target is a bare
   // { entity, entityId } tool input. The read rides the shared per-itinerary cache entry
   // every other surface writes to, so it is a hit whenever the itinerary has been touched
@@ -540,64 +609,68 @@ const ManageCollectionsModalBody = ({ target }: { target: CollectionsTarget }) =
     // action. Activating create swaps the body for the inline form and drops the footer,
     // so that form's own Cancel + Create are the only actions; the header close button and
     // escape dismiss the dialog either way.
-    <AppModal
-      closeLabel={words.actions.close}
-      // WHAT is being filed. A zone has no name of its own (the schema carries only a
-      // description), so it is not a "named resource" and keeps its sentence; an
-      // itinerary is named, so the header names it.
-      description={
-        target.entity === "zone" || subject === null ? (
-          target.entity === "zone" ? (
-            words.manageCollections.descriptionZone
+    <>
+      <AppModal
+        closeLabel={words.actions.close}
+        // WHAT is being filed. A zone has no name of its own (the schema carries only a
+        // description), so it is not a "named resource" and keeps its sentence; an
+        // itinerary is named, so the header names it.
+        description={
+          target.entity === "zone" || subject === null ? (
+            target.entity === "zone" ? (
+              words.manageCollections.descriptionZone
+            ) : (
+              words.manageCollections.description
+            )
           ) : (
-            words.manageCollections.description
+            <DialogSubject {...subject} />
           )
-        ) : (
-          <DialogSubject {...subject} />
-        )
-      }
-      footer={
-        createOpen ? undefined : (
-          // The row carries the one action this dialog offers, and no "Done" confirm beside
-          // it: that is the corner X spelled a second time, and the X is the single way out.
-          // `mt` opens a clear gap between the collection list and the
-          // action bar so the list and the button row read as distinct.
-          <ModalFooter
-            mt="sm"
-            secondary={
-              <CreateCollectionAction
-                disabledReason={createDisabledReason}
-                onOpen={() => setCreateOpen(true)}
-              />
-            }
+        }
+        footer={
+          createOpen ? undefined : (
+            // The row carries the one action this dialog offers, and no "Done" confirm beside
+            // it: that is the corner X spelled a second time, and the X is the single way out.
+            // `mt` opens a clear gap between the collection list and the
+            // action bar so the list and the button row read as distinct.
+            <ModalFooter
+              mt="sm"
+              secondary={
+                <CreateCollectionAction
+                  disabledReason={createDisabledReason}
+                  onOpen={() => setCreateOpen(true)}
+                />
+              }
+            />
+          )
+        }
+        icon={<ManageCollectionsIcon size={iconSizes.md} />}
+        onClose={leaveBy(close)}
+        opened
+        title={words.manageCollections.title}
+      >
+        {createOpen ? (
+          <CreateCollectionForm
+            draft={draft}
+            onCancel={leaveBy(collapse)}
+            onCreated={collapse}
+            // The form opens once the record has answered, so no answer is left to wait for
+            // here: a personal resource and an unresolved one both name no organization.
+            organizationId={organizationId ?? null}
+            target={target}
           />
-        )
-      }
-      icon={<ManageCollectionsIcon size={iconSizes.md} />}
-      onClose={close}
-      opened
-      title={words.manageCollections.title}
-    >
-      {createOpen ? (
-        <CreateCollectionForm
-          onCancel={() => setCreateOpen(false)}
-          onCreated={() => setCreateOpen(false)}
-          // The form opens once the record has answered, so no answer is left to wait for
-          // here: a personal resource and an unresolved one both name no organization.
-          organizationId={organizationId ?? null}
-          target={target}
-        />
-      ) : (
-        <CollectionMembershipList
-          collections={data}
-          createOffered={createDisabledReason === null}
-          isError={isError}
-          isPending={isPending}
-          onRetry={refetch}
-          target={target}
-        />
-      )}
-    </AppModal>
+        ) : (
+          <CollectionMembershipList
+            collections={data}
+            createOffered={createDisabledReason === null}
+            isError={isError}
+            isPending={isPending}
+            onRetry={refetch}
+            target={target}
+          />
+        )}
+      </AppModal>
+      {question}
+    </>
   );
 };
 

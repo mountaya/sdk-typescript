@@ -1,5 +1,6 @@
 import { MapLibreViewClient } from "@mountaya/elements/view";
 
+import { MapWatermark } from "../../components/MapWatermark.js";
 import { type MapSurfaceProps, useMapSurface } from "../hooks/useMapSurface.js";
 
 /** ViewerMapViewProps configure the map `<ViewerMapView>` builds and name where it reports. */
@@ -36,5 +37,9 @@ const buildViewerClient = (...args: ConstructorParameters<typeof MapLibreViewCli
  * ```
  */
 export const ViewerMapView = (props: ViewerMapViewProps) => (
-  <div {...useMapSurface(props, buildViewerClient)} />
+  // The map draws the Mountaya mark itself, over its canvas, as every map does: no host turns it
+  // off (`geo.organization.watermark`).
+  <div {...useMapSurface(props, buildViewerClient)}>
+    <MapWatermark client={props.client} />
+  </div>
 );

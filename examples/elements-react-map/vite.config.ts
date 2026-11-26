@@ -16,8 +16,8 @@ import { defaultClientConditions, defineConfig, loadEnv, type Plugin } from "vit
  * API's own `{ data: { token, expires_at } }` alike, so the same endpoint answers a hosted embed's
  * page too. A built application has no dev server: its own backend serves the same address.
  *
- * The mint names no user, so the token reads what the key alone does: the published itinerary,
- * and no private or unpublished one. It still matters, since an organization that requires a
+ * The token is minted without `user_id`, so it reads what the key alone does: the published
+ * itinerary, and no private or unpublished one. It still matters, since an organization that requires a
  * session token is answered nothing without one. To read a member's drafts, a backend adds
  * `user_id`, the member it signed in, read from its own session and never from the request.
  *
@@ -43,10 +43,10 @@ const sessionEndpoint = (env: Record<string, string>): Plugin => ({
       }
 
       // Imported at the first mint and not at the top of this file, so `vite build` loads no
-      // client into the process that only bundles.
-      import("@mountaya/client")
-        .then(({ Mountaya }) =>
-          new Mountaya({ credential: { secretKey } }).admin.sessions.postSession({
+      // client into the process that only bundles. Minting is the admin unit's.
+      Promise.all([import("@mountaya/client"), import("@mountaya/client/admin")])
+        .then(([{ Mountaya }, { MountayaAdmin }]) =>
+          new MountayaAdmin(new Mountaya({ credential: { secretKey } })).sessions.postSession({
             body: { publishable_key: publishableKey },
           }),
         )

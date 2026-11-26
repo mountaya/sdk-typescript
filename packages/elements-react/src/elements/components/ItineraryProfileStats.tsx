@@ -1,9 +1,12 @@
 import {
+  DEFAULT_STAT_STRIP_STATS,
   formatDistance,
   formatDuration,
   formatElevation,
   formatSlope,
   type ResolvedCharacteristics,
+  type StatStripCell,
+  statStripCells,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 
@@ -44,12 +47,7 @@ export type ProfileStatKey =
  * geometry implies them, so an itinerary that did not state them would render two empty cells by
  * default.
  */
-export const DEFAULT_PROFILE_STATS: readonly ProfileStatKey[] = [
-  "distance",
-  "ascent",
-  "descent",
-  "elevation",
-];
+export const DEFAULT_PROFILE_STATS: readonly ProfileStatKey[] = DEFAULT_STAT_STRIP_STATS;
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["profile"] as const;
@@ -76,7 +74,10 @@ export interface ItineraryProfileStatsProps {
    * owns *what the itinerary is*, and one number in two places is one place too many.
    */
   readonly cursor: { readonly distance: number; readonly elevation: number } | null;
-  /** The grade under the cursor, in degrees. The itinerary's maximum when nothing is hovered. */
+  /**
+   * The grade under the cursor, in degrees, or `null` where none reads there. Read only while the
+   * cursor stands; with none, the strip states the itinerary's steepest grade.
+   */
   readonly cursorGrade: number | null;
   readonly className?: string | undefined;
   /**
@@ -110,33 +111,37 @@ export const ItineraryProfileStats = ({
   const rootStyle = useMountayaTokenStyle(style);
   const { profile } = useMountayaScopedStrings(SECTIONS, strings);
 
-  const value = (key: ProfileStatKey): string => {
-    switch (key) {
+  // Each figure written in the reader's units; a figure the formatters cannot write takes no
+  // cell, as one with no value does.
+  const written = (cell: StatStripCell): string => {
+    switch (cell.key) {
       case "distance":
-        return formatDistance(cursor?.distance ?? characteristics.distance, units);
+        return formatDistance(cell.value, units);
       case "duration":
-        return formatDuration(characteristics.duration, units);
+        return formatDuration(cell.value, units);
       case "elevation":
-        return cursor === null
-          ? formatElevation(characteristics.altitudeMax, units)
-          : formatElevation(cursor.elevation, units);
       case "ascent":
-        return formatElevation(characteristics.ascent, units);
       case "descent":
-        return formatElevation(characteristics.descent, units);
+        return formatElevation(cell.value, units);
       case "grade":
-        return formatSlope(cursorGrade ?? characteristics.slopeMax, units);
+        return formatSlope(cell.value, units);
       case "difficulty":
         // Stated as the caller spelled it. The taxonomy is theirs (SAC, an MTB scale, a race's own
         // bands), and an element that translated it would be imposing a vocabulary it does not own
         // on data it did not compute.
-        return characteristics.trailDifficultyMax ?? "";
+        return cell.value;
       default:
         return "";
     }
   };
 
-  const cells = stats.map((key) => ({ key, text: value(key) })).filter((cell) => cell.text !== "");
+  const cells = statStripCells(
+    characteristics,
+    cursor === null ? null : { ...cursor, grade: cursorGrade },
+    stats,
+  )
+    .map((cell) => ({ key: cell.key, text: written(cell) }))
+    .filter((cell) => cell.text !== "");
 
   if (cells.length === 0) {
     return null;

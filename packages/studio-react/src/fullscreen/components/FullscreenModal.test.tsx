@@ -39,15 +39,24 @@ const renderModal = (onClose: () => void) =>
     </MantineProvider>,
   );
 
-test("renders its children inside an accessible fullscreen dialog", () => {
+test("renders its children inside a fullscreen dialog named by its label", () => {
   renderModal(vi.fn());
 
-  // The children (the framed surface) render unconditionally inside a modal dialog,
-  // and the modal carries the supplied aria-label so it announces its purpose (Mantine
-  // sets the label on the Modal root, distinct from the inner dialog node).
+  // The children (the framed surface) render unconditionally inside a modal dialog, and the
+  // label is on the element that carries the dialog role: a label on the wrapper around it
+  // names nothing, and the dialog is then announced as "dialog" alone.
   expect(screen.getByTestId("surface-body")).toBeTruthy();
-  expect(screen.getByRole("dialog")).toBeTruthy();
-  expect(document.querySelector("[aria-label='Export as video']")).toBeTruthy();
+  const dialog = screen.getByRole("dialog", { name: "Export as video" });
+  expect(dialog.getAttribute("aria-label")).toBe("Export as video");
+  expect(document.querySelectorAll("[aria-label='Export as video']")).toHaveLength(1);
+});
+
+test("the dialog is described by nothing: a whole surface is no description", () => {
+  renderModal(vi.fn());
+
+  // Mantine points aria-describedby at its own body part, which here would be the whole wizard
+  // read out as one sentence. The shell mounts no such part, so the dialog states its name only.
+  expect(screen.getByRole("dialog").hasAttribute("aria-describedby")).toBe(false);
 });
 
 test("the modal renders without its own close button so the framed header owns the close", () => {

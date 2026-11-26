@@ -283,6 +283,7 @@ export type {
   EditorReservationSliceActions,
   EditorReservationSliceState,
 } from "./edit/stores/editorReservation.js";
+export { isLoopbackDomain } from "./embed/rules/allowedDomains.js";
 export {
   CAMERA_MESSAGE,
   type CameraMessage,
@@ -328,6 +329,24 @@ export {
   type EmbedZoomRange,
   embedConstraintsFor,
 } from "./embed/rules/embedConstraints.js";
+export {
+  defaultEmbedTableOptions,
+  EMBED_ELEMENTS,
+  EMBED_SEGMENT_TABLE_COLUMNS,
+  EMBED_WAYPOINT_TABLE_COLUMNS,
+  type EmbedElement,
+  type EmbedElementSection,
+  type EmbedTableElement,
+  type EmbedTableOptions,
+  embedElementSectionFields,
+  embedElementSections,
+  embedElementSupportsField,
+  embedSectionChanges,
+  embedTableChanges,
+  embedTableColumns,
+  isEmbedTableElement,
+  toggleEmbedTableColumn,
+} from "./embed/rules/embedElements.js";
 export {
   EMBED_SECTION_ORDER,
   type EmbedSectionId,
@@ -386,6 +405,11 @@ export {
   type EmbedViewAnchor,
   resolveEmbedDefaults,
 } from "./embed/rules/snippet.js";
+export {
+  type BuildEmbedTableCodeInput,
+  buildEmbedTableCode,
+  EMBED_TABLE_INSTALL_COMMAND,
+} from "./embed/rules/tableCode.js";
 export {
   type EmbedSliceActions,
   type EmbedSliceState,

@@ -17,3 +17,11 @@ every `@mountaya/*` package at one version.
 ## [0.1.0]
 
 Initial public release: the package root, and the entry point `./query`.
+
+`useSessionToken` hands the mint it is given the abort controller the mint runs under, as
+`SessionTokenEngine` does: aborting it cancels the mint, whatever reason it gives.
+
+`mountayaQueryOptions`, `mountayaInfiniteQueryOptions` and `mountayaKeys` name an operation of the
+Map Studio API by its operation id whichever unit of `@mountaya/client` publishes it: the core's,
+and the admin unit's of `@mountaya/client/admin`, read through the client's transport as
+`MountayaAdmin` reads them.

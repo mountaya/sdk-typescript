@@ -1,6 +1,41 @@
 import { expect, test } from "vitest";
 
-import { accessRefusalStatus, accessRefusalUrl } from "./accessRefusal.js";
+import {
+  ACCESS_REFUSAL_STATUSES,
+  accessRefusalSource,
+  accessRefusalStatus,
+  accessRefusalUrl,
+  CREDENTIAL_REFUSAL_STATUSES,
+  refusesSupersededCredential,
+} from "./accessRefusal.js";
+
+test("access is refused by 401, 402 and 403 alone", () => {
+  expect(ACCESS_REFUSAL_STATUSES).toEqual([401, 402, 403]);
+});
+
+test("the credential a request carried is refused by 401 and 403 alone", () => {
+  expect(CREDENTIAL_REFUSAL_STATUSES).toEqual([401, 403]);
+});
+
+test.each([401, 403])(
+  "a %i of a request that left under a credential the map has replaced since refuses it",
+  (status) => {
+    expect(refusesSupersededCredential(status, true)).toBe(true);
+  },
+);
+
+test.each([401, 403])(
+  "a %i of a request that left under the credential sent now is told",
+  (status) => {
+    expect(refusesSupersededCredential(status, false)).toBe(false);
+  },
+);
+
+test("a 402 is told whatever credential its request left under", () => {
+  // It refuses the organization's agreement, not the credential that asked.
+  expect(refusesSupersededCredential(402, true)).toBe(false);
+  expect(refusesSupersededCredential(402, false)).toBe(false);
+});
 
 test.each([401, 402, 403])("a failure carrying %i refuses access", (status) => {
   expect(accessRefusalStatus(Object.assign(new Error("refused"), { status }))).toBe(status);
@@ -30,4 +65,11 @@ test("the address of a refused request is its url, and empty where the failure s
   expect(accessRefusalUrl(Object.assign(new Error("refused"), { status: 401 }))).toBe("");
   expect(accessRefusalUrl({ url: 3 })).toBe("");
   expect(accessRefusalUrl(undefined)).toBe("");
+});
+
+test("a refusal names the source it came from, and a style's or a sprite's none", () => {
+  expect(accessRefusalSource({ error: new Error("refused"), sourceId: "zones" })).toBe("zones");
+  expect(accessRefusalSource({ error: new Error("refused") })).toBeNull();
+  expect(accessRefusalSource({ sourceId: 7 })).toBeNull();
+  expect(accessRefusalSource(undefined)).toBeNull();
 });

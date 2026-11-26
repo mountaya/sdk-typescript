@@ -9,8 +9,13 @@ import { usePluginSlot } from "../../headless/hooks/usePluginSlot.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useStudioEntitlement } from "../../headless/hooks/useStudioEntitlement.js";
 import { useStudioUserId } from "../../headless/hooks/useStudioUserId.js";
+import { useStudioVerbHeld } from "../../headless/hooks/useStudioVerbHeld.js";
 import { useStudioOrganizations } from "../../headless/providers/organizations.js";
-import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
+import {
+  type ScopedStudioStrings,
+  StudioStringsScope,
+  useStudioScopedStrings,
+} from "../../headless/providers/studioStrings.js";
 import { Glyph } from "../../internal/components/Glyph.js";
 import { PluginMenuItems } from "../../plugins/components/PluginMenuItems.js";
 import { DisabledMenuItem } from "../../primitives/components/DisabledMenuItem.js";
@@ -22,6 +27,9 @@ import { useItineraryEditable, useItineraryRemovable } from "../hooks/useItinera
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["agentLock", "itineraryActions", "publish"] as const;
+
+/** An override of the words {@link ItineraryActionsMenu} renders. */
+export type ItineraryActionsMenuStrings = ScopedStudioStrings<(typeof SECTIONS)[number]>;
 
 // The action menu pairs each item with its canonical glyph from the shared registry, so the
 // itinerary, segment, waypoint and collection menus all draw the same verb with the same icon.
@@ -112,8 +120,8 @@ export interface ItineraryActionsMenuProps {
   onToggle?: ((opened: boolean) => void) | undefined;
   /**
    * The host's rename entry point. Present, the menu shows a Rename item that calls it, to a
-   * reader who may edit the itinerary; omitted (a host with no inline rename, such as the
-   * elevation panel), the item is not rendered.
+   * reader who may edit the itinerary; omitted (a host with no inline rename of its own), the
+   * item is not rendered.
    */
   onRename?: (() => void) | undefined;
   /**
@@ -124,9 +132,8 @@ export interface ItineraryActionsMenuProps {
    */
   organizationId?: string | undefined;
   /**
-   * Where the dropdown opens. A host anchored to the bottom of the viewport (the elevation
-   * panel) passes a `"top-*"` position, and the menu then opens upward and stays up rather
-   * than flipping back down. The item order is the same either way: Delete stays last.
+   * Where the dropdown opens. A host anchored to the bottom of the viewport passes a `"top-*"`
+   * position, and the menu then opens upward and stays up rather than flipping back down. The item order is the same either way: Delete stays last.
    *
    * @default "bottom-end"
    */
@@ -146,6 +153,14 @@ export interface ItineraryActionsMenuProps {
    * disabled with its reason.
    */
   segmentCount: number;
+  /**
+   * Overrides the words this surface says, for this surface only.
+   *
+   * Folded onto whatever the provider resolved, so an override naming one key leaves the rest of
+   * the section alone, and carried down to the items this surface mounts. Scoped to the sections
+   * it renders: a key it never says is a type error rather than a silent no-op.
+   */
+  readonly strings?: ItineraryActionsMenuStrings | undefined;
   /**
    * Whether the trigger shows. The host turns it on while its row is hovered or focused, and an
    * open menu always shows its trigger.
@@ -295,10 +310,12 @@ interface ItineraryMenuEndingsProps {
 const ItineraryMenuEndings = ({ itineraryId, published }: ItineraryMenuEndingsProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const { onDelete, onUnpublish } = useItineraryMenuVerbs(itineraryId);
+  const unpublishHeld = useStudioVerbHeld("studio.itinerary.unpublish");
+  const deleteHeld = useStudioVerbHeld("studio.itinerary.delete");
 
   return (
     <>
-      {published ? (
+      {published && unpublishHeld ? (
         <>
           <Menu.Divider />
           <Menu.Item
@@ -310,22 +327,26 @@ const ItineraryMenuEndings = ({ itineraryId, published }: ItineraryMenuEndingsPr
           </Menu.Item>
         </>
       ) : null}
-      <Menu.Divider />
-      <Menu.Item
-        color="red"
-        fz="xs"
-        leftSection={<DeleteIcon size={iconSizes.sm} />}
-        onClick={onDelete}
-      >
-        {words.itineraryActions.delete}
-      </Menu.Item>
+      {deleteHeld ? (
+        <>
+          <Menu.Divider />
+          <Menu.Item
+            color="red"
+            fz="xs"
+            leftSection={<DeleteIcon size={iconSizes.sm} />}
+            onClick={onDelete}
+          >
+            {words.itineraryActions.delete}
+          </Menu.Item>
+        </>
+      ) : null}
     </>
   );
 };
 
 /**
  * ItineraryActionsMenu is the three-dots action menu for a single itinerary,
- * shared by the sidenav row and the elevation panel. Its trigger reveals on the
+ * shared by the sidenav row and the itinerary's detail header. Its trigger reveals on the
  * host's hover/focus (via `triggerVisible`) but stays mounted and focusable so
  * Tab always reaches it, and an open menu pins it visible so it does not vanish
  * from under the popover. Every action the menu owns routes through the bus, the one
@@ -344,7 +365,9 @@ const ItineraryMenuEndings = ({ itineraryId, published }: ItineraryMenuEndingsPr
  * the host hands the whole item in through `editItem`, and a host already inside the
  * editor simply omits it. Every item that changes the itinerary (Rename, Edit, Unpublish and
  * Delete) is left out for a reader who may not make the change, so a member whose role reads
- * only is offered the outputs and nothing that writes.
+ * only is offered the outputs and nothing that writes. An item whose verb the host took out of
+ * its studio (stated as `undefined` in `behavior.handlers`) is left out as well, since the studio
+ * does not have it.
  */
 export const ItineraryActionsMenu = ({
   createdById,
@@ -356,9 +379,10 @@ export const ItineraryActionsMenu = ({
   position = "bottom-end",
   published = false,
   segmentCount,
+  strings,
   triggerVisible = true,
 }: ItineraryActionsMenuProps) => {
-  const words = useStudioScopedStrings(SECTIONS);
+  const words = useStudioScopedStrings(SECTIONS, strings);
 
   // The menu's open state lives here so the trigger can pin itself visible while
   // the popover is open; the host mirrors it through onToggle.
@@ -374,6 +398,16 @@ export const ItineraryActionsMenu = ({
   // tool enforces. Read reactively so a mid-session entitlement change reveals or hides it
   // live.
   const canExportVideo = useStudioEntitlement("video-export");
+
+  // A verb the host took out of its studio (stated as `undefined` in its handlers) is one the
+  // studio does not have, so its item is left out too rather than drawn as an item that refuses.
+  const exportHeld = useStudioVerbHeld("studio.itinerary.export.open");
+  const shareHeld = useStudioVerbHeld("studio.share.open");
+  const directionsHeld = useStudioVerbHeld("studio.itinerary.directions.open");
+  const embedVerbHeld = useStudioVerbHeld("studio.embed.open");
+  const videoHeld = useStudioVerbHeld("studio.video.open");
+  const collectionsHeld = useStudioVerbHeld("studio.collection.manage.open");
+  const duplicateHeld = useStudioVerbHeld("studio.itinerary.duplicate.open");
 
   // The download and the ways into an embed are Map Publishing's: a viewer without `publish`
   // never sees either, the gate `studio.embed.open` enforces too. Read reactively, as above.
@@ -396,7 +430,7 @@ export const ItineraryActionsMenu = ({
   // until one of them was updated alone.
   //
   // The host always passes the itinerary's own org id, so the gate runs against its
-  // real owner across the sidenav row, the elevation panel and the detail panel. A
+  // real owner across the sidenav row and the detail panel. A
   // foreign itinerary opened by direct link is answered the same way. The backend is
   // the security boundary; this is what keeps the product from offering what it will
   // refuse.
@@ -483,131 +517,139 @@ export const ItineraryActionsMenu = ({
   }
 
   return (
-    <Menu
-      middlewares={opensUpward ? { flip: false, shift: true } : undefined}
-      onChange={onOpenedChange}
-      opened={menuOpened}
-      position={position}
-      withinPortal
-    >
-      <Menu.Target>
-        {/* mantine:exempt (see triggerHiddenStyle / triggerVisibleStyle): fade
+    <StudioStringsScope sections={SECTIONS} strings={strings}>
+      <Menu
+        middlewares={opensUpward ? { flip: false, shift: true } : undefined}
+        onChange={onOpenedChange}
+        opened={menuOpened}
+        position={position}
+        withinPortal
+      >
+        <Menu.Target>
+          {/* mantine:exempt (see triggerHiddenStyle / triggerVisibleStyle): fade
           the menu trigger on hover/focus without removing it from the tab order. */}
-        <ActionIcon
-          aria-label={words.itineraryActions.menu}
-          className="mtya-menu-trigger"
-          // Reveal on the host's hover/focus or while the menu is open; stays
-          // focusable when hidden so keyboard users can always open it.
-          style={triggerVisible || menuOpened ? triggerVisibleStyle : triggerHiddenStyle}
-          variant="subtle"
-        >
-          <Glyph name="more" size={iconSizes.sm} />
-        </ActionIcon>
-      </Menu.Target>
-      <Menu.Dropdown>
-        {/* What the itinerary IS: its name, and the editor that opens it, for a reader who
+          <ActionIcon
+            aria-label={words.itineraryActions.menu}
+            className="mtya-menu-trigger"
+            // Reveal on the host's hover/focus or while the menu is open; stays
+            // focusable when hidden so keyboard users can always open it.
+            style={triggerVisible || menuOpened ? triggerVisibleStyle : triggerHiddenStyle}
+            variant="subtle"
+          >
+            <Glyph name="more" size={iconSizes.sm} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {/* What the itinerary IS: its name, and the editor that opens it, for a reader who
             may change it. */}
-        {renameShown ? (
-          <Menu.Item fz="xs" leftSection={<RenameIcon size={iconSizes.sm} />} onClick={onRename}>
-            {words.itineraryActions.rename}
-          </Menu.Item>
-        ) : null}
-        {editShown ? editItem : null}
+          {renameShown ? (
+            <Menu.Item fz="xs" leftSection={<RenameIcon size={iconSizes.sm} />} onClick={onRename}>
+              {words.itineraryActions.rename}
+            </Menu.Item>
+          ) : null}
+          {editShown ? editItem : null}
 
-        {/* Taking the itinerary OUT of the studio: a file, a link, a printout, an
+          {/* Taking the itinerary OUT of the studio: a file, a link, a printout, an
             embed, a video. Several ways to do one thing, so they read as one band,
             and the divider collapses with the band above it on a surface that offers
             neither rename nor edit. */}
-        {renameShown || editShown ? <Menu.Divider /> : null}
-        {publishHeld ? (
-          <GatedOutputItem
-            icon={<ExportIcon size={iconSizes.sm} />}
-            label={words.itineraryActions.export}
-            onClick={onExport}
-            reason={outputWithheld}
-          />
-        ) : null}
-        {/* Share reads the output gate: an organization's itinerary with a segment.
+          {renameShown || editShown ? <Menu.Divider /> : null}
+          {publishHeld && exportHeld ? (
+            <GatedOutputItem
+              icon={<ExportIcon size={iconSizes.sm} />}
+              label={words.itineraryActions.export}
+              onClick={onExport}
+              reason={outputWithheld}
+            />
+          ) : null}
+          {/* Share reads the output gate: an organization's itinerary with a segment.
             Otherwise the item is present but disabled and explains why on hover rather
             than minting an empty share URL. On an organization's itinerary it is
             left out for a reader without the edit grant, whose mint the API refuses. It
             sits between Export and Print directions. */}
-        {ownedByOrganization && !mayShare ? null : (
-          <GatedOutputItem
-            icon={<ShareIcon size={iconSizes.sm} />}
-            label={words.itineraryActions.share}
-            onClick={onShare}
-            reason={outputWithheld}
-          />
-        )}
-        {/* Print directions sits directly below Share and reads the same gate: with no
+          {!shareHeld || (ownedByOrganization && !mayShare) ? null : (
+            <GatedOutputItem
+              icon={<ShareIcon size={iconSizes.sm} />}
+              label={words.itineraryActions.share}
+              onClick={onShare}
+              reason={outputWithheld}
+            />
+          )}
+          {/* Print directions sits directly below Share and reads the same gate: with no
             segment, or on a personal itinerary, the item is present but disabled and
             explains why on hover. The modal itself handles an itinerary whose segments
             carry no turn-by-turn (directions-mode) geometry. */}
-        <GatedOutputItem
-          icon={<DirectionsIcon size={iconSizes.sm} />}
-          label={words.itineraryActions.directions}
-          onClick={onDirections}
-          reason={outputWithheld}
-        />
-        {/* Embed-in-website is shown only for an itinerary an organization owns, as
+          {directionsHeld ? (
+            <GatedOutputItem
+              icon={<DirectionsIcon size={iconSizes.sm} />}
+              label={words.itineraryActions.directions}
+              onClick={onDirections}
+              reason={outputWithheld}
+            />
+          ) : null}
+          {/* Embed-in-website is shown only for an itinerary an organization owns, as
             `usePublishableScope` reads it, to a viewer who holds `embed` and `publish`.
             Unlike Export it needs no segment (an itinerary with no geometry still embeds a
             valid map), so it is never disabled, only hidden when a gate fails. */}
-        {ownedByOrganization && embedHeld && publishHeld ? (
-          <Menu.Item fz="xs" leftSection={<EmbedIcon size={iconSizes.sm} />} onClick={onEmbed}>
-            {words.itineraryActions.embedInWebsite}
-          </Menu.Item>
-        ) : null}
-        {/* Export-as-video appears only for a viewer who holds the `video-export`
+          {ownedByOrganization && embedHeld && publishHeld && embedVerbHeld ? (
+            <Menu.Item fz="xs" leftSection={<EmbedIcon size={iconSizes.sm} />} onClick={onEmbed}>
+              {words.itineraryActions.embedInWebsite}
+            </Menu.Item>
+          ) : null}
+          {/* Export-as-video appears only for a viewer who holds the `video-export`
             entitlement (canExportVideo), the same gate the tool enforces. A personal
             itinerary is made into no video, which every video verb refuses, so there the
             entry stands disabled with its own sentence; with no segment there is no
             geometry to export, so it is disabled and explains why on hover rather than
             opening an empty wizard. */}
-        {canExportVideo ? (
-          <GatedOutputItem
-            icon={<ExportVideoIcon size={iconSizes.sm} />}
-            label={words.itineraryActions.exportAsVideo}
-            onClick={onExportAsVideo}
-            reason={
-              ownedByOrganization
-                ? outputWithheld
-                : words.itineraryActions.exportAsVideoPersonalHint
-            }
-          />
-        ) : null}
-        {/* Where the itinerary SITS in the library, and making another one of it.
+          {canExportVideo && videoHeld ? (
+            <GatedOutputItem
+              icon={<ExportVideoIcon size={iconSizes.sm} />}
+              label={words.itineraryActions.exportAsVideo}
+              onClick={onExportAsVideo}
+              reason={
+                ownedByOrganization
+                  ? outputWithheld
+                  : words.itineraryActions.exportAsVideoPersonalHint
+              }
+            />
+          ) : null}
+          {/* Where the itinerary SITS in the library, and making another one of it.
             Neither leaves the studio, which is what sets them apart from the band
             above. */}
-        <Menu.Divider />
-        <Menu.Item
-          fz="xs"
-          leftSection={<ManageCollectionsIcon size={iconSizes.sm} />}
-          onClick={onManageCollections}
-        >
-          {words.itineraryActions.collections}
-        </Menu.Item>
-        {/* Duplicating is the last non-destructive action, sitting immediately above
+          {collectionsHeld || duplicateHeld ? <Menu.Divider /> : null}
+          {collectionsHeld ? (
+            <Menu.Item
+              fz="xs"
+              leftSection={<ManageCollectionsIcon size={iconSizes.sm} />}
+              onClick={onManageCollections}
+            >
+              {words.itineraryActions.collections}
+            </Menu.Item>
+          ) : null}
+          {/* Duplicating is the last non-destructive action, sitting immediately above
             the divider so the destructive Delete stays alone at the end. It needs no
             segment: an empty itinerary is a legitimate thing to duplicate. */}
-        <Menu.Item
-          fz="xs"
-          leftSection={<DuplicateIcon size={iconSizes.sm} />}
-          onClick={onDuplicate}
-        >
-          {words.itineraryActions.duplicate}
-        </Menu.Item>
-        {/* A host's own verbs sit in the last non-destructive band, above the rule that leaves
+          {duplicateHeld ? (
+            <Menu.Item
+              fz="xs"
+              leftSection={<DuplicateIcon size={iconSizes.sm} />}
+              onClick={onDuplicate}
+            >
+              {words.itineraryActions.duplicate}
+            </Menu.Item>
+          ) : null}
+          {/* A host's own verbs sit in the last non-destructive band, above the rule that leaves
             Delete alone at the end. The trigger above short-circuits to the disabled kebab under
             the agent lock, so a plugin item's dimmed posture is unreachable here, correctly:
             the whole menu is already refusing. */}
-        <PluginMenuItems items={pluginItems} />
-        {/* The endings write, so a reader without the write grant is offered neither. */}
-        {mayRemove ? (
-          <ItineraryMenuEndings itineraryId={itineraryId} published={published} />
-        ) : null}
-      </Menu.Dropdown>
-    </Menu>
+          <PluginMenuItems items={pluginItems} />
+          {/* The endings write, so a reader without the write grant is offered neither. */}
+          {mayRemove ? (
+            <ItineraryMenuEndings itineraryId={itineraryId} published={published} />
+          ) : null}
+        </Menu.Dropdown>
+      </Menu>
+    </StudioStringsScope>
   );
 };

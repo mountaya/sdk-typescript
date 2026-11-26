@@ -144,12 +144,19 @@ const SuggestSaveCreateFooter = ({
   // The create replays ALONE on a host retry: the segment is already committed into the
   // draft by the time the create runs, so a refusal → resolution → replay must re-run only
   // the create, never the (now-closed) segment edit.
+  //
+  // A refusal the gate does not take is said, as the staging footer says one: by the form when
+  // the request failed and wrote its error on the session, and by the map alert otherwise.
+  const store = useUiStoreApi();
   const createFromDraft = useCallback(async () => {
     const result = await dispatch("studio.itinerary.suggest.commit", {});
-    if (!result.ok) {
-      billing.handleRefusal(result, createFromDraft, "itinerary");
+    if (result.ok || billing.handleRefusal(result, createFromDraft, "itinerary")) {
+      return;
     }
-  }, [billing, dispatch]);
+    if (store.getState().suggestSession?.status.kind !== "error") {
+      reportFailure(result, words.itineraryForm.createFailed);
+    }
+  }, [billing, dispatch, reportFailure, store, words]);
 
   // Create itinerary: commit the armed segment's geometry into the suggest draft (the
   // DraftSink recomputes the candidate), then create the itinerary. A failed segment

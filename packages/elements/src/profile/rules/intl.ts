@@ -116,6 +116,18 @@ export const upperCase = (text: string, language: string): string =>
   text.toLocaleUpperCase(resolve(`tag|${language}`, () => localeFor(language)));
 
 /**
+ * A memoized `Intl.Segmenter` that splits a text into graphemes: what a reader sees as its
+ * characters, a letter with the marks written over it, and an emoji with the joiners and
+ * modifiers that make it one. Where a text breaks into characters is the same in every language,
+ * so it is built in the fallback language alone.
+ */
+export const graphemeSegmenter = (): Intl.Segmenter =>
+  resolve(
+    "segmenter|grapheme",
+    () => new Intl.Segmenter(FALLBACK_LOCALE, { granularity: "grapheme" }),
+  );
+
+/**
  * A memoized `Intl.NumberFormat` for one locale and option shape.
  *
  * A language `Intl` refuses as a tag formats as the tag it spells with hyphens, or in English.
@@ -131,18 +143,58 @@ export const numberFormat = (
   );
 
 /**
- * A memoized `Intl.DateTimeFormat` for one locale and option shape.
+ * Whether the runtime's zone data holds a time zone: `Intl` refuses a zone it does not hold with a
+ * `RangeError`, which is the answer asked for. Kept with the formatters, since a zone is asked of
+ * every date a surface writes.
+ */
+const holdsTimeZone = (timeZone: string): boolean =>
+  resolve(`timeZone|${timeZone}`, () => {
+    try {
+      return (
+        new Intl.DateTimeFormat(FALLBACK_LOCALE, { timeZone }).resolvedOptions().timeZone !== ""
+      );
+    } catch {
+      return false;
+    }
+  });
+
+/**
+ * A memoized `Intl.DateTimeFormat` for one locale and option shape, writing dates in the
+ * Gregorian calendar.
+ *
+ * The calendar is Gregorian whatever calendar the locale keeps, its tag names (`-u-ca-buddhist`)
+ * or the options ask for, so a Thai reader's date carries the year 2026 and never the Buddhist
+ * year 2569: every Mountaya SDK writes a date so, the one calendar each platform's locale services
+ * all write. The fields, their order, their words and their digits stay the locale's own.
  *
  * A language `Intl` refuses as a tag formats as the tag it spells with hyphens, or in English.
+ *
+ * @param locale The BCP 47 tag of the locale a date is written for.
+ * @param options The options `Intl.DateTimeFormat` takes: `dateStyle` for the locale's own date
+ * of a length, `timeStyle` (`short` or `medium`, the lengths every SDK writes alike) for its own
+ * time of day on the locale's own clock, both joined as the locale joins them, and `timeZone` for
+ * the IANA zone a date is placed in.
+ * @returns The formatter, or `null` where `options.timeZone` names a zone the runtime's zone data
+ * does not hold, which writes no date.
+ *
+ * @example
+ * ```ts
+ * import { dateTimeFormat } from "@mountaya/elements/profile";
+ *
+ * dateTimeFormat("th-TH", { dateStyle: "long", timeZone: "UTC" })?.format(new Date(0));
+ * // "1 มกราคม ค.ศ. 1970"
+ * ```
  */
 export const dateTimeFormat = (
   locale: string,
   options: Intl.DateTimeFormatOptions = {},
-): Intl.DateTimeFormat =>
-  resolve(
-    `dateTime|${locale}|${JSON.stringify(options)}`,
-    () => new Intl.DateTimeFormat(localeFor(locale), options),
-  );
+): Intl.DateTimeFormat | null =>
+  options.timeZone === undefined || holdsTimeZone(options.timeZone)
+    ? resolve(
+        `dateTime|${locale}|${JSON.stringify(options)}`,
+        () => new Intl.DateTimeFormat(localeFor(locale), { ...options, calendar: "gregory" }),
+      )
+    : null;
 
 /**
  * A memoized `Intl.RelativeTimeFormat` for one locale and option shape.

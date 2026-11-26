@@ -406,7 +406,7 @@ const scan = () => {
 
 /**
  * How long a walk over the tree may take. It parses every source file in every package, which
- * takes about a second alone, and `mountayaapp/platform`'s `make test` runs these suites
+ * takes about a second alone, and `mountaya/platform`'s `make test` runs these suites
  * concurrently with its own. The ceiling catches a walk that never ends, not a slow one.
  */
 const SCAN_TIMEOUT_MS = 60_000;

@@ -564,8 +564,10 @@ const unstableMemoKeys = (): MemoKeys => {
 describe("memo policy", () => {
   // Every component is read through the parser here, once, and inside no case: the read of the
   // whole tree is the suite's cost, and on a loaded machine it outlasts the time one case has.
+  // So is the program the context values' memo keys are type-checked in, which two cases read.
   beforeAll(() => {
     components();
+    unstableMemoKeys();
   }, 120_000);
 
   it("exports every row a *Row.tsx publishes through memo", () => {

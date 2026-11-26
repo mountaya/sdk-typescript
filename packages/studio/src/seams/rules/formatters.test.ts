@@ -141,6 +141,25 @@ test("a date that is no instant reads as nothing, where `Intl` would throw", () 
   ).toBe("Jan 5, 2026");
 });
 
+test("a date in a zone the runtime's zone data lacks reads as nothing, where `Intl` would throw", () => {
+  expect(
+    en.formatDateTime(new Date(Date.UTC(2026, 0, 5)), {
+      dateStyle: "medium",
+      timeZone: "Mars/Olympus_Mons",
+    }),
+  ).toBe("");
+});
+
+test("a date is written in the Gregorian calendar whatever calendar the locale keeps", () => {
+  // Thai keeps the Buddhist calendar, whose year is 2569; every Mountaya SDK writes 2026.
+  expect(
+    createIntlFormatters("th-TH").formatDateTime(new Date(Date.UTC(2026, 2, 14)), {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }),
+  ).toBe("14 มีนาคม ค.ศ. 2026");
+});
+
 test("a relative moment that is no finite number reads as nothing, where `Intl` would throw", () => {
   expect(en.formatRelativeTime(Number.NaN, "day")).toBe("");
   expect(en.formatRelativeTime(Number.POSITIVE_INFINITY, "hour")).toBe("");

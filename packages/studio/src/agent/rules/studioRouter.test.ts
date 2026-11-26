@@ -200,7 +200,7 @@ describe("the generated tables and the bus", () => {
   /**
    * awaitingRegeneration names a verb the bus has retired and the generated tables still name,
    * each with the sentence that says what clears it. The tables are generated from the agent
-   * descriptions in `mountayaapp/platform`, which no change here can reach, so a retired verb
+   * descriptions in `mountaya/platform`, which no change here can reach, so a retired verb
    * stays in them until they are generated again. The list only shrinks: an entry the tables no
    * longer name fails as loudly as a verb missing from it.
    */

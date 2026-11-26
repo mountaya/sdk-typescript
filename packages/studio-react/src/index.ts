@@ -298,6 +298,7 @@ export {
 export {
   ItineraryActionsMenu,
   type ItineraryActionsMenuProps,
+  type ItineraryActionsMenuStrings,
 } from "./itinerary/components/ItineraryActionsMenu.js";
 export {
   ItineraryForm,
@@ -349,7 +350,6 @@ export {
 export {
   DraftSegmentRow,
   type DraftSegmentRowProps,
-  type DraftSegmentRowStrings,
   PersistedSegmentRow,
   type PersistedSegmentRowProps,
 } from "./lists/components/EditorSegmentRow.js";
@@ -419,6 +419,12 @@ export {
   ModalFooter,
   type ModalFooterProps,
 } from "./modals/components/ModalFooter.js";
+export {
+  type DiscardGuard,
+  type DiscardGuardCopy,
+  type DiscardGuardOptions,
+  useDiscardGuard,
+} from "./modals/hooks/useDiscardGuard.js";
 export {
   RadioOptionCard,
   type RadioOptionCardProps,
@@ -559,6 +565,7 @@ export type {
   StudioHostDataConfig,
   StudioI18nConfig,
   StudioPluginsConfig,
+  StudioVideoConfig,
 } from "./rules/studioConfig.js";
 export type {
   SegmentRowChainActions,

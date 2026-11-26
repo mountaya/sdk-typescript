@@ -6,7 +6,7 @@
 // both turn an excerpt into a module by the same rule. Each of those is stated here once.
 //
 // It imports the TypeScript package and Node's own modules and nothing else of this
-// repository, because the documentation application in `mountayaapp/platform` runs a copy of
+// repository, because the documentation application in `mountaya/platform` runs a copy of
 // the README gate, and a copy travels with every module it imports.
 
 import fs from "node:fs";

@@ -1,4 +1,9 @@
-import { MantineProvider, MantineThemeProvider, useComputedColorScheme } from "@mantine/core";
+import {
+  MantineProvider,
+  MantineThemeProvider,
+  useComputedColorScheme,
+  useMantineTheme,
+} from "@mantine/core";
 import {
   QueryClient,
   QueryClientContext,
@@ -74,6 +79,7 @@ import { useStudioToolBus } from "../hooks/useStudioToolBus.js";
 import { useStudioToolContext } from "../hooks/useStudioToolContext.js";
 import { StudioHostContext, type StudioHostRegistry } from "../providers/hostRegistry.js";
 import { StudioHostSurfaceProvider } from "../providers/hostSurface.js";
+import { StudioHostVideoProvider } from "../providers/hostVideo.js";
 
 /** The attribute that names one studio's root on the page, for the design system it provides. */
 const STUDIO_ID_ATTRIBUTE = "data-mtya-studio";
@@ -387,6 +393,7 @@ const flatten = ({
   uiIcons: assets?.uiIcons,
   url: behavior?.url,
   persistence: data?.persistence,
+  video: behavior?.video,
   viewer: data?.viewer,
 });
 
@@ -498,6 +505,7 @@ const StudioHostBody = ({
   threadsUrl,
   tokens,
   url,
+  video,
   viewer,
 }: StudioHostConfig) => {
   const queryClient = useQueryClient();
@@ -550,7 +558,7 @@ const StudioHostBody = ({
     persistence: persistence !== undefined,
   });
 
-  // A session minted for no user acts as nobody, so the studio is read-only under it: the
+  // A session minted without `user_id` acts as nobody, so the studio is read-only under it: the
   // grants follow the session, and a mint for a user hands them back.
   const grants = useMemberGrants(client, statedGrants, persistence !== undefined);
 
@@ -665,42 +673,48 @@ const StudioHostBody = ({
       }}
     >
       <StudioHostContext value={registry}>
-        {/* Unconditional, unlike the seam providers below, and for the reason the host registry
-            above is: a register TARGET is not an answer a nested host should inherit. Inheriting
-            one would make `plugins={{ install: [] }}` indistinguishable from omitting it, and
-            would let an install under a nested host escape into the enclosing one. */}
-        <StudioPluginsProvider plugins={pluginsBinding}>
-          <StudioSeamProviders
-            billing={billing}
-            blocker={navigationBlocker}
-            copilot={copilot}
-            notify={notify}
-            organizations={organizations}
-          >
-            {/* The ones the studio always mounts for itself. The co-pilot's threads sit ABOVE
-              every surface rather than inside the map, so chrome that is a sibling of the map
-              (a sidenav, a header) reads one run state with it; the guides are reference
-              material several surfaces send a reader to, so each one's open flag and single
-              dialog live above all of them rather than inside whichever control owned it
-              first. The co-pilot runs only where the host states its seam, and the provider
-              keeps its place as the seam comes and goes, so no surface beneath remounts. */}
-            <AgentThreadsProvider
-              enabled={copilot !== undefined}
-              invalidateAiConfig={invalidateAiConfig}
-              invalidateMemberships={invalidateMemberships}
-              onSignInRefused={onSignInRefused}
-              recoveryAddendum={recoveryAddendum}
-              routesServerTools={routesServerTools}
-              threadsUrl={threadsUrl}
+        {/* Unconditional too: the video wizard's transform carries a credential, and a nested
+            host draws through a client of its own, so it binds what it states and nothing the
+            enclosing host stated. */}
+        <StudioHostVideoProvider invalidateAiConfig={invalidateAiConfig} video={video}>
+          {/* Unconditional, unlike the seam providers below, and for the reason the host registry
+              above is: a register TARGET is not an answer a nested host should inherit.
+              Inheriting one would make `plugins={{ install: [] }}` indistinguishable from
+              omitting it, and would let an install under a nested host escape into the enclosing
+              one. */}
+          <StudioPluginsProvider plugins={pluginsBinding}>
+            <StudioSeamProviders
+              billing={billing}
+              blocker={navigationBlocker}
+              copilot={copilot}
+              notify={notify}
+              organizations={organizations}
             >
-              <ActivityGuideProvider>
-                <ImportRoutingGuideProvider pictures={importRoutingGuidePictures}>
-                  {children}
-                </ImportRoutingGuideProvider>
-              </ActivityGuideProvider>
-            </AgentThreadsProvider>
-          </StudioSeamProviders>
-        </StudioPluginsProvider>
+              {/* The ones the studio always mounts for itself. The co-pilot's threads sit ABOVE
+                every surface rather than inside the map, so chrome that is a sibling of the map
+                (a sidenav, a header) reads one run state with it; the guides are reference
+                material several surfaces send a reader to, so each one's open flag and single
+                dialog live above all of them rather than inside whichever control owned it
+                first. The co-pilot runs only where the host states its seam, and the provider
+                keeps its place as the seam comes and goes, so no surface beneath remounts. */}
+              <AgentThreadsProvider
+                enabled={copilot !== undefined}
+                invalidateAiConfig={invalidateAiConfig}
+                invalidateMemberships={invalidateMemberships}
+                onSignInRefused={onSignInRefused}
+                recoveryAddendum={recoveryAddendum}
+                routesServerTools={routesServerTools}
+                threadsUrl={threadsUrl}
+              >
+                <ActivityGuideProvider>
+                  <ImportRoutingGuideProvider pictures={importRoutingGuidePictures}>
+                    {children}
+                  </ImportRoutingGuideProvider>
+                </ActivityGuideProvider>
+              </AgentThreadsProvider>
+            </StudioSeamProviders>
+          </StudioPluginsProvider>
+        </StudioHostVideoProvider>
       </StudioHostContext>
       {/* Rendered only when the host owns the gate. A closed dialog renders nothing, so leaving
           this one mounted beside a host's own would be invisible rather than wrong, which is
@@ -736,7 +750,9 @@ const StudioSessionGate = ({ children }: { readonly children: ReactNode }) =>
  * what the stylesheet's container queries measure and what the token block is declared on. It
  * carries this studio's own id attribute, under which the design system the host provides writes
  * its variables. It carries `data-mtya-color-scheme`, the ONE scheme source every sheet in the
- * family reads, so a studio embedded in a dark page cannot end up with light map chrome. And it
+ * family reads, so a studio embedded in a dark page cannot end up with light map chrome. It
+ * carries the cursor the studio's theme states, so an action shows the pointer under a design
+ * system the host inherits as under one it provides. And it
  * renders the portal scope (`StudioPortalScope`), because a modal, a menu or a tooltip portalled
  * to `document.body` lands outside all of that: the scope points every portalled surface beneath
  * at a node inside this root, so it stays inside the cascade.
@@ -763,6 +779,13 @@ const StudioRoot = ({
   readonly tokens: StudioTokens | undefined;
 }) => {
   const computed = useComputedColorScheme("light");
+  // The cursor every Mantine action draws with, from the theme this studio resolved. Mantine
+  // writes the variable where its root provider writes its others: on the page's `:root` for a
+  // design system the host inherits, from the host's theme, so the studio's own `cursorType`
+  // would reach nothing beneath this root without it.
+  const mantineVariables: Record<string, string> = {
+    "--mantine-cursor-type": useMantineTheme().cursorType,
+  };
 
   return (
     <div
@@ -776,7 +799,7 @@ const StudioRoot = ({
       ref={rootRef}
       // The host's own style lands AFTER the tokens, so `style={{ "--mtya-accent": … }}` is a
       // one-off override of exactly the property it names and every other token stands.
-      style={{ ...studioTokenStyle(tokens), ...style }}
+      style={{ ...studioTokenStyle(tokens), ...mantineVariables, ...style }}
     >
       {/* The portal target, and this studio's own: the scope draws the node first, so everything
           that lands in it stacks above the studio's content in source order, and it points every
@@ -847,7 +870,7 @@ const StudioRoot = ({
  *
  * A studio that acts as a member through the Mountaya API needs that token minted for the
  * member: every write does, and every co-pilot run. Its client carries one beside the publishable
- * key, and the token names the user it was minted for. Under a token minted for no user the
+ * key, and the token names the user it was minted for. Under a token minted without `user_id` the
  * studio is read-only: it holds neither `editor` nor `authenticated`, whatever
  * `data.capabilities` grants, until a token naming a user replaces it.
  *

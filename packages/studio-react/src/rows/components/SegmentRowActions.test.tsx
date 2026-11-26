@@ -189,8 +189,8 @@ test("the live posture mounts the full cluster: the menu and the two popovers it
   renderActions({ chain: chainActions(), onExport: vi.fn() });
 
   const labels = (await openMenu()).map((item) => item.textContent);
-  expect(labels).toContain("Rename segment");
-  expect(labels).toContain("Set segment speed");
+  expect(labels).toContain("Rename");
+  expect(labels).toContain("Set speed");
   expect(labels).toContain("Change engine");
 
   // Both popovers are mounted with the cluster rather than created on demand, so their
@@ -198,10 +198,10 @@ test("the live posture mounts the full cluster: the menu and the two popovers it
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("Set segment speed opens the speed popover, which the row's own state owns", async () => {
+test("Set speed opens the speed popover, which the row's own state owns", async () => {
   renderActions();
 
-  fireEvent.click(itemNamed(await openMenu(), "Set segment speed"));
+  fireEvent.click(itemNamed(await openMenu(), "Set speed"));
 
   // The open state is transient row chrome, so it lives in this cluster: nothing
   // outside the row needs to know a popover is open.
@@ -226,7 +226,7 @@ test("an import-draft row offers no engine verb, because it has no chain to chan
   expect(labels).not.toContain("Change engine");
   expect(labels).not.toContain("Insert segment before");
   expect(labels).not.toContain("Split & merge");
-  expect(labels).toContain("Set segment speed");
+  expect(labels).toContain("Set speed");
   expect(handlers.onSetMode).not.toHaveBeenCalled();
 });
 
@@ -236,7 +236,7 @@ test("the cluster stays live while the name is being renamed", async () => {
   // Renaming is an edit of this row BY this user, not a lock: the row is still theirs,
   // so its verbs stay one click away rather than going inert under the open field.
   const labels = (await openMenu()).map((item) => item.textContent);
-  expect(labels).toContain("Delete segment");
+  expect(labels).toContain("Delete");
 });
 
 test("a hidden trigger keeps its place in the tab order", () => {
@@ -296,7 +296,7 @@ test("a speed popover open when the row goes inert is closed when the row is liv
       <SegmentRowActions {...posturedProps({ kind: "interactive" }, undefined)} />
     </MantineProvider>,
   );
-  fireEvent.click(itemNamed(await openMenu(), "Set segment speed"));
+  fireEvent.click(itemNamed(await openMenu(), "Set speed"));
   expect(await screen.findByRole("dialog", { name: "Speed" })).toBeTruthy();
 
   view.rerender(
@@ -351,7 +351,7 @@ test("a popover stays open while the row goes from one live posture to the other
       <SegmentRowActions {...posturedProps({ kind: "interactive" }, undefined)} />
     </MantineProvider>,
   );
-  fireEvent.click(itemNamed(await openMenu(), "Set segment speed"));
+  fireEvent.click(itemNamed(await openMenu(), "Set speed"));
   expect(await screen.findByRole("dialog", { name: "Speed" })).toBeTruthy();
 
   view.rerender(

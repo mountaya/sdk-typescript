@@ -2,6 +2,8 @@ import { Group, Modal, Stack, Text, ThemeIcon, VisuallyHidden } from "@mantine/c
 import { useId } from "@mantine/hooks";
 import type { CSSProperties, FormEventHandler, ReactNode } from "react";
 
+import { useOpenerFocus } from "@mountaya/elements-react/headless";
+
 import type { StudioSize } from "../../rules/sizing.js";
 
 /**
@@ -146,6 +148,11 @@ const unruledHeader: CSSProperties = {
  * inside a heading. Composed, the `<h2>` holds the title alone, the icon is its decorative
  * sibling, and the description becomes the `aria-describedby` target instead.
  *
+ * **Closing puts the focus back on what opened the dialog**, whether the dialog is mounted while
+ * it is open or kept mounted and toggled, and on the menu's own button when what opened it was
+ * an item of a menu that has since closed. A dialog shell of your own gets the same from
+ * `useOpenerFocus` in `@mountaya/elements-react/headless`, which is what this one calls.
+ *
  * **Fullscreen dialogs are deliberately not served here.** A panorama filling the viewport and a
  * wizard's header/main/footer column are flex shells that this stack-based body would fight.
  */
@@ -175,13 +182,28 @@ export const AppModal = ({
   // React's) because it yields a DOM- and CSS-safe token.
   const modalId = useId();
 
+  // Closing puts the reader back on what opened the dialog. Mantine does it for a dialog that
+  // stays mounted and no other, and a dialog here is mounted while it is open. The hook serves
+  // both, beside Mantine's own return: where Mantine puts the focus back, the hook leaves it.
+  useOpenerFocus(opened);
+
   // The body is composed once and wrapped in a <form> only when the dialog drives a submit, so
   // the two shapes cannot drift in gap or ordering. A wrapper rather than the Stack itself
   // because Mantine's Stack is not polymorphic: `component="form"` still types its submit
   // handler against a div.
+  //
+  // A dialog with no second line is described by what it says, the action row left out: its
+  // content takes the id aria-describedby points at, which the second line claims otherwise.
+  // Left on Mantine's body, the description of a confirm would end on "Cancel Delete".
   const body = (
     <Stack gap="md">
-      {children}
+      {description === null ? (
+        <Stack gap="md" id={`${modalId}-body`}>
+          {children}
+        </Stack>
+      ) : (
+        children
+      )}
       {footer}
     </Stack>
   );
@@ -210,7 +232,12 @@ export const AppModal = ({
                 {icon}
               </ThemeIcon>
             ) : null}
-            <Stack className="mtya-modal-heading-text" gap="xxs">
+            {/* A title with no line under it stands at the middle of the glyph beside it. */}
+            <Stack
+              className="mtya-modal-heading-text"
+              data-solo={description === null && icon !== undefined ? true : undefined}
+              gap="xxs"
+            >
               {/* Text only. Anything else in here lands inside the heading and joins the
                   dialog's announced name. */}
               {titleHidden ? (
@@ -239,11 +266,12 @@ export const AppModal = ({
           {withCloseButton ? <Modal.CloseButton aria-label={closeLabel} size="md" /> : null}
         </Modal.Header>
 
-        {/* The description claimed Mantine's `-body` id above (that is what aria-describedby
-            points at), so the body itself takes a distinct one. Setting aria-describedby on
-            Modal.Content instead would type-check and do nothing: ModalBaseContent spreads
-            incoming props BEFORE assigning the attribute, so the dialog's own value wins. */}
-        <Modal.Body id={description !== null ? `${modalId}-content` : undefined}>
+        {/* Mantine's `-body` id is claimed above (that is what aria-describedby points at): by
+            the description, or by the content of a dialog that has none. So the body itself
+            takes a distinct one. Setting aria-describedby on Modal.Content instead would
+            type-check and do nothing: ModalBaseContent spreads incoming props BEFORE assigning
+            the attribute, so the dialog's own value wins. */}
+        <Modal.Body id={`${modalId}-content`}>
           {onSubmit ? <form onSubmit={onSubmit}>{body}</form> : body}
         </Modal.Body>
       </Modal.Content>

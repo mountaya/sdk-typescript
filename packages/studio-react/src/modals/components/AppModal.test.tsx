@@ -104,6 +104,38 @@ test("a description of null drops the line without dropping the description wiri
   expect(describedBy === null || document.getElementById(describedBy) !== null).toBe(true);
 });
 
+test("a dialog with no second line is described by what it says, its action row left out", () => {
+  // Mantine points aria-describedby at its whole body, and the body of this shell holds the
+  // action row: a confirm's description then ends on the names of its two buttons.
+  mount({
+    description: null,
+    footer: <ModalFooter cancelLabel="Cancel" confirmLabel="Delete" onCancel={vi.fn()} />,
+  });
+
+  const describedBy = screen.getByRole("dialog").getAttribute("aria-describedby");
+  const description = document.getElementById(describedBy ?? "");
+
+  expect(description?.textContent).toBe("body");
+  expect(description?.contains(screen.getByRole("button", { name: "Delete" }))).toBe(false);
+});
+
+test("a title with no line under it is marked to stand at the middle of its glyph", () => {
+  // The stylesheet centres a title so marked on the tile beside it. With a second line the two
+  // lines fill the tile's height themselves, and with no glyph there is nothing to stand beside.
+  const solo = (): Element | null => document.querySelector(".mtya-modal-heading-text[data-solo]");
+
+  const confirm = mount({ description: null, icon: <span /> });
+  expect(solo()).not.toBeNull();
+  confirm.unmount();
+
+  const described = mount({ icon: <span /> });
+  expect(solo()).toBeNull();
+  described.unmount();
+
+  mount({ description: null });
+  expect(solo()).toBeNull();
+});
+
 test("onSubmit puts the body and its footer inside one form", () => {
   // The reason the footer is a prop rather than a child. Without this the action row is a
   // sibling of the body, so a form-backed dialog has to smuggle its submit button into

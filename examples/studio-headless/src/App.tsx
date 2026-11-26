@@ -128,8 +128,8 @@ const Segments = () => {
  * The application: one client for its life, built over `session`.
  *
  * The session names the member its writes act as, since a publishable key belongs to an
- * organization and the client refuses a write under a token minted for nobody. A request made
- * before the first token waits for it, so the list's first read is the draft's, and a refresh
+ * organization and the client refuses a write under a token minted without `user_id`. A request
+ * made before the first token waits for it, so the list's first read is the draft's, and a refresh
  * rebuilds nothing.
  */
 export const App = () => {

@@ -148,3 +148,12 @@ test("assignDistinctColors always answers the count asked for, and nothing for n
   expect(assignDistinctColors(0, [])).toEqual([]);
   expect(assignDistinctColors(-3, [])).toEqual([]);
 });
+
+test("a reserved colour reserves the palette's colour its ASCII capitals fold to, and no other", () => {
+  // The Kelvin sign is no capital K, so `\u212Ahaki` reserves nothing of this palette, where a
+  // Unicode fold would read it as `khaki` and take it off the wheel.
+  const palette = ["khaki", "olive", "teal", "navy"];
+
+  expect(assignDistinctColors(2, ["\u212Ahaki"], palette)).toEqual(["khaki", "teal"]);
+  expect(assignDistinctColors(2, ["KHAKI"], palette)).toEqual(["olive", "teal"]);
+});

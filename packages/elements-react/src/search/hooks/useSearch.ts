@@ -9,6 +9,8 @@ import {
   type SearchTargetName,
   type SearchViewport,
   type SearchWording,
+  shownSearchSnapshot,
+  unansweredSearchSnapshot,
 } from "@mountaya/elements/search";
 
 import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
@@ -95,28 +97,6 @@ const questionOf = ({
     wording?.units?.language ?? "",
     wording?.units?.length ?? "",
   ].join("\0");
-
-/**
- * unansweredSnapshot is what a query the engine has not answered yet reads as: the skeleton of the
- * round it is owed when there is a transport to ask it through and the query is not blank, and
- * every section settled with nothing otherwise. Either way no round is counted, and it names the
- * query it stands in for.
- */
-const unansweredSnapshot = (
-  targets: readonly SearchTargetName[],
-  query: string,
-  asks: boolean,
-): SearchSnapshot => ({
-  fallbackActive: false,
-  isSearching: asks,
-  query,
-  roundsSettled: 0,
-  sections: targets.map((id) => ({
-    id,
-    results: [],
-    state: asks ? { kind: "loading" } : { kind: "settled" },
-  })),
-});
 
 /**
  * useSearch binds `SearchEngine` to a component: props in, a snapshot out, React's own subscription
@@ -219,7 +199,7 @@ export const useSearch = (input: UseSearchOptions): UseSearchResult => {
   const asked = query.trim();
   const branches = targets ?? SEARCH_TARGETS;
   const branchNames = branches.join(",");
-  const asks = fetch !== undefined && asked.length > 0;
+  const live = fetch !== undefined;
 
   // The stand-in for an unanswered query is held on what it is made of, so a consumer keyed on the
   // snapshot does not re-run on every render inside a typing pause. `branches` is read and
@@ -227,14 +207,19 @@ export const useSearch = (input: UseSearchOptions): UseSearchResult => {
   // with the same names in it, so the memo is keyed on the names.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the names, not the array
   const unanswered = useMemo(
-    () => unansweredSnapshot(branches, asked, asks),
-    [branchNames, asked, asks],
+    () => unansweredSearchSnapshot(asked, { live, targets: branches }),
+    [branchNames, asked, live],
   );
 
   return {
     retry: useCallback(() => {
       controller.retry();
     }, [controller]),
-    snapshot: configured.current === question && snapshot.query === asked ? snapshot : unanswered,
+    // A render that carries a question the engine has not heard yet reads the stand-in whatever
+    // the engine's snapshot names, since that snapshot answers the question before.
+    snapshot:
+      configured.current === question
+        ? shownSearchSnapshot(snapshot, query, unanswered)
+        : unanswered,
   };
 };

@@ -1,9 +1,9 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // Types for the public Data API, generated from
-// the mountayaapp/schemas contract (graphql/data/*.graphqls).
+// the mountaya/schemas contract (graphql/data/*.graphqls).
 //
-// The SDL is authored in mountayaapp/schemas (graphql/data); edit it there,
+// The SDL is authored in mountaya/schemas (graphql/data); edit it there,
 // not here.
 
 import type * as GeoJSON from "geojson";
@@ -240,8 +240,8 @@ export type CollectionSearchResult = {
    * measured as the caller sees them: the same box as the `bbox` of the
    * collection's tile specification, so one across the antimeridian has west
    * greater than east. It covers itineraries only, never a zone. Under a session
-   * token naming nobody, the public itineraries as last published, of owners
-   * whose agreement includes Map Publishing; under one naming a member,
+   * token minted without `user_id`, the public itineraries as last published, of
+   * owners whose agreement includes Map Publishing; under one naming a member,
    * the drafts of the itineraries that member reaches. Null when none is drawn
    * for the caller.
    */
@@ -521,7 +521,7 @@ export type ErrorCode =
   | "PAYMENT_REQUIRED"
   /** Never sent by this API. Part of the shared vocabulary. */
   | "SERVICE_UNAVAILABLE"
-  /** A limit on the organization's requests to this API is spent, and the response carries `Retry-After`, the whole seconds until it lifts. Either its per-minute limit, 60 requests a minute unless its agreement sets another figure, which every key of the organization draws on: wait out the minute. Or its monthly allowance, 300,000 unless its agreement sets another figure or leaves it unlimited, which counts the root fields answered without an error over the organization's current billing period, the MCP server's included: every request of the organization's own clients is refused until the next billing period begins. A request made with a session token minted for studio-embedded counts toward neither, and is refused instead once a bound of its own is spent, as this API's introduction states. So is a request from Mountaya's web application, made signed in to it rather than with a key, whose session cannot be checked yet because too many sessions sent from the calling address have been refused within the minute: the session may be perfectly valid, which is why it is not a 401, and `Retry-After` names the seconds until the minute's window turns. */
+  /** A limit on the organization's requests to this API is spent, and the response carries `Retry-After`, the whole seconds until it lifts. Either its per-minute limit, 60 requests a minute unless its agreement sets another figure, which every key of the organization draws on: wait out the minute. Or its monthly allowance, 300,000 unless its agreement sets another figure or leaves it unlimited, which counts the root fields answered without an error over the organization's current billing period, the MCP server's included: every request of the organization's own clients is refused until the next billing period begins. A request made with a session token minted for studio-embedded counts toward neither, and is refused instead once a bound of its own is spent, as this API's introduction states. So is a request from Mountaya's web application, made signed in to it rather than with a key, whose session cannot be checked yet because too many sessions sent from the client's IP address have been refused within the minute: the session may be perfectly valid, which is why it is not a 401, and `Retry-After` names the seconds until the minute's window turns. */
   | "TOO_MANY_REQUESTS"
   /** No publishable key, a secret key sent in its place, or an unknown or revoked key, including any key of a canceled organization; or a session token that is absent, invalid, expired or minted for another key. */
   | "UNAUTHORIZED"
@@ -1649,17 +1649,17 @@ export type PoisResult = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -1671,33 +1671,31 @@ export type PoisResult = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -1737,7 +1735,7 @@ export type PoisResult = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -1755,9 +1753,9 @@ export type PoisResult = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -1870,10 +1868,10 @@ export type PoisResult = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -1893,12 +1891,13 @@ export type PoisResult = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -1954,12 +1953,12 @@ export type Query = {
    * a session token naming a member, provided the organization holds Map
    * Publishing: the draft of an organization whose agreement does not include it
    * is refused with PAYMENT_REQUIRED, and no URL is minted. Under a session token
-   * naming nobody, such as the one an Embedded Studio's read-only viewer runs
-   * on, your own organization's itinerary, public or private, is exported as it
-   * was last published instead, never as its draft: one never published or taken
-   * down, or whose organization's agreement does not include Map Publishing,
-   * answers NOT_FOUND. The token Mountaya's MCP server holds for its own
-   * requests is the one exception, and exports the draft.
+   * minted without `user_id`, such as the one an Embedded Studio's read-only
+   * viewer runs on, your own organization's itinerary, public or private, is
+   * exported as it was last published instead, never as its draft: one never
+   * published or taken down, or whose organization's agreement does not include
+   * Map Publishing, answers NOT_FOUND. The token Mountaya's MCP server holds for
+   * its own requests is the one exception, and exports the draft.
    * Another organization's public itinerary is exported as it was last
    * published, and one that organization has never published, or has taken down,
    * answers NOT_FOUND, as does one whose organization's agreement does not include
@@ -1976,8 +1975,8 @@ export type Query = {
    * revoking the key ends every URL it minted. A URL minted under a session token
    * naming a member is downloaded as that member only while they remain one: once
    * they are removed from the organization, the download is served what a URL
-   * minted under a session token naming nobody is, the itinerary as it was last
-   * published, and 404 when it has no publication. Downloads beyond 60 a
+   * minted under a session token minted without `user_id` is, the itinerary as it
+   * was last published, and 404 when it has no publication. Downloads beyond 60 a
    * minute from one address, an IPv6 address counted by its /64 prefix, answer
    * 429, and so do downloads beyond 6,000 a minute of the URLs one organization's
    * keys minted, or beyond 3,000 a minute of the URLs one person signed in to
@@ -2039,17 +2038,16 @@ export type Query = {
    *
    * What is served depends on who owns it. An itinerary of your key's own
    * organization, public or private, is served as its current draft under a
-   * session token naming a member. Under a session token naming nobody, such as
-   * the one an Embedded Studio's read-only viewer runs on, it is served as it was
-   * last published, exactly as a bare publishable key is served it on the Map
-   * Studio API, and one never published, taken down, or whose organization's
-   * agreement does not include Map Publishing answers NOT_FOUND; the token
-   * Mountaya's MCP server holds for its own requests is the one exception, and
-   * is served the draft. Another organization's public itinerary ('anyone with
-   * the link') is served as it was last published, and one that organization
-   * has never published answers
-   * NOT_FOUND, as does one whose organization's agreement does not include Map
-   * Publishing;
+   * session token naming a member. Under a session token minted without
+   * `user_id`, such as the one an Embedded Studio's read-only viewer runs on, it
+   * is served as it was last published, exactly as a bare publishable key is
+   * served it on the Map Studio API, and one never published, taken down, or
+   * whose organization's agreement does not include Map Publishing answers
+   * NOT_FOUND; the token Mountaya's MCP server holds for its own requests is the
+   * one exception, and is served the draft. Another organization's public
+   * itinerary ('anyone with the link') is served as it was last published, and
+   * one that organization has never published answers NOT_FOUND, as does one
+   * whose organization's agreement does not include Map Publishing;
    * another organization's private itinerary is never served. A
    * personal itinerary, made from an individual account and owned by no
    * organization, is readable only when it is public, and then exactly like
@@ -2137,10 +2135,10 @@ export type Query = {
    * The entity targets list your key's own organization's entities only, never
    * another organization's or a personal one. A session token naming a member
    * lists them public and private, an itinerary or a zone as its draft. A
-   * session token naming nobody lists what a bare publishable key lists: public
-   * itineraries and zones currently published, each as last published, and
-   * public collections. The token Mountaya's MCP server holds lists as a
-   * member's does.
+   * session token minted without `user_id` lists what a bare publishable key
+   * lists: public itineraries and zones currently published, each as last
+   * published, and public collections. The token Mountaya's MCP server holds
+   * lists as a member's does.
    *
    * Requires a publishable key with the DATA scope, or with the MCP scope through
    * Mountaya's MCP server, and a session token.
@@ -2243,17 +2241,17 @@ export type Query = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -2265,33 +2263,31 @@ export type Query = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -2331,7 +2327,7 @@ export type Query = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -2349,9 +2345,9 @@ export type Query = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -2464,10 +2460,10 @@ export type Query = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -2487,12 +2483,13 @@ export type Query = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -2569,17 +2566,17 @@ export type QueryAnalyzeGeometryArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -2591,33 +2588,31 @@ export type QueryAnalyzeGeometryArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -2657,7 +2652,7 @@ export type QueryAnalyzeGeometryArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -2675,9 +2670,9 @@ export type QueryAnalyzeGeometryArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -2790,10 +2785,10 @@ export type QueryAnalyzeGeometryArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -2813,12 +2808,13 @@ export type QueryAnalyzeGeometryArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -2895,17 +2891,17 @@ export type QueryDirectionsArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -2917,33 +2913,31 @@ export type QueryDirectionsArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -2983,7 +2977,7 @@ export type QueryDirectionsArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -3001,9 +2995,9 @@ export type QueryDirectionsArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -3116,10 +3110,10 @@ export type QueryDirectionsArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -3139,12 +3133,13 @@ export type QueryDirectionsArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -3221,17 +3216,17 @@ export type QueryExportItineraryArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -3243,33 +3238,31 @@ export type QueryExportItineraryArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -3309,7 +3302,7 @@ export type QueryExportItineraryArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -3327,9 +3320,9 @@ export type QueryExportItineraryArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -3442,10 +3435,10 @@ export type QueryExportItineraryArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -3465,12 +3458,13 @@ export type QueryExportItineraryArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -3547,17 +3541,17 @@ export type QueryGeocodeArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -3569,33 +3563,31 @@ export type QueryGeocodeArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -3635,7 +3627,7 @@ export type QueryGeocodeArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -3653,9 +3645,9 @@ export type QueryGeocodeArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -3768,10 +3760,10 @@ export type QueryGeocodeArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -3791,12 +3783,13 @@ export type QueryGeocodeArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -3873,17 +3866,17 @@ export type QueryIsochronesArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -3895,33 +3888,31 @@ export type QueryIsochronesArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -3961,7 +3952,7 @@ export type QueryIsochronesArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -3979,9 +3970,9 @@ export type QueryIsochronesArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -4094,10 +4085,10 @@ export type QueryIsochronesArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -4117,12 +4108,13 @@ export type QueryIsochronesArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -4199,17 +4191,17 @@ export type QueryItineraryArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -4221,33 +4213,31 @@ export type QueryItineraryArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -4287,7 +4277,7 @@ export type QueryItineraryArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -4305,9 +4295,9 @@ export type QueryItineraryArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -4420,10 +4410,10 @@ export type QueryItineraryArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -4443,12 +4433,13 @@ export type QueryItineraryArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -4525,17 +4516,17 @@ export type QueryMatrixArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -4547,33 +4538,31 @@ export type QueryMatrixArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -4613,7 +4602,7 @@ export type QueryMatrixArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -4631,9 +4620,9 @@ export type QueryMatrixArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -4746,10 +4735,10 @@ export type QueryMatrixArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -4769,12 +4758,13 @@ export type QueryMatrixArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -4851,17 +4841,17 @@ export type QueryPoisArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -4873,33 +4863,31 @@ export type QueryPoisArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -4939,7 +4927,7 @@ export type QueryPoisArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -4957,9 +4945,9 @@ export type QueryPoisArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -5072,10 +5060,10 @@ export type QueryPoisArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -5095,12 +5083,13 @@ export type QueryPoisArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -5177,17 +5166,17 @@ export type QueryReverseGeocodeArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -5199,33 +5188,31 @@ export type QueryReverseGeocodeArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5265,7 +5252,7 @@ export type QueryReverseGeocodeArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -5283,9 +5270,9 @@ export type QueryReverseGeocodeArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -5398,10 +5385,10 @@ export type QueryReverseGeocodeArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -5421,12 +5408,13 @@ export type QueryReverseGeocodeArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -5503,17 +5491,17 @@ export type QuerySearchArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -5525,33 +5513,31 @@ export type QuerySearchArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5591,7 +5577,7 @@ export type QuerySearchArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -5609,9 +5595,9 @@ export type QuerySearchArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -5724,10 +5710,10 @@ export type QuerySearchArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -5747,12 +5733,13 @@ export type QuerySearchArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -5829,17 +5816,17 @@ export type QuerySuggestionsArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -5851,33 +5838,31 @@ export type QuerySuggestionsArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -5917,7 +5902,7 @@ export type QuerySuggestionsArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -5935,9 +5920,9 @@ export type QuerySuggestionsArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -6050,10 +6035,10 @@ export type QuerySuggestionsArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -6073,12 +6058,13 @@ export type QuerySuggestionsArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -6155,17 +6141,17 @@ export type QueryTerrainGridArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -6177,33 +6163,31 @@ export type QueryTerrainGridArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -6243,7 +6227,7 @@ export type QueryTerrainGridArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -6261,9 +6245,9 @@ export type QueryTerrainGridArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -6376,10 +6360,10 @@ export type QueryTerrainGridArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -6399,12 +6383,13 @@ export type QueryTerrainGridArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the
@@ -6481,17 +6466,17 @@ export type QueryTerrainProfileArgs = {
  *
  * Whom the token names decides what your own organization's content is served
  * as. A token naming a member of the key's organization is served its
- * drafts. A token naming nobody, whatever surface it was minted for, is served
- * exactly what a bare publishable key is on the Map Studio API: `itinerary` and
- * `exportItinerary` serve your organization's itinerary as it was last
- * published, never its draft, and `search` lists only its public itineraries
- * and zones, as last published, and its public collections. A token naming a
- * user whose invitation is still pending, or a member removed since the token
- * was minted, is served exactly what a token naming nobody is. Membership is
- * checked again on every request, so a removal takes effect on the next one. A
- * backend that must read drafts mints its token for a member.
- * The token Mountaya's MCP server holds for its own requests is the one
- * exception, and reads drafts while naming nobody.
+ * drafts. A token minted without `user_id`, whatever surface it was minted for,
+ * is served exactly what a bare publishable key is on the Map Studio API:
+ * `itinerary` and `exportItinerary` serve your organization's itinerary as it
+ * was last published, never its draft, and `search` lists only its public
+ * itineraries and zones, as last published, and its public collections. A token
+ * naming a user whose invitation is still pending, or a member removed since
+ * the token was minted, is served exactly what a token minted without `user_id`
+ * is. Membership is checked again on every request, so a removal takes effect
+ * on the next one. A backend that must read drafts mints its token for a
+ * member. The token Mountaya's MCP server holds for its own requests is the one
+ * exception, and reads drafts when minted without `user_id`.
  *
  * A request refused before any field runs is answered with the HTTP status its
  * code names:
@@ -6503,33 +6488,31 @@ export type QueryTerrainProfileArgs = {
  *   billed by card and has no payment method on file. The Data API is held while
  *   the metered subscription the organization's first card opens is in force, or
  *   by the organization's agreement with Mountaya.
- * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is not
- *   among the organization's allowed domains when it lists any (a request
- *   carrying neither, as a server sends, is not checked); the key lacks the scope
- *   the field needs.
+ * - 403 FORBIDDEN: the request's Origin, or failing that its Referer, is
+ *   neither one of Mountaya's own pages nor among the organization's allowed
+ *   domains, an empty list allowing none (a request carrying neither header, as a
+ *   server sends, is not checked); the key lacks the scope the field needs.
  * - 429 TOO_MANY_REQUESTS: the organization's per-minute limit for this API is
  *   spent, or its monthly allowance is, or, on a surface that is never counted,
  *   the bound that surface is held to; or the key was not resolved moments
- *   earlier and the calling address has had too many unknown publishable keys
- *   refused within the minute, 60, a key refused again within seconds counted
- *   once. A key resolved moments earlier is never refused that way, and that
- *   429, answered before any limit is weighed, carries no rate-limit fields, nor
- *   does the 429 of a request from Mountaya's web application whose session
- *   cannot be checked yet, described below.
- *   Every 429 carries `Retry-After`, the
- *   whole seconds until the limit lifts, rounded up so it is at least 1: the
- *   seconds left in the minute for the per-minute limit, and the seconds until
- *   the organization's next billing period begins for a spent allowance, until
- *   which every
- *   request of the organization's own clients is refused. Every key of the organization draws on the same
- *   per-minute limit, 60 a minute unless the organization's agreement sets
- *   another figure, and it counts HTTP requests: one request is one unit
- *   however many root fields it asks, and a request carries at most four. The
- *   organization is also held to a monthly allowance, 300,000 unless its
- *   agreement sets another figure or leaves it unlimited, which counts
- *   something else:
- *   root fields answered without an error over the organization's current
- *   billing period, the MCP server's requests included, so an operation asking two root
+ *   earlier and the client's IP address has had too many unknown publishable
+ *   keys refused within the minute, 60, a key refused again within seconds
+ *   counted once. A key resolved moments earlier is never refused that way, and
+ *   that 429, answered before any limit is weighed, carries no rate-limit
+ *   fields, nor does the 429 of a request from Mountaya's web application whose
+ *   session cannot be checked yet, described below. Every 429 carries
+ *   `Retry-After`, the whole seconds until the limit lifts, rounded up so it is
+ *   at least 1: the seconds left in the minute for the per-minute limit, and the
+ *   seconds until the organization's next billing period begins for a spent
+ *   allowance, until which every request of the organization's own clients is
+ *   refused. Every key of the organization draws on the same per-minute limit,
+ *   60 a minute unless the organization's agreement sets another figure, and it
+ *   counts HTTP requests: one request is one unit however many root fields it
+ *   asks, and a request carries at most four. The organization is also held to a
+ *   monthly allowance, 300,000 unless its agreement sets another figure or
+ *   leaves it unlimited, which counts something else: root fields answered
+ *   without an error over the organization's current billing period, the MCP
+ *   server's requests included, so an operation asking two root
  *   fields counts two once both are answered, and a field refused counts
  *   nothing. The allowance is checked before the per-minute limit, so a request
  *   it refuses is not counted against that limit; the per-minute limit counts a
@@ -6569,7 +6552,7 @@ export type QueryTerrainProfileArgs = {
  * per-minute limit, counted in requests, and "month" for the monthly allowance
  * unless the agreement leaves it unlimited, counted in root fields answered
  * without an error; for a session token minted for studio-embedded, "member" for the bound
- * of the member it names, or "address" for a token naming nobody, and
+ * of the member it names, or "address" for a token minted without `user_id`, and
  * "studio-embedded" for the bound of the organization's Embedded Studios. The
  * Tile API sends the same fields with names of its own beside these, "share"
  * among them, the bound every share link of one organization shares; a client
@@ -6587,9 +6570,9 @@ export type QueryTerrainProfileArgs = {
  * Mountaya's own surfaces: a request made with a session token minted for
  * studio-embedded, which every Embedded Studio runs on, the editor and its
  * read-only viewer alike, is held to 300 requests a minute per member the token
- * names, or per calling address for a token naming nobody, an IPv6 address
- * counted by its /64 prefix, and then to 3,000 a minute per organization across
- * every such token of its keys; the first bound refuses before the second
+ * names, or per client IP address for a token minted without `user_id`, an IPv6
+ * address counted by its /64 prefix, and then to 3,000 a minute per organization
+ * across every such token of its keys; the first bound refuses before the second
  * counts. A request from Mountaya's web application is held to 300 a minute per
  * person signed in to it, a bound that carries no rate-limit fields, a 429 of it
  * included. Past a bound, the request is a 429 with Retry-After.
@@ -6702,10 +6685,10 @@ export type QueryTerrainProfileArgs = {
  * 1. 405 METHOD_NOT_ALLOWED: any method but POST, before the credential is read.
  *    Send a POST.
  * 2. 429 TOO_MANY_REQUESTS, with Retry-After, for a key not resolved moments
- *    earlier when the calling address has had too many unknown publishable keys
- *    refused within the minute; then 401 UNAUTHORIZED: no publishable key, a
- *    secret key sent in its place, or a key that is unknown or revoked. Send the
- *    organization's publishable key.
+ *    earlier when the client's IP address has had too many unknown publishable
+ *    keys refused within the minute; then 401 UNAUTHORIZED: no publishable key,
+ *    a secret key sent in its place, or a key that is unknown or revoked. Send
+ *    the organization's publishable key.
  * 3. 401 UNAUTHORIZED: the key's organization has been canceled. Nothing about
  *    the request clears it.
  * 4. 403 FORBIDDEN: the request's Origin, or failing that its Referer, names a
@@ -6725,12 +6708,13 @@ export type QueryTerrainProfileArgs = {
  * 9. 429 TOO_MANY_REQUESTS, each with Retry-After: for the organization's own
  *    clients, first a spent monthly allowance, then the per-minute limit; for a
  *    session token minted for studio-embedded, the bound of its member, or of
- *    its calling address for a token naming nobody, then its organization's.
- *    Wait as long as it says.
+ *    its client IP address for a token minted without `user_id`, then its
+ *    organization's. Wait as long as it says.
  * 10. 413 PAYLOAD_TOO_LARGE: a body over 32 MiB. Send a smaller one.
  * 11. 400 BAD_REQUEST: a request asking to upgrade its connection, a body not
- *     sent as application/json, or one that does not decode as a JSON object.
- *     Send the operation as a JSON object.
+ *     sent as application/json, or one that does not decode as a JSON object: a
+ *     member named twice and text that is not valid UTF-8, a lone surrogate
+ *     escape included, among it. Send the operation as one JSON object.
  * 12. The GraphQL protocol, as described above: the persisted query
  *     (PERSISTED_QUERY_NOT_FOUND, or BAD_REQUEST in a 200 response), then the
  *     document (GRAPHQL_PARSE_FAILED, GRAPHQL_VALIDATION_FAILED), then the

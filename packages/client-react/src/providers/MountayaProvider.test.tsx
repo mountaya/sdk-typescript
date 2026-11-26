@@ -188,9 +188,9 @@ describe("the session's user", () => {
     expect(headers.has("X-User-Id")).toBe(false);
   });
 
-  it("refuses a write locally while the session names no user", async () => {
-    // A token minted for nobody reaches the reads that act as nobody, and the API refuses every
-    // write that acts as a member under it, so the client refuses it before it is sent.
+  it("refuses a write locally while the session is minted without user_id", async () => {
+    // A token minted without `user_id` reaches the reads that act as nobody, and the API refuses
+    // every write that acts as a member under it, so the client refuses it before it is sent.
     const session = sessionFor();
     session.mint("sess_nobody", null);
     const value = new Mountaya({
@@ -286,7 +286,7 @@ describe("the credential scope beneath the provider", () => {
 
   it("follows a session token source without a render from above, and hands its settling down", () => {
     // The tree moves with the session whether or not the component holding the provider renders
-    // again. A first token that names nobody the client is told of settles the scope without
+    // again. A first token that does not tell the client whom it names settles the scope without
     // moving it, and the components beneath still render again, since their reads were held for it.
     let snapshot: { isLoading: boolean; token: string | undefined; userId?: string | undefined } = {
       isLoading: true,

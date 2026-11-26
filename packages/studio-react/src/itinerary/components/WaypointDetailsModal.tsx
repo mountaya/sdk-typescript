@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
 
-import type { ItineraryWaypoint } from "@mountaya/elements/data";
 import {
   resolveWaypointName,
   selectWaypointDetails,
@@ -11,17 +10,16 @@ import {
 import { useUiStore } from "../../headless/hooks/useUiStore.js";
 import { useWaypointDetailsDialog } from "../../headless/hooks/useWaypointDetailsDialog.js";
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
-import { AppModal } from "../../modals/components/AppModal.js";
 import { useOpenItineraryEditable } from "../hooks/useOpenItineraryEditable.js";
 import { useItineraryView } from "../providers/ItineraryViewProvider.js";
-import { WaypointPreviewCard } from "./WaypointPreviewCard.js";
+import { WaypointDetailsView } from "./WaypointDetailsView.js";
 
 /**
  * LazyWaypointWorkbench is the full-screen editor, code-split behind the grant that opens it.
  *
  * The two halves of this dialog have very different weights and very different audiences. The
- * card is a handful of rows; the editor brings a colour wheel, an icon grid, a grid of service
- * tiles, a date field and a live preview of the card itself, and an embed visitor or a
+ * reader's is a few lists of facts; the editor brings a colour wheel, an icon grid, a grid of
+ * service tiles, a date field and a live summary of the waypoint, and an embed visitor or a
  * share-link recipient, who is most of the traffic a published itinerary sees, can never open
  * it. Splitting here is what keeps that reader from downloading a form the capability set
  * already refuses them.
@@ -38,55 +36,12 @@ const SECTIONS = [
   "actions",
   "amenities",
   "amenityGroups",
+  "editor",
+  "placeEditor",
   "segments",
   "waypointDetails",
   "waypointEditor",
 ] as const;
-
-/**
- * WaypointDetailsViewProps carry the place being read and the name it resolves to.
- *
- * `name` arrives RESOLVED (a nameless waypoint reads its icon's word and an occurrence among its
- * siblings), because the resolution needs the place's POSITION among its siblings, which only the
- * mount site holds.
- */
-interface WaypointDetailsViewProps {
-  readonly name: string;
-  readonly onClose: () => void;
-  readonly waypoint: ItineraryWaypoint;
-}
-
-/**
- * WaypointDetailsView is the dialog for somebody who cannot change the place: the published
- * `<WaypointCard>` (through {@link WaypointPreviewCard}), and one way out.
- *
- * A separate dialog rather than the editor with every input disabled. A greyed-out form answers
- * "what may I not do"; a viewer clicking a marker is asking "what is this place", and the two are
- * not the same screen.
- *
- * **The card is the place, and the dialog only frames it.** The dialog is named by the place, so
- * a reader moving by name meets what they clicked, and its title is drawn for assistive
- * technology alone: the card's heading already shows the name, beside the place's own mark in the
- * place's own colour and the line beneath it. It is the element the author's preview draws, so
- * what an author approves is what a visitor sees.
- */
-const WaypointDetailsView = ({ name, onClose, waypoint }: WaypointDetailsViewProps) => {
-  const words = useStudioScopedStrings(SECTIONS);
-
-  return (
-    <AppModal
-      closeLabel={words.actions.close}
-      description={null}
-      onClose={onClose}
-      opened
-      size="lg"
-      title={name}
-      titleHidden
-    >
-      <WaypointPreviewCard name={name} waypoint={waypoint} />
-    </AppModal>
-  );
-};
 
 /**
  * WaypointDetailsModal is the studio's one waypoint dialog, mounted once at the studio root.
@@ -107,9 +62,11 @@ const WaypointDetailsView = ({ name, onClose, waypoint }: WaypointDetailsViewPro
  * Which HALF renders is decided by the capability set and the itinerary's scope, not by a prop: a
  * surface granting `editor` gets the full-screen editor, and the embed and share viewers (which
  * grant neither), like an itinerary whose organization's agreement does not include Map Studio,
- * get the read-only card in a centred dialog. The asymmetry is deliberate. Writing a place down is a job
+ * get the read-only dialog, centred. The asymmetry is deliberate. Writing a place down is a job
  * with several sections to it and deserves the screen; reading one is a glance, and a full-screen
- * takeover for a glance is a surface a reader has to escape from.
+ * takeover for a glance is a surface a reader has to escape from. The two share one arrangement
+ * all the same, the sections down one side and the open one beside them, so the half a member
+ * meets on an itinerary they may edit and the half they meet on one they may not read alike.
  */
 export const WaypointDetailsModal = () => {
   const target = useUiStore(selectWaypointDetails);

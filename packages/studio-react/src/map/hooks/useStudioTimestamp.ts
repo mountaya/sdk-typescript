@@ -97,7 +97,10 @@ export const useStudioTimestamp = (client: MapClient | null): void => {
     }
 
     // One instant for the tiles and the light, so they show the same moment.
-    const instant = overlayInstant(overlayTimestamp, clock.now());
+    const instant = overlayInstant(
+      overlayTimestamp === null ? null : new Date(overlayTimestamp),
+      clock.now(),
+    );
     if (instant === null) {
       return;
     }
@@ -107,7 +110,11 @@ export const useStudioTimestamp = (client: MapClient | null): void => {
     }
 
     const stamped = stampedRef.current.urls;
-    for (const source of timestampedSources(layers, activeOverlay, instant, overlaysEntitled)) {
+    for (const source of timestampedSources(
+      layers,
+      overlaysEntitled ? activeOverlay : null,
+      instant,
+    )) {
       const urls = source.tiles.join("\n");
       if (stamped.get(source.sourceId) !== urls) {
         stamped.set(source.sourceId, urls);

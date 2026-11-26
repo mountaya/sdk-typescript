@@ -3,7 +3,6 @@ import {
   type ErrorEvent,
   type ExpressionSpecification,
   LngLat,
-  LngLatBounds,
   type MapGeoJSONFeature,
   type Map as MapLibreMap,
   type MapMouseEvent,
@@ -13,10 +12,22 @@ import {
 
 import type { TileSchema } from "@mountaya/client";
 
+import type { BoundsCamera } from "../../camera/rules/fit.js";
 import { containerExtension } from "../../camera/rules/presets.js";
-import { type MapEventEngine, mapEventEngineOf } from "../../compose/engines/events.js";
+import {
+  isToldToNobody,
+  type MapEventEngine,
+  mapEventEngineOf,
+} from "../../compose/engines/events.js";
 import type { MountayaMap } from "../../compose/engines/mountayaMap.js";
-import { accessRefusalStatus } from "../../compose/rules/accessRefusal.js";
+import { accessRefusalSource, accessRefusalStatus } from "../../compose/rules/accessRefusal.js";
+import {
+  type AccessAnswer,
+  accessStandingAfter,
+  type StandingRefusals,
+} from "../../compose/rules/accessStanding.js";
+import { fitCameraOn } from "../../compose/rules/fitCamera.js";
+import { MARKER_SPRITE_PX } from "../../compose/rules/markerSprite.js";
 import { readBoxLock } from "../../compose/rules/panLock.js";
 import type { CameraPose, Overlay } from "../../compose/rules/types.js";
 import { MAP_ZOOM_DEFAULT_CEILING, MAP_ZOOM_FLOOR } from "../../compose/rules/viewOptions.js";
@@ -37,7 +48,7 @@ import type {
 import type { LayerPlacement } from "../../editing/rules/placement.js";
 import { isGeoJsonSource } from "../../editing/rules/sources.js";
 import { errorFrom, MountayaElementsError } from "../../errors/rules/errors.js";
-import { normalizeBoundingBox } from "../../geo/rules/camera.js";
+import { accuracyBounds, LOCATE_MAX_ZOOM, normalizeBoundingBox } from "../../geo/rules/camera.js";
 import { geometriesEqual } from "../../geo/rules/geometry.js";
 import { wrapLongitudePastRange } from "../../geo/rules/longitude.js";
 import { groundMetersPerPixel } from "../../geo/rules/webMercator.js";
@@ -93,7 +104,7 @@ import type {
   ZoneDraft,
   ZoneEditOptions,
 } from "../rules/contract.js";
-import { MARKER_SPRITE_PX, prebakeMarkerIcons, refuseUndrawableProvider } from "../rules/icons.js";
+import { prebakeMarkerIcons, refuseUndrawableProvider } from "../rules/icons.js";
 import {
   buildMiniBearingMarkerElement,
   buildProfileMarkerElement,
@@ -402,16 +413,6 @@ const pinsEqual = (a: Position | null, b: Position | null): boolean =>
   a === null || b === null ? a === null && b === null : coordsEqual(a, b);
 
 /**
- * refusedSourceOf reads the id of the source a failure came from, or `null` when it names none.
- *
- * MapLibre stamps `sourceId` on every event a source raises, a failed tile and a failed source
- * description alike, and declares it on none of them: its `ErrorEvent` type holds the error
- * alone. A style and a sprite are requested by no source, so their failures carry no id.
- */
-const refusedSourceOf = (event: ErrorEvent): string | null =>
-  "sourceId" in event && typeof event.sourceId === "string" ? event.sourceId : null;
-
-/**
  * HoverSubscription is one `onFeatureHover` caller: the layers it reads, which of their features
  * it answers, the callbacks it fires, and whether the last hit-test found a feature it answers,
  * which is what makes the next miss a leave.
@@ -560,7 +561,7 @@ export const bindEditEngines = (
  * declare const map: MountayaMap;
  *
  * const client = new MapLibreViewClient(map, {
- *   video: new VideoRunEngine(map.raw, map.events),
+ *   video: new VideoRunEngine(map.raw, map.events, () => map.loadOrganization()),
  * });
  * ```
  */
@@ -835,10 +836,11 @@ export class MapLibreViewClient implements MapClient {
   // rather than on a subscription, so a pointer cursor outlives the subscription that asked
   // for it and the next hit-test off every feature still puts the base cursor back.
   private hoverPointer = false;
-  // The sources whose latest answer is a refusal of access, and `null` for a refusal that
-  // names no source. Kept by the client from its construction, subscribed to or not, so the
-  // standing answer is there for a host that is handed the client after a refusal landed.
-  private readonly refusedSources = new Set<string | null>();
+  // The refusals of access that stand, by the source each came from and `null` for a refusal
+  // that names no source (accessStandingAfter). Kept by the client from its construction,
+  // subscribed to or not, so the standing answer is there for a host that is handed the client
+  // after a refusal landed.
+  private refusedSources: StandingRefusals = new Set();
   // The subscribers told when the last standing refusal ends.
   private readonly tilesAccessRestoredSubscribers = new Set<() => void>();
   // Detaches each `pointerleave` listener a caller has on the canvas, one function a listener.
@@ -1746,34 +1748,13 @@ export class MapLibreViewClient implements MapClient {
     maxZoom?: number,
     animate?: boolean,
   ): void {
-    // Forward the optional padding + zoom ceiling to MapLibre's own fit-bounds
-    // options (padding is a number for all sides, or a per-edge object; maxZoom caps
-    // how far a short route may zoom in). Build the options object with only the keys
-    // that are defined, and omit it entirely when nothing is asked for so the
-    // renderer's default framing is unchanged.
-    const options: {
-      animate?: boolean | undefined;
-      maxZoom?: number | undefined;
-      padding?: FitBoundsPadding | undefined;
-    } = {};
-    if (padding !== undefined) {
-      options.padding = padding;
+    // Flown as MapLibre flies its own fit. `animate: false` is the embed's cold-load framing
+    // under its cover: the camera lands with no flight, so the first painted frame is already the
+    // route, and every other call keeps the flight.
+    const camera = this.fitCamera(bounds, padding, maxZoom, this.map.getMinZoom());
+    if (camera !== null) {
+      this.map.flyTo(animate === false ? { ...camera, animate } : camera);
     }
-
-    if (maxZoom !== undefined) {
-      options.maxZoom = maxZoom;
-    }
-
-    // Pin animate only when the caller explicitly wants the instant jump (the embed's
-    // cold-load framing under its cover): animate:false makes MapLibre apply the camera
-    // with no pan, so the first painted frame is already the route. An undefined/true
-    // animate leaves the renderer's animated ease untouched, so every existing caller
-    // (the in-app open-itinerary fit, the search seam) is unaffected.
-    if (animate === false) {
-      options.animate = false;
-    }
-
-    this.map.fitBounds(bounds, Object.keys(options).length > 0 ? options : undefined);
   }
 
   cameraForBounds(
@@ -1781,35 +1762,33 @@ export class MapLibreViewClient implements MapClient {
     padding?: FitBoundsPadding,
     maxZoom?: number,
   ): MapViewport | null {
-    // Mirror fitBounds' option assembly so the resolved camera matches the framing a
-    // fitBounds with the same padding + ceiling would land on: the embed reads the
-    // resulting zoom to relax its pan-floor without moving the map. Omit the options
-    // object entirely when neither is asked for, exactly as fitBounds does.
-    const options: { maxZoom?: number | undefined; padding?: FitBoundsPadding | undefined } = {};
-    if (padding !== undefined) {
-      options.padding = padding;
-    }
+    // Held under the window's ceiling and not by its floor: the embed lowers its floor to the
+    // zoom this answers, and a fit of the same box then lands on this camera.
+    const camera = this.fitCamera(bounds, padding, maxZoom, MAP_ZOOM_FLOOR);
 
-    if (maxZoom !== undefined) {
-      options.maxZoom = maxZoom;
-    }
+    return camera === null ? null : { center: camera.center, zoom: camera.zoom };
+  }
 
-    const camera = this.map.cameraForBounds(
-      bounds,
-      Object.keys(options).length > 0 ? options : undefined,
+  /**
+   * fitCamera answers the camera the contract's fit computes for a box on this map, held under its
+   * zoom window's ceiling and the fit's, and down to the floor named.
+   *
+   * The box is read by its corners, as MapLibre reads one: a west edge east of the east one
+   * crosses the antimeridian, which is how a caller writes such a box to the client.
+   */
+  private fitCamera(
+    bounds: BoundingBox,
+    padding: FitBoundsPadding | undefined,
+    maxZoom: number | undefined,
+    floor: number,
+  ): BoundsCamera | null {
+    const [west, south, east, north] = bounds;
+
+    return fitCameraOn(
+      this.map,
+      normalizeBoundingBox([west, south, west > east ? east + DEGREES_PER_TURN : east, north]),
+      { maxZoom, padding, window: { max: this.map.getMaxZoom(), min: floor } },
     );
-    // The renderer resolves no camera for a degenerate or off-projection box, and even a
-    // resolved result types center/zoom as optional; treat any missing channel as "no
-    // camera" so the caller falls back to its unrelaxed default rather than a bogus zoom.
-    if (!camera || camera.center === undefined || camera.zoom === undefined) {
-      return null;
-    }
-
-    // Normalize the renderer's LngLatLike center to a plain [lng, lat] pair so no SDK
-    // type leaks through the client surface.
-    const center = LngLat.convert(camera.center);
-
-    return { center: [center.lng, center.lat], zoom: camera.zoom };
   }
 
   hadInitialViewHash(): boolean {
@@ -1919,7 +1898,6 @@ export class MapLibreViewClient implements MapClient {
        * @default false
        */
       warmed?: boolean | undefined;
-      watermark?: boolean | undefined;
     },
   ): Promise<VideoRecordingResult> {
     // No recorder wired: the run could not start, which nobody cancelled. The result keeps
@@ -1968,12 +1946,12 @@ export class MapLibreViewClient implements MapClient {
       return { ok: false, reason: "unavailable" };
     }
 
-    // Frame the accuracy circle so the camera both pans AND zooms to a level that matches the
-    // fix precision (a coarse fix zooms out, a precise one in), capping the zoom so a pinpoint
-    // fix does not slam to the maximum. The bounds are built from the centre plus the accuracy
-    // radius in meters: a plain flyTo({ center }) would pan without ever changing the zoom.
-    const center = new LngLat(fix.position[0], fix.position[1]);
-    this.map.fitBounds(LngLatBounds.fromLngLat(center, fix.accuracyMeters), { maxZoom: 16 });
+    // Frame the box the accuracy spans so the camera both pans AND zooms to a level that matches
+    // the fix precision (a coarse fix zooms out, a precise one in), capping the zoom so a pinpoint
+    // fix does not slam to the maximum: a plain flyTo({ center }) would pan without ever changing
+    // the zoom. The box and the fit are the map's own, so the client and the map frame one fix
+    // alike.
+    this.fitBounds(accuracyBounds(fix.position, fix.accuracyMeters), undefined, LOCATE_MAX_ZOOM);
 
     return { ok: true };
   }
@@ -2380,12 +2358,19 @@ export class MapLibreViewClient implements MapClient {
         return;
       }
 
+      // The browser's count of the clicks made in a row on this spot, so a caller tells the
+      // second click of a double-click from a click of its own. A click that counts none (one a
+      // keyboard or a script made) reports no count.
+      const clicks = event.originalEvent?.detail;
+      const clicked =
+        typeof clicks === "number" && clicks > 0 ? { ...hit, clickCount: clicks } : hit;
+
       // Reported once the click has been dispatched to every listener, for the reason
       // onContextMenu gives: an edit that turns the click into a vertex of its line marks it
       // from a listener attached after this one, and a click it took selects nothing.
       queueMicrotask(() => {
         if (subscribed && !this.events.disposed && !event.defaultPrevented) {
-          cb(hit);
+          cb(clicked);
         }
       });
     };
@@ -2796,8 +2781,9 @@ export class MapLibreViewClient implements MapClient {
       // not parse, a layer assertion, a dropped tile, a 404, a 5xx. A refusal of access is the
       // one among them that is product state, and it is read by the definition the map's own
       // `accessrequired` event reads, so the two never disagree about one request. A failure
-      // with no status, and a status that refuses nothing, leave the signal down.
-      if (accessRefusalStatus(event.error) !== null) {
+      // with no status, a status that refuses nothing, and a refusal the map tells nobody of,
+      // of a credential it has replaced since, leave the signal down.
+      if (accessRefusalStatus(event.error) !== null && !isToldToNobody(event.error)) {
         notifyListeners([cb]);
       }
     };
@@ -2830,12 +2816,13 @@ export class MapLibreViewClient implements MapClient {
    * It runs once, at construction, and its listeners are held by the event engine, so they
    * are attached before any subscriber's and are swept on dispose. A refusal is read by the
    * definition {@link MapLibreViewClient.onTilesAccessRequired} reads, so a failure that
-   * raises that signal is one that stands here.
+   * raises that signal is one that stands here, and a refusal the map tells nobody of stands
+   * for nothing.
    */
   private trackTilesAccess(): void {
     this.events.on("error", (event: ErrorEvent) => {
-      if (accessRefusalStatus(event.error) !== null) {
-        this.refusedSources.add(refusedSourceOf(event));
+      if (accessRefusalStatus(event.error) !== null && !isToldToNobody(event.error)) {
+        this.answerTilesAccess({ kind: "refused", source: accessRefusalSource(event) });
       }
     });
 
@@ -2843,13 +2830,13 @@ export class MapLibreViewClient implements MapClient {
       // This stream also carries a source's description and its visibility: a tile that loaded
       // is the one event among them that answers a refusal.
       if (event.tile !== undefined) {
-        this.settleTilesAccess(event.sourceId);
+        this.answerTilesAccess({ kind: "tile", source: event.sourceId });
       }
     });
 
     // A style and a sprite are requested once per style, so the next style to load is what
     // answers a refusal of either.
-    this.events.on("style.load", () => this.settleTilesAccess(null));
+    this.events.on("style.load", () => this.answerTilesAccess({ kind: "style" }));
   }
 
   /**
@@ -2894,23 +2881,20 @@ export class MapLibreViewClient implements MapClient {
   }
 
   /**
-   * settleTilesAccess ends the refusal that was just answered, and with it the refusal of
-   * every source that left the style, which can never load a tile again. It tells the
-   * restored subscribers when that leaves none standing, and does nothing on a map nothing
-   * has refused.
+   * answerTilesAccess moves the refusals that stand by what the map heard
+   * ({@link accessStandingAfter}): a refusal stands, and an answer ends the refusal it answers and
+   * that of every source that left the style, which can never load a tile again. It tells the
+   * restored subscribers when that leaves none standing.
    */
-  private settleTilesAccess(answered: string | null): void {
-    if (this.refusedSources.size === 0) {
-      return;
-    }
+  private answerTilesAccess(answer: AccessAnswer): void {
+    const { restored, standing } = accessStandingAfter(
+      this.refusedSources,
+      answer,
+      (id) => this.map.getSource(id) !== undefined,
+    );
+    this.refusedSources = standing;
 
-    for (const id of [...this.refusedSources]) {
-      if (id === answered || (id !== null && this.map.getSource(id) === undefined)) {
-        this.refusedSources.delete(id);
-      }
-    }
-
-    if (this.refusedSources.size === 0) {
+    if (restored) {
       // Copied before anyone is told, so a subscription made while the others are told hears
       // nothing of this one. One ended by a subscriber told before it hears nothing either.
       notifyListeners(
@@ -4065,7 +4049,7 @@ export class MapLibreViewClient implements MapClient {
     release(() => this.overlay.dispose());
     // The streams that would answer a standing refusal went with the sweep above, so it is
     // forgotten with them, and nobody is left to tell.
-    this.refusedSources.clear();
+    this.refusedSources = new Set();
     this.tilesAccessRestoredSubscribers.clear();
     release(() => this.profileMarker?.remove());
     this.profileMarker = null;

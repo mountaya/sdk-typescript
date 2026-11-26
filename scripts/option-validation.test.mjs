@@ -38,9 +38,11 @@ import { EVERY_KIND, optionMembers, packageProgram } from "./lib/structureOption
  * One rule per member. `timeoutMs` is a whole number from 1 to 2 ** 31 - 1, the longest delay a
  * timer honours; `retry.maxRetries` is a whole number of 0 or more, with no upper bound;
  * `retry.baseDelayMs`, `retry.maxDelayMs` and `retry.maxWaitMs` are finite, from 0 to 2 ** 31 - 1,
- * fractions included; `onResponse` is a function; a `baseUrls` entry is `""`, a path starting with one `/` that the join does not resolve
- * to `//host`, or an `http:` or `https:` URL the join can parse, with no query, no fragment, no
- * whitespace at either end, and no username or password before its host. A walk's `pageSize` is a
+ * fractions included; `onResponse` is a function; a `baseUrls` entry is an `http:` or `https:` URL
+ * the join can parse, with no query, no fragment, no whitespace at either end, and no username or
+ * password before its host, or, where a page names an `http` or `https` origin, `""` or a path
+ * starting with one `/` that the join does not resolve to `//host`. This gate runs in Node, where
+ * no page names one, so a path is refused here. A walk's `pageSize` is a
  * whole number from 1 to 100, the ceiling the contract sets on a page, and its `maxPages` a whole
  * number of 1 or more, with no upper bound. The event-stream parser's `maxBufferChars` is a whole
  * number of 1 or more.
@@ -190,15 +192,13 @@ const BASE_URL_RULE = {
     // A base the join cannot parse: a port out of range, a scheme with no host.
     "https://api.example.com:99999",
     "http://",
-  ],
-  valid: [
+    // A path, read against the page's own origin, where no page names one: Node, where this runs.
     "",
     "/",
     "/api",
     "/gateway/../api",
-    "https://api.example.com",
-    "http://localhost:8080/v1/",
   ],
+  valid: ["https://api.example.com", "http://localhost:8080/v1/"],
 };
 
 /** The rule for an object an option nests in: its absence is the one case, and it is valid. */
@@ -825,7 +825,7 @@ const uncovered = (members, recipes = RECIPES) =>
 
 /**
  * How long a derivation may take. It builds a type-checked program over the client's source,
- * which takes well under a second alone, and `mountayaapp/platform`'s `make test` runs these
+ * which takes well under a second alone, and `mountaya/platform`'s `make test` runs these
  * suites concurrently with its own. The ceiling catches a hang, not a slow run under load.
  */
 const DERIVATION_TIMEOUT_MS = 60_000;

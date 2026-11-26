@@ -15,6 +15,9 @@ import {
   zonesInfiniteQueryOptions,
 } from "./studioQueryOptions.js";
 
+// A member the record's type marks required and nullable, which this fixture leaves out, reads
+// null as the answer is decoded, so a record is matched by the members it states.
+
 const PUBLISHABLE_KEY = "pk_test_0123456789abcdef";
 
 const queryClient = (): QueryClient =>
@@ -247,7 +250,7 @@ describe("what a read sends", () => {
       const answer = { read_by: name };
       const { client, requested } = answeredBy(answer);
 
-      await expect(build(client, RESOURCE_ID).queryFn({})).resolves.toEqual({ data: answer });
+      await expect(build(client, RESOURCE_ID).queryFn({})).resolves.toMatchObject({ data: answer });
 
       expect(requested().href).toBe(addresses[name]);
     },
@@ -416,7 +419,7 @@ describe("a listing, read a page at a time", () => {
         first: { next: "c2", rows: [{ id: "a" }] },
       });
 
-      await expect(walkOf(client)).resolves.toEqual([{ id: "a" }, { id: "b" }]);
+      await expect(walkOf(client)).resolves.toMatchObject([{ id: "a" }, { id: "b" }]);
       expect(requested().map((url) => url.pathname)).toEqual([path, path]);
       expect(requested()[0]?.searchParams.has("cursor")).toBe(false);
       expect(requested()[1]?.searchParams.get("cursor")).toBe("c2");

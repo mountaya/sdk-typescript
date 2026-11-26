@@ -5,7 +5,7 @@
   "description": "A Next.js application before the SDK is installed, as the framework's scaffold leaves it.",
   "type": "module",
   "dependencies": {
-    "next": "16.4.2",
+    "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

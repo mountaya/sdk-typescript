@@ -1,18 +1,9 @@
 import { useEffect, useState } from "react";
 
 import type { MountayaMap } from "@mountaya/elements";
+import { hoveredItinerary } from "@mountaya/elements/layers";
 
 import { useMountayaMap } from "../headless/providers/MountayaElementsProvider.js";
-
-/**
- * The properties a drawn itinerary carries the ids on.
- *
- * Read from the feature's PROPERTIES rather than from its `id`, because the vector tiles leave
- * the feature id unset: a reader that took `feature.id` finds `undefined` on every hit and
- * reports that nothing is under the cursor, forever, with nothing to blame.
- */
-const SEGMENT_PROPERTY = "segment_id";
-const WAYPOINT_PROPERTY = "waypoint_id";
 
 /** What the pointer is over, on the map. */
 export interface MapFeatureHover {
@@ -23,13 +14,6 @@ export interface MapFeatureHover {
 }
 
 const nothingHovered: MapFeatureHover = { segmentId: null, waypointId: null };
-
-/** idOn reads one string property off a feature, or `null` where it carries none. */
-const idOn = (feature: GeoJSON.Feature, property: string): string | null => {
-  const value = feature.properties?.[property];
-
-  return typeof value === "string" && value !== "" ? value : null;
-};
 
 /**
  * useMapFeatureHover reports what the pointer is over on the map, if there is a map.
@@ -68,15 +52,9 @@ export const useMapFeatureHover = (enabled = true): MapFeatureHover => {
     }
 
     const unsubscribe = map.on("featurehover", ({ features }) => {
-      let segmentId: string | null = null;
-      let waypointId: string | null = null;
-
-      // First match wins per kind. The features arrive topmost-first, and a hit that crosses a
-      // waypoint standing on its own leg is one answer to two questions, not two answers.
-      for (const feature of features) {
-        segmentId ??= idOn(feature, SEGMENT_PROPERTY);
-        waypointId ??= idOn(feature, WAYPOINT_PROPERTY);
-      }
+      // The first leg and the first place the features name, topmost first, read off their
+      // properties and never their ids, which the itinerary's tiles leave unset.
+      const { segmentId, waypointId } = hoveredItinerary(features);
 
       setHeld((current) =>
         current.map === map &&

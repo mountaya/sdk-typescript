@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 
 import { geoRunners } from "./lib/conformanceGeo.mjs";
@@ -11,11 +13,13 @@ import { studioEngineRunners } from "./lib/conformanceStudioEngines.mjs";
 import { studioMapRunners } from "./lib/conformanceStudioMap.mjs";
 import { studioRuleRunners } from "./lib/conformanceStudioRules.mjs";
 import { transportRunners } from "./lib/conformanceTransport.mjs";
+import { publishedLookup, verifiedNames } from "./lib/publishedNames.mjs";
+import { SCHEMAS_VARIABLE, schemasCheckout } from "./lib/schemasCheckout.mjs";
 
 /**
  * Every capability the contract declares, run against this SDK's own implementation.
  *
- * `mountayaapp/schemas` carries a `sdk/` tree beside the bundles: `SPEC.md` states the
+ * `mountaya/schemas` carries a `sdk/` tree beside the bundles: `SPEC.md` states the
  * behaviour every Mountaya SDK must reproduce identically, `registry.yaml` names each
  * capability, and `fixtures/**.json` holds golden inputs and their exact outputs. This file is
  * the half of the coverage pair that cannot live in `schemas`: that repository cannot see
@@ -66,7 +70,12 @@ const repositoryRoot = () => {
   }
 };
 
-const SDK = join(repositoryRoot(), "..", "schemas", "sdk");
+/**
+ * The contract checkout the fixtures are read from: `../schemas`, or the one `MOUNTAYA_SCHEMAS_DIR`
+ * names ({@link schemasCheckout}).
+ */
+const CHECKOUT = schemasCheckout(repositoryRoot());
+const SDK = join(CHECKOUT.directory, "sdk");
 const REGISTRY = join(SDK, "registry.yaml");
 
 /**
@@ -76,7 +85,8 @@ const REGISTRY = join(SDK, "registry.yaml");
  * makes about the same checkout: this repository clones on its own as a public one, and a
  * contributor fixing a hook has no reason to have the contract beside it. `npm run ci` sets `CI`
  * and checks for the checkout before it starts, so under it an absence means the conformance
- * gate is not running at all.
+ * gate is not running at all. A checkout `MOUNTAYA_SCHEMAS_DIR` names is never absent by choice,
+ * so its absence fails wherever the run is.
  */
 const registry = existsSync(REGISTRY) ? parse(readFileSync(REGISTRY, "utf8")) : null;
 
@@ -297,6 +307,10 @@ test("the contract is beside this repository", () => {
   // execute. Tolerated locally, refused in CI, exactly as the SCHEMA_VERSION gate is.
   if (registry === null) {
     expect(
+      CHECKOUT.named,
+      `${SCHEMAS_VARIABLE} names ${CHECKOUT.directory}, which holds no sdk/registry.yaml`,
+    ).toBe(false);
+    expect(
       process.env.CI,
       "no sibling schemas checkout: clone it beside this repository, or the conformance gate never runs",
     ).not.toBe("true");
@@ -304,7 +318,7 @@ test("the contract is beside this repository", () => {
     return;
   }
 
-  expect(registry.version).toBe(9);
+  expect(registry.version).toBe(20);
   expect(registry.capabilities.length).toBeGreaterThan(0);
 });
 
@@ -588,6 +602,77 @@ const declaredCases = new Map();
 const passedCases = new Map();
 let startedCases = 0;
 
+/**
+ * The files the contract's `modelDigest` is taken over, each a path from the checkout's root, in
+ * the order the digest reads them (`SPEC.md` §11): the model every printer reads, and the
+ * elements' words, design tokens, glyph table and the notice the glyphs carry.
+ */
+const MODEL_DIGEST_INPUTS = [
+  "sdk/model.json",
+  "sdk/elements/words.json",
+  "sdk/elements/tokens.json",
+  "sdk/elements/glyphs.json",
+  "sdk/elements/NOTICE",
+];
+
+/**
+ * modelDigestOf answers the contract's `modelDigest` of the checkout at `root`: the lowercase
+ * hexadecimal SHA-256 of each input in order, written as its path, a line feed, its length in
+ * bytes in decimal digits, a line feed, and then its bytes as the checkout holds them
+ * (`SPEC.md` §11). The length frames each file, so no file's bytes read as the next one's
+ * path.
+ *
+ * It is computed here from the definition, never imported from the contract's own script: the
+ * report names the files this run read, and a definition a second implementation could not
+ * reproduce fails here before it fails in a language with no Node to borrow from.
+ */
+const modelDigestOf = (root) => {
+  const hash = createHash("sha256");
+
+  for (const path of MODEL_DIGEST_INPUTS) {
+    const bytes = readFileSync(join(root, ...path.split("/")));
+
+    hash.update(`${path}\n${bytes.length}\n`, "utf8");
+    hash.update(bytes);
+  }
+
+  return hash.digest("hex");
+};
+
+test("a report names the model it ran against by the contract's digest", () => {
+  const root = mkdtempSync(join(tmpdir(), "conformance-model-digest-"));
+
+  try {
+    // One file holds a character of two bytes, so the length that frames it is counted in bytes
+    // and not in characters, and one is empty, which is framed like any other.
+    const files = {
+      "sdk/elements/glyphs.json": "",
+      "sdk/elements/NOTICE": "notice\n",
+      "sdk/elements/tokens.json": "[]",
+      "sdk/elements/words.json": '{"é":1}',
+      "sdk/model.json": "{}",
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+
+    // The digest Python's hashlib gives the same tree, framed by the definition in the
+    // contract's order rather than the order the files were written in.
+    expect(modelDigestOf(root)).toBe(
+      "30b23f31cc22936818f4da6951cbafdddd9dc482ebe339aa3a5c5d1050f92b0f",
+    );
+
+    // Every input is read: one changed byte in the last of them is another digest.
+    writeFileSync(join(root, "sdk/elements/NOTICE"), "notice.");
+    expect(modelDigestOf(root)).not.toBe(
+      "30b23f31cc22936818f4da6951cbafdddd9dc482ebe339aa3a5c5d1050f92b0f",
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 /** The environment variable a run is asked for its report through. */
 const REPORT_VARIABLE = "CONFORMANCE_REPORT";
 
@@ -606,10 +691,18 @@ const REPORT_ASKED = "write";
  * A run that skipped a case writes nothing either, asked or not: under `-t` or `.only` the cases
  * left out never start, and their capabilities would read as failed.
  *
+ * Beside the capabilities it lists the names of each capability's TypeScript column that
+ * `published-names.test.mjs` holds to the entry points and finds declared ({@link verifiedNames}),
+ * so the contract reads what this SDK publishes as well as what it passes, and it names the model
+ * the run read by its `modelDigest` ({@link modelDigestOf}), which `check:sdk` in `schemas` holds
+ * to the files there.
+ *
  * `declared` and `passed` map a capability id to its case count, and `started` is the cases the
- * run started.
+ * run started. `published` answers the names verified and `digest` the model's digest, and each
+ * is called for a report alone: the first compiles every published entry point and the second
+ * reads the model, which a run that writes no report has no use for.
  */
-const reportOf = ({ asked, declared, passed, started, version }) => {
+const reportOf = ({ asked, declared, digest, passed, published, started, version }) => {
   const total = [...declared.values()].reduce((sum, count) => sum + count, 0);
 
   if (!asked || started < total) {
@@ -622,6 +715,8 @@ const reportOf = ({ asked, declared, passed, started, version }) => {
         .map(([id, count]) => [id, passed.get(id) === count ? "pass" : "fail"])
         .sort(([a], [b]) => a.localeCompare(b)),
     ),
+    modelDigest: digest(),
+    published: published(),
     registryVersion: version,
     sdk: "typescript",
   };
@@ -632,27 +727,72 @@ test("a run leaves its report only where it was asked for one and ran every case
     ["geo.units.convert", 2],
     ["geo.format.lnglat", 1],
   ]);
+  const published = vi.fn(() => ({ "geo.format.lnglat": ["formatLngLat"] }));
+  const digest = vi.fn(() => "0".repeat(64));
   const whole = {
     asked: true,
     declared,
+    digest,
     passed: new Map([["geo.units.convert", 2]]),
+    published,
     started: 3,
     version: 1,
   };
 
   expect(reportOf(whole)).toEqual({
     capabilities: { "geo.format.lnglat": "fail", "geo.units.convert": "pass" },
+    modelDigest: "0".repeat(64),
+    published: { "geo.format.lnglat": ["formatLngLat"] },
     registryVersion: 1,
     sdk: "typescript",
   });
+  expect(published).toHaveBeenCalledTimes(1);
+  expect(digest).toHaveBeenCalledTimes(1);
 
   // A whole run nobody asked a report of writes none: the root suite, and a copy of this tree
-  // run against a changed source.
+  // run against a changed source. Neither compiles the entry points for the names it would list.
   expect(reportOf({ ...whole, asked: false })).toBeNull();
 
   // A filtered run reports on none of the contract, asked or not.
   expect(reportOf({ ...whole, started: 2 })).toBeNull();
   expect(reportOf({ ...whole, asked: false, started: 2 })).toBeNull();
+  expect(published).toHaveBeenCalledTimes(1);
+  expect(digest).toHaveBeenCalledTimes(1);
+});
+
+test("a report lists each TypeScript column's names the gate verified, in the registry's order", () => {
+  const contract = {
+    capabilities: [
+      {
+        id: "map.second",
+        published: {
+          dart: ["MapEngine.b"],
+          typescript: ["MountayaMap.b", "Undeclared", "MountayaMap.a"],
+        },
+      },
+      { id: "geo.first", published: { dart: ["convert"], typescript: ["convert"] } },
+      { id: "geo.undeclared", published: { typescript: ["Undeclared"] } },
+      { id: "geo.empty", published: { typescript: [] } },
+      { id: "geo.scoped", published: { typescript: "scoped" } },
+      { id: "studio.rule" },
+    ],
+  };
+  const declares = (name) => name !== "Undeclared";
+
+  // By capability id, each list in the registry's order with the names the gate found declared,
+  // and an empty one where it found none. A column that is no list adds no entry, and neither does
+  // a capability with no published names.
+  expect(Object.entries(verifiedNames(contract, declares))).toEqual([
+    ["geo.empty", []],
+    ["geo.first", ["convert"]],
+    ["geo.undeclared", []],
+    ["map.second", ["MountayaMap.b", "MountayaMap.a"]],
+  ]);
+
+  // A registry from before the column per SDK names no TypeScript spelling, so a run verifies none.
+  expect(verifiedNames({ capabilities: [{ id: "geo.flat", published: ["A"] }] }, declares)).toEqual(
+    {},
+  );
 });
 
 /**
@@ -661,6 +801,12 @@ test("a run leaves its report only where it was asked for one and ran every case
  * which takes seconds on a busy machine; a case itself settles in milliseconds.
  */
 const CASE_TIMEOUT_MS = 30_000;
+
+/**
+ * How long writing the report may take: it compiles every published entry point from source for
+ * the names it lists, which is seconds alone and tens of seconds on a loaded machine.
+ */
+const REPORT_TIMEOUT_MS = 180_000;
 
 for (const entry of capabilities) {
   const body = fixture(entry.fixture);
@@ -718,7 +864,9 @@ afterAll(() => {
   const report = reportOf({
     asked: process.env[REPORT_VARIABLE] === REPORT_ASKED,
     declared: declaredCases,
+    digest: () => modelDigestOf(CHECKOUT.directory),
     passed: passedCases,
+    published: () => verifiedNames(registry, publishedLookup(repositoryRoot()).declares),
     started: startedCases,
     version: registry.version,
   });
@@ -729,4 +877,4 @@ afterAll(() => {
 
   mkdirSync(reports, { recursive: true });
   writeFileSync(join(reports, "typescript.json"), `${JSON.stringify(report, null, 2)}\n`);
-});
+}, REPORT_TIMEOUT_MS);

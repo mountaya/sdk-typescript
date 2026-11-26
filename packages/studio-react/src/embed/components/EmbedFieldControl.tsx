@@ -1,5 +1,5 @@
 import { CloseButton, ColorInput, Input, Switch, Tooltip } from "@mantine/core";
-import { memo } from "react";
+import { memo, useId } from "react";
 
 import type { UnitLength } from "@mountaya/elements/units";
 import {
@@ -249,6 +249,8 @@ const EmbedFieldControlBase = ({
   // compiles to `any` and renders `undefined`, which reads as a control with no label
   // rather than as a missing translation.
   const label = fieldCopy(words.embed.fields, field.param);
+  // The id of the label a group of cards is named by, where the field draws one.
+  const labelId = useId();
 
   if (field.kind === "boolean") {
     // A boolean the organization locked off for embeds renders disabled and forced off (the
@@ -328,14 +330,16 @@ const EmbedFieldControlBase = ({
     }
 
     // The unit preferences reuse the Preferences panel's UnitPickerGrid; the grid
-    // carries no label of its own, so an Input.Wrapper supplies the field label.
+    // carries no label of its own, so an Input.Wrapper supplies the field label, which names
+    // the group of cards for a reader who hears them one at a time.
     // onChange hands back the raw value, narrowed to the field's unit union on patch.
     if (isUnitPickerKey(field.key)) {
       const picker = unitPickerFields[field.key];
 
       return (
-        <Input.Wrapper label={label}>
+        <Input.Wrapper label={label} labelProps={{ id: labelId }}>
           <UnitPickerGrid
+            aria-labelledby={labelId}
             kindSlug={picker.kindSlug}
             onChange={(value) => onPatch({ [field.key]: value })}
             options={picker.options(units, config.preferredUnitLength)}

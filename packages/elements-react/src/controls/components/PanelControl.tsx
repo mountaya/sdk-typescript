@@ -1,11 +1,72 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useId, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
+import { panelLayout } from "@mountaya/elements/style";
+
+import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
+import { PanelTitleScope } from "../../panels/providers/panelTitle.js";
 import { ControlButton } from "../../primitives/components/ControlButton.js";
 import { ControlTooltip } from "../../primitives/components/ControlTooltip.js";
 import { cx } from "../../primitives/rules/cx.js";
 import { isEmptySlot } from "../../primitives/rules/emptySlot.js";
-import type { ElementStyle } from "../../rules/elementStyle.js";
+import { type ElementStyle, elementStyle } from "../../rules/elementStyle.js";
 import { ElementTokenScope, useMountayaTokenStyle } from "../../theme/providers/tokenScope.js";
+
+/** The gap a stack keeps from the map's edges where its tokens state none, in pixels. */
+const DEFAULT_EDGE_INSET = 16;
+
+/** The gap between a control and the panel it opens beside it, in pixels. */
+const PANEL_GAP = 8;
+
+/** How a panel its control opens is laid out over the map, in pixels. */
+interface PanelRoom {
+  /** The greatest height the panel grows to before its rows scroll. */
+  readonly maxHeight: number;
+  /** A layer card's picture height. */
+  readonly pictureHeight: number;
+  /** The width the panel fills on a narrow map, or `null` where it rests at its own. */
+  readonly fill: number | null;
+}
+
+/**
+ * The room the map leaves a panel its control opens, as the embed lays out its own
+ * (`geo.panels.layout`): its height capped at the map's less the panel's top inset, and on a
+ * narrow map the width its corner leaves. A panel opening upward, from a stack in a bottom corner,
+ * grows to the map's top edge instead, less the inset the stack keeps from it.
+ */
+const roomBeside = (anchor: HTMLElement, frame: HTMLElement): PanelRoom => {
+  const inset = Number.parseFloat(getComputedStyle(anchor).getPropertyValue("--mtya-edge-inset"));
+  const edge = Number.isFinite(inset) ? inset : DEFAULT_EDGE_INSET;
+  const corner = anchor.closest(".mtya-controls")?.getAttribute("data-position") ?? "top-right";
+  const control = anchor.getBoundingClientRect();
+  const map = frame.getBoundingClientRect();
+  const layout = panelLayout({
+    mapHeight: map.bottom - map.top,
+    mapWidth: map.right - map.left,
+    topInset: control.top - map.top,
+  });
+  const maxHeight = corner.startsWith("bottom")
+    ? Math.max(0, Math.floor(control.bottom - map.top - edge))
+    : Math.floor(layout.maxHeight);
+  // The width beside the control, on the side the panel opens toward, less the gap and the inset.
+  const beside = corner.endsWith("left")
+    ? map.right - control.right - PANEL_GAP - edge
+    : control.left - map.left - PANEL_GAP - edge;
+
+  return {
+    fill: layout.fill ? Math.max(0, Math.floor(beside)) : null,
+    maxHeight,
+    pictureHeight: layout.pictureHeight,
+  };
+};
 
 /** The props of {@link PanelControl}. */
 export interface PanelControlProps {
@@ -75,6 +136,11 @@ export interface PanelControlProps {
  *
  * Its **tooltip is suppressed** while the panel is open. Otherwise the bubble opens directly
  * over the surface the press just revealed, which looks like a rendering fault.
+ *
+ * The panel is **bounded by the map**, as the map studio's are: it grows to the map's far edge,
+ * less the inset the stack keeps from every edge, and its rows scroll past that, so a panel
+ * never runs off a short map. Under no map it is bounded by the window instead. And it is
+ * **titled with `label`**: a panel the package ships shows the control's label above its rows.
  */
 export const PanelControl = ({
   label,
@@ -94,6 +160,48 @@ export const PanelControl = ({
   const panelId = useId();
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const shown = open && !isEmptySlot(children);
+  const map = useMountayaMap();
+  // The room the map leaves the open panel, in pixels, and null under no map. Measured, because
+  // where the control stands in its stack and how tall the map is are the layout's to answer.
+  const [room, setRoom] = useState<PanelRoom | null>(null);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  // The control's own element is the caller's to point at as well as this one's to measure.
+  const attachAnchor = useCallback(
+    (element: HTMLDivElement | null) => {
+      anchorRef.current = element;
+      if (typeof ref === "function") {
+        ref(element);
+      } else if (ref != null) {
+        ref.current = element;
+      }
+    },
+    [ref],
+  );
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    const frame = shown ? map?.raw.getContainer() : undefined;
+    if (anchor === null || frame === undefined) {
+      setRoom(null);
+
+      return;
+    }
+
+    const measure = () => setRoom(roomBeside(anchor, frame));
+
+    measure();
+
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [map, shown]);
 
   const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape") {
@@ -110,7 +218,7 @@ export const PanelControl = ({
       <div
         className={cx("mtya-panel-anchor", className)}
         data-mtya-panel={kind}
-        ref={ref}
+        ref={attachAnchor}
         style={rootStyle}
       >
         <ControlTooltip description={tooltipDescription} disabled={open} title={tooltipTitle}>
@@ -133,8 +241,17 @@ export const PanelControl = ({
             id={panelId}
             onKeyDown={closeOnEscape}
             role="group"
+            style={
+              room === null
+                ? undefined
+                : elementStyle({
+                    "--mtya-panel-picture-height": `${room.pictureHeight}px`,
+                    "--mtya-panel-room": `${room.maxHeight}px`,
+                    ...(room.fill === null ? {} : { "--mtya-panel-fill": `${room.fill}px` }),
+                  })
+            }
           >
-            {children}
+            <PanelTitleScope title={label}>{children}</PanelTitleScope>
           </div>
         ) : null}
       </div>

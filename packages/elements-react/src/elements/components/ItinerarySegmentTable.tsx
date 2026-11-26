@@ -9,11 +9,14 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  activePointAt,
   chainGeometry,
+  cursorMarkerIds,
   type ItinerarySegmentInput,
   type ItinerarySegmentRow,
-  lineBetween,
+  isSegmentRowLit,
+  litSegmentId,
+  rowStandsFor,
+  segmentRowCursor,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 
@@ -53,21 +56,10 @@ import { ItinerarySparkline } from "./ItinerarySparkline.js";
  * Distinct from the profile's, so a table and a chart over one map do not fight for one pin. A MAP
  * marker, not a waypoint: this is MapLibre's own object at the hovered place.
  */
-export const ITINERARY_SEGMENT_TABLE_MARKER_ID = "mtya-segment-table-cursor";
+export const ITINERARY_SEGMENT_TABLE_MARKER_ID = cursorMarkerIds.segmentTable;
 
 /** Hoisted so an omitted chain keeps one identity across renders, not a fresh `[]`. */
 const NO_SEGMENTS: readonly ItinerarySegmentInput[] = [];
-
-/**
- * standsFor reports whether a row answers to an id.
- *
- * Its own id, or, where the row is a collapsed group, any of the legs it swallowed. A map reports
- * the segment its tiles carry, which for a group is always a member and never the synthetic id the
- * row was given, so matching on `id` alone lights nothing on exactly the itineraries that most need
- * it.
- */
-const standsFor = (row: ItinerarySegmentRow, id: string | null | undefined): boolean =>
-  id !== null && id !== undefined && (row.id === id || row.memberIds?.includes(id) === true);
 
 /**
  * columnHeading draws one column's heading cell.
@@ -295,24 +287,20 @@ const ItinerarySegmentTableRoot = ({
   const driving = !disabled && onHover === undefined;
 
   // The same seam the profile uses, at the END of the hovered leg: the place a roadbook row is
-  // about arriving at.
-  const cursorPoint = driving && hovered !== null ? activePointAt(series.points, hovered.to) : null;
-  useProfileMarker(cursorPoint, { color: markerColor, markerId });
-
-  // And the stretch itself. Cut out of the SERIES rather than read off the leg's geojson, so a
-  // collapsed group (one row, several legs, no geometry of its own) lights correctly too.
-  const emphasis = useMemo(
-    () =>
-      driving && hovered !== null ? lineBetween(series.points, hovered.from, hovered.to) : null,
+  // about arriving at. And the stretch itself, which a map holds until it is told another, so it
+  // is answered again only as the hovered row moves.
+  const cursor = useMemo(
+    () => segmentRowCursor(series.points, driving ? hovered : null),
     [driving, hovered, series.points],
   );
-  useSegmentEmphasis(emphasis, { color: emphasisColor });
+  useProfileMarker(cursor.marker, { color: markerColor, markerId });
+  useSegmentEmphasis(cursor.stretch, { color: emphasisColor });
 
   // The inbound half. Suppressed by the same flag, and by a caller stating `highlighted`, which
   // is what makes that prop controlled rather than merely additive.
   const controlled = highlighted !== undefined;
   const { segmentId } = useMapFeatureHover(driving && !controlled);
-  const lit = disabled ? null : controlled ? highlighted : segmentId;
+  const lit = disabled ? null : litSegmentId(highlighted, segmentId);
 
   // One handler for the table's life, reading the caller's at each call: a host that keeps the
   // hovered row in state renders at every hover, and a handler written inline is a new function
@@ -385,12 +373,12 @@ const ItinerarySegmentTableRoot = ({
                     area={area}
                     columns={columns}
                     disabled={disabled}
-                    hovered={row.key === hoveredKey || standsFor(row, lit)}
+                    hovered={isSegmentRowLit(row, hoveredKey, lit)}
                     key={row.key}
                     onHover={onRowHover}
                     onSegmentClick={onRowSegmentClick}
                     polyline={polyline}
-                    revealed={standsFor(row, lit)}
+                    revealed={rowStandsFor(row, lit)}
                     row={row}
                     totalDistance={series.totalDistance}
                     units={units}

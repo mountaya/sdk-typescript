@@ -4,6 +4,7 @@ import {
   isMountayaApiError,
   isMountayaError,
 } from "../../core/rules/errors.js";
+import { withAbsentNulls } from "../../core/rules/nullMask.js";
 import type { MountayaTransport } from "../../core/rules/transport.js";
 import { collabStreamEventDatesByType } from "../../rest/dates.gen.js";
 import { postItineraryCollab, postZoneCollab } from "../../rest/operations.gen.js";
@@ -13,6 +14,7 @@ import type {
   CollabStreamEvent,
   CollabStreamEventType,
 } from "../../rest/schema.gen.js";
+import { collabStreamEventNulls } from "./collabNulls.gen.js";
 import { openDeclaredSseStream } from "./openSseStream.js";
 import type { SseFrame } from "./sse.js";
 
@@ -155,20 +157,21 @@ export type CollabStreamCloseReason = "reconnect" | "ended";
 
 /**
  * CollabStreamHandlers are the callbacks a subscriber wires into a collaboration stream.
- * The transport drives them as it reads: `onFrame` per decoded frame, `onLastEventId` when the
- * stream's position moves without a frame to carry it, then exactly one of `onClose` (the body
- * finished) or `onError` (it failed). An abort is the subscriber's own teardown and fires
- * neither.
+ * The transport drives them as it reads: `onOpen` once the API has answered the open, `onFrame`
+ * per decoded frame, `onSkippedFrame` per frame it skips, `onLastEventId` when the stream's
+ * position moves without a frame to carry it, then exactly one of `onClose` (the body finished)
+ * or `onError` (it failed). An abort is the subscriber's own teardown and fires none of them
+ * after it.
  */
 export interface CollabStreamHandlers {
   /** onClose is told once the stream's body finished with no error, and why. */
   onClose: (reason: CollabStreamCloseReason) => void;
   /**
    * onError receives the failure once, classified. It is an error of the client's family, except
-   * a fault the subscriber's own `onFrame` or `onLastEventId` threw, which arrives as it was
-   * thrown and classified terminal: an open the API refused raises the class a request answered
-   * the same way raises, and a connection that failed or broke off raises a
-   * `MountayaConnectionError` naming the stream's operation.
+   * a fault the subscriber's own `onOpen`, `onFrame`, `onSkippedFrame` or `onLastEventId` threw,
+   * which arrives as it was thrown and classified terminal: an open the API refused raises the
+   * class a request answered the same way raises, and a connection that failed or broke off raises
+   * a `MountayaConnectionError` naming the stream's operation.
    */
   onError: (error: unknown, options?: CollabStreamErrorOptions) => void;
   /** onFrame receives each decoded frame, in the order the stream wrote them. */
@@ -180,11 +183,27 @@ export interface CollabStreamHandlers {
    * last position the stream named rather than replaying what it has read.
    *
    * A frame {@link decodeCollabFrame} skips (a kind this build does not know, or a payload that is
-   * not an object) is neither handed to onFrame nor reported, whatever id it carries, so its
+   * not an object) is neither handed to onFrame nor reported here, whatever id it carries, so its
    * position reaches a cursor only once a later frame or record names one. A reopen before then
    * replays it, and it is skipped again.
    */
   onLastEventId?: ((lastEventId: string | undefined) => void) | undefined;
+  /**
+   * onOpen is told once the API has answered the open, before any frame of it, with the user the
+   * stream is read as: the user the session token it was opened with names, `userId`, undefined
+   * where the credential's source does not say or the token is held as a string or a function,
+   * whose user the client is not told. A reader judging its own member's `presence.join` reads
+   * that user first, and a user it is told otherwise only where it is undefined.
+   */
+  onOpen?: ((open: { readonly userId: string | undefined }) => void) | undefined;
+  /**
+   * onSkippedFrame is told of each frame the stream delivers that {@link decodeCollabFrame} skips:
+   * one naming a kind this build does not know, or carrying data it cannot read. Nothing of it is
+   * handed over, and it moves no position, but it is a frame the stream delivered, so a reader
+   * telling an open that made progress from one that did not counts it as one past those every
+   * open begins with. A `reconnect`, which is the transport's own, is not one.
+   */
+  onSkippedFrame?: (() => void) | undefined;
 }
 
 /**
@@ -205,9 +224,9 @@ export interface CollabSubscribeOptions {
  * "no, that member is", which is an outcome of the question rather than a failure to ask
  * it. Every other non-ok status throws from the client's own error family, as the generated
  * operation raises it. A success throws a `MountayaConnectionError` when its body breaks off
- * before it is complete, where the signal was answered and the answer lost, and when its body is
- * not JSON, where something on the network path answered in the API's place and the signal never
- * reached it.
+ * before it is complete, where the signal was answered and the answer lost, and the base
+ * `MountayaApiError` when its body is not JSON, where something on the network path may have
+ * answered in the API's place.
  */
 export type CollabSignalResult = { ok: true } | { holderId?: string | undefined; ok: false };
 
@@ -316,8 +335,10 @@ const holderIdOf = (metadata: ErrorMetadata | undefined): string | undefined => 
  * The payload decodes the instants its own event declares, by the mask the contract generates
  * for that event, as every response decodes its operation's. Without it `connected_at` and
  * `occurred_at` would be ISO strings behind a generated type that says `Date`, which is a
- * `getTime is not a function` waiting for the first reader. Nothing else is decoded: a draft
- * is an open object a peer is typing, so a timestamp in it stays the string the peer wrote.
+ * `getTime is not a function` waiting for the first reader. A member its event types required and
+ * nullable, a cursor's `position` or a selection's `selection`, reads null where the frame leaves
+ * it out, as it does in an answer. Nothing else is decoded: a draft is an open object a peer is
+ * typing, so a timestamp in it stays the string the peer wrote.
  *
  * The cast is the decision this module is built on: the contract generates the union, so a
  * frame is TYPED by it rather than re-validated against a hand-written transcription of it.
@@ -342,7 +363,7 @@ export const decodeCollabFrame = (frame: SseFrame): CollabEvent | null => {
 
   // The wire's boundary: a frame is typed by the kind its `event:` line names, as the contract
   // declares it, and is not validated against that type here.
-  return { ...payload, type: frame.event } as CollabEvent;
+  return withAbsentNulls({ ...payload, type: frame.event }, collabStreamEventNulls) as CollabEvent;
 };
 
 /**
@@ -358,7 +379,9 @@ export const decodeCollabFrame = (frame: SseFrame): CollabEvent | null => {
  * does. The `reconnect` event the API ends a stream with, when its credential ends or when it
  * cannot keep delivering it (`interrupted`), is never handed to `onFrame`: it ends the read and
  * closes it as `reconnect`, whatever reason it names, and so does a close at or after the expiry
- * of the token the open carried, where the credential's source reports one.
+ * of the token the open carried, where the credential's source reports one. An open the API
+ * answers tells `onOpen` the user that token names, and a frame it skips is told to
+ * `onSkippedFrame`.
  */
 export const createCollabTransport = (transport: MountayaTransport): CollabTransport => {
   const subscribeStream = (
@@ -383,8 +406,11 @@ export const createCollabTransport = (transport: MountayaTransport): CollabTrans
     };
 
     // When the token this open carries expires, read as the open applies it, and whether the
-    // stream ended on a `reconnect`: either makes a close a prompt reopen rather than a drop.
+    // stream ended on a `reconnect`: either makes a close a prompt reopen rather than a drop. The
+    // user that token names is read as the open applies it too, so `onOpen` tells the user the
+    // open was made as, whatever the source holds by the time the API answers.
     let expiresAt: Date | undefined;
+    let userId: string | undefined;
     let reconnected = false;
 
     // The shared opener owns the abort, resume, read and error scaffolding; what this supplies
@@ -395,8 +421,8 @@ export const createCollabTransport = (transport: MountayaTransport): CollabTrans
         // What each collaboration stream declares, stated as its generated operation states it:
         // its only security requirement pairs the key with a session token, and it acts as the
         // member that token names. Stating both here is what refuses a credential carrying no
-        // session token, or one a source reports as minted for nobody, before the open, and a
-        // share token, which no stream accepts; the refusal reaches onError below.
+        // session token, or one a source reports as minted without `user_id`, before the open,
+        // and a share token, which no stream accepts; the refusal reaches onError below.
         applyAuth: (init, method) => {
           const applied = seam.applyAuth(init, method, {
             actsAsMember: true,
@@ -404,10 +430,22 @@ export const createCollabTransport = (transport: MountayaTransport): CollabTrans
             requiresSession: true,
           });
           expiresAt = seam.sessionExpiresAt();
+          // A source reporting a token minted without `user_id` is refused above, as no stream
+          // acts as nobody, so what is left is a user or a source that does not say.
+          userId = seam.sessionUserId() ?? undefined;
 
           return applied;
         },
-        decode: decodeCollabFrame,
+        // A frame skipped is still one the stream delivered, which the subscriber is told of as it
+        // is read, in order with the frames handed over.
+        decode: (frame) => {
+          const event = decodeCollabFrame(frame);
+          if (event === null) {
+            asSubscriber(() => handlers.onSkippedFrame?.());
+          }
+
+          return event;
+        },
         doFetch: seam.doFetch,
         lastEventId: options?.lastEventId,
         // The last record before a close can be lost on its way, so a close once the token has
@@ -452,6 +490,9 @@ export const createCollabTransport = (transport: MountayaTransport): CollabTrans
         },
         onResponse: (response) => {
           seam.report(response, operationId);
+          if (response.ok) {
+            asSubscriber(() => handlers.onOpen?.({ userId }));
+          }
         },
         operationId,
         signal: options?.signal,

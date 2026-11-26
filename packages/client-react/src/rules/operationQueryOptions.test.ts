@@ -145,6 +145,26 @@ describe("mountayaInfiniteQueryOptions", () => {
   });
 });
 
+describe("mountayaQueryOptions", () => {
+  it("reads an operation of either unit by its name, through the client's transport", async () => {
+    // The REST surface is both units': `getActivities` is the core's, which `new Mountaya` binds,
+    // and `getOrganization` the admin unit's, which `new MountayaAdmin(mountaya)` binds. A read
+    // names either by its operation id, and each is sent as a call of the client's would be.
+    const { client, requested } = pagedBy({ first: { next: null, rows: [] } });
+    const cache = queryClient();
+
+    await cache.fetchQuery(mountayaQueryOptions(client, "rest", "getActivities"));
+    await cache.fetchQuery(
+      mountayaQueryOptions(client, "rest", "getOrganization", { organization_id: ORGANIZATION_ID }),
+    );
+
+    expect(requested.map((url) => url.pathname)).toEqual([
+      "/v1/activities",
+      `/v1/organizations/${ORGANIZATION_ID}`,
+    ]);
+  });
+});
+
 describe("a read while the credential scope is pending", () => {
   /** A client over a session token source whose snapshot the case names. */
   const over = (snapshot: { isLoading: boolean; token: string | undefined }) =>

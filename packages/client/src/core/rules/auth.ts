@@ -22,9 +22,9 @@
  * its caller names, or for no user, and every request made with it acts as that user: no header
  * names one. An operation that acts as a member (every `studio-embedded` operation, every
  * `management` write, every read under `/v1/me`) declares `x-acting-user: required`, and the API
- * answers it under a token minted for no user with a 401. A token minted for no user therefore
- * reads and never writes. The token is opaque, so the client knows whom it names only where a
- * {@link SessionTokenSource} reports it, as a `SessionTokenEngine` does from its mint's
+ * answers it under a token minted without `user_id` with a 401. A token minted without `user_id`
+ * therefore reads and never writes. The token is opaque, so the client knows whom it names only
+ * where a {@link SessionTokenSource} reports it, as a `SessionTokenEngine` does from its mint's
  * `user_id`, and refuses such an operation locally there.
  *
  * A token is minted for a surface as well, `postSession`'s `surface`: `api` by default, or
@@ -154,11 +154,10 @@ export interface PublishableCredential {
    * refused before anything is sent.
    *
    * A token names the user it was minted for: `postSession` mints one for the `user_id` your
-   * server gives it, and every request made with it acts as that user. A token minted without
-   * `user_id` names nobody, which the reads take and every operation that acts as a member
-   * answers with a 401. A source that reports the user each token names, as a
-   * `SessionTokenEngine` does, has such an operation refused locally while its token names
-   * nobody.
+   * server gives it, and every request made with it acts as that user. The reads take a token
+   * minted without `user_id`, and every operation that acts as a member answers one with a 401. A
+   * source that reports the user each token names, as a `SessionTokenEngine` does, has such an
+   * operation refused locally while its token is minted without `user_id`.
    */
   readonly sessionToken?: string | (() => string | undefined) | SessionTokenSource | undefined;
   /**
@@ -176,8 +175,9 @@ export interface PublishableCredential {
  * `postSession` is the only operation it authenticates: sent to any other operation that takes a
  * credential, it is refused with a `MountayaConfigurationError` before the request, where the
  * API would answer a 401 as if no credential had been sent. An operation that takes none, such
- * as `postOrganizationLookup`, goes out with nothing the credential holds. It must never reach a
- * browser.
+ * as `postOrganizationLookup`, goes out with nothing the credential holds. It is sent alone: a
+ * secret key beside a publishable key, a session token or a share token is refused with a
+ * `MountayaConfigurationError` before any request. It must never reach a browser.
  */
 export interface SecretCredential {
   /** The `sk_` key, sent as `X-API-Key` to `postSession` alone. Never quoted in a refusal. */
@@ -276,24 +276,27 @@ const SHARE_PREFIX = "share_";
 const KEY_MEMBERS = ["publishableKey", "secretKey", "sessionToken", "shareToken"] as const;
 
 /**
- * assertHeaderValue refuses a credential member no request header carries: a line break or
- * another control character inside it, or a character past Latin-1, which a placeholder left in
- * place holds. {@link isHeaderValue} is the rule.
+ * assertHeaderValue refuses a credential member no request header carries: one holding a
+ * character outside printable ASCII, a line break, a tab or another control character at either
+ * end or inside it, or a character past ASCII, which a placeholder left in place holds.
+ * {@link isHeaderValue} is the rule. A member that is empty or whitespace alone holds no key at
+ * all, and is refused as a missing one rather than here.
  *
- * Sent as it is, the runtime's `fetch` refuses the request, and the call is reported after its
- * retries as a connection failure that tells the reader to check the network. The refusal names
- * the member and never its value, which may be a key.
+ * Sent as it is, the runtime's `fetch` refuses the request, or sends the value as bytes the API
+ * reads as other letters, and a refused request is reported after its retries as a connection
+ * failure that tells the reader to check the network. The refusal names the member and never its
+ * value, which may be a key.
  */
 const assertHeaderValue = (member: string, value: string): void => {
-  if (isHeaderValue(value)) {
+  if (isHeaderValue(value) || isEmptyHeaderValue(value)) {
     return;
   }
 
   throw new MountayaConfigurationError(
-    `credential.${member} holds a character no request header carries: a line break or another control character inside it, or a character outside Latin-1. ` +
+    `credential.${member} holds a character no request header carries, since a header carries printable ASCII alone: a line break, a tab or another control character, at either end or inside it, or a character past ASCII, a letter of Latin-1 such as \u00e9 among them. ` +
       (value.includes("\u2026")
         ? "It reads as a placeholder: replace it with the value your organization was issued."
-        : "Pass it as it was issued."),
+        : "Pass it as it was issued, with no line break around it."),
   );
 };
 
@@ -667,6 +670,21 @@ export const assertCredential = (credential: Credential): void => {
       throw refuseCookieBesideKey("secretKey");
     }
 
+    // A secret key is sent alone, so a part beside it is one the caller expects sent and it never
+    // is, or a credential of another kind the secret would ride with. A part left blank is none.
+    const beside = KEY_MEMBERS.find(
+      (member) => member !== "secretKey" && holdsKey(credential, member),
+    );
+    if (beside !== undefined) {
+      throw new MountayaConfigurationError(
+        `credential carries secretKey beside ${beside}, which no credential does: a secret key is sent alone, to postSession. Drop ${beside} to mint sessions with the secret key, or drop secretKey ${
+          beside === "sessionToken"
+            ? "and pass { publishableKey, sessionToken }, since a session token accompanies a publishable key."
+            : `to authenticate with the ${beside}.`
+        }`,
+      );
+    }
+
     assertPrefix(
       "secretKey",
       SECRET_PREFIX,
@@ -775,9 +793,9 @@ export interface OperationCredentials {
    */
   readonly acceptsShareToken?: boolean | undefined;
   /**
-   * Whether the operation acts as the user its session token was minted for: its
-   * `x-acting-user` is `required`. Where it does, a credential whose session source reports a
-   * token minted for no user is refused locally, since the API would answer the call with a 401.
+   * Whether the operation acts as the user its session token was minted for: its `x-acting-user` is
+   * `required`. Where it does, a credential whose session source reports a token minted without
+   * `user_id` is refused locally, since the API would answer the call with a 401.
    */
   readonly actsAsMember?: boolean | undefined;
   /** The HTTP method, which a refusal names where the call names no operation. */
@@ -840,7 +858,7 @@ const isWrite = (operation: Pick<OperationCredentials, "method" | "read">): bool
  *   configured with both sends the share token alone, and is refused where it cannot be sent.
  * - **No session token where every requirement names one.** A share token carries none; a
  *   publishable key carries one only when it was given one, or while its function answers one.
- * - **A session token minted for no user where the operation acts as a member.** Read off a
+ * - **A session token minted without `user_id` where the operation acts as a member.** Read off a
  *   {@link SessionTokenSource} that reports the user, as a `SessionTokenEngine` does; a token held
  *   as a string or a function is sent, since the client is not told whom it names.
  *
@@ -928,8 +946,8 @@ export const credentialHeaders = (
 
   if (operation.requiresSession === true && sessionToken === undefined) {
     // A call that acts as a member is told which token it needs as well as that it needs one:
-    // the API reads the member off the token, so a token minted for nobody is refused there as
-    // surely as none.
+    // the API reads the member off the token, so a token minted without `user_id` is refused
+    // there as surely as none.
     const forMember =
       operation.actsAsMember === true
         ? " This call acts as a member, so mint the token with postSession's user_id set to the " +
@@ -971,9 +989,9 @@ export const credentialHeaders = (
   }
 
   // The token names the user the call acts as, and a source that reports whom says so: one
-  // minted for nobody reads and never writes, and the API answers this call under it with a 401
-  // that names no rule. A token held as a string or a function names a user the client is not
-  // told, and the call goes out for the API to decide.
+  // minted without `user_id` reads and never writes, and the API answers this call under it with
+  // a 401 that names no rule. A token held as a string or a function names a user the client is
+  // not told, and the call goes out for the API to decide.
   if (
     operation.actsAsMember === true &&
     sessionToken !== undefined &&
@@ -981,9 +999,9 @@ export const credentialHeaders = (
   ) {
     throw new MountayaConfigurationError(
       `${subjectOf(operation)} acts as the user its session token was minted for, and ` +
-        "credential.sessionToken holds a token minted for no user, which reads and never acts as " +
-        "a member. Mint the token on your server with postSession's user_id set to the user " +
-        "signed in.",
+        "credential.sessionToken holds a token minted without user_id, which reads and never " +
+        "acts as a member. Mint the token on your server with postSession's user_id set to the " +
+        "user signed in.",
     );
   }
 

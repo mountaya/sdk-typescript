@@ -19,7 +19,7 @@ interface DisabledReasonProps {
  * closes that: a disabled button stays in the accessibility tree even though it is
  * unfocusable, so a reader browsing the menu hears the verb and the reason together.
  *
- * The reason follows the control's own words in parentheses, "Split segment (Finish or cancel
+ * The reason follows the control's own words in parentheses, "Split (Finish or cancel
  * your current edit first.)": opening on a space, it reads the same whether a name computation
  * spaces the hidden text from the words before it or not.
  *

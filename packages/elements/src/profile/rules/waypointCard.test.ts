@@ -6,6 +6,7 @@ import type { WaypointDetails, WaypointPropertyDetail } from "./sections.js";
 import type { UnitFormatOptions } from "./units.js";
 import {
   amenityName,
+  waypointCard,
   waypointContactRows,
   waypointDeclaresNothing,
   waypointHeadline,
@@ -30,11 +31,11 @@ const units: UnitFormatOptions = {
 const place = (over: Partial<WaypointDetails> = {}): WaypointDetails => ({ ...over });
 
 /** A wall-clock formatter, so the cut-off's instant spelling has something to print with. */
-const at = (iso: string): string => new Date(iso).toISOString().slice(11, 16);
+const at = (instant: Date): string => instant.toISOString().slice(11, 16);
 
 const summary = (
   details: WaypointDetails,
-  formatCutoffAt?: (iso: string) => string,
+  formatCutoffAt?: (instant: Date) => string,
 ): string | null => waypointSummary(details, copy, units, formatCutoffAt);
 
 describe("waypointSummary", () => {
@@ -67,6 +68,26 @@ describe("waypointSummary", () => {
     // Without a formatter the instant cannot be spelled at all, so the stop answers instead.
     expect(summary(place({ timing }))).toBe("15m stop");
     expect(summary(place({ timing: { stopDuration: 900 } }))).toBe("15m stop");
+  });
+
+  it("hands the formatter the instant the cut-off names, and writes one naming none as it stands", () => {
+    // The formatter reads an instant, never its text, so no two formatters read one text two
+    // ways; a text that names no instant has nothing to hand it.
+    const handed: unknown[] = [];
+    const keep = (instant: Date): string => {
+      handed.push(instant);
+
+      return at(instant);
+    };
+
+    expect(summary(place({ timing: { cutoffAt: "2026-08-29T12:30:00+02:00" } }), keep)).toBe(
+      "Cut-off 10:30",
+    );
+    expect(handed).toEqual([new Date("2026-08-29T10:30:00Z")]);
+    expect(summary(place({ timing: { cutoffAt: "half past ten" } }), keep)).toBe(
+      "Cut-off half past ten",
+    );
+    expect(handed).toHaveLength(1);
   });
 
   it("states either half on its own", () => {
@@ -433,5 +454,53 @@ describe("waypointDeclaresNothing", () => {
     expect(waypointDeclaresNothing(place({ description: "A col." }))).toBe(true);
     expect(waypointDeclaresNothing(place({ amenities: ["water"] }))).toBe(false);
     expect(waypointDeclaresNothing(undefined)).toBe(true);
+  });
+});
+
+describe("waypointCard", () => {
+  it("states every section of a place in the order a card states it, each by its own rule", () => {
+    const details = place({
+      amenities: ["water", "sauna"],
+      contact: { phone: "+39 0165 844080", website: "https://refuge.example" },
+      media: { links: [{ label: "Topo", url: "https://refuge.example/topo" }] },
+      properties: [
+        { format: "url", key: "page", label: "Page", value: " https://refuge.example/page " },
+      ],
+      timing: { cutoffAt: "2026-08-29T10:30:00Z", stopDuration: 1200 },
+    });
+    const card = waypointCard(details, copy, units, at);
+
+    // A service with no word is named by its own value.
+    expect(card.amenities).toEqual([
+      { amenity: "water", name: "Water" },
+      { amenity: "sauna", name: "sauna" },
+    ]);
+    expect(card.timing).toEqual(waypointTimingRows(details, copy, units, at));
+    expect(card.contact).toEqual(waypointContactRows(details, copy));
+    expect(card.links).toEqual(waypointMediaLinks(details));
+    expect(card.photos).toEqual(waypointMediaPhotos(details));
+    expect(card.headline).toBe(waypointHeadline(details, copy, units, at));
+    expect(card.empty).toBe(false);
+    expect(card.properties).toEqual([
+      {
+        href: "https://refuge.example/page",
+        key: "page",
+        label: "Page",
+        value: " https://refuge.example/page ",
+      },
+    ]);
+  });
+
+  it("states nothing in any section of a place that records nothing", () => {
+    expect(waypointCard(undefined, copy, units)).toEqual({
+      amenities: [],
+      contact: [],
+      empty: true,
+      headline: null,
+      links: [],
+      photos: [],
+      properties: [],
+      timing: [],
+    });
   });
 });

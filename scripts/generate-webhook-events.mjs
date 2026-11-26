@@ -5,7 +5,7 @@
 //   node scripts/generate-webhook-events.mjs            # write
 //   node scripts/generate-webhook-events.mjs --check    # compare only, non-zero on drift
 //
-// The model is sdk/model.json of the `mountayaapp/schemas` checkout beside this repository: the
+// The model is sdk/model.json of the `mountaya/schemas` checkout beside this repository: the
 // contract's shapes restated once for every generator, and each SDK repository owns the program
 // that prints its own language from it. The rest of the client's `*.gen.ts` is printed from the
 // published bundles by the platform's generator; this module is printed here because what it
@@ -22,6 +22,7 @@ import { dirname, join, relative } from "node:path";
 import process from "node:process";
 
 import { isDirectRun } from "./lib/directRun.mjs";
+import { schemasCheckout } from "./lib/schemasCheckout.mjs";
 
 /** The `modelVersion` this generator reads. A model of another version is refused, unread. */
 export const MODEL_VERSION = 2;
@@ -57,8 +58,11 @@ const repositoryRoot = () => {
 
 const ROOT = repositoryRoot();
 
-/** The model the module is printed from, in the schemas checkout beside this repository. */
-const MODEL_PATH = join(ROOT, "..", "schemas", "sdk", "model.json");
+/**
+ * The model the module is printed from, in the schemas checkout beside this repository, or in the
+ * one `MOUNTAYA_SCHEMAS_DIR` names.
+ */
+const MODEL_PATH = join(schemasCheckout(ROOT).directory, "sdk", "model.json");
 
 /** The module this generator writes. */
 export const TARGET_PATH = join(
@@ -163,10 +167,10 @@ export const renderWebhookEvents = (model) => {
     "// GENERATED FILE. DO NOT EDIT.",
     "//",
     "// The event each public webhook event type is delivered as, generated from the",
-    "// mountayaapp/schemas contract (sdk/model.json, `rest.webhooks`) by",
+    "// mountaya/schemas contract (sdk/model.json, `rest.webhooks`) by",
     "// scripts/generate-webhook-events.mjs.",
     "//",
-    "// Edit the contract in mountayaapp/schemas, not this file.",
+    "// Edit the contract in mountaya/schemas, not this file.",
     "",
     'import type { components } from "../../rest/schema.gen.js";',
     "",
@@ -218,7 +222,7 @@ export const renderWebhookEvents = (model) => {
 const main = () => {
   if (!existsSync(MODEL_PATH)) {
     console.error(
-      `generate-webhook-events: no model at ${MODEL_PATH}. Clone mountayaapp/schemas beside ` +
+      `generate-webhook-events: no model at ${MODEL_PATH}. Clone mountaya/schemas beside ` +
         "this repository, at the tag the client speaks.",
     );
     process.exit(1);

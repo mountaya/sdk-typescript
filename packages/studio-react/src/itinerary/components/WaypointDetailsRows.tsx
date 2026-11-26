@@ -7,6 +7,7 @@ import {
   Paper,
   Select,
   Stack,
+  Text,
   TextInput,
 } from "@mantine/core";
 import { type ReactNode, useState } from "react";
@@ -34,27 +35,14 @@ import { iconSizes } from "../../rules/sizing.js";
 import { PlaceCard } from "./PlaceCard.js";
 
 /**
- * The same scale `WaypointDetailFields` lays the tabs out on, restated for the lists.
+ * The same scale `WaypointDetailFields` lays the sections out on, restated for the lists.
  *
  * A row IS a field, so a list of rows sits on the same rhythm a stack of fields does: a gap of
- * its own would make the media and custom tabs read denser than the contact tab for no reason a
- * reader could name, since they hold the same kind of thing.
- *
- * `ROW_LINE_GAP` is the one gap that is deliberately tighter: the lines INSIDE a single
- * custom-field card, which are one row split in half rather than separate rows. `FIELD_GAP` is
- * read by `WaypointDetailFields` too, for every gap inside a card.
+ * its own would make the lists read denser than the contact section for no reason a reader
+ * could name, since they hold the same kind of thing. `WaypointDetailFields` reads it too, for
+ * every gap inside a card.
  */
 export const FIELD_GAP = "md";
-const ROW_LINE_GAP = "xs";
-
-/**
- * How a media row splits its width: the address takes twice what the text beside it does.
- *
- * A URL is long and a caption is a few words, so an even split leaves one box scrolling while
- * the other sits mostly empty. Named so the photo and link rows cannot drift apart.
- */
-const ADDRESS_FLEX = 2;
-const TEXT_FLEX = 1;
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["waypointDetails"] as const;
@@ -196,6 +184,8 @@ interface PropertyValueInputProps {
   readonly "aria-label": string;
   readonly disabled: boolean;
   readonly format: WaypointPropertyFormat;
+  /** The word shown over the control, which every format's control wears alike. */
+  readonly label: string;
   readonly onChange: (value: string) => void;
   readonly value: string;
 }
@@ -231,6 +221,7 @@ interface PropertyValueInputProps {
 const PropertyValueInput = ({
   disabled,
   format,
+  label: shownLabel,
   onChange,
   value,
   ...rest
@@ -257,7 +248,7 @@ const PropertyValueInput = ({
         (text) => waypointPropertyValueMatchesFormat(text, format),
         copy.valueFormatInvalid,
       )}
-      flex={1}
+      label={shownLabel}
       mb={0}
       mt={0}
       onBlur={() => setTyped(null)}
@@ -277,19 +268,15 @@ const PropertyValueInput = ({
       // every other instant on this API, and it is stored as the RFC 3339 spelling the contract
       // takes. UTC, because the instant is the instant and only its SPELLING is local.
       //
-      // The field fills what the format chooser leaves of the row, as every other format's
-      // does. Sized to its content it would be a little wider or narrower with each spelling
-      // of the instant it holds.
       return (
-        <Box flex={1} miw={0}>
-          <DateTimeInput
-            aria-label={label}
-            disabled={disabled}
-            onChange={(next) => onChange(next === null ? "" : next.toISOString())}
-            placeholder={copy.propertyDatePlaceholder}
-            value={instantOf(value)}
-          />
-        </Box>
+        <DateTimeInput
+          aria-label={label}
+          disabled={disabled}
+          label={shownLabel}
+          onChange={(next) => onChange(next === null ? "" : next.toISOString())}
+          placeholder={copy.propertyDatePlaceholder}
+          value={instantOf(value)}
+        />
       );
     case "distance":
       return numeric(copy.propertyDistancePlaceholder, copy.metersSuffix, 1, false);
@@ -303,8 +290,8 @@ const PropertyValueInput = ({
           aria-label={label}
           disabled={disabled}
           error={onlyWhenFilled(value, isWaypointWebUrl, copy.urlInvalid)}
-          flex={1}
           inputMode="url"
+          label={shownLabel}
           maxLength={waypointDetailLimits.propertyValue}
           mb={0}
           mt={0}
@@ -319,7 +306,7 @@ const PropertyValueInput = ({
         <TextInput
           aria-label={label}
           disabled={disabled}
-          flex={1}
+          label={shownLabel}
           maxLength={waypointDetailLimits.propertyValue}
           mb={0}
           mt={0}
@@ -331,17 +318,20 @@ const PropertyValueInput = ({
   }
 };
 
-/** The list-editor chrome all three share: a titled card, an add, and its rows. */
+/** The list-editor chrome all three share: a card, its rows, and the add under them. */
 interface RowListProps {
   add: () => void;
+  /** The add button's own words, which name what it adds. */
+  addLabel: string;
   children: ReactNode;
   count: number;
-  description: string;
   disabled: boolean;
   empty: string;
-  full: boolean;
   glyph: UiGlyph;
-  label: string;
+  /** The card's heading, stated by a list that shares its section with another. */
+  heading?: { readonly description: string; readonly title: string } | undefined;
+  /** How many rows the contract takes, which the add stops at and states. */
+  limit: number;
 }
 
 /**
@@ -351,33 +341,43 @@ interface RowListProps {
  * case are written once. A row's own delete lives in the row, because it is the one control that
  * needs to know which row it is.
  *
- * **It is the shape a list on a settings page takes.** The add sits in the card's header while
- * there is a list to add to (one place, whatever the list grows to), and an EMPTY list moves it
- * into the middle instead, under a backgroundless glyph and the sentence saying what would go
- * there. That is the one affordance on an empty card rather than a button hanging under a
- * heading with nothing between them.
+ * **It is the shape a list of values takes on a settings page**: one row per entry, each with
+ * its own delete, then the add under the rows, where the next row lands. The add names what it
+ * adds, since a section may hold two lists and two buttons reading "Add" say nothing apart. An
+ * EMPTY list moves it into the middle instead, under a backgroundless glyph and the sentence
+ * saying what is missing: the one affordance on an empty card.
+ *
+ * **The ceiling is said, and not only enforced.** At the contract's limit the add is disabled
+ * and the sentence beside it gives the figure and the way out, so the button is never a dead
+ * end with no reason.
  */
 const RowList = ({
   add,
+  addLabel,
   children,
   count,
-  description,
   disabled,
   empty,
-  full,
   glyph,
-  label,
+  heading,
+  limit,
 }: RowListProps) => {
   const words = useStudioScopedStrings(SECTIONS);
+  const full = count >= limit;
 
   const addButton = (
-    <Button disabled={disabled || full} onClick={add}>
-      {full ? words.waypointDetails.addRowFull : words.waypointDetails.addRow}
+    <Button
+      disabled={disabled || full}
+      leftSection={<Glyph name="action-add" size={iconSizes.sm} />}
+      onClick={add}
+      variant="default"
+    >
+      {addLabel}
     </Button>
   );
 
   return (
-    <PlaceCard action={count === 0 ? undefined : addButton} description={description} title={label}>
+    <PlaceCard heading={heading}>
       {count === 0 ? (
         <EmptyState
           action={addButton}
@@ -386,7 +386,17 @@ const RowList = ({
           title={empty}
         />
       ) : (
-        <Stack gap={FIELD_GAP}>{children}</Stack>
+        <Stack gap={FIELD_GAP}>
+          {children}
+          <Group gap="sm">
+            {addButton}
+            {full ? (
+              <Text c="dimmed" size="xs">
+                {words.waypointDetails.limitReached(limit)}
+              </Text>
+            ) : null}
+          </Group>
+        </Stack>
       )}
     </PlaceCard>
   );
@@ -407,7 +417,14 @@ const RemoveRowButton = ({
   label: string;
   onClick: () => void;
 }) => (
-  <ActionIcon aria-label={label} color="red" disabled={disabled} onClick={onClick} variant="subtle">
+  <ActionIcon
+    aria-label={label}
+    className="mtya-pe-entry-remove"
+    color="red"
+    disabled={disabled}
+    onClick={onClick}
+    variant="subtle"
+  >
     <RemoveIcon size={iconSizes.sm} />
   </ActionIcon>
 );
@@ -434,21 +451,24 @@ export const PhotoRows = ({ disabled, onChange, photos }: PhotoRowsProps) => {
   return (
     <RowList
       add={() => onChange([...photos, { caption: "", rowId: mintRowId(), url: "" }])}
+      addLabel={words.waypointDetails.addPhoto}
       count={photos.length}
-      description={words.waypointDetails.photosHelp}
       disabled={disabled}
       empty={words.waypointDetails.photosEmpty}
-      full={photos.length >= WAYPOINT_MEDIA_MAX}
       glyph="media"
-      label={words.waypointDetails.photosLabel}
+      heading={{
+        description: words.waypointDetails.photosHelp,
+        title: words.waypointDetails.photosLabel,
+      }}
+      limit={WAYPOINT_MEDIA_MAX}
     >
       {photos.map((photo, index) => (
-        <Group align="flex-start" gap={FIELD_GAP} key={photo.rowId} wrap="nowrap">
+        <Box className="mtya-pe-entry" key={photo.rowId}>
           <TextInput
             aria-label={words.waypointDetails.photoUrl(index + 1)}
+            className="mtya-pe-entry-field"
             disabled={disabled}
             error={onlyWhenFilled(photo.url, isWaypointWebUrl, words.waypointDetails.urlInvalid)}
-            flex={ADDRESS_FLEX}
             inputMode="url"
             maxLength={waypointDetailLimits.url}
             mb={0}
@@ -460,8 +480,8 @@ export const PhotoRows = ({ disabled, onChange, photos }: PhotoRowsProps) => {
           />
           <TextInput
             aria-label={words.waypointDetails.photoCaption(index + 1)}
+            className="mtya-pe-entry-field"
             disabled={disabled}
-            flex={TEXT_FLEX}
             maxLength={waypointDetailLimits.photoCaption}
             mb={0}
             mt={0}
@@ -474,7 +494,7 @@ export const PhotoRows = ({ disabled, onChange, photos }: PhotoRowsProps) => {
             label={words.waypointDetails.removePhoto(index + 1)}
             onClick={() => onChange(photos.filter((entry) => entry.rowId !== photo.rowId))}
           />
-        </Group>
+        </Box>
       ))}
     </RowList>
   );
@@ -497,24 +517,27 @@ export const LinkRows = ({ disabled, links, onChange }: LinkRowsProps) => {
   return (
     <RowList
       add={() => onChange([...links, { label: "", rowId: mintRowId(), url: "" }])}
+      addLabel={words.waypointDetails.addLink}
       count={links.length}
-      description={words.waypointDetails.linksHelp}
       disabled={disabled}
       empty={words.waypointDetails.linksEmpty}
-      full={links.length >= WAYPOINT_MEDIA_MAX}
       glyph="external-link"
-      label={words.waypointDetails.linksLabel}
+      heading={{
+        description: words.waypointDetails.linksHelp,
+        title: words.waypointDetails.linksLabel,
+      }}
+      limit={WAYPOINT_MEDIA_MAX}
     >
       {links.map((link, index) => (
-        <Group align="flex-start" gap={FIELD_GAP} key={link.rowId} wrap="nowrap">
+        <Box className="mtya-pe-entry" key={link.rowId}>
           {/* The ADDRESS first, then the word about it: the same order the photo row above
               uses. Opposite ways round, an author filling both lists would type into the
               left-hand box twice and mean two different things. */}
           <TextInput
             aria-label={words.waypointDetails.linkUrl(index + 1)}
+            className="mtya-pe-entry-field"
             disabled={disabled}
             error={onlyWhenFilled(link.url, isWaypointWebUrl, words.waypointDetails.urlInvalid)}
-            flex={ADDRESS_FLEX}
             inputMode="url"
             maxLength={waypointDetailLimits.url}
             mb={0}
@@ -526,8 +549,8 @@ export const LinkRows = ({ disabled, links, onChange }: LinkRowsProps) => {
           />
           <TextInput
             aria-label={words.waypointDetails.linkLabel(index + 1)}
+            className="mtya-pe-entry-field"
             disabled={disabled}
-            flex={TEXT_FLEX}
             maxLength={waypointDetailLimits.linkLabel}
             mb={0}
             mt={0}
@@ -540,7 +563,7 @@ export const LinkRows = ({ disabled, links, onChange }: LinkRowsProps) => {
             label={words.waypointDetails.removeLink(index + 1)}
             onClick={() => onChange(links.filter((entry) => entry.rowId !== link.rowId))}
           />
-        </Group>
+        </Box>
       ))}
     </RowList>
   );
@@ -553,20 +576,26 @@ interface PropertyRowsProps {
 }
 
 /**
- * PropertyRows edits the author's own fields: a key, a label, a value and a format each.
+ * PropertyRows edits the author's own fields: a label, a key, a value and a format each.
  *
- * The key is the slug a consumer looks the field up by and the label is what a reader sees, which
- * is why both are asked for rather than one derived from the other: a label translated into another
- * language would silently rename the field every client keys on.
+ * The label is what a reader sees and the key is the slug a consumer looks the field up by, which
+ * is why both are asked for rather than one derived from the other: a label translated into
+ * another language would silently rename the field every client keys on. The label comes first,
+ * because it is the half an author thinks in.
  *
- * A key, a label, a value and a format do not fit one line at a dialog's width, so a field is a
- * small CARD of two lines rather than a row squeezed to a quarter of it: identity above, content
- * below. Photos and links carry two controls each and stay single rows, which is what keeps the
- * difference legible: a card here means "this one has more to it", not a second layout for the same
- * thing.
+ * A label, a key, a value and a format do not fit one line at a dialog's width, so a field is a
+ * small CARD of two lines rather than a row squeezed to a quarter of it: what the field is
+ * called above, what it holds below. Photos and links carry two controls each and stay single rows, which is what keeps the
+ * difference legible: a card here means "this one has more to it", not a second layout for the
+ * same thing.
+ *
+ * **Each control wears its word.** A placeholder says what goes in a control only until
+ * something does, and a filled field whose boxes carry no word leaves an author who comes back
+ * to it guessing which box is the key. The placeholders show a value's shape instead.
  */
 export const PropertyRows = ({ disabled, onChange, properties }: PropertyRowsProps) => {
   const words = useStudioScopedStrings(SECTIONS);
+  const copy = words.waypointDetails;
 
   const update = (rowId: string, patch: Partial<PropertyDraft>) => {
     onChange(
@@ -590,92 +619,87 @@ export const PropertyRows = ({ disabled, onChange, properties }: PropertyRowsPro
           },
         ])
       }
+      addLabel={copy.addProperty}
       count={properties.length}
-      description={words.waypointDetails.propertiesHelp}
       disabled={disabled}
-      empty={words.waypointDetails.propertiesEmpty}
-      full={properties.length >= WAYPOINT_PROPERTY_MAX}
+      empty={copy.propertiesEmpty}
       glyph="properties"
-      label={words.waypointDetails.propertiesLabel}
+      limit={WAYPOINT_PROPERTY_MAX}
     >
       {properties.map((property, index) => (
         <Paper key={property.rowId} p="sm" radius="sm" withBorder>
-          <Stack gap={ROW_LINE_GAP}>
-            <Group align="flex-start" gap={FIELD_GAP} wrap="nowrap">
-              <TextInput
-                aria-label={words.waypointDetails.propertyKey(index + 1)}
-                disabled={disabled}
-                error={onlyWhenFilled(
-                  property.key,
-                  isWaypointPropertyKey,
-                  words.waypointDetails.keyInvalid,
-                )}
-                flex={1}
-                maxLength={waypointDetailLimits.propertyKey}
-                mb={0}
-                mt={0}
-                onChange={(event) => update(property.rowId, { key: event.currentTarget.value })}
-                placeholder={words.waypointDetails.propertyKeyPlaceholder}
-                value={property.key}
-              />
-              <TextInput
-                aria-label={words.waypointDetails.propertyLabel(index + 1)}
-                disabled={disabled}
-                flex={1}
-                maxLength={waypointDetailLimits.propertyLabel}
-                mb={0}
-                mt={0}
-                onChange={(event) => update(property.rowId, { label: event.currentTarget.value })}
-                placeholder={words.waypointDetails.propertyLabelPlaceholder}
-                value={property.label}
-              />
-              <RemoveRowButton
-                disabled={disabled}
-                label={words.waypointDetails.removeProperty(index + 1)}
-                onClick={() =>
-                  onChange(properties.filter((entry) => entry.rowId !== property.rowId))
-                }
-              />
-            </Group>
-            <Group align="flex-start" gap={FIELD_GAP} wrap="nowrap">
+          <Box className="mtya-pe-entry" data-even>
+            <TextInput
+              aria-label={copy.propertyLabel(index + 1)}
+              className="mtya-pe-entry-field"
+              disabled={disabled}
+              label={copy.fieldLabel}
+              maxLength={waypointDetailLimits.propertyLabel}
+              mb={0}
+              mt={0}
+              onChange={(event) => update(property.rowId, { label: event.currentTarget.value })}
+              placeholder={copy.propertyLabelPlaceholder}
+              value={property.label}
+            />
+            <TextInput
+              aria-label={copy.propertyKey(index + 1)}
+              className="mtya-pe-entry-field"
+              disabled={disabled}
+              error={onlyWhenFilled(property.key, isWaypointPropertyKey, copy.keyInvalid)}
+              label={copy.fieldKey}
+              maxLength={waypointDetailLimits.propertyKey}
+              mb={0}
+              mt={0}
+              onChange={(event) => update(property.rowId, { key: event.currentTarget.value })}
+              placeholder={copy.propertyKeyPlaceholder}
+              value={property.key}
+            />
+            <RemoveRowButton
+              disabled={disabled}
+              label={copy.removeProperty(index + 1)}
+              onClick={() => onChange(properties.filter((entry) => entry.rowId !== property.rowId))}
+            />
+            <Box className="mtya-pe-entry-field">
               <PropertyValueInput
-                aria-label={words.waypointDetails.propertyValue(index + 1)}
+                aria-label={copy.propertyValue(index + 1)}
                 disabled={disabled}
                 format={property.format}
+                label={copy.fieldValue}
                 onChange={(value) => update(property.rowId, { value })}
                 value={property.value}
               />
-              <Select
-                aria-label={words.waypointDetails.propertyFormat(index + 1)}
-                data={WAYPOINT_PROPERTY_FORMATS.map((format) => ({
-                  label: words.waypointDetails.formats[format],
-                  value: format,
-                }))}
-                disabled={disabled}
-                mb={0}
-                mt={0}
-                // Changing the format changes what the value MEANS, so a value the new format
-                // cannot hold is cleared rather than carried into a control that cannot show
-                // it: a date picker handed "Mandatory" opens empty and would silently save the
-                // old text the moment anything else on the row moved.
-                onChange={(next) => {
-                  // The chooser lists the contract's formats and nothing else, so the value
-                  // parses. A cleared chooser reads as plain text.
-                  const parsed = waypointPropertyFormatSchema.safeParse(next);
-                  const format: WaypointPropertyFormat = parsed.success ? parsed.data : "text";
+            </Box>
+            <Select
+              aria-label={copy.propertyFormat(index + 1)}
+              className="mtya-pe-entry-field"
+              data={WAYPOINT_PROPERTY_FORMATS.map((format) => ({
+                label: copy.formats[format],
+                value: format,
+              }))}
+              disabled={disabled}
+              label={copy.fieldFormat}
+              mb={0}
+              mt={0}
+              // Changing the format changes what the value MEANS, so a value the new format
+              // cannot hold is cleared rather than carried into a control that cannot show
+              // it: a date picker handed "Mandatory" opens empty and would silently save the
+              // old text the moment anything else on the row moved.
+              onChange={(next) => {
+                // The chooser lists the contract's formats and nothing else, so the value
+                // parses. A cleared chooser reads as plain text.
+                const parsed = waypointPropertyFormatSchema.safeParse(next);
+                const format: WaypointPropertyFormat = parsed.success ? parsed.data : "text";
 
-                  update(property.rowId, {
-                    format,
-                    ...(waypointPropertyValueMatchesFormat(property.value, format)
-                      ? {}
-                      : { value: "" }),
-                  });
-                }}
-                value={property.format}
-                w={120}
-              />
-            </Group>
-          </Stack>
+                update(property.rowId, {
+                  format,
+                  ...(waypointPropertyValueMatchesFormat(property.value, format)
+                    ? {}
+                    : { value: "" }),
+                });
+              }}
+              value={property.format}
+            />
+          </Box>
         </Paper>
       ))}
     </RowList>

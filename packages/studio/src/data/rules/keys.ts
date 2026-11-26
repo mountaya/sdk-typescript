@@ -47,6 +47,18 @@ export interface StudioPublishableKey {
  */
 export interface PublishableKeySeam {
   /**
+   * Where a publisher goes to list the sites that may use the key: the host's own page for the
+   * organization's allowed domains.
+   *
+   * A hosted embed loads only on a site that list names, and a key called from a browser is
+   * refused on a site it leaves out, so the wizard states the list and sends a publisher to
+   * it. An href for the reason {@link PublishableKeySeam.createKeyHref} is one: the wizard
+   * holds unsaved configuration, and a link that opens a new tab keeps it where it stands.
+   *
+   * Omitted, the wizard states what the list holds and sends the publisher nowhere.
+   */
+  allowedDomainsHref?: string | undefined;
+  /**
    * Where a publisher goes to MAKE a key, when the list has nothing to offer.
    *
    * The wizard has to send a publisher with no key somewhere, and where that is depends entirely

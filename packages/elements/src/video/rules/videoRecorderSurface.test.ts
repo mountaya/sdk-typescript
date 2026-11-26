@@ -392,22 +392,10 @@ describe("createCanvasSurface watermark suppression", () => {
 });
 
 describe("createCanvasSurface watermark source", () => {
-  it("reads the mark from the published path when the host states none", async () => {
+  it("reads the mark this package holds, the one every recording carries", async () => {
     await createCanvasSurface({ captureSize, dimensions });
 
     expect(watermarkLoads.urls).toEqual([WATERMARK_URL]);
-  });
-
-  it("reads the mark from the file the host states", async () => {
-    await createCanvasSurface({
-      captureSize,
-      dimensions,
-      fps: 30,
-      watermark: true,
-      watermarkUrl: "https://assets.example.test/mark.svg",
-    });
-
-    expect(watermarkLoads.urls).toEqual(["https://assets.example.test/mark.svg"]);
   });
 });
 

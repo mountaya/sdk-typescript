@@ -135,9 +135,14 @@ export interface StudioHandlerDefinition<TCtx, TName extends StudioToolName> {
  * a consumer writes for the overwhelming majority of tools, and asking them to wrap every one
  * in `{ handler: … }` to reach the rare confirmable verb would tax the common case for the
  * exception. {@link build} normalises the two, so nothing downstream sees the difference.
+ *
+ * An entry stated as `undefined` is no handler either, and its name is not registered. That is
+ * how a host whose map is spread over the published defaults takes a verb out of its studio
+ * (`{ "studio.collection.manage.open": undefined }`): the verb answers `unknown-tool`, the
+ * co-pilot is not offered it, and the studio's menus leave out the item that would dispatch it.
  */
 export type StudioHandlers<TCtx> = {
-  [K in StudioToolName]?: StudioToolHandler<TCtx, K> | StudioHandlerDefinition<TCtx, K>;
+  [K in StudioToolName]?: StudioToolHandler<TCtx, K> | StudioHandlerDefinition<TCtx, K> | undefined;
 };
 
 /**

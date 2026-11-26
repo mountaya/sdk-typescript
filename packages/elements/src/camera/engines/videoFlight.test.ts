@@ -2064,58 +2064,27 @@ test("a plan set during a record's flight warm leaves the record on the plan it 
   expect(edited?.poses.length).toBeGreaterThan(restored?.poses.length ?? 0);
 });
 
-test("a record passes the mark on only when the host stated it", async () => {
-  const marks: (boolean | undefined)[] = [];
+test("a record hands the map no word on the mark, which the map's organization answers", async () => {
+  // `geo.organization.watermark`: no member of the engine takes the Mountaya watermark off, so a
+  // record hands the map's recorder nothing about it.
+  const keys: string[][] = [];
   const rig = harness();
-  const spy = (): VideoFlightMap => ({
-    ...rig.map,
-    recordPoses: async (poses, output, options) => {
-      marks.push(options.watermark);
-
-      return rig.map.recordPoses(poses, output, options);
-    },
-  });
-
-  const unstated = build({ map: spy() });
-  unstated.setRoute(route());
-  await unstated.record();
-
-  const off = build({ map: spy(), watermark: false });
-  off.setRoute(route());
-  await off.record();
-
-  const on = build({ map: spy(), watermark: true });
-  on.setRoute(route());
-  await on.record();
-
-  expect(marks).toEqual([undefined, false, true]);
-});
-
-test("a record reads the mark setWatermark last stated, a record in its warm-up included", async () => {
-  const marks: (boolean | undefined)[] = [];
-  const warm = gate();
-  const rig = harness({ onWarm: () => warm.wait });
   const controller = build({
     map: {
       ...rig.map,
       recordPoses: async (poses, output, options) => {
-        marks.push(options.watermark);
+        keys.push(Object.keys(options));
 
         return rig.map.recordPoses(poses, output, options);
       },
     },
-    watermark: true,
   });
   controller.setRoute(route());
+  await controller.record();
 
-  const warming = controller.record();
-  controller.setWatermark(false);
-  warm.open();
-  expect((await warming).ok).toBe(true);
-  controller.setWatermark(undefined);
-  expect((await controller.record()).ok).toBe(true);
-
-  expect(marks).toEqual([false, undefined]);
+  expect(keys).toHaveLength(1);
+  expect(keys[0]).not.toContain("watermark");
+  expect("setWatermark" in controller).toBe(false);
 });
 
 test("a record that swept for itself asks the map not to warm again, and one from the cache does not", async () => {

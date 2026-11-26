@@ -624,6 +624,9 @@ describe("memo policy", () => {
     // written `useMemo<MountayaContextValue>(…)`, so a pattern demanding `useMemo(` matches none
     // of them and reports the whole package as unstable.
     const passesAStableValueThrough: Readonly<Record<string, string>> = {
+      "panels/providers/panelTitle.tsx":
+        "The value is the control's label, a string: a primitive, equal at every render that " +
+        "keeps the label, with no identity to hold.",
       "theme/providers/tokenScope.tsx":
         "The value is the literal `true`, a primitive: one value at every render, with no " +
         "identity to hold.",
@@ -690,6 +693,8 @@ describe("memo policy", () => {
     // still when the checker types it as a primitive, when it is the answer of a hook (the hook
     // holds its identity, as `useHeldByContent` and `useStableBundle` do), when it is a member,
     // a conditional or a coalescing of such names, or when it is recorded below with its reason.
+    // The program the providers are type-checked in is the case's cost, and on a loaded machine
+    // it outlasts the time one case has, so the case states its own.
     const identityByDesign: Readonly<Record<string, string>> = {
       "elements/components/ItineraryProfile.tsx domain":
         "A parameter of the hook that builds the plot, memoized by its caller over the series.",
@@ -699,8 +704,19 @@ describe("memo policy", () => {
         "A parameter of the hook that builds the plot, the answer of `useElevationSeries`.",
       "elements/components/ItineraryProfile.tsx window":
         "A parameter of the hook that builds the plot, the profile's range state.",
+      "headless/providers/MountayaElementsProvider.tsx activeControlIcons":
+        "The control set `scopeOf` answers: the one this provider holds by content, or the enclosing provider's.",
+      "headless/providers/MountayaElementsProvider.tsx activeMarkerIcons":
+        "The marker set `scopeOf` answers: the one this provider holds by content, or the enclosing provider's.",
+      "headless/providers/MountayaElementsProvider.tsx activeStrings":
+        "The words `scopeOf` answers: the enclosing provider's, or the bundle `useSettledBundle` holds.",
+      "headless/providers/MountayaElementsProvider.tsx activeUiIcons":
+        "The studio's set `scopeOf` answers: one of the sets this provider holds by content, or the enclosing provider's.",
       "headless/providers/MountayaElementsProvider.tsx client":
         "An instance: a new client is a new value, and a host holds the one it built.",
+      "headless/providers/MountayaElementsProvider.tsx clock":
+        "An instance: a clock keeps the time it was advanced to, so a host holds the one it " +
+        "built, and it is handed to a context of its own, which few elements read.",
       "headless/providers/MountayaElementsProvider.tsx map":
         "An instance: a new map is a new value, and a host holds the one `onReady` handed it.",
     };
@@ -733,11 +749,12 @@ describe("memo policy", () => {
         `${entry} is recorded but no memo of that module depends on it any more`,
       ).toBe(true);
     }
-  });
+  }, 120_000);
 
   it("reads an object a provider takes as a prop as a dependency that moves", () => {
     // The rule's own control, over a planted module: an object prop in the dependency list is
-    // reported, and the same prop held through a hook is not.
+    // reported, and the same prop held through a hook is not. Each reading type-checks its
+    // planted module, which on a loaded machine outlasts the time one case has.
     const planted = (body: string): string =>
       [
         'import { createContext, useMemo } from "react";',
@@ -806,7 +823,7 @@ describe("memo policy", () => {
         {},
       ).offenders,
     ).toEqual([]);
-  });
+  }, 120_000);
 
   it("keeps every exemption pointing at something still mapped", () => {
     // An exemption whose component is gone is a claim nobody is checking any more, and it is

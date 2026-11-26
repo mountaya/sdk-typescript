@@ -29,6 +29,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Mountaya, MountayaConfigurationError, SessionTokenEngine } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 
 import { ok } from "./scripts.js";
 import { always, type ScriptedServer, startScriptedServer } from "./server.js";
@@ -144,7 +145,7 @@ test("an operation that requires a session is refused before the first mint, and
   try {
     // The function answers undefined until the mint lands, and the client refuses locally what
     // the platform would answer with a 401, as a client built with no token does.
-    const early = await client.admin.organizations
+    const early = await new MountayaAdmin(client).organizations
       .getOrganizationAiProviderConfig({ organization_id: "org_1" })
       .catch((error: unknown) => error);
 
@@ -152,7 +153,9 @@ test("an operation that requires a session is refused before the first mint, and
     expect(server.requests).toHaveLength(0);
 
     await committed(engine, "sess_1");
-    await client.admin.organizations.getOrganizationAiProviderConfig({ organization_id: "org_1" });
+    await new MountayaAdmin(client).organizations.getOrganizationAiProviderConfig({
+      organization_id: "org_1",
+    });
 
     expect(tokensSeen()).toEqual(["sess_1"]);
   } finally {

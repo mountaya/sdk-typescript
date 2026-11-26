@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import clientManifest from "../../../../client/package.json" with { type: "json" };
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { createTransformRequest } from "./transformRequest.js";
 
 const TILE = "https://tiles.mountaya.com/v1/itineraries/12/2093/1425";
 const THIRD_PARTY = "https://demotiles.maplibre.org/tiles/12/2093/1425.pbf";
+
+/**
+ * The header every request the transform claims names the SDK in, beside whatever credential
+ * it attaches: the version `@mountaya/client` is published at, which every `@mountaya/*` package
+ * shares.
+ */
+const sdkHeader = { "X-Mountaya-Client": `mountaya-typescript/${clientManifest.version}` };
 
 /** What a call throws, or `undefined` when it returns. */
 const caught = (call: () => unknown): unknown => {
@@ -21,7 +29,7 @@ describe("createTransformRequest", () => {
   it("attaches the publishable key to a Mountaya tile request", () => {
     const transform = createTransformRequest({ publishableKey: "pk_live_1" });
 
-    expect(transform(TILE).headers).toEqual({ "X-API-Key": "pk_live_1" });
+    expect(transform(TILE).headers).toEqual({ ...sdkHeader, "X-API-Key": "pk_live_1" });
   });
 
   it("NEVER sends the credential to a third-party origin", () => {
@@ -57,6 +65,7 @@ describe("createTransformRequest", () => {
       });
 
       expect(transform(url, type).headers).toEqual({
+        ...sdkHeader,
         "X-API-Key": "pk_live_1",
         "X-Session-Token": "sess_1",
       });
@@ -89,6 +98,7 @@ describe("createTransformRequest", () => {
     });
 
     expect(transform(TILE).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
       "X-Session-Token": "sess_1",
     });
@@ -101,7 +111,7 @@ describe("createTransformRequest", () => {
       shareToken: "share_1",
     });
 
-    expect(transform(TILE).headers).toEqual({ "X-Share-Token": "share_1" });
+    expect(transform(TILE).headers).toEqual({ ...sdkHeader, "X-Share-Token": "share_1" });
   });
 
   it("honours a custom origin, for a local stack or a proxy", () => {
@@ -111,6 +121,7 @@ describe("createTransformRequest", () => {
     });
 
     expect(transform("http://localhost:8083/v1/zones/1/2/3").headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
     // And the default host is not trusted once overridden.
@@ -123,7 +134,11 @@ describe("createTransformRequest", () => {
       publishableKey: "pk_live_1",
     });
 
-    expect(transform(TILE).headers).toEqual({ "X-API-Key": "pk_live_1", "X-Trace": "1" });
+    expect(transform(TILE).headers).toEqual({
+      ...sdkHeader,
+      "X-API-Key": "pk_live_1",
+      "X-Trace": "1",
+    });
     expect(transform(THIRD_PARTY)).toEqual({
       credentials: "include",
       headers: { "X-Trace": "1" },
@@ -146,17 +161,68 @@ describe("createTransformRequest", () => {
     // And one it sends to the Tile API is claimed there.
     expect(toward(THIRD_PARTY)).toEqual({
       credentials: "omit",
-      headers: { "X-API-Key": "pk_live_1" },
+      headers: { ...sdkHeader, "X-API-Key": "pk_live_1" },
       url: TILE,
     });
   });
 
-  it("attaches no header with no credential, and leaves a request it does not claim as it is", () => {
+  it("names the SDK alone with no credential, and leaves a request it does not claim as it is", () => {
     const transform = createTransformRequest();
 
     // The page's cookies stay off the claimed request all the same: nobody's request is nobody's.
-    expect(transform(TILE)).toEqual({ credentials: "omit", url: TILE });
+    expect(transform(TILE)).toEqual({ credentials: "omit", headers: sdkHeader, url: TILE });
     expect(transform(THIRD_PARTY)).toEqual({ url: THIRD_PARTY });
+  });
+});
+
+describe("createTransformRequest, the SDK a request names", () => {
+  it("names it on every request it claims, under every credential and under none", () => {
+    for (const credential of [
+      {},
+      { publishableKey: "pk_live_1" },
+      { publishableKey: "pk_live_1", sessionToken: "sess_1" },
+      { shareToken: "share_1" },
+      { cookie: true },
+      { cookie: true, shareToken: "share_1" },
+    ]) {
+      const transform = createTransformRequest(credential);
+
+      expect(transform(TILE).headers?.["X-Mountaya-Client"]).toBe(sdkHeader["X-Mountaya-Client"]);
+    }
+  });
+
+  it("names it on no request it does not claim, as it attaches no credential there", () => {
+    const transform = createTransformRequest({ language: "fr", publishableKey: "pk_live_1" });
+
+    expect(transform(THIRD_PARTY)).toEqual({ url: THIRD_PARTY });
+    expect(transform("https://api.maptiler.com/maps/outdoor-v2/style.json", "Style")).toEqual({
+      url: "https://api.maptiler.com/maps/outdoor-v2/style.json",
+    });
+  });
+
+  it("names it under the scoped credential and under the default one alike", () => {
+    const transform = createTransformRequest({
+      publishableKey: "pk_viewer",
+      scoped: { credential: { shareToken: "share_1" }, pathPrefix: "/v1/itineraries/abc" },
+    });
+
+    expect(transform("https://tiles.mountaya.com/v1/itineraries/abc/1/2/3").headers).toEqual({
+      ...sdkHeader,
+      "X-Share-Token": "share_1",
+    });
+    expect(transform(TILE).headers).toEqual({ ...sdkHeader, "X-API-Key": "pk_viewer" });
+  });
+
+  it("yields to the same header a chained transform set, in any case, as it does a credential", () => {
+    const transform = createTransformRequest({
+      next: (url) => ({ headers: { "x-mountaya-client": "my-app/1.0" }, url }),
+      publishableKey: "pk_live_1",
+    });
+
+    expect(transform(TILE).headers).toEqual({
+      "X-API-Key": "pk_live_1",
+      "x-mountaya-client": "my-app/1.0",
+    });
   });
 });
 
@@ -176,7 +242,7 @@ describe("createTransformRequest, cookie sessions", () => {
     const transform = createTransformRequest({ cookie: true, shareToken: "share_1" });
 
     const result = transform(TILE);
-    expect(result.headers).toEqual({ "X-Share-Token": "share_1" });
+    expect(result.headers).toEqual({ ...sdkHeader, "X-Share-Token": "share_1" });
     expect(result.credentials).toBe("include");
   });
 });
@@ -186,6 +252,7 @@ describe("createTransformRequest, language", () => {
     const transform = createTransformRequest({ language: "fr", publishableKey: "pk_live_1" });
 
     expect(transform(TILE).headers).toEqual({
+      ...sdkHeader,
       "Accept-Language": "fr",
       "X-API-Key": "pk_live_1",
     });
@@ -214,7 +281,7 @@ describe("createTransformRequest, language", () => {
     const sent = new Headers(headers);
     expect(sent.get("accept-language")).toBe("de");
     expect(sent.get("x-api-key")).toBe("theirs");
-    expect(headers).toEqual({ "accept-language": "de", "x-api-key": "theirs" });
+    expect(headers).toEqual({ ...sdkHeader, "accept-language": "de", "x-api-key": "theirs" });
   });
 });
 
@@ -228,6 +295,7 @@ describe("createTransformRequest, base URLs", () => {
     });
 
     expect(transform(`${PROXY}/v1/itineraries/12/2093/1425`).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
   });
@@ -250,7 +318,10 @@ describe("createTransformRequest, base URLs", () => {
       publishableKey: "pk_live_1",
     });
 
-    expect(transform(`${PROXY}/v1/zones/1/2/3`).headers).toEqual({ "X-API-Key": "pk_live_1" });
+    expect(transform(`${PROXY}/v1/zones/1/2/3`).headers).toEqual({
+      ...sdkHeader,
+      "X-API-Key": "pk_live_1",
+    });
   });
 });
 
@@ -266,10 +337,11 @@ describe("createTransformRequest, a scoped credential", () => {
     const transform = createTransformRequest({ cookie: true, scoped: scoped });
 
     const shared = transform("https://tiles.mountaya.com/v1/itineraries/abc/12/2093/1425");
-    expect(shared.headers).toEqual({ "X-Share-Token": "share_1" });
+    expect(shared.headers).toEqual({ ...sdkHeader, "X-Share-Token": "share_1" });
 
+    // The default credential is the cookie alone, which no header carries.
     const overlay = transform("https://tiles.mountaya.com/v1/overlays/wind/12/2093/1425");
-    expect(overlay.headers).toBeUndefined();
+    expect(overlay.headers).toEqual(sdkHeader);
     expect(overlay.credentials).toBe("include");
   });
 
@@ -281,11 +353,11 @@ describe("createTransformRequest, a scoped credential", () => {
     });
 
     expect(transform("https://example.test/tiles/v1/itineraries/abc/12/2093/1425").headers).toEqual(
-      { "X-Share-Token": "share_1" },
+      { ...sdkHeader, "X-Share-Token": "share_1" },
     );
     expect(
       transform("https://example.test/tiles/v1/itineraries/other/12/2093/1425").headers,
-    ).toBeUndefined();
+    ).toEqual(sdkHeader);
   });
 
   it("leaves a third-party request alone even when it matches the prefix", () => {
@@ -308,6 +380,7 @@ describe("createTransformRequest, a session token held as a function", () => {
     });
 
     expect(transform(TILE).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
       "X-Session-Token": "sess_1",
     });
@@ -315,6 +388,7 @@ describe("createTransformRequest, a session token held as a function", () => {
     current = "sess_2";
 
     expect(transform(TILE).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
       "X-Session-Token": "sess_2",
     });
@@ -337,7 +411,7 @@ describe("createTransformRequest, a session token held as a function", () => {
       sessionToken: () => undefined,
     });
 
-    expect(transform(TILE).headers).toEqual({ "X-API-Key": "pk_live_1" });
+    expect(transform(TILE).headers).toEqual({ ...sdkHeader, "X-API-Key": "pk_live_1" });
   });
 
   it("never calls it beside a share token, which replaces the key it would accompany", () => {
@@ -348,7 +422,7 @@ describe("createTransformRequest, a session token held as a function", () => {
       shareToken: "share_1",
     });
 
-    expect(transform(TILE).headers).toEqual({ "X-Share-Token": "share_1" });
+    expect(transform(TILE).headers).toEqual({ ...sdkHeader, "X-Share-Token": "share_1" });
     expect(sessionToken).not.toHaveBeenCalled();
   });
 
@@ -364,6 +438,7 @@ describe("createTransformRequest, a session token held as a function", () => {
     const shared = "https://tiles.mountaya.com/v1/itineraries/abc/12/2093/1425";
 
     expect(transform(shared).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_owner",
       "X-Session-Token": "sess_1",
     });
@@ -371,6 +446,7 @@ describe("createTransformRequest, a session token held as a function", () => {
     current = "sess_2";
 
     expect(transform(shared).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_owner",
       "X-Session-Token": "sess_2",
     });
@@ -401,11 +477,16 @@ describe("createTransformRequest, what an entry claims", () => {
 
     expect(headersUnder(base, "https://example.test/tiles-private/x")).toBeUndefined();
     expect(headersUnder(base, "https://example.test/tilesets/x")).toBeUndefined();
-    expect(headersUnder(base, "https://example.test/tiles")).toEqual({ "X-API-Key": "pk_live_1" });
+    expect(headersUnder(base, "https://example.test/tiles")).toEqual({
+      ...sdkHeader,
+      "X-API-Key": "pk_live_1",
+    });
     expect(headersUnder(base, "https://example.test/tiles?v=2")).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
     expect(headersUnder(base, "https://example.test/tiles/v1/zones/1/2/3")).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
   });
@@ -416,12 +497,14 @@ describe("createTransformRequest, what an entry claims", () => {
     expect(headersUnder(base, "https://example.test/tiles/../private/x")).toBeUndefined();
     expect(headersUnder(base, "https://example.test/tiles/%2e%2e/private/x")).toBeUndefined();
     expect(headersUnder(base, "https://example.test/tiles/v1/../v2/x")).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
   });
 
   it("compares the origin as the parser reads it: the scheme's case, the host's and a default port are nothing", () => {
     expect(headersUnder("HTTPS://Example.TEST:443", "https://example.test/a.png")).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
     expect(headersUnder("https://example.test", "http://example.test/a.png")).toBeUndefined();
@@ -441,9 +524,11 @@ describe("createTransformRequest, what an entry claims", () => {
     });
 
     expect(transform("https://tiles.mountaya.com/v1/itineraries/abcdef/1/2/3").headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_viewer",
     });
     expect(transform("https://tiles.mountaya.com/v1/itineraries/abc/1/2/3").headers).toEqual({
+      ...sdkHeader,
       "X-Share-Token": "share_1",
     });
   });
@@ -455,9 +540,11 @@ describe("createTransformRequest, what an entry claims", () => {
     });
 
     expect(transform("https://tiles.mountaya.com/v1/itineraries/abc/1/2/3").headers).toEqual({
+      ...sdkHeader,
       "X-Share-Token": "share_1",
     });
     expect(transform("https://tiles.mountaya.com/v1/itineraries-archive/abc").headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_viewer",
     });
   });
@@ -470,6 +557,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
 
   it("claims a tile request under an origin written with its trailing slash", () => {
     expect(headersFor("http://localhost:8080/", "http://localhost:8080/v1/zones/1/2/3")).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
   });
@@ -478,6 +566,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
     const gateway = "https://gateway.example.test/tiles";
 
     expect(headersFor(gateway, "https://gateway.example.test/tiles/v1/zones/1/2/3")).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
     });
     expect(headersFor(gateway, "https://gateway.example.test/tiles-private/x")).toBeUndefined();
@@ -497,15 +586,20 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
 
     it("reads a path as one on the page's own origin", () => {
       expect(headersFor("/tiles", "https://app.example.test/tiles/v1/zones/1/2/3")).toEqual({
+        ...sdkHeader,
         "X-API-Key": "pk_live_1",
       });
-      expect(headersFor("/tiles", "/tiles/v1/zones/1/2/3")).toEqual({ "X-API-Key": "pk_live_1" });
+      expect(headersFor("/tiles", "/tiles/v1/zones/1/2/3")).toEqual({
+        ...sdkHeader,
+        "X-API-Key": "pk_live_1",
+      });
       expect(headersFor("/tiles", "/tiles-private/x")).toBeUndefined();
       expect(headersFor("/tiles", "https://other.example.test/tiles/x")).toBeUndefined();
     });
 
     it('reads "" as the page\'s own origin, whole', () => {
       expect(headersFor("", "https://app.example.test/v1/zones/1/2/3")).toEqual({
+        ...sdkHeader,
         "X-API-Key": "pk_live_1",
       });
       expect(headersFor("", THIRD_PARTY)).toBeUndefined();
@@ -514,8 +608,14 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
     it("reads a relative request as the page resolves it", () => {
       const origin = "https://app.example.test";
 
-      expect(headersFor(origin, "/v1/zones/1/2/3")).toEqual({ "X-API-Key": "pk_live_1" });
-      expect(headersFor(origin, "sprites/basemap.png")).toEqual({ "X-API-Key": "pk_live_1" });
+      expect(headersFor(origin, "/v1/zones/1/2/3")).toEqual({
+        ...sdkHeader,
+        "X-API-Key": "pk_live_1",
+      });
+      expect(headersFor(origin, "sprites/basemap.png")).toEqual({
+        ...sdkHeader,
+        "X-API-Key": "pk_live_1",
+      });
       // Two slashes open another host, on the page's scheme.
       expect(headersFor(origin, "//evil.example.test/v1/zones/1/2/3")).toBeUndefined();
       expect(headersFor(origin, "/\\evil.example.test/v1/zones/1/2/3")).toBeUndefined();
@@ -530,7 +630,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
       // Whoever fetches it, a worker with an address of its own included, reaches that address.
       expect(transform("/v1/zones/1/2/3?v=2")).toEqual({
         credentials: "omit",
-        headers: { "X-API-Key": "pk_live_1" },
+        headers: { ...sdkHeader, "X-API-Key": "pk_live_1" },
         url: "https://app.example.test/v1/zones/1/2/3?v=2",
       });
       expect(transform("sprites/basemap.png").url).toBe(
@@ -553,7 +653,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
         ),
       ).toEqual({
         credentials: "omit",
-        headers: { "X-API-Key": "pk_live_1" },
+        headers: { ...sdkHeader, "X-API-Key": "pk_live_1" },
         url: "https://app.example.test/v1/zones/1/2/3",
       });
     });
@@ -578,6 +678,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
 
       it("still reads a path and an absolute request on the page's own origin as that origin", () => {
         expect(headersFor("/tiles", "https://app.example.test/tiles/v1/zones/1/2/3")).toEqual({
+          ...sdkHeader,
           "X-API-Key": "pk_live_1",
         });
         expect(
@@ -593,7 +694,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
 
         expect(transform("sprites/basemap.png")).toEqual({
           credentials: "omit",
-          headers: { "X-API-Key": "pk_live_1" },
+          headers: { ...sdkHeader, "X-API-Key": "pk_live_1" },
           url: "https://cdn.example.test/assets/sprites/basemap.png",
         });
         // A path from the root leaves the entry's mount, on the base's host too.
@@ -607,15 +708,18 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
 
       expect(transform("sprites/basemap.png")).toEqual({
         credentials: "omit",
-        headers: { "X-API-Key": "pk_live_1" },
+        headers: { ...sdkHeader, "X-API-Key": "pk_live_1" },
         url: "https://app.example.test/app/sprites/basemap.png",
       });
     });
   });
 
   it("reads a path against a relative request where no page says which origin is its own", () => {
-    expect(headersFor("/tiles", "/tiles/v1/zones/1/2/3")).toEqual({ "X-API-Key": "pk_live_1" });
-    expect(headersFor("", "/v1/zones/1/2/3")).toEqual({ "X-API-Key": "pk_live_1" });
+    expect(headersFor("/tiles", "/tiles/v1/zones/1/2/3")).toEqual({
+      ...sdkHeader,
+      "X-API-Key": "pk_live_1",
+    });
+    expect(headersFor("", "/v1/zones/1/2/3")).toEqual({ ...sdkHeader, "X-API-Key": "pk_live_1" });
     // Another host, whatever scheme a page would give it.
     expect(headersFor("", "//evil.example.test/v1/zones/1/2/3")).toBeUndefined();
     expect(headersFor("", "/\\evil.example.test/v1/zones/1/2/3")).toBeUndefined();
@@ -653,7 +757,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
 
       expect(transform("/v1/zones/1/2/3")).toEqual({
         credentials: "omit",
-        headers: { "X-API-Key": "pk_live_1" },
+        headers: { ...sdkHeader, "X-API-Key": "pk_live_1" },
         url: "https://parent.example.test/v1/zones/1/2/3",
       });
     });
@@ -666,6 +770,7 @@ describe("createTransformRequest, an origin as its caller writes it", () => {
       expect(headersFor("https://tiles.example.test", "/v1/zones/1/2/3")).toBeUndefined();
       // An absolute request is read as it always is.
       expect(headersFor("https://tiles.example.test", "https://tiles.example.test/1")).toEqual({
+        ...sdkHeader,
         "X-API-Key": "pk_live_1",
       });
     });
@@ -714,7 +819,7 @@ describe("createTransformRequest, the page's cookies", () => {
     // What a map built over a secret key's client sends: nobody's request, the visitor's included.
     expect(createTransformRequest({ language: "fr", origins: [OWN_ORIGIN] })(OWN_TILE)).toEqual({
       credentials: "omit",
-      headers: { "Accept-Language": "fr" },
+      headers: { ...sdkHeader, "Accept-Language": "fr" },
       url: OWN_TILE,
     });
   });
@@ -774,10 +879,10 @@ describe("createTransformRequest, a request the renderer would load through an i
   // MapLibre loads a raster tile through an image element when the map is built with
   // `refreshExpiredTiles: false` and the request states no header beyond `accept`. An image
   // element reads no `credentials: "omit"`, and sends the page's cookies to the page's own
-  // origin. A header beyond `accept` keeps the request on `fetch`, where the member is read.
+  // origin. The header naming the SDK is one beyond `accept` on every request the transform
+  // claims, and keeps the request on `fetch`, where the member is read.
   const OWN_ORIGIN = "https://app.example.test";
   const OWN_TILE = `${OWN_ORIGIN}/tiles/1/2/3.png`;
-  const marker = { "X-Requested-With": "fetch" };
 
   describe("on a page", () => {
     beforeEach(() => {
@@ -787,10 +892,14 @@ describe("createTransformRequest, a request the renderer would load through an i
     it("states a header on a request of the page's own origin claimed under no credential", () => {
       const transform = createTransformRequest({ origins: [OWN_ORIGIN] });
 
-      expect(transform(OWN_TILE)).toEqual({ credentials: "omit", headers: marker, url: OWN_TILE });
+      expect(transform(OWN_TILE)).toEqual({
+        credentials: "omit",
+        headers: sdkHeader,
+        url: OWN_TILE,
+      });
       expect(transform("/tiles/1/2/3.png")).toEqual({
         credentials: "omit",
-        headers: marker,
+        headers: sdkHeader,
         url: OWN_TILE,
       });
     });
@@ -801,39 +910,38 @@ describe("createTransformRequest, a request the renderer would load through an i
         origins: [OWN_ORIGIN],
       });
 
-      expect(transform(OWN_TILE).headers).toEqual({ ...marker, accept: "image/png" });
+      expect(transform(OWN_TILE).headers).toEqual({ ...sdkHeader, accept: "image/png" });
     });
 
-    it("adds nothing to a request that already states a header: a key, a token, a language or a chained transform's own", () => {
+    it("states the same header beside a key, a token, a language or a chained transform's own", () => {
       expect(
         createTransformRequest({ origins: [OWN_ORIGIN], publishableKey: "pk_live_1" })(OWN_TILE)
           .headers,
-      ).toEqual({ "X-API-Key": "pk_live_1" });
+      ).toEqual({ ...sdkHeader, "X-API-Key": "pk_live_1" });
       expect(
         createTransformRequest({ origins: [OWN_ORIGIN], shareToken: "share_1" })(OWN_TILE).headers,
-      ).toEqual({ "X-Share-Token": "share_1" });
+      ).toEqual({ ...sdkHeader, "X-Share-Token": "share_1" });
       expect(
         createTransformRequest({ language: "fr", origins: [OWN_ORIGIN] })(OWN_TILE).headers,
-      ).toEqual({ "Accept-Language": "fr" });
+      ).toEqual({ ...sdkHeader, "Accept-Language": "fr" });
       expect(
         createTransformRequest({
           next: (url) => ({ headers: { "X-Trace": "1" }, url }),
           origins: [OWN_ORIGIN],
         })(OWN_TILE).headers,
-      ).toEqual({ "X-Trace": "1" });
+      ).toEqual({ ...sdkHeader, "X-Trace": "1" });
     });
 
-    it("adds nothing under the cookie flag, where the page's cookies are meant to ride", () => {
+    it("states it under the cookie flag and toward another origin as well", () => {
+      // The SDK is named on every request the transform claims, whatever rides beside it.
       expect(createTransformRequest({ cookie: true, origins: [OWN_ORIGIN] })(OWN_TILE)).toEqual({
         credentials: "include",
+        headers: sdkHeader,
         url: OWN_TILE,
       });
-    });
-
-    it("adds nothing to a claimed request of another origin, which an image element sends no cookie to", () => {
-      // A header there would cost the request a preflight, for a cookie that never rides.
       expect(createTransformRequest({ origins: ["https://tiles.mountaya.com"] })(TILE)).toEqual({
         credentials: "omit",
+        headers: sdkHeader,
         url: TILE,
       });
     });
@@ -845,9 +953,10 @@ describe("createTransformRequest, a request the renderer would load through an i
     });
   });
 
-  it("adds nothing where there is no page, and so no image element to load a tile through", () => {
+  it("states it where there is no page as well", () => {
     expect(createTransformRequest({ origins: [OWN_ORIGIN] })(OWN_TILE)).toEqual({
       credentials: "omit",
+      headers: sdkHeader,
       url: OWN_TILE,
     });
   });
@@ -947,7 +1056,7 @@ describe("createTransformRequest, a session token function that fails", () => {
     expect(
       caught(() => transform("https://tiles.mountaya.com/v1/itineraries/abc/1/2/3")),
     ).toMatchObject({ cause: fault, name: "MountayaElementsError" });
-    expect(transform(TILE).headers).toEqual({ "X-API-Key": "pk_viewer" });
+    expect(transform(TILE).headers).toEqual({ ...sdkHeader, "X-API-Key": "pk_viewer" });
   });
 
   /** A session token function as a JavaScript caller writes it: nothing checks its answer. */
@@ -1058,8 +1167,23 @@ describe("createTransformRequest, a credential it cannot send", () => {
       /publishableKey holds a character no request header carries/,
     ],
     [
-      "a key outside Latin-1",
+      "a key past Latin-1",
       { publishableKey: "pk_live_…" },
+      /publishableKey holds a character no request header carries/,
+    ],
+    [
+      "a key holding a letter of Latin-1",
+      { publishableKey: "pk_live_é1" },
+      /publishableKey holds a character no request header carries/,
+    ],
+    [
+      "a session token closing on a line break",
+      { publishableKey: "pk_live_1", sessionToken: "sess_live_1\n" },
+      /sessionToken holds a character no request header carries/,
+    ],
+    [
+      "a key holding a tab",
+      { publishableKey: "pk_live\t1" },
       /publishableKey holds a character no request header carries/,
     ],
     [
@@ -1113,6 +1237,7 @@ describe("createTransformRequest, a credential it cannot send", () => {
     });
 
     expect(transform(TILE).headers).toEqual({
+      ...sdkHeader,
       "X-API-Key": "pk_live_1",
       "X-Session-Token": "sess_1",
     });
@@ -1128,9 +1253,10 @@ describe("createTransformRequest, a credential it cannot send", () => {
     );
   });
 
-  it("accepts every credential the client accepts, a key with whitespace at its ends among them", () => {
-    // The ends are no part of the question: a runtime sends the value without them.
-    expect(() => createTransformRequest({ publishableKey: "pk_live_1\n" })).not.toThrow();
+  it("accepts every credential the client accepts, a key with a space at its end among them", () => {
+    // A space is printable ASCII, and a runtime sends the value without the spaces at its ends.
+    // A line break at the end is no space: it is refused with the rest above.
+    expect(() => createTransformRequest({ publishableKey: "pk_live_1 " })).not.toThrow();
     expect(() => createTransformRequest({ cookie: true, shareToken: "share_1" })).not.toThrow();
     expect(() => createTransformRequest({})).not.toThrow();
   });

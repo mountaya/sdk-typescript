@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  MountayaApiError,
   MountayaBillingError,
   MountayaConnectionError,
   MountayaError,
@@ -505,14 +506,20 @@ describe("readFailure", () => {
 describe("parseSuccessBody", () => {
   const call = { operationId: "deleteItinerary", surface: "rest" } as const;
 
+  /** An answer of `status` carrying `headers`, as the body read is handed it. */
+  const answer = (status: number, headers: HeadersInit = {}) => ({
+    headers: new Headers(headers),
+    status,
+  });
+
   it("reads an empty body as no body, which every delete answers with", () => {
-    expect(parseSuccessBody("", 200, call)).toBeUndefined();
+    expect(parseSuccessBody("", answer(200), call)).toBeUndefined();
   });
 
   it("parses the JSON it is given and decodes no instant", () => {
     const parsed = parseSuccessBody(
       '{"data":{"created_at":"2026-01-02T03:04:05Z","name":"Tour du Mont Blanc"}}',
-      200,
+      answer(200),
       call,
     );
 
@@ -526,25 +533,39 @@ describe("parseSuccessBody", () => {
     ["tiles", 203],
     ["data", 200],
   ] as const)(
-    "reports a %s answer that is not JSON as a connection failure naming the call, the status and the base URL to check",
+    "reports a %s answer that is not JSON as the base API error naming the call, the status and the base URL to check",
     (surface, status) => {
+      // An answer came, so it is an error the API answered, never a connection failure, and the
+      // base class, since no status of the ladder classifies it.
       const read = (): unknown =>
-        parseSuccessBody("<html>Sign in to continue</html>", status, {
-          operationId: "getItinerary",
-          surface,
-        });
+        parseSuccessBody(
+          "<html>Sign in to continue</html>",
+          answer(status, { "X-Request-Id": "4bf92f3577b34da6a3ce929d0e0e4736" }),
+          { idempotencyKey: "order-7f3a", operationId: "getItinerary", surface },
+        );
 
-      expect(read).toThrow(MountayaConnectionError);
+      expect(read).toThrow(MountayaApiError);
       expect(read).toThrow(
-        `getItinerary: the ${status} answer is not JSON, so something on the network path answered in the API's place, such as a captive portal or a proxy. Check the network path to the API, and that baseUrls.${surface} names the API.`,
+        `getItinerary: the ${status} answer is not JSON, so it holds nothing this client can read; something on the network path may have answered in the API's place, such as a captive portal or a proxy. Check the network path to the API, and that baseUrls.${surface} names the API. (request 4bf92f3577b34da6a3ce929d0e0e4736)`,
       );
-      expect(read).toThrow(expect.objectContaining({ cause: expect.any(SyntaxError) }));
+      expect(read).toThrow(
+        expect.objectContaining({
+          cause: expect.any(SyntaxError),
+          errors: [],
+          idempotencyKey: "order-7f3a",
+          name: "MountayaApiError",
+          requestId: "4bf92f3577b34da6a3ce929d0e0e4736",
+          status,
+        }),
+      );
+      expect(read).not.toThrow(MountayaConnectionError);
     },
   );
 
-  it("reports a body cut inside its JSON the same way", () => {
-    expect(() => parseSuccessBody('{"data":{"name":"Tour du', 200, call)).toThrow(
-      MountayaConnectionError,
-    );
+  it("reports a body cut inside its JSON the same way, ending on no request it was not told", () => {
+    const read = () => parseSuccessBody('{"data":{"name":"Tour du', answer(200), call);
+
+    expect(read).toThrow(MountayaApiError);
+    expect(read).toThrow(/names the API\.$/);
   });
 });

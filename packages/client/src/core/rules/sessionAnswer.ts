@@ -20,9 +20,9 @@ export interface SessionAnswer {
   /** The session token, a string that is not empty. */
   readonly token: string;
   /**
-   * The user the token was minted for: the answer's `user_id`, `null` where the token names no
-   * user, and undefined where the answer does not say, which an endpoint that forwards only
-   * `{ token, expires_at }` does.
+   * The user the token was minted for: the answer's `user_id`, `null` where the token is minted
+   * without `user_id`, and undefined where the answer does not say, which an endpoint that forwards
+   * only `{ token, expires_at }` does.
    */
   readonly userId: string | null | undefined;
 }

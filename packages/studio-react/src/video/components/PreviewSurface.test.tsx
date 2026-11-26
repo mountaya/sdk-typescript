@@ -4,7 +4,7 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { MountayaMapOptions } from "@mountaya/elements";
+import { Mountaya } from "@mountaya/client/browser";
 import {
   cameraPlanGenerators,
   type RouteGeometry,
@@ -32,9 +32,16 @@ afterEach(cleanup);
  * `hostTransform` is asserted by IDENTITY below rather than by shape: the surface's whole job
  * with it is to hand it on unchanged, and a `typeof … === "function"` check would pass for one
  * the surface built itself, which is exactly what this seam exists to stop.
+ *
+ * `hostClient` is a real client rather than a shape: where no transform is handed, the surface
+ * derives one from the client's transport, and a case reads what that derivation sends.
  */
 const hostTransform: TileRequestTransform = (url) => ({ url });
-const hostClient = {} as MountayaMapOptions["client"];
+const TILES = "https://tiles.example.test";
+const hostClient = new Mountaya({
+  baseUrls: { tiles: TILES },
+  credential: { publishableKey: "pk_test_preview" },
+});
 
 /**
  * A live-map placeholder. The surface reads its `client` for truthiness and identity alone
@@ -178,6 +185,29 @@ test("the wizard map is mounted with a tile-request transform", () => {
   // pre-flight warm pass loads survive the flight rather than being evicted and
   // refetched (which would capture black mid-export).
   expect(mapViewProps.value?.maxTileCacheSize).toBe(MAX_TILE_CACHE_SIZE);
+});
+
+test("with no transform handed, the map rides one that asks for the published snapshot", () => {
+  render(
+    <StudioProvider data={{ bus: bus, context: ctx, store: createUiStore() }}>
+      <StudioHostRegistryProvider registry={registry}>
+        <MantineProvider>
+          <PreviewSurface client={null} mapClient={hostClient} onClient={() => {}} plan={plan} />
+        </MantineProvider>
+      </StudioHostRegistryProvider>
+    </StudioProvider>,
+  );
+
+  // A map handed no transform derives its own, which reads the itinerary's DRAFT: a recording of
+  // it would hold geometry no embed serves. So the surface always hands one, and the one it
+  // derives carries the client's key to the client's Tile API and asks it for the publication.
+  // The stub records its props untyped; this one is the view's `transformRequest`.
+  const transform = mapViewProps.value?.transformRequest as TileRequestTransform | undefined;
+  const tile = `${TILES}/v1/itineraries/itinerary-id/12/2093/1425.pbf`;
+
+  expect(transform?.(tile)?.url).toBe(`${tile}?surface=published`);
+  expect(transform?.(tile)?.headers?.["X-API-Key"]).toBe("pk_test_preview");
+  expect(transform?.("https://basemaps.example.org/3/4/5.png")).toBeUndefined();
 });
 
 test("the preview map is the view-only map: it records and is never edited", () => {

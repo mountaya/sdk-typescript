@@ -197,9 +197,9 @@ interface ItineraryMapProps {
  *
  * One client for the component's life, built over `session`: a request made before the first
  * token waits for it, so the itinerary's first read is the token's: the draft for a token naming
- * a member, and the last publication for one naming nobody. A refresh reaches the next tile and
- * the next read with no client and no map rebuilt. The map mounts at once, and its children render
- * on it once it is ready, under a provider that states it.
+ * a member, and the last publication for one minted without `user_id`. A refresh reaches the next
+ * tile and the next read with no client and no map rebuilt. The map mounts at once, and its
+ * children render on it once it is ready, under a provider that states it.
  */
 export const ItineraryMap = ({ itineraryId, publishableKey }: ItineraryMapProps) => {
   const { error, session } = useSessionToken({ mint: mintSession });
@@ -278,8 +278,9 @@ over the map from whichever corner `position` names: toward the map's centre lin
 `top-left` or `bottom-left` stack, and upward from a bottom one.
 
 `<SearchControl>` needs no other prop. With a map in context it routes each round through the
-map's own `search`, then moves the camera onto the result you pick and drops a pin; `onSelect`
-suppresses both and `onSearch` replaces the transport, on the same terms as every other `on*`.
+map's own `search`, then moves the camera onto the result you pick and draws it with the map's
+`setSearchHighlight`, in your accent; `onSelect` suppresses both and `onSearch` replaces the
+transport, on the same terms as every other `on*`.
 `query` and `viewportScope` are each controlled by their value: supplied, the application owns
 it and `onQueryChange` or `onViewportScopeChange` asks for the change, and with the handler
 alone the control keeps its own state and the handler observes.
@@ -419,6 +420,11 @@ re-projecting the same samples, so the curve keeps its resolution, sample indice
 and the totals above it still describe the whole itinerary. `onRangeChange` is additive: it reports
 the drag, it does not suppress it.
 
+**A chip is pressable where you listen.** `onSegmentClick` is handed the id of the leg a chip
+stands for, the group's own id for a collapsed run of legs, as the segment table's rows hand it,
+so handing it back as `highlighted` lights that leg. The press writes nothing to the map, and a
+`disabled` profile presses nothing. Left unset, the chips are text.
+
 ### The itinerary's places, doing two jobs
 
 An itinerary carries places, and they are not all the same kind of place. A named one ends a
@@ -475,7 +481,7 @@ twice, which is why they are two elements and not a mode:
 import { ItineraryWaypointTable } from "@mountaya/elements-react/elements";
 
 const cutoffTime = new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: "Europe/Paris" });
-const formatCutoffAt = (iso: string): string => cutoffTime.format(new Date(iso));
+const formatCutoffAt = (instant: Date): string => cutoffTime.format(instant);
 
 <ItineraryWaypointTable
   columns={["waypoint", "distance", "elevation", "amenities", "cutoff"]}
@@ -484,9 +490,10 @@ const formatCutoffAt = (iso: string): string => cutoffTime.format(new Date(iso))
 />;
 ```
 
-A cut-off is an instant, and stating one needs a time zone, which is the application's. Without
-`formatCutoffAt` no cut-off is shown, in this table, in `<ItineraryProfile>` and on
-`<WaypointCard>` alike.
+A cut-off is an instant, and stating one needs a time zone, which is the application's.
+`formatCutoffAt` is handed the instant the cut-off names, and a cut-off that names none is written
+as it stands. Without `formatCutoffAt` no cut-off is shown, in this table, in `<ItineraryProfile>`
+and on `<WaypointCard>` alike.
 
 `segment`, `profile`, `distance` and `elevation` are the defaults. `altitude` (a band, not a
 point), `duration` and `difficulty` ship and are off, because each is empty on an itinerary that
@@ -650,12 +657,41 @@ is a prop rather than a selector fight.
 ## The seams that make the elements yours as well as ours
 
 **Icons.** Every glyph resolves through an `IconProvider`, defaulting to bundled Lucide (ISC,
-redistributable). The provider takes three, one per family: `controlIcons` for the map controls,
-`uiIcons` for the studio's menus and panels, and `markerIcons` for the places an element marks,
-read through `useMountayaControlIcons`, `useMountayaUiIcons` and `useMountayaMarkerIcons`. If you
+with MIT for the icons it derives from Feather, redistributable). The provider takes three, one
+per family: `controlIcons` for the map controls, `uiIcons` for the studio's menus and panels,
+and `markerIcons` for the places an element marks, read through `useMountayaControlIcons`,
+`useMountayaUiIcons` and `useMountayaMarkerIcons`. If you
 hold a Nucleo licence, supply your own tables keyed by the same roles from `UI_GLYPHS` and the
 places from `WAYPOINT_GLYPHS`, and get pixel parity with Mountaya's studio: the path data stays
 in your tree, where your licence covers it. A role a table leaves out draws nothing, with no error.
+
+**Layer pictures.** The layers panel offers each base map and overlay as a card, its picture above
+its name, and the package ships no picture: what a layer looks like is a raster you serve. The
+panel's `thumbnail` answers a layer's picture from the catalogue it belongs to and its slug, and
+`<MapControls>` hands its `layersPanel` props to the panel it opens:
+
+```tsx
+const thumbnail = (kind: "overlay" | "terrain", slug: string) =>
+  `https://assets.example.com/layers/${kind}/${slug}.webp`;
+
+<MapControls layers layersPanel={{ thumbnail }} />;
+```
+
+A layer it answers `undefined` for, or whose picture fails to load, draws a neutral placeholder
+above its name, so a partial set of pictures is a working panel.
+
+**The time.** `offersTime` adds a slider under the overlays, as the map studio's panel has: one stop
+an hour from three days back to six days ahead, a tick each day, and a readout of the moment in the
+device's time zone with its offset from now. Letting go pins that hour on the layers selection, and
+the map draws the overlays the Tile API stamps for it; letting go on now pins none, so the map
+follows the clock again. Offer it where your organization holds the Tile API's time control:
+without it the API refuses a tile asked for more than 15 minutes from now. The slider reads the
+provider's `clock`, so a host that replays a past moment hands the provider a `manualClock` from
+`@mountaya/elements/seams`.
+
+```tsx
+<MapControls layers layersPanel={{ offersTime: true }} />;
+```
 
 **Strings, in a language.** `language` picks the copy; `strings` overrides it per key,
 deep-merged so a partial override is a partial override rather than a set of blank labels.
@@ -738,6 +774,10 @@ than a selector fight. Set the ones you care about; the rest keep their defaults
   --mtya-control-size: 32px;
 }
 ```
+
+`--mtya-focus-ring` colours the ring a control draws under keyboard focus, never under a pointer's,
+apart from the accent: an accent you restate leaves the ring as the contract states it, a colour
+that reads against a light and a dark surface alike.
 
 Set them **on the element roots**, as above, and not on an ancestor. Each root declares its own
 token block (a published package that wrote to `:root` would restyle an application that never
@@ -869,7 +909,7 @@ a whole pinch to arrive at the answer it had.
 
 `useMountayaLayers()` is the selection behind `<LayersPanel>`, for a picker of your own: the
 manifest split into the overlays that replace one another and the ones that stack, what is
-selected, and the commands that change it. It binds `LayersSelectionEngine` from
+selected, the instant pinned, and the commands that change them. It binds `LayersSelectionEngine` from
 `@mountaya/elements/layers`. What is selected is what was asked for and never a copy of what the
 map draws, so a slot the map refuses keeps its selection with the refusal in `error`, and a
 replaced map starts a fresh selection.
@@ -896,7 +936,7 @@ rather than an intention.
 | `@mountaya/elements-react` | MapLibre, through `@mountaya/elements` | You are rendering a map: `MapView`, the controls, the panels. |
 | `@mountaya/elements-react/editor` | MapLibre, through `@mountaya/elements`, and the drawing engines, which a bundle keeps for `<EditorMapView>` alone | You drive a map through the imperative `MapClient` a tool bus issues commands against. `<ViewerMapView>` hands back one that draws, moves and records and refuses every edit, and a bundle that mounts it alone keeps no drawing engine. `<EditorMapView>` hands back one that edits too. Either way, install `terra-draw`, `terra-draw-maplibre-gl-adapter` and `@maplibre/maplibre-gl-directions` beside the entry: a bundler resolves every module it names before it drops what the application does not mount. |
 | `@mountaya/elements-react/elements` | Neither | You want `<ItineraryProfile>` or either itinerary table: a chart in a dashboard, a roadbook in a report. |
-| `@mountaya/elements-react/headless` | Neither | You are supplying the context rather than drawing through it: `MountayaElementsProvider`, the `use*` accessors over it, and the two lifecycle primitives this package is built on. A studio panel beside somebody else's canvas mounts a provider and no renderer. |
+| `@mountaya/elements-react/headless` | Neither | You are supplying the context rather than drawing through it: `MountayaElementsProvider`, the `use*` accessors over it, and the lifecycle primitives this package is built on. A studio panel beside somebody else's canvas mounts a provider and no renderer. A dialog of your own takes `useOpenerFocus` from here, which hands the focus back to the control that opened it once it closes. |
 
 Testing these bindings needs a `MapClient` stand-in, and it comes from the package that declares
 the interface: `createMapClientStub` and `createMapClientSpy` on `@mountaya/elements/testing`.
@@ -1023,7 +1063,7 @@ The root also publishes every export of `@mountaya/elements-react/headless`, lis
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| components | `CompassControl`, `CompassRose`, `ControlButton`, `controlGlyphIcon`, `ControlGroup`, `ControlTooltip`, `DirectionsControl`, `DownloadControl`, `GeolocateControl`, `Glyph`, `LayersPanel`, `MapControls`, `MapView`, `markerGlyphIcon`, `markerGlyphTable`, `OptionRow`, `PanelControl`, `PoiPanel`, `PreferencesPanel`, `SEARCH_RESULT_MARKER_ID`, `SearchControl`, `StreetViewControl`, `uiGlyphIcon`, `ZoomControl` | `ActionControlProps`, `ActionControlStrings`, `CompassControlProps`, `CompassControlStrings`, `CompassRoseProps`, `ControlButtonProps`, `ControlGroupProps`, `ControlTooltipProps`, `GeolocateControlProps`, `GeolocateControlStrings`, `GlyphProps`, `LayersPanelProps`, `LayersPanelStrings`, `MapControlsProps`, `MapControlsStrings`, `MapViewProps`, `OptionRowProps`, `PanelControlProps`, `PanelName`, `PoiPanelGroup`, `PoiPanelProps`, `PoiPanelStrings`, `PreferencesPanelProps`, `PreferencesPanelStrings`, `SearchControlProps`, `SearchControlStrings`, `StreetViewControlProps`, `StreetViewControlStrings`, `StreetViewMiss`, `ZoomControlProps`, `ZoomControlStrings` |
+| components | `CompassControl`, `CompassRose`, `ControlButton`, `controlGlyphIcon`, `ControlGroup`, `ControlTooltip`, `DirectionsControl`, `DownloadControl`, `GeolocateControl`, `Glyph`, `LayersPanel`, `MapControls`, `MapView`, `markerGlyphIcon`, `markerGlyphTable`, `OptionRow`, `PanelControl`, `PoiPanel`, `PreferencesPanel`, `SearchControl`, `StreetViewControl`, `uiGlyphIcon`, `ZoomControl` | `ActionControlProps`, `ActionControlStrings`, `CompassControlProps`, `CompassControlStrings`, `CompassRoseProps`, `ControlButtonProps`, `ControlGroupProps`, `ControlTooltipProps`, `GeolocateControlProps`, `GeolocateControlStrings`, `GlyphProps`, `LayersPanelProps`, `LayersPanelStrings`, `MapControlsProps`, `MapControlsStrings`, `MapViewProps`, `OptionRowProps`, `PanelControlProps`, `PanelName`, `PoiPanelGroup`, `PoiPanelProps`, `PoiPanelStrings`, `PreferencesPanelProps`, `PreferencesPanelStrings`, `SearchControlProps`, `SearchControlStrings`, `StreetViewControlProps`, `StreetViewControlStrings`, `StreetViewMiss`, `ZoomControlProps`, `ZoomControlStrings` |
 | hooks | `ElementStringsScope`, `useBearing`, `useCamera`, `useMountayaLayers`, `useMountayaLayersManifest`, `useMountayaScopedStrings`, `useSearch`, `useSearchKeyboard`, `useZoom`, `useZoomAtLeast` | `ElementStringsScopeProps`, `LayersState`, `ScopedElementStrings`, `UseMountayaLayersManifestResult`, `UseSearchKeyboardOptions`, `UseSearchKeyboardResult`, `UseSearchOptions`, `UseSearchResult` |
 | rules | `checkStreetViewCoverage`, `cx`, `elementsTokens`, `elementTokenStyle`, `loadStreetViewLibrary` | `ElementStyle`, `ElementTokenName`, `ElementTokens`, `GlyphComponent`, `GlyphComponentProps`, `StreetViewBounds` |
 | `@mountaya/elements/i18n` | none | `ControlStrings`, `ElementsStrings`, `ElementsStringsOverrides`, `LayersStrings`, `PartialElementsStrings`, `PoiStrings`, `PreferencesStrings`, `ProfileStrings`, `SearchStrings`, `StreetViewStrings`, `TableStrings`, `TooltipStrings`, `Translations` |
@@ -1049,8 +1089,8 @@ The root also publishes every export of `@mountaya/elements-react/headless`, lis
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| hooks | `sameOverrides`, `sameWording`, `useLatestRef`, `useSettledBundle`, `useStableBundle` | none |
-| providers | `MountayaElementsProvider`, `useMountayaClient`, `useMountayaControlIcons`, `useMountayaLanguage`, `useMountayaLocale`, `useMountayaMap`, `useMountayaMarkerIcons`, `useMountayaPaint`, `useMountayaStrings`, `useMountayaTokens`, `useMountayaUiIcons` | `MountayaElementsProviderProps` |
+| hooks | `sameOverrides`, `sameWording`, `useLatestRef`, `useOpenerFocus`, `useSettledBundle`, `useStableBundle` | none |
+| providers | `MountayaElementsProvider`, `useMountayaClient`, `useMountayaClock`, `useMountayaControlIcons`, `useMountayaLanguage`, `useMountayaLocale`, `useMountayaMap`, `useMountayaMarkerIcons`, `useMountayaPaint`, `useMountayaStrings`, `useMountayaTokens`, `useMountayaUiIcons` | `MountayaElementsProviderProps` |
 
 <!-- exports:end -->
 
@@ -1068,9 +1108,9 @@ panel, or on its toggle, never dismisses it.
 ## Contributing
 
 Published from
-[`packages/elements-react`](https://entire.com/et/mountaya/sdk-typescript)
-in `mountayaapp/sdk-typescript`. The imperative half is
-[`packages/elements`](https://entire.com/et/mountaya/sdk-typescript) in the
+[`packages/elements-react`](https://github.com/mountaya/sdk-typescript/tree/main/packages/elements-react)
+in `mountaya/sdk-typescript`. The imperative half is
+[`packages/elements`](https://github.com/mountaya/sdk-typescript/tree/main/packages/elements) in the
 same repository, so a change spanning both is one commit.
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md) covers the setup,

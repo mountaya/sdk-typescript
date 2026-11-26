@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { WAYPOINT_FALLBACK_GLYPH } from "@mountaya/elements/icons";
+import { placeGlyph } from "@mountaya/elements/icons";
 import type { PlacedWaypointMark } from "@mountaya/elements/profile";
 
 import { useMountayaMarkerIcons } from "../../headless/providers/MountayaElementsProvider.js";
@@ -123,15 +123,7 @@ export const ItineraryProfileWaypoints = ({
             type="button"
           >
             <span aria-hidden="true" className="mtya-profile-waypoint-dot">
-              <Glyph
-                icons={icons}
-                name={
-                  waypoint.glyph !== undefined && icons.has(waypoint.glyph)
-                    ? waypoint.glyph
-                    : WAYPOINT_FALLBACK_GLYPH
-                }
-                size={14}
-              />
+              <Glyph icons={icons} name={placeGlyph(icons, waypoint.glyph)} size={14} />
             </span>
             {waypoint.label === undefined ? null : (
               <span aria-hidden="true" className="mtya-profile-waypoint-name" dir="auto">

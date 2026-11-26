@@ -8,7 +8,7 @@
  * leaves as it is.
  *
  * It sits beside `client.ts`, which covers the hand-written half, because the two halves are
- * written by different hands: a generator in `mountayaapp/platform` writes every type named
+ * written by different hands: a generator in `mountaya/platform` writes every type named
  * here, and a regeneration that drops `| undefined` from a member fails this module by name.
  *
  * biome-ignore-all lint/correctness/noUndeclaredDependencies: a consumer's module with no

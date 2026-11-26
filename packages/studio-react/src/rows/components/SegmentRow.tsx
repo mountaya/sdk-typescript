@@ -94,7 +94,7 @@ export interface SegmentRowProps extends UseSegmentRowOptions {
   readonly name: string;
   /**
    * Downloads a segment, called with the row's own segment id. Present, a row whose chain is
-   * carried offers Download segment in its menu; omitted, the row offers no download.
+   * carried offers Download in its menu; omitted, the row offers no download.
    *
    * Downloading a segment is a Map Publishing act, which the viewer's `publish` entitlement
    * answers and a row cannot read: the parent that holds the viewer passes it to a viewer holding

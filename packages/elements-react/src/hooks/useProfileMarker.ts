@@ -1,18 +1,18 @@
 import { useEffect, useRef } from "react";
 
-import { MountayaElementsNotFoundError } from "@mountaya/elements/errors";
-import type { ElevationPoint } from "@mountaya/elements/profile";
+import {
+  CURSOR_MARKER_GLYPH,
+  type CursorMarkerPin,
+  cursorMarkerIds,
+  type ElevationPoint,
+  hideCursorMarker,
+  showCursorMarker,
+} from "@mountaya/elements/profile";
 
 import { useMountayaMap } from "../headless/providers/MountayaElementsProvider.js";
 
 /** The id the profile's cursor marker is pinned under, unless a caller names another. */
-export const PROFILE_CURSOR_MARKER_ID = "mtya-profile-cursor";
-
-/** What the pin this hook added was drawn with, which an edit of its position leaves alone. */
-interface PinnedWith {
-  readonly color: string | undefined;
-  readonly glyph: string;
-}
+export const PROFILE_CURSOR_MARKER_ID = cursorMarkerIds.profile;
 
 /** A pin write waiting on a frame, and the frame it is waiting on. */
 interface MarkerQueue {
@@ -86,7 +86,7 @@ export const useProfileMarker = (
   point: ElevationPoint | null,
   {
     color,
-    glyph = "pin-filled",
+    glyph = CURSOR_MARKER_GLYPH,
     markerId = PROFILE_CURSOR_MARKER_ID,
   }: UseProfileMarkerOptions = {},
 ): void => {
@@ -95,7 +95,7 @@ export const useProfileMarker = (
   // while this hook has added none. editMarker throws on an id it never saw, so "add once then
   // edit" needs to know which of the two it is doing, and a ref rather than state because
   // nothing renders differently either way.
-  const pinned = useRef<PinnedWith | null>(null);
+  const pinned = useRef<CursorMarkerPin | null>(null);
   // The write a frame is holding, so a scrub costs one facade call per frame rather than one
   // per pointer event. A pointer reports faster than a compositor paints (several times
   // faster on the high-rate mice this chart is scrubbed with), and every position but the
@@ -110,38 +110,24 @@ export const useProfileMarker = (
       // and a queued edit resolving after it would re-add through the branch below.
       cancelQueuedWrite(pending);
 
-      if (map !== null && pinned.current !== null) {
-        map.removeMarker(markerId);
-        pinned.current = null;
+      if (map !== null) {
+        pinned.current = hideCursorMarker(map, pinned.current, markerId);
       }
 
       return;
     }
 
-    const lngLat: [number, number] = [point.lngLat[0], point.lngLat[1]];
+    const { lngLat } = point;
+    // An edit rather than a second add: a rebuild would drop a popup the caller opened and
+    // restart any transition on the element, on every pointer move. A pin whose colour or glyph
+    // changed is built again, and so is one something else took down.
     pending.write = () => {
-      const drawn = pinned.current;
-
-      // editMarker rather than a second addMarker: a rebuild would drop a popup the caller
-      // opened and restart any transition on the element, on every pointer move. A pin whose
-      // colour or glyph changed is the one case built again, since an edit cannot take a
-      // colour off.
-      if (drawn !== null && drawn.color === color && drawn.glyph === glyph) {
-        try {
-          map.editMarker(markerId, { lngLat });
-
-          return;
-        } catch (error) {
-          // The marker is gone: another holder of this id removed it, or the host cleared
-          // every marker. The pin is added again below. Any other failure is the map's own.
-          if (!(error instanceof MountayaElementsNotFoundError)) {
-            throw error;
-          }
-        }
-      }
-
-      map.addMarker({ color, glyph, id: markerId, lngLat });
-      pinned.current = { color, glyph };
+      pinned.current = showCursorMarker(map, pinned.current, {
+        color,
+        glyph,
+        id: markerId,
+        lngLat,
+      });
     };
 
     // Only when nothing is queued. Cancelling and re-asking on each pointer event would look
@@ -168,9 +154,8 @@ export const useProfileMarker = (
   useEffect(
     () => () => {
       cancelQueuedWrite(queue.current);
-      if (pinned.current !== null) {
-        map?.removeMarker(markerId);
-        pinned.current = null;
+      if (map !== null) {
+        pinned.current = hideCursorMarker(map, pinned.current, markerId);
       }
     },
     [map, markerId],

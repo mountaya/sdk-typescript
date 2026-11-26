@@ -46,7 +46,7 @@ import {
  *   while its reader remembers what came before, and the next reader does not. `NARRATION` names
  *   the phrases: the ones that only ever tell a history, and the three past tenses a fixed defect
  *   is told in, which are what a thing `was a`, what it `became` and the failure it `threw`.
- * - A citation of an architecture decision record. The records live in `mountayaapp/platform`,
+ * - A citation of an architecture decision record. The records live in `mountaya/platform`,
  *   where no consumer and no port author can open them, so a citation points at nothing. The
  *   reason it stands for belongs in the sentence.
  * - A doc comment's blank line joined onto the sentence above it (`DOCBLOCK_ASTERISK`). The
@@ -178,7 +178,7 @@ const describeOver = (over, files) =>
  * How long a walk over the tree may take.
  *
  * It reads every authored file and parses every module to find its comments, which takes a
- * couple of seconds alone, and `mountayaapp/platform`'s `make test` runs these suites next to
+ * couple of seconds alone, and `mountaya/platform`'s `make test` runs these suites next to
  * its own. The ceiling catches a walk that never terminates, not one running slowly under load.
  */
 const PROSE_SCAN_TIMEOUT_MS = 60_000;

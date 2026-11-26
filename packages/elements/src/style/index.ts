@@ -14,6 +14,7 @@
  * still pass straight into a live map with no translation.
  */
 
+export { OrganizationReadEngine } from "./engines/organizationRead.js";
 export {
   type ApplySpecificationOptions,
   applySpecification,
@@ -40,11 +41,18 @@ export {
   type MapLanguage,
 } from "./rules/language.js";
 export {
+  type OrganizationReadState,
+  organizationWatermark,
+  type WatermarkPage,
+  type WatermarkPlacement,
+} from "./rules/organization.js";
+export {
   defaultMapPaint,
   type MapPaint,
   type MapPaintOverrides,
   resolveMapPaint,
 } from "./rules/paint.js";
+export { type PanelFrame, type PanelLayout, panelLayout } from "./rules/panelLayout.js";
 export { roadAccessColors, roadAccessGlyph } from "./rules/roadAccessColors.js";
 export {
   assignDistinctColors,

@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 
-import { amenityGlyph, type IconProvider, WAYPOINT_FALLBACK_GLYPH } from "@mountaya/elements/icons";
-import type { UnitFormatOptions, Waypoint } from "@mountaya/elements/profile";
+import { amenityGlyph, type IconProvider, placeGlyph } from "@mountaya/elements/icons";
+import { badgeFallback, type UnitFormatOptions, type Waypoint } from "@mountaya/elements/profile";
 
 import {
   useMountayaMarkerIcons,
@@ -123,13 +123,11 @@ const WaypointCardBody = ({ card, icons, withPhotos, words }: WaypointCardBodyPr
           <ul className="mtya-waypoint-card-amenities">
             {card.amenities.map((amenity) => (
               <li className="mtya-waypoint-card-amenity" key={amenity.amenity}>
-                {/* The NAME where the host has registered no `amenity-*` family, rather
-                    than nothing: a badge reading "Water" is a complete answer, and an
-                    empty one over a place that genuinely offers it is a rendering fault
-                    the host has no way to notice. */}
+                {/* Nothing where the host has registered no `amenity-*` family: the name
+                    beside the badge already says what the glyph would have. */}
                 <Glyph
                   aria-hidden
-                  fallback={null}
+                  fallback={badgeFallback(amenity.name, "labelled")}
                   icons={icons}
                   name={amenityGlyph(amenity.amenity)}
                   size={AMENITY_GLYPH_SIZE}
@@ -246,12 +244,13 @@ const WaypointCardBody = ({ card, icons, withPhotos, words }: WaypointCardBodyPr
 export interface WaypointCardProps {
   readonly className?: string | undefined;
   /**
-   * Writes a cut-off's instant, an ISO 8601 string, in the card's timing rows.
+   * Writes a cut-off's instant in the card's timing rows, handed the instant the cut-off names; one
+   * that names no instant is written as it stands.
    *
    * Without it no cut-off is shown: an instant needs a locale and a time zone, which are the
    * application's. `<ItineraryProfile>` and `<ItineraryWaypointTable>` take the same function.
    */
-  readonly formatCutoffAt?: ((iso: string) => string) | undefined;
+  readonly formatCutoffAt?: ((instant: Date) => string) | undefined;
   /**
    * The level of the heading the card's name is written in, so the card fits the outline of the
    * page it is placed in: `2` under a page's `<h1>`, `4` inside an `<h3>` section. Any other
@@ -344,10 +343,7 @@ export const WaypointCard = ({
   const card = useWaypointCard({ formatCutoffAt, strings, units, waypoint });
 
   const Heading = headingTags[headingLevel] ?? "h3";
-  const glyph =
-    waypoint.glyph !== undefined && icons.has(waypoint.glyph)
-      ? waypoint.glyph
-      : WAYPOINT_FALLBACK_GLYPH;
+  const glyph = placeGlyph(icons, waypoint.glyph);
 
   return (
     // The provider's tokens under the caller's style: the card assigns its own token block, so

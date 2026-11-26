@@ -30,7 +30,9 @@
  * ```
  */
 
-export { type Clock, manualClock, repeatEvery, systemClock } from "./rules/clock.js";
+// The clock seam is the elements' own, so a host hands one clock to the studio and to the elements.
+export { type Clock, manualClock, repeatEvery, systemClock } from "@mountaya/elements/seams";
+
 export {
   createIntlFormatters,
   type StudioFormatters,

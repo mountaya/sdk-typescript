@@ -6,6 +6,7 @@ import { memo, type ReactNode, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isMountayaApiError, Mountaya, type SessionTokenSource } from "@mountaya/client";
+import { Mountaya as BrowserMountaya } from "@mountaya/client/browser";
 import { mountayaKeys } from "@mountaya/client-react";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import { createMemoryViewer, type PlatformScopeAnswer, type StudioViewer } from "@mountaya/studio";
@@ -519,6 +520,53 @@ describe("usePlatformViewer", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["the default entry", Mountaya],
+    ["the browser entry", BrowserMountaya],
+  ])(
+    "resolves its entitlements through the admin unit, for a client of %s",
+    async (_entry, Client) => {
+      // The client is two units, and the membership read is the admin unit's
+      // (`users.getMyOrganizations`): a client holds no organization half of its own, so a read made
+      // through one resolves nothing, and every surface an entitlement gates stays hidden.
+      const { person } = signedInAs(USER);
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        new URL(new Request(input, init).url).pathname === ORGANIZATIONS
+          ? json(page([membership(STUDIO_ORG, ["embed", "video-export"])]))
+          : json({ message: "Not found." }, 404),
+      );
+      const client = new Client({
+        credential: {
+          publishableKey: "pk_test_platform_viewer",
+          sessionToken: sessionOf(USER).source,
+        },
+        fetch,
+        retry: { maxRetries: 0 },
+      });
+      const { result } = renderHook(() =>
+        usePlatformViewer({
+          client,
+          organizationId: STUDIO_ORG,
+          queryClient: promptCache(),
+          viewer: person,
+        }),
+      );
+
+      expect(client).not.toHaveProperty("admin");
+      await waitFor(() => expect(result.current.status).toBe("success"));
+      expect(result.current.error).toBeNull();
+      expect(result.current.viewer.hasEntitlement("embed")).toBe(true);
+      expect(result.current.viewer.hasEntitlement("video-export")).toBe(true);
+      expect(
+        fetch.mock.calls.map(([input, init]) => {
+          const read = new Request(input, init);
+
+          return `${read.method} ${new URL(read.url).pathname}`;
+        }),
+      ).toEqual(["GET /v1/me/organizations"]);
+    },
+  );
+
   it("reads the memberships of the user the session token names, and names no user itself", async () => {
     // The membership read acts as a member: the API reads who off the session token, so the read
     // carries the token and no header naming a user, at the session's own path.
@@ -544,9 +592,9 @@ describe("usePlatformViewer", () => {
     expect(read.headers.has("X-User-Id")).toBe(false);
   });
 
-  it("reads nothing under a session minted for no user, and reads once one is minted for a user", async () => {
-    // A token naming nobody is refused the read before it is sent, so it is not asked: the
-    // viewer holds nothing, pending, and no error is raised for a configuration the host is in
+  it("reads nothing under a session minted without user_id, and reads once one is minted for a user", async () => {
+    // A token minted without `user_id` is refused the read before it is sent, so it is not asked:
+    // the viewer holds nothing, pending, and no error is raised for a configuration the host is in
     // the middle of.
     const { person } = signedInAs(USER);
     const session = sessionOf(null);

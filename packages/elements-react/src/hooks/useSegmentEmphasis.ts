@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import { writeLegEmphasis } from "@mountaya/elements/profile";
+
 import { useMountayaMap } from "../headless/providers/MountayaElementsProvider.js";
 
 /** How {@link useSegmentEmphasis} draws the lit stretch. */
@@ -45,26 +47,15 @@ export const useSegmentEmphasis = (
       return;
     }
 
-    if (geometry === null) {
-      if (lit.current) {
-        map.clearEmphasis();
-        lit.current = false;
-      }
-
-      return;
-    }
-
-    map.setEmphasis({ geometry, properties: {}, type: "Feature" }, { color });
-    lit.current = true;
+    lit.current = writeLegEmphasis(map, lit.current, geometry, color);
   }, [color, geometry, map]);
 
   // The lit stretch is ours, so it goes when we do, and when the map changes underneath it,
   // which would otherwise strand a line on a map nothing is pointing at any more.
   useEffect(
     () => () => {
-      if (lit.current) {
-        map?.clearEmphasis();
-        lit.current = false;
+      if (map !== null) {
+        lit.current = writeLegEmphasis(map, lit.current, null);
       }
     },
     [map],

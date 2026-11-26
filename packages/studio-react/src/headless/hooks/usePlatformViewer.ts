@@ -7,7 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { use, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-import { type Membership, type Mountaya, type MountayaError, paginate } from "@mountaya/client";
+import { type Mountaya, type MountayaError, paginate } from "@mountaya/client";
+import { type Membership, MountayaAdmin } from "@mountaya/client/admin";
 import { mountayaKeys, useMountayaOrNull } from "@mountaya/client-react";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import { useLatestRef } from "@mountaya/elements-react/headless";
@@ -26,8 +27,8 @@ export interface UsePlatformViewerOptions {
   /**
    * The client the memberships are read with. It reads the memberships of the user its session
    * token was minted for, who is the person `viewer` names: a publishable key beside a session
-   * token your server minted with that person's `user_id`. A session naming no user reads none,
-   * and the viewer holds nothing.
+   * token your server minted with that person's `user_id`. A session minted without `user_id`
+   * reads none, and the viewer holds nothing.
    *
    * Omitted, the client of the `MountayaProvider` above.
    */
@@ -146,7 +147,8 @@ const membershipsRead = (client: Mountaya) => {
   return {
     queryFn: async ({ signal }: { readonly signal: AbortSignal }): Promise<Membership[]> => {
       const memberships: Membership[] = [];
-      for await (const membership of paginate(client.admin.users.getMyOrganizations, args, {
+      const { users } = new MountayaAdmin(client);
+      for await (const membership of paginate(users.getMyOrganizations, args, {
         pageSize: MEMBERSHIPS_PAGE,
         signal,
       })) {
@@ -280,8 +282,8 @@ const useCommittedAnswer = <T>(
  * `data.viewer` on `MountayaStudioHost`: what they may use of the studio, and how many
  * itineraries they may keep, as Mountaya answers it for each scope, with where the read stands.
  *
- * It reads `admin.users.getMyOrganizations`, the memberships of the user the session token was
- * minted for, while `viewer.getUserId()` names a person, and builds the viewer with
+ * It reads `users.getMyOrganizations` of `MountayaAdmin`, the memberships of the user the session
+ * token was minted for, while `viewer.getUserId()` names a person, and builds the viewer with
  * `createPlatformViewer` of `@mountaya/studio`, which decides none of it: a feature is held
  * exactly where the membership of the scope in view lists it in `studio_entitlements`. A
  * membership states no itinerary ceiling: the personal space's answer states one. A publishable
@@ -292,12 +294,12 @@ const useCommittedAnswer = <T>(
  * admits the points of interest, and `map-overlays` only where it admits another overlay. A
  * licensee whose studio draws no overlays checks those rules, not its agreement.
  *
- * Until the read lands, while nobody is signed in or the session names no user, and where it is
- * refused, the viewer holds no entitlement and states no ceiling, and its surfaces are told when the answer arrives. Those
- * states read alike on the viewer and apart on `status` and `error`: a key refused with a 402 or
- * a 403 is a configuration to fix, not an agreement that covers nothing. The answer shows or
- * withholds what the studio offers and authorizes nothing: every request is still refused by its
- * own rule.
+ * Until the read lands, while nobody is signed in or the session is minted without `user_id`, and
+ * where it is refused, the viewer holds no entitlement and states no ceiling, and its surfaces are
+ * told when the answer arrives. Those states read alike on the viewer and apart on `status` and
+ * `error`: a key refused with a 402 or a 403 is a configuration to fix, not an agreement that
+ * covers nothing. The answer shows or withholds what the studio offers and authorizes nothing:
+ * every request is still refused by its own rule.
  *
  * Every page of the memberships is read, so a person holding more than one page of them holds
  * them all. The read's entry is under the operation's key of `mountayaKeys` of
@@ -396,8 +398,9 @@ export const usePlatformViewer = ({
   const userId = useSyncExternalStore(subscribePerson, readUserId, readUserId);
 
   // Whether the session names a user, read again each time the credential's scope moves: a
-  // session minted for nobody is refused the read locally, so it is not asked. Whether the scope
-  // is still pending is read the same way, since its first token can settle it without moving it.
+  // session minted without `user_id` is refused the read locally, so it is not asked. Whether the
+  // scope is still pending is read the same way, since its first token can settle it without
+  // moving it.
   const subscribeScope = useCallback(
     (onChange: () => void) => reader.transport.subscribeCredentialScope(onChange),
     [reader],

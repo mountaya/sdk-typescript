@@ -13,8 +13,13 @@ import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useId, useMemo, useState } from "react";
 
 import { localizedName } from "@mountaya/elements/i18n";
-import { isEnrichmentCategory } from "@mountaya/elements/layers";
-import { convertDuration } from "@mountaya/elements/units";
+import {
+  isEnrichmentCategory,
+  type TimeSliderReadout,
+  timeSliderReadout,
+  timeSliderRelease,
+  timeSliderTicks,
+} from "@mountaya/elements/layers";
 import { useMountayaLanguage, useMountayaLayersManifest } from "@mountaya/elements-react";
 import {
   filterEnrichmentOverlays,
@@ -81,21 +86,6 @@ const SECTION_HINT_POSITION = "right";
  */
 const sectionLockTint = { color: "var(--mantine-color-orange-filled)" } satisfies CSSProperties;
 
-/**
- * LABELED_DAYS are the ticks of the timestamp slider that carry text, as whole days from now.
- *
- * The slider spans the studio's forecast window at one stop per hour (`timeSliderWindow`), with
- * a tick at now and at every whole day either side of it. The ones listed here are labelled so
- * the scrubber has fixed anchors to read, and the days in between stay bare: the thumb's tooltip
- * states the exact moment.
- */
-const LABELED_DAYS = [
-  { days: -2, key: "timestampMinus2d" },
-  { days: 0, key: "timestampNow" },
-  { days: 2, key: "timestampPlus2d" },
-  { days: 5, key: "timestampPlus5d" },
-] as const;
-
 /** The first value of the timestamp slider: the forecast window's earliest hour. */
 const TIMESTAMP_MIN = 0;
 
@@ -117,29 +107,28 @@ const formatTimestampLabel = (date: Date, formatters: StudioFormatters): string 
   formatters.formatDateTime(date, timestampOptions);
 
 /**
- * formatRelativeOffset renders the relative-offset line of the slider thumb
- * tooltip ("in 6 hours", "2 days ago"). It picks the largest meaningful unit
- * (day once the offset crosses 24 hours, otherwise hour) so the readout stays
- * compact, and returns the locale-aware "Now" label when the offset rounds
- * to zero hours.
+ * sayOffset words the offset of the slider thumb tooltip ("in 6 hours", "2 days ago") from what
+ * `timeSliderReadout` reads at the thumb: the "Now" label at the stop of the clock's reading, and
+ * otherwise its whole hours or days through the host's relative-time formatter, so the offset
+ * reads in the host's locale as the elements' panel reads it in theirs.
  */
-const formatRelativeOffset = (
-  hoursFromNow: number,
+const sayOffset = (
+  readout: TimeSliderReadout,
   formatters: StudioFormatters,
   nowLabel: string,
 ): string => {
-  const rounded = Math.round(hoursFromNow);
-  if (rounded === 0) {
-    return nowLabel;
+  switch (readout.word) {
+    case "timeNow":
+      return nowLabel;
+    case "timeDaysAhead":
+      return formatters.formatRelativeTime(readout.count, "day");
+    case "timeDaysAgo":
+      return formatters.formatRelativeTime(-readout.count, "day");
+    case "timeHoursAhead":
+      return formatters.formatRelativeTime(readout.count, "hour");
+    case "timeHoursAgo":
+      return formatters.formatRelativeTime(-readout.count, "hour");
   }
-
-  // A whole day or more reads in days, truncated toward now.
-  const days = convertDuration(rounded, "hour", "day");
-  if (Math.abs(days) >= 1) {
-    return formatters.formatRelativeTime(Math.trunc(days), "day");
-  }
-
-  return formatters.formatRelativeTime(rounded, "hour");
 };
 
 /**
@@ -487,7 +476,9 @@ const TimestampScrubber = ({ agentDriving, withheld }: TimestampScrubberProps) =
   const clock = useStudioClock();
   const timeWindow = timeSliderWindow(clock.now());
   const { maxValue: timestampMax, nowValue: timestampNow } = timeWindow;
-  const timestampValue = timeWindow.valueAt(overlayTimestamp);
+  const timestampValue = timeWindow.valueAt(
+    overlayTimestamp === null ? null : new Date(overlayTimestamp),
+  );
   const shownValue = dragValue ?? timestampValue;
   // A clock that reads no instant gives a window with none (timeSliderWindow states when). The
   // scrubber then has nothing to place and nothing to commit, so it sits on now, inert, for as
@@ -495,18 +486,20 @@ const TimestampScrubber = ({ agentDriving, withheld }: TimestampScrubberProps) =
   const timestampUnreadable = timeWindow.startMs === null;
 
   // A tick at now and at every whole day either side of it, as far as the window reaches, so
-  // the rail reads as a coarse calendar, with a label on the ones LABELED_DAYS names.
+  // the rail reads as a coarse calendar, with a label on the days `timeSliderTicks` names: the
+  // elements' layers panel ticks the same track.
   const timestampMarks = useMemo(() => {
-    const day = convertDuration(1, "day", "hour");
-    const labeled = new Map<number, string>(
-      LABELED_DAYS.map(({ days, key }) => [timestampNow + days * day, words.layers[key]]),
-    );
-    const marks: { label: string; value: number }[] = [];
-    for (let value = timestampNow % day; value <= timestampMax; value += day) {
-      marks.push({ label: labeled.get(value) ?? "", value });
-    }
+    const tickWords = {
+      timeMinus2d: words.layers.timestampMinus2d,
+      timeNow: words.layers.timestampNow,
+      timePlus2d: words.layers.timestampPlus2d,
+      timePlus5d: words.layers.timestampPlus5d,
+    };
 
-    return marks;
+    return timeSliderTicks({ maxValue: timestampMax, nowValue: timestampNow }).map((tick) => ({
+      label: tick.word === null ? "" : tickWords[tick.word],
+      value: tick.value,
+    }));
   }, [timestampMax, timestampNow, words]);
 
   // The thumb's tooltip, on a single line: the absolute moment (weekday, date, time) and the
@@ -515,16 +508,11 @@ const TimestampScrubber = ({ agentDriving, withheld }: TimestampScrubberProps) =
   // single line, so a taller two-line bubble would hang down onto the track. A value with no
   // instant has no absolute moment to state, and its tooltip is the relative offset alone.
   const renderTimestampLabel = (value: number): string => {
-    const instant = timeWindow.dateAt(value);
-    const relative = formatRelativeOffset(
-      value - timestampNow,
-      formatters,
-      words.layers.timestamp.relative.now,
-    );
+    const readout = timeSliderReadout(timeWindow, value);
 
     return joinMetadata([
-      instant === null ? "" : formatTimestampLabel(instant, formatters),
-      relative,
+      readout.instant === null ? "" : formatTimestampLabel(readout.instant, formatters),
+      sayOffset(readout, formatters, words.layers.timestamp.relative.now),
     ]);
   };
 
@@ -579,17 +567,17 @@ const TimestampScrubber = ({ agentDriving, withheld }: TimestampScrubberProps) =
         onChangeEnd={(value) => {
           setDragValue(null);
           setSliderColor("blue");
-          // A value with no instant names no time to render, and commits nothing.
-          const instant = timeWindow.dateAt(value);
-          if (instant === null) {
+          // `timeSliderRelease` answers the commit, as it does for the elements' panel: nothing
+          // for a stop of no instant, and no pin on the Now stop, which pinned would hold the
+          // moment the clock read at this render from then on. Cleared, the tiles, the hillshade
+          // and the zone windows follow the clock again.
+          const released = timeSliderRelease(timeWindow, value);
+          if (released === null) {
             return;
           }
 
-          // The Now stop is no instant to pin. Pinned, it would hold the moment the clock read
-          // at this render from then on. Cleared, the tiles, the hillshade and the zone windows
-          // follow the clock again.
           void dispatch("studio.overlay.timestamp.set", {
-            timestamp: value === timestampNow ? null : instant.toISOString(),
+            timestamp: released.pin === null ? null : released.pin.toISOString(),
           });
         }}
         startPointValue={timestampNow}
@@ -805,7 +793,7 @@ export interface StudioLayersPanelProps {
  *
  * Below the grids, where the config offers it, a timestamp `Slider` (the overlay tiles,
  * time-bound zones and the hillshade enrichment read it). It carries a tick every 24 hours so the
- * rail reads as a coarse calendar, with the days `LABELED_DAYS` names carrying text as fixed
+ * rail reads as a coarse calendar, with the days `timeSliderTicks` names carrying text as fixed
  * anchors while the in-between days stay bare, and its filled bar is anchored at "now"
  * (`startPointValue`) so the fill grows from the present toward the thumb, showing at a glance how
  * far ahead or behind the picked time sits. The thumb tooltip is one line, sized to its content:

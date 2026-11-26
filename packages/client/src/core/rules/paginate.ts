@@ -185,13 +185,14 @@ const pageOf = <T>(answer: PagedResponse<T> | undefined): Page<T> => {
  * `A` only where `operation` declares nothing, which is a wrapper whose `args` parameter carries
  * no type: there the arguments type the wrapper, and a member the operation does not declare can
  * pass unrefused. Typing that parameter
- * (`args: Parameters<typeof rest.getOrganizationMembers>[1]`) restores the check.
+ * (`args: Parameters<typeof rest.getZones>[1]`) restores the check.
  *
  * @param operation - A method of the client that takes `cursor` and `limit` under `query`, such
- *   as `mountaya.admin.members.getOrganizationMembers`. An operation that takes no cursor answers
+ *   as `mountaya.studio.zones.getZones`, or one the admin unit binds, such as
+ *   `new MountayaAdmin(mountaya).members.getOrganizationMembers`. An operation that takes no
+ *   cursor answers
  *   no {@link PagedResponse}, so it is a type error here. A free function takes its transport
- *   first, so it is passed wrapped:
- *   `(args, options) => rest.getOrganizationMembers(transport, args, options)`.
+ *   first, so it is passed wrapped: `(args, options) => rest.getZones(transport, args, options)`.
  * @param args - The operation's own arguments: its path parameters, and any filter, `sort` or
  *   starting `cursor` under `query`. `{}` for an operation that requires none.
  * @param options - The walk's `pageSize` and `maxPages`, and the `retry`, `signal` and

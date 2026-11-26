@@ -30,6 +30,7 @@ export {
   type NavigationInstructionKey,
   stepInstruction,
 } from "./rules/instructions.js";
+export { readItineraryRoute } from "./rules/itineraryRoute.js";
 export {
   type NavigationProgress,
   type NavigationRemainder,

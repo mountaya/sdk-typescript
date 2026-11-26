@@ -259,7 +259,7 @@ test("the band offers no withdrawal in any state", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   });
 
-  expect(screen.queryByRole("menuitem", { name: "Unpublish itinerary" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Unpublish" })).toBeNull();
 });
 
 test("an itinerary with work outstanding keeps the verb", () => {

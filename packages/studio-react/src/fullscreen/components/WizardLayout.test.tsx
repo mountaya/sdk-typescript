@@ -3,11 +3,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MantineProvider, rem } from "@mantine/core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { MantineProvider, rem, Tabs } from "@mantine/core";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { STUDIO_NAVBAR_WIDTH } from "../../rules/sizing.js";
+import { SectionNav, type SectionNavEntry } from "../../sections/components/SectionTabs.js";
 import { WizardLayout } from "./WizardLayout.js";
 
 // The vitest config leaves `globals` off, so cleanup is registered explicitly.
@@ -32,50 +32,153 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** The sections of the wizard under test, in the order its list draws them. */
+const SECTIONS = ["format", "camera", "code"] as const;
+type Section = (typeof SECTIONS)[number];
+
+const entries: readonly SectionNavEntry<Section>[] = [
+  { glyph: "frame-widescreen", id: "format", label: "Format" },
+  { glyph: "action-capture-view", id: "camera", label: "Camera" },
+  { glyph: "action-copy", id: "code", label: "Code" },
+];
+
 interface RenderOptions {
-  footer?: boolean;
-  railAriaLabel?: string;
+  readonly footer?: boolean;
+  readonly onChange?: (section: Section) => void;
+  readonly sectionLayout?: "page" | "split";
+  readonly value?: Section;
 }
 
-const renderLayout = ({ footer, railAriaLabel }: RenderOptions = {}) =>
+const renderLayout = ({
+  footer = false,
+  onChange = vi.fn(),
+  sectionLayout,
+  value = "format",
+}: RenderOptions = {}) =>
   render(
     <MantineProvider>
       <WizardLayout
         footer={footer ? <div data-testid="footer-slot">footer</div> : undefined}
         header={<div data-testid="header-slot">header</div>}
-        rail={<div data-testid="rail-slot">rail</div>}
-        railAriaLabel={railAriaLabel}
+        id="wizard"
+        onChange={onChange}
+        panel={SECTIONS.map((section) => (
+          <Tabs.Panel key={section} value={section}>
+            <p>{`${section} fields`}</p>
+          </Tabs.Panel>
+        ))}
+        rail={
+          <SectionNav ariaLabel="Wizard sections" entries={entries} id="wizard" value={value} />
+        }
+        sectionLayout={sectionLayout}
+        sections={SECTIONS}
+        stageAriaLabel="Preview"
+        value={value}
       >
         <div data-testid="stage-slot">stage</div>
       </WizardLayout>
     </MantineProvider>,
   );
 
-test("renders the header, rail, and stage slots", () => {
+/** The layout's own box, which holds the rail, the open section and the stage. */
+const layoutOf = (container: HTMLElement): HTMLElement => {
+  const layout = container.querySelector<HTMLElement>(".mtya-wizard-layout");
+  if (layout === null) {
+    throw new Error("expected the wizard to draw its layout");
+  }
+
+  return layout;
+};
+
+test("the header stands over the sections, and the footer under them where there is one", () => {
+  const { container } = renderLayout({ footer: true });
+
+  const header = screen.getByTestId("header-slot");
+  const footer = screen.getByTestId("footer-slot");
+  const layout = layoutOf(container);
+
+  // Document order is reading order: the header, then the wizard's sections, then the footer.
+  expect(header.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(layout.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the footer slot renders only when supplied", () => {
+  renderLayout({ footer: false });
+
+  expect(screen.queryByTestId("footer-slot")).toBeNull();
+});
+
+test("the layout holds the rail, then the open section, then the stage", () => {
+  const { container } = renderLayout();
+
+  const [rail, panel, stage] = [...layoutOf(container).children];
+
+  // The order a reader meets them in, whatever the stylesheet lays them out as: the list of
+  // sections, the fields of the open one, and what they change.
+  expect(rail?.classList.contains("mtya-wizard-rail")).toBe(true);
+  expect(rail?.classList.contains("mtya-section-rail")).toBe(true);
+  expect(panel?.classList.contains("mtya-wizard-panel")).toBe(true);
+  expect(stage?.classList.contains("mtya-wizard-stage")).toBe(true);
+  expect(
+    within(rail as HTMLElement).getByRole("tablist", { name: "Wizard sections" }),
+  ).toBeTruthy();
+  expect(within(panel as HTMLElement).getByText("format fields")).toBeTruthy();
+  expect(within(stage as HTMLElement).getByTestId("stage-slot")).toBeTruthy();
+});
+
+test("the stage is a landmark a reader moves to by its name", () => {
   renderLayout();
 
-  expect(screen.getByTestId("header-slot")).toBeTruthy();
-  expect(screen.getByTestId("rail-slot")).toBeTruthy();
+  const stage = screen.getByRole("region", { name: "Preview" });
+
+  expect(stage.querySelector("[data-testid='stage-slot']")).not.toBeNull();
+});
+
+test("a row of the rail opens its section through the layout's own tabs", () => {
+  const onChange = vi.fn();
+  renderLayout({ onChange });
+
+  fireEvent.click(screen.getByRole("tab", { name: "Camera" }));
+
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("camera");
+});
+
+test("the open section's panel is the one drawn, named by its row", () => {
+  renderLayout({ value: "camera" });
+
+  expect(screen.getByRole("tabpanel", { name: "Camera" })).toBeTruthy();
+  expect(screen.getByText("camera fields")).toBeTruthy();
+  expect(screen.queryByText("format fields")).toBeNull();
+});
+
+test("a section stands beside the stage unless it is a page of its own", () => {
+  const { container } = renderLayout();
+
+  expect(layoutOf(container).hasAttribute("data-page")).toBe(false);
+
+  cleanup();
+
+  expect(
+    layoutOf(renderLayout({ sectionLayout: "split" }).container).hasAttribute("data-page"),
+  ).toBe(false);
+});
+
+test("a section that is a page takes the stage's room, and the stage stays mounted under it", () => {
+  const { container } = renderLayout({ sectionLayout: "page", value: "code" });
+
+  expect(layoutOf(container).hasAttribute("data-page")).toBe(true);
+  // Hidden by the stylesheet and never unmounted: a preview is not built again when a reader
+  // comes back to it.
   expect(screen.getByTestId("stage-slot")).toBeTruthy();
 });
 
-test("a railAriaLabel names the rail as a landmark region", () => {
-  renderLayout({ railAriaLabel: "Format settings" });
+test("the layout publishes the two widths its columns are laid out at", () => {
+  const { container } = renderLayout();
+  const layout = layoutOf(container);
 
-  // The rail Box becomes a labelled region only when a railAriaLabel is given, so a
-  // wizard whose rail needs a landmark gets one addressable by its accessible name.
-  const region = screen.getByRole("region", { name: "Format settings" });
-  expect(region).toBeTruthy();
-  expect(region.querySelector("[data-testid='rail-slot']")).toBeTruthy();
-});
-
-test("the rail renders without a region role when no railAriaLabel is given", () => {
-  renderLayout();
-
-  // With no label the rail carries no role, so it adds no anonymous landmark; its
-  // own sections label themselves instead.
-  expect(screen.queryByRole("region")).toBeNull();
-  expect(screen.getByTestId("rail-slot")).toBeTruthy();
+  // In the rem Mantine writes a numeric width in, so both follow the reader's font size.
+  expect(layout.style.getPropertyValue("--mtya-section-rail-width")).toBe(rem(240));
+  expect(layout.style.getPropertyValue("--mtya-wizard-panel-width")).toBe(rem(380));
 });
 
 // The breakpoint lives in the package's stylesheet, as a container query on the studio: a
@@ -116,45 +219,58 @@ const underCondition = (prelude: string): string => {
   return bodies.join(" ");
 };
 
-test("the rail is sized to the studio sidenav width in a studio of md width and up", () => {
-  renderLayout({ railAriaLabel: "Format settings" });
+/** ruleOf answers the declarations of the first rule `selector` opens in `sheet`. */
+const ruleOf = (sheet: string, selector: string): string => {
+  const from = sheet.indexOf(`${selector} {`);
 
-  // The rail width is the shared STUDIO_NAVBAR_WIDTH so the wizard rail lines up with the app
-  // sidenav. The rail publishes it as a custom property, in the rem Mantine writes a numeric
-  // width in, and the sheet applies it from the md breakpoint up; in a narrower studio the rail
-  // spans the full stacked column width.
-  const region = screen.getByRole("region", { name: "Format settings" });
+  expect(from, `no rule opens with ${selector}`).toBeGreaterThan(-1);
 
-  expect(region.classList.contains("mtya-wizard-rail")).toBe(true);
-  expect(region.style.getPropertyValue("--mtya-wizard-rail-width")).toBe(rem(STUDIO_NAVBAR_WIDTH));
-  expect(SHEET).toContain(".mtya-wizard-rail { width: 100%; }");
-  expect(underCondition(FROM_MD)).toContain(
-    ".mtya-wizard-rail { width: var(--mtya-wizard-rail-width); }",
+  return sheet.slice(from + selector.length + 2, sheet.indexOf("}", from));
+};
+
+test("in a narrow studio the three stack: the stage, the rail under it, then the open section", () => {
+  const narrow = ruleOf(SHEET, ".mtya-wizard-layout");
+
+  expect(narrow).toContain('grid-template-areas: "stage" "rail" "panel";');
+  expect(narrow).toContain("grid-template-columns: minmax(0, 1fr);");
+  // The open section takes the room that is left, and scrolls on its own inside it.
+  expect(narrow).toContain("grid-template-rows: auto auto minmax(0, 1fr);");
+  expect(ruleOf(SHEET, ".mtya-wizard-panel")).toContain("overflow-y: auto;");
+  // The stage keeps a share of the dialog's height, so the preview is neither crushed by a
+  // long section nor allowed to push the section off the screen.
+  expect(ruleOf(SHEET, ".mtya-wizard-stage")).toContain("height: 40cqh;");
+});
+
+test("from md up the three stand side by side: the rail, the open section, the stage", () => {
+  const wide = underCondition(FROM_MD);
+
+  expect(ruleOf(wide, ".mtya-wizard-layout")).toContain('grid-template-areas: "rail panel stage";');
+  expect(ruleOf(wide, ".mtya-wizard-layout")).toContain(
+    "grid-template-columns: var(--mtya-section-rail-width) var(--mtya-wizard-panel-width) minmax(0, 1fr);",
+  );
+  // The stage takes the row's height there, in place of its narrow share.
+  expect(ruleOf(wide, ".mtya-wizard-stage")).toContain("height: auto;");
+});
+
+test("a page section is laid out without the stage, at every width", () => {
+  expect(ruleOf(SHEET, ".mtya-wizard-layout[data-page]")).toContain(
+    'grid-template-areas: "rail" "panel";',
+  );
+  expect(ruleOf(SHEET, ".mtya-wizard-layout[data-page] .mtya-wizard-stage")).toContain(
+    "display: none;",
+  );
+
+  const wide = underCondition(FROM_MD);
+
+  expect(ruleOf(wide, ".mtya-wizard-layout[data-page]")).toContain(
+    'grid-template-areas: "rail panel";',
+  );
+  expect(ruleOf(wide, ".mtya-wizard-layout[data-page]")).toContain(
+    "grid-template-columns: var(--mtya-section-rail-width) minmax(0, 1fr);",
   );
 });
 
-test("the main row stacks reversed in a narrow studio and sits side-by-side from md up", () => {
-  renderLayout({ railAriaLabel: "Format settings" });
-
-  // The rail and stage share the row: it stacks as a reversed column in a narrow studio (stage
-  // on top of the rail) and becomes a row from the medium breakpoint up (rail beside the stage).
-  const region = screen.getByRole("region", { name: "Format settings" });
-  const row = region.parentElement;
-  if (!row) {
-    throw new Error("expected the rail to sit inside the row");
-  }
-
-  expect(row.classList.contains("mtya-wizard-row")).toBe(true);
-  expect(SHEET).toContain(".mtya-wizard-row { flex-direction: column-reverse; }");
-  expect(underCondition(FROM_MD)).toContain(".mtya-wizard-row { flex-direction: row; }");
-});
-
-test("the footer slot renders only when supplied", () => {
-  renderLayout({ footer: false });
-  expect(screen.queryByTestId("footer-slot")).toBeNull();
-
-  cleanup();
-
-  renderLayout({ footer: true });
-  expect(screen.getByTestId("footer-slot")).toBeTruthy();
+test("the tabs' own root draws no box, so the layout is the shell's column child", () => {
+  expect(ruleOf(SHEET, ".mtya-wizard-sections")).toContain("display: contents;");
+  expect(ruleOf(SHEET, ".mtya-wizard-layout")).toContain("flex: 1;");
 });

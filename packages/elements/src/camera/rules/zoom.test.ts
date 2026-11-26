@@ -4,7 +4,7 @@ import { TILE_ZOOM_MAX, TILE_ZOOM_MIN } from "../../geo/rules/camera.js";
 import { groundMetersPerPixel } from "../../geo/rules/webMercator.js";
 import * as cameraEntry from "../index.js";
 import { modeEyeHeightMeters } from "./modes.js";
-import { altitudeToZoom, zoomToAltitude } from "./zoom.js";
+import { altitudeToZoom, zoomControlsDisabled, zoomLimitReached, zoomToAltitude } from "./zoom.js";
 
 /**
  * expectRelative asserts a figure within a relative 1e-12 of the one pinned: room for the last
@@ -84,4 +84,26 @@ test("the camera entry publishes the zoom a camera lands at on a point", () => {
 
 test("the published cinematic eye height is the height the cinematic preset flies at", () => {
   expect(modeEyeHeightMeters.cinematic).toBe(cameraEntry.CINEMATIC_EYE_HEIGHT_METERS);
+});
+
+test.each([
+  [14, { max: 14, min: 10 }, "ceiling"],
+  [14.5, { max: 14, min: 10 }, "ceiling"],
+  [10, { max: 14, min: 10 }, "floor"],
+  [9, { max: 14, min: 10 }, "floor"],
+  [12, { max: 14, min: 10 }, "none"],
+  // Unrounded: a camera a fraction under the ceiling stands at neither end.
+  [13.999, { max: 14, min: 10 }, "none"],
+  [12, { max: 12, min: 12 }, "both"],
+])("a camera at %s in %j stands at %s", (zoom, window, reached) => {
+  expect(zoomLimitReached(zoom, window)).toBe(reached);
+});
+
+test("each end disables the zoom control toward it, and a window of one zoom both", () => {
+  expect(zoomControlsDisabled).toEqual({
+    both: ["zoom-in", "zoom-out"],
+    ceiling: ["zoom-in"],
+    floor: ["zoom-out"],
+    none: [],
+  });
 });

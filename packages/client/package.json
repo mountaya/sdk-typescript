@@ -31,6 +31,17 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./admin": {
+      "@mountaya/source": "./src/admin/index.ts",
+      "import": {
+        "types": "./dist/admin/index.d.ts",
+        "default": "./dist/admin/index.js"
+      },
+      "require": {
+        "types": "./dist/admin/index.d.cts",
+        "default": "./dist/admin/index.cjs"
+      }
+    },
     "./browser": {
       "@mountaya/source": "./src/browser.ts",
       "import": {
@@ -84,7 +95,7 @@
   "repository": {
     "directory": "packages/client",
     "type": "git",
-    "url": "https://entire.com/et/mountaya/sdk-typescript"
+    "url": "git+https://github.com/mountaya/sdk-typescript.git"
   },
   "scripts": {
     "attw": "attw --pack .",
@@ -103,6 +114,9 @@
   "types": "./dist/index.d.ts",
   "typesVersions": {
     "*": {
+      "admin": [
+        "./dist/admin/index.d.ts"
+      ],
       "browser": [
         "./dist/browser.d.ts"
       ],

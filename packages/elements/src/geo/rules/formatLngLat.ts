@@ -1,3 +1,4 @@
+import { namesPlace } from "./lineWalk.js";
 import { wrapLongitudePastRange } from "./longitude.js";
 
 /**
@@ -45,8 +46,15 @@ const formatCoordinate = (value: number, positive: string, negative: string): st
  * the antimeridian reads `180.0000°E` or `180.0000°W` by the side it was written on.
  *
  * @param position The point as `[lng, lat]`, in degrees.
+ * @returns The point as a reader reads it, or null for a position that names no place: short of a
+ *   coordinate, or with one that is not finite, which has nothing to state.
  */
-export const formatLngLat = ([lng, lat]: readonly [number, number]): string => {
+export const formatLngLat = (position: readonly [number, number]): string | null => {
+  if (!namesPlace(position)) {
+    return null;
+  }
+
+  const [lng, lat] = position;
   // Wrapped only where it is past the range: the wrap's arithmetic costs a value already in it
   // its last digits, and a figure on a rounding boundary would print differently.
   const longitude = wrapLongitudePastRange(lng);

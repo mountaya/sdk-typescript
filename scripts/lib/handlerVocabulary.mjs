@@ -110,14 +110,12 @@ export const HANDLER_VOCABULARY = [
   // `onSelect` because nothing is chosen (the value is wherever the map happens to be), and it
   // returns a promise, because the round-trip is what the button shows progress for.
   "onCapture",
-  // The wizard's three step verbs. `onNext` and `onRecord` sit beside `onBack` on the footer
-  // rather than folding into one `onStep`, because the last step's primary action is not a step
-  // at all (it starts a capture), and one handler taking a direction would hide that. And
-  // `onStepClick` names the RAIL's gesture rather than the footer's, because a rail step can be
-  // pressed out of order while Next can only ever mean the one after this.
+  // The wizard's step verbs. `onNext` and `onRecord` sit beside `onBack` on the footer rather
+  // than folding into one `onStep`, because the last step's primary action is not a step at all
+  // (it starts a capture), and one handler taking a direction would hide that. A step opened
+  // out of order is the wizard's list of sections reporting its controlled value, `onChange`.
   "onNext",
   "onRecord",
-  "onStepClick",
   // Jumping back to the block a summary row came from. Not `onSelect`: nothing is being chosen
   // out of a collection: the section already knows which step it summarises, and the caller
   // knows how to get there.
@@ -143,6 +141,11 @@ export const HANDLER_VOCABULARY = [
   "onActivityChange",
   // The layers panel's category switch: the category shown, reported back by its slug.
   "onCategoryChange",
+  // The embed wizard's content choices, each a controlled id of its own section: the collection
+  // a hosted map's itinerary is framed in, and the itinerary of a collection a table lists.
+  // Scoped rather than one `onChange`, because the section that holds both holds the
+  // visibility beside them.
+  "onCollectionIdChange",
   "onDescriptionChange",
   // The one controlled pair whose handler EMITS the absence rather than merely tolerating it:
   // clearing a reader's own pace is the way back to the author's figures, so `null` is a report
@@ -150,6 +153,8 @@ export const HANDLER_VOCABULARY = [
   // absence from the value alone, and `EXCEPTIONS` in `scripts/lint-naming.mjs` carries the same
   // argument in full for the controlled pair.
   "onPaceKmhChange",
+  // The key an embed's code carries, chosen in the step of its code that asks for one.
+  "onPublishableKeyChange",
   "onEndChange",
   // The export dialog's two: the file format picked on the rail, and the variant of a
   // time-series format picked in the pane beside it.
@@ -159,6 +164,7 @@ export const HANDLER_VOCABULARY = [
   "onRangeTypeChange",
   "onSpeedChange",
   "onStartChange",
+  "onTableItineraryIdChange",
   "onVariantChange",
   "onWindowToggle",
   "onFilterChange",

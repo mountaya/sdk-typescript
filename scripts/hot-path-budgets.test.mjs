@@ -1,10 +1,12 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import { parseModule } from "./lib/proseSources.mjs";
+import { SCHEMAS_VARIABLE, schemasCheckout } from "./lib/schemasCheckout.mjs";
 
 /**
  * Every registered hot path keeps a test that counts what it costs.
@@ -31,15 +33,24 @@ import { parseModule } from "./lib/proseSources.mjs";
  * comment or a constant named only in prose counts for nothing.
  *
  * ## The list
- *
- * `REGISTRY` names every hot path, valued by the sentence saying what its budget holds. It has no
- * exemption beside it: a hot path is registered with the change that budgets it.
- *
- * A registered hot path with no budget test fails. So does a budget test that names a hot path the
- * registry does not hold, one that asserts nothing against its constant, one whose file declares
- * no such constant, and one switched off with a modifier. The count is printed on every run.
- *
- * ## What it does not check
+
+The contract names every hot path, in `sdk/hot-paths.yaml` of the `schemas` checkout beside this
+repository (or of the one `MOUNTAYA_SCHEMAS_DIR` names), each with the SDKs that budget it and the
+sentence saying what its budget holds, which every SDK listed reads alike. The entries listing
+`typescript` are this repository's, and nothing beside them is exempt: a hot path is registered in
+the contract with the change that budgets it.
+
+A registered hot path with no budget test fails. So does a budget test that names a hot path the
+contract does not list for TypeScript, one that asserts nothing against its constant, one whose
+file declares no such constant, and one switched off with a modifier. The count is printed on every
+run.
+
+A missing checkout is tolerated locally and refused in CI, as `conformance.test.mjs` treats it:
+`npm run ci` checks for the checkout before it starts, so an absence there means this gate is not
+running. A checkout `MOUNTAYA_SCHEMAS_DIR` names is never absent by choice, and fails wherever the
+run is.
+
+## What it does not check
  *
  * - Whether a budget is tight. The number is the reviewer's to argue, and the before and after
  *   counts of the change that set it are recorded in that change's commit.
@@ -50,77 +61,24 @@ import { parseModule } from "./lib/proseSources.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
-/** Every hot path by its kebab-case name, valued by the sentence saying what its budget holds. */
-const REGISTRY = {
-  "dirty-tick":
-    "A segment drag in the studio bumps editDirtyTick once per throttled live-segment write " +
-    "and once when the gesture settles, never once per pointer frame, since every bump re-runs " +
-    "the elevation profile's whole pipeline.",
-  "hover-hit-test":
-    "A pointer moving over the editor map costs one map-level listener and one hit-test per " +
-    "frame, never one per hover layer, since MapLibre hit-tests every layer-scoped listener on " +
-    "every mousemove. The map facade's featurehover costs one hit-test per frame over the " +
-    "itinerary's layers, never one per pointer move over every ranked layer.",
-  "minute-turn":
-    "Panning the studio map rewrites the zone time filter and the hillshade illumination when " +
-    "their values change, never once per camera frame, since each zone filter write reloads " +
-    "the zone source.",
-  "dispatch-renders":
-    "A studio dispatch re-renders its caller when the answer it is waiting on changes, never " +
-    "twice per dispatch for an in-flight count held in React state.",
-  "profile-cursor":
-    "Scrubbing the elevation profile redraws the cursor and what reads it, never the curve's " +
-    "path or a part the cursor does not move, since the curve is a function of the itinerary " +
-    "and the window alone.",
-  "zoom-threshold":
-    "A panel comparing the live zoom with a threshold re-renders when the comparison flips, " +
-    "never once per zoom frame and never once per settle of a camera driven frame by frame.",
-  "lock-holders":
-    "A store notification costs a list of lock holders one read of the collaboration slice, " +
-    "never one per entity of the chain, since every notification of the store reaches every " +
-    "mounted list.",
-  "named-dispatch-renders":
-    "A studio dispatch by name re-renders its caller when the answer it is waiting on changes, " +
-    "never twice per dispatch for an in-flight count held in React state, since every row, list " +
-    "and action hook of the headless entry is built on it.",
-  "streaming-parse":
-    "A streaming reply parses each block a blank line has closed once, from the delta that " +
-    "closed it, never the whole reply per token, since a whole parse per delta is quadratic in " +
-    "the reply's length.",
-  "resting-hover":
-    "A pointer resting on a marker that stands on its leg dispatches studio.itinerary.hover.set " +
-    "once for the marker, never once per hit-test: the map's hover seam reports again on every " +
-    "frame, and two subscriptions sharing the slot would each report their own feature.",
-  "panel-rows":
-    "A render of the POI panel or of the layers panel that changes no row re-renders no row: " +
-    "each row is a memoized part handed stable handlers, since a panel renders for a zoom note, " +
-    "a sibling's press and a host's own render.",
-  "scrub-wrapper":
-    "A scrub over the studio's elevation profile renders the header readout and the analysis " +
-    "bars, never the profile's wrapper: the hovered point is held outside the wrapper's state " +
-    "and read by the two surfaces that draw it, since a render of the wrapper re-runs its body " +
-    "and every layout shell it mounts for each pointer position.",
-  "scrub-root":
-    "A scrub over the elevation profile re-renders the parts the cursor moves and never the " +
-    "profile's root: the cursor is a store the dot, the readout, the stat strip and the map pin " +
-    "subscribe to, since a render of the root re-runs the whole element for every pointer " +
-    "position.",
-  "host-rebuild":
-    "A render of the host that restates equal handlers, recognizers and seams keeps its bus and " +
-    "its tool context and dispatches no activation, never a rebuild per render, since each " +
-    "activation refits the camera and re-renders every reader of the studio context.",
-  "viewer-lazy-dialogs":
-    "The viewer reaches the export dialog and the context menu through import() alone, never " +
-    "through a static import, since a viewer is an iframe on another page and a visitor who " +
-    "never exports pays for neither.",
-  "token-identity":
-    "useStudioTokens answers one object per token set, never one per call, since a memoized " +
-    "element handed it as style renders with its parent otherwise.",
-  "route-measure":
-    "A navigation reading fix after fix along the route it follows measures the route's line " +
-    "once, when the first position is read along it, never once per fix, since a measurement is " +
-    "a haversine per vertex of the whole route.",
-};
+/** The contract checkout the hot paths are read from ({@link schemasCheckout}). */
+const CHECKOUT = schemasCheckout(ROOT);
+
+/** The contract's registry of hot paths, in that checkout. */
+const HOT_PATHS = join(CHECKOUT.directory, "sdk", "hot-paths.yaml");
+
+/**
+ * The hot paths TypeScript budgets, by kebab-case name, each valued by the sentence saying what its
+ * budget holds: every entry of the contract's registry that lists `typescript`. Null where there is
+ * no checkout to read.
+ */
+const REGISTRY = existsSync(HOT_PATHS)
+  ? Object.fromEntries(
+      (parse(readFileSync(HOT_PATHS, "utf8")).paths ?? [])
+        .filter(({ sdks }) => Array.isArray(sdks) && sdks.includes("typescript"))
+        .map(({ holds, id }) => [id, holds]),
+    )
+  : null;
 
 /** The start of a budget test's title, with the name of the hot path it budgets captured. */
 const TITLE = /^hot-path budget ([a-z][a-z0-9]*(?:-[a-z0-9]+)*):/;
@@ -328,7 +286,31 @@ const located = ({ line, path, title }) => `${path}:${line} ${title}`;
 const holds = ({ asserted, declared, switchedOff }) => asserted && declared && !switchedOff;
 
 describe("hot-path budgets", () => {
+  it("reads the contract's hot paths beside this repository", () => {
+    // The control on every rule over the registry: with no checkout, the registry is null and the
+    // rules below read nothing, reporting a clean tree for a gate that did not run.
+    if (REGISTRY === null) {
+      expect(
+        CHECKOUT.named,
+        `${SCHEMAS_VARIABLE} names ${CHECKOUT.directory}, which holds no sdk/hot-paths.yaml`,
+      ).toBe(false);
+      expect(
+        process.env.CI,
+        "no sibling schemas checkout: clone it beside this repository, or the hot-path gate never runs",
+      ).not.toBe("true");
+
+      return;
+    }
+
+    expect(
+      Object.keys(REGISTRY).length,
+      "the contract lists no hot path for TypeScript",
+    ).toBeGreaterThan(0);
+  });
+
   it("keeps a budget test for every registered hot path", () => {
+    if (REGISTRY === null) return;
+
     const held = new Set(budgets.filter(holds).map(({ id }) => id));
     const checked = Object.keys(REGISTRY);
 
@@ -364,25 +346,30 @@ describe("hot-path budgets", () => {
   });
 
   it("names only registered hot paths", () => {
+    if (REGISTRY === null) return;
+
     expect(
-      budgets.filter(({ id }) => !(id in REGISTRY)).map(located),
-      "these budget tests name a hot path the registry does not hold: add it to REGISTRY with " +
-        "the sentence saying what the budget holds, or title the test with the name it budgets",
+      budgets.filter(({ id }) => !Object.hasOwn(REGISTRY, id)).map(located),
+      "these budget tests name a hot path the contract does not list for TypeScript: add it to " +
+        "sdk/hot-paths.yaml in schemas with typescript among its sdks and the sentence saying " +
+        "what the budget holds, or title the test with the name it budgets",
     ).toEqual([]);
   });
 });
 
 describe("the registry", () => {
   it("values every entry by a sentence of its own", () => {
+    if (REGISTRY === null) return;
+
     for (const [id, reason] of Object.entries(REGISTRY)) {
-      expect(`hot-path budget ${id}:`, `REGISTRY ${id} is not keyed by a kebab-case name`).toMatch(
+      expect(`hot-path budget ${id}:`, `the hot path ${id} is not named in kebab-case`).toMatch(
         TITLE,
       );
       expect(
         reason.length,
-        `REGISTRY ${id} needs a reason, not a label: say what the budget holds`,
+        `the hot path ${id} needs a reason, not a label: say what the budget holds`,
       ).toBeGreaterThanOrEqual(40);
-      expect(reason, `REGISTRY ${id} is not a sentence`).toMatch(/\.$/);
+      expect(reason, `the hot path ${id} is not a sentence`).toMatch(/\.$/);
     }
   });
 });

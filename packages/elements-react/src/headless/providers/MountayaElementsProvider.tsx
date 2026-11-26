@@ -22,7 +22,9 @@ import {
   type ElementsStrings,
   type ElementsStringsOverrides,
   elementsStrings,
+  inheritsWords,
   resolveElementsStrings,
+  scopeOf,
   type Translations,
 } from "@mountaya/elements/i18n";
 import {
@@ -30,6 +32,7 @@ import {
   lucideIconProvider,
   lucideUiIconProvider,
 } from "@mountaya/elements/icons";
+import { type Clock, systemClock } from "@mountaya/elements/seams";
 import type { MapLanguage, MapPaintOverrides } from "@mountaya/elements/style";
 
 import { elementTokenStyle } from "../../theme/rules/tokenStyle.js";
@@ -76,6 +79,18 @@ const MountayaContext = createContext<MountayaContextValue>({
  * is the settled bundle itself until a formatter is restated.
  */
 const FollowingStringsContext = createContext<ElementsStrings>(elementsStrings.en);
+
+/** The clock of a tree whose providers state none: the platform's. */
+const platformClock = systemClock();
+
+/**
+ * The clock the elements read the moment and their delays from, as the nearest provider that
+ * states one was handed it, and the platform's where none does.
+ *
+ * A context of its own, beside the one every element reads: few elements read the time, and a
+ * clock a host restates renders those and no other element.
+ */
+const ClockContext = createContext<Clock>(platformClock);
 
 /**
  * The props of {@link MountayaElementsProvider}. Every member is optional: one left out is the
@@ -263,13 +278,34 @@ export interface MountayaElementsProviderProps {
    * the provider while it states the same values.
    */
   readonly paint?: MapPaintOverrides | undefined;
+  /**
+   * The clock the elements read the moment and their delays from, so a host that pins or replays
+   * time moves every element that shows the time with it.
+   *
+   * Defaults to the enclosing provider's, and to the platform's clock (`systemClock` of
+   * `@mountaya/elements/seams`) outside one. A clock is an instance a host builds once and holds,
+   * as `manualClock` is: one built at each render is a new clock, which renders its readers again
+   * and keeps none of the time it was advanced to.
+   *
+   * @example
+   * ```tsx
+   * import { manualClock } from "@mountaya/elements/seams";
+   *
+   * const replay = manualClock(Date.UTC(2026, 2, 14, 9));
+   *
+   * <MountayaElementsProvider clock={replay}>
+   *   <MapControls layers />
+   * </MountayaElementsProvider>;
+   * ```
+   */
+  readonly clock?: Clock | undefined;
   readonly children: ReactNode;
 }
 
 /**
  * MountayaElementsProvider supplies what every element reads: the map they drive, the client
- * they resolve an id through, the glyph sets, a language, a locale, the copy, the design tokens
- * and the paint overrides.
+ * they resolve an id through, the glyph sets, a language, a locale, the copy, the design tokens,
+ * the paint overrides and the clock.
  *
  * **It INHERITS.** A field this provider does not state is the enclosing provider's, and
  * outside any provider it is the bundled default. That is what makes nesting one usable for
@@ -284,9 +320,10 @@ export interface MountayaElementsProviderProps {
  * subtree that wants English inside a French tree passes `language="en"`.
  *
  * `strings` follows the same rule with one extra condition, because a bundle is selected by the
- * language as well as by the overrides: it is inherited only while this provider leaves the
- * language alone. Stating a new language re-resolves it from that language's base, which is the
- * honest answer: an override written for French is French.
+ * language as well as by the overrides: it is inherited only while this provider states no
+ * language other than the enclosing one. Stating a new language re-resolves it from that
+ * language's base, which is the honest answer: an override written for French is French. The rule
+ * is `scopeOf` of `@mountaya/elements/i18n`, which every scope of the family is resolved by.
  *
  * @example
  * ```tsx
@@ -313,10 +350,16 @@ export const MountayaElementsProvider = ({
   strings,
   tokens,
   translations,
+  clock,
   children,
 }: MountayaElementsProviderProps) => {
   const outer = use(MountayaContext);
+  // Stated here or inherited, as every other field is.
+  const outerClock = use(ClockContext);
+  const activeClock = useMemo(() => clock ?? outerClock, [clock, outerClock]);
   const outerFollowing = use(FollowingStringsContext);
+  // The language and the translations the bundles below resolve with, which are the scope's own:
+  // read here, ahead of `scopeOf`, because the bundles are held across renders by hooks.
   const activeLanguage = language ?? outer.language;
   // Held by content, as `strings` is: a set written inline holds the same bundles, compared by
   // identity at the first level, so it resolves once.
@@ -338,14 +381,7 @@ export const MountayaElementsProvider = ({
 
   // A bundle carries the language it was resolved for, so inheriting one across a language
   // change would serve the outer language's words under the inner language's name.
-  const keepsLanguage = activeLanguage === outer.language;
-  // Folded HERE rather than inside the memo, and that placement is the memo's whole
-  // correctness: the choice reads the raw overrides, which are a fresh object literal on
-  // every render for the documented inline form, so a memo depending on them would rebuild
-  // the context value every time and re-render the entire control stack through a pan. What
-  // it depends on is the RESOLVED bundle, whose identity `useSettledBundle` holds.
-  const inheritsStrings = strings === undefined && translations === undefined && keepsLanguage;
-  const activeStrings = inheritsStrings ? outer.strings : resolved;
+  const inheritsStrings = inheritsWords(outer, { language, strings, translations });
   // Either bundle is held, so the identity of this one moves only when a bundle does. A memo
   // so that the name the context is handed is bound to one where it is computed, which is
   // where `memoPolicy.test.ts` reads a context value's stability.
@@ -364,6 +400,32 @@ export const MountayaElementsProvider = ({
   const heldUiIcons = useHeldByContent(uiIcons);
   const heldMarkerIcons = useHeldByContent(markerIcons);
 
+  // What this provider states, read against the enclosing scope. Resolved HERE rather than inside
+  // the memo, and that placement is the memo's whole correctness: the rule reads the raw
+  // overrides, which are a fresh object literal on every render for the documented inline form,
+  // so a memo depending on them would rebuild the context value every time and re-render the
+  // entire control stack through a pan. The words it answers are the RESOLVED bundle, whose
+  // identity `useSettledBundle` holds, so every field keeps its identity while what it reads does.
+  const {
+    controlIcons: activeControlIcons,
+    locale: activeLocale,
+    markerIcons: activeMarkerIcons,
+    strings: activeStrings,
+    uiIcons: activeUiIcons,
+  } = scopeOf(
+    outer,
+    {
+      controlIcons: heldControlIcons,
+      language,
+      locale,
+      markerIcons: heldMarkerIcons,
+      strings,
+      translations: heldTranslations,
+      uiIcons: heldUiIcons,
+    },
+    () => resolved,
+  );
+
   // Memoized on the inputs rather than rebuilt each render: the value is a context value, so
   // a fresh object re-renders every element on every parent render, and with a control stack
   // that is most of the map chrome, that is the difference between a smooth pan and a
@@ -372,34 +434,31 @@ export const MountayaElementsProvider = ({
   const value = useMemo<MountayaContextValue>(
     () => ({
       client: client === undefined ? outer.client : client,
-      controlIcons: heldControlIcons ?? outer.controlIcons,
+      // The glyph sets, the locale and the words are the scope's, by `scopeOf`: the marker set
+      // never falls back to a control set, which has no glyph for a refuge and would draw every
+      // place as the same pin, and the locale follows a new language rather than carrying a
+      // regional convention nobody chose across it.
+      controlIcons: activeControlIcons,
       language: activeLanguage,
       // Compared against `undefined` rather than coalesced, because `null` is a STATEMENT
       // here: every element compares `map === null`, and a subtree saying it has no map has
       // to be able to say it under a provider that does.
       map: map === undefined ? outer.map : map,
-      // NOT `?? controlIcons`, unlike `uiIcons` below. A control set has no glyph for a refuge, so
-      // falling back to one would draw every place as the same pin.
-      markerIcons: heldMarkerIcons ?? outer.markerIcons,
-      // The locale follows the LANGUAGE when this provider states one, rather than inheriting
-      // across a language change: the same rule the bundle follows one line down, and for the
-      // same reason. A `de-CH` grouping inherited under a provider that just switched to French
-      // is a regional convention nobody chose.
-      locale: locale ?? (keepsLanguage ? outer.locale : activeLanguage),
+      markerIcons: activeMarkerIcons,
+      locale: activeLocale,
       paint: heldPaint ?? outer.paint,
       strings: activeStrings,
       tokens: heldTokens ?? outer.tokens,
       translations: activeTranslations,
-      uiIcons: heldUiIcons ?? heldControlIcons ?? outer.uiIcons,
+      uiIcons: activeUiIcons,
     }),
     [
       map,
       client,
-      heldControlIcons,
-      heldUiIcons,
-      heldMarkerIcons,
-      locale,
-      keepsLanguage,
+      activeControlIcons,
+      activeUiIcons,
+      activeMarkerIcons,
+      activeLocale,
       heldPaint,
       activeStrings,
       heldTokens,
@@ -411,7 +470,9 @@ export const MountayaElementsProvider = ({
 
   return (
     <MountayaContext value={value}>
-      <FollowingStringsContext value={activeFollowing}>{children}</FollowingStringsContext>
+      <FollowingStringsContext value={activeFollowing}>
+        <ClockContext value={activeClock}>{children}</ClockContext>
+      </FollowingStringsContext>
     </MountayaContext>
   );
 };
@@ -521,3 +582,9 @@ export const useMountayaTokens = (): Record<string, string> => {
  * surface that constructs one on the consumer's behalf finds out what they asked for.
  */
 export const useMountayaPaint = (): MapPaintOverrides | null => use(MountayaContext).paint;
+
+/**
+ * The clock the elements read the moment and their delays from: the provider's `clock`, and the
+ * platform's where no provider states one.
+ */
+export const useMountayaClock = (): Clock => use(ClockContext);

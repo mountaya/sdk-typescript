@@ -93,7 +93,7 @@ const checkedTags = new Set(["", "ts", "tsx", "typescript", "typescriptreact"]);
  * How long the walk over the tree may take.
  *
  * It builds one program per package over that package's source, which is several seconds alone
- * and more under load: `mountayaapp/platform`'s `make test` runs these suites beside its own.
+ * and more under load: `mountaya/platform`'s `make test` runs these suites beside its own.
  */
 const EXAMPLES_TIMEOUT_MS = 120_000;
 

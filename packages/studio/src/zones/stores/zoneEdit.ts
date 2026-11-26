@@ -379,7 +379,7 @@ export interface ZoneEditSliceState {
    * zoneCreateMethod is how the zone being created is defined: by hand with the
    * draw engine, or computed from a reachability query. It is the create flow's
    * branch key, seeded when the create surface opens (the map context menu's
-   * "Reachability from here…" seeds `reachability`, the sidenav entry `draw`) and
+   * "Reachability from here" seeds `reachability`, the sidenav entry `draw`) and
    * changed by the panel's own method picker. Null when no create is being set
    * up. An EDIT does not read it: a saved zone's method is derived from whether
    * it carries a `source`, so a stale value can never mislabel an existing zone.

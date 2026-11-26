@@ -62,7 +62,7 @@ const ROOT = join(import.meta.dirname, "..");
  * How long the walk may take, and why it is not the default five seconds.
  *
  * It parses every source file in every package with the TypeScript compiler, which takes a
- * couple of seconds alone — and `mountayaapp/platform`'s `make test` runs the backend, the
+ * couple of seconds alone — and `mountaya/platform`'s `make test` runs the backend, the
  * frontend and this repository's suites CONCURRENTLY. `orphan-docblocks.test.mjs` passed here
  * and timed out there, which is the worst shape a gate can have: green on the machine that
  * wrote it, red on the one that gates the merge, and a failure message about a timeout rather
@@ -1287,7 +1287,7 @@ describe("the walk cannot go quiet", () => {
 
   it("holds every barrel it reads to named re-exports, and names the ones it cannot", () => {
     // `packages/client/src/index.ts` carries eight `export *` declarations, including the
-    // 228-name `export type * from "./rest/resources.gen.js"` that blinded `sdkTypeShadows`. A
+    // 228-name `export type * from "./rest/coreResources.gen.js"` that blinded `sdkTypeShadows`. A
     // star is invisible to this walk, so that barrel is listed out of scope WITH a reason
     // rather than contributing a silent zero — and every barrel that is in scope has to parse
     // to something.

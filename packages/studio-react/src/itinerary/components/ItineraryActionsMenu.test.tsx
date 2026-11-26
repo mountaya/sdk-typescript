@@ -7,11 +7,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
   createUiStore,
+  registerStudioTools,
   type StudioEntitlement,
   type StudioToolContext,
   type ToolBus,
   type UiStoreApi,
 } from "@mountaya/studio";
+import { createStudioHandlers } from "@mountaya/studio/handlers";
+import { emptyStudioToolBus } from "@mountaya/studio/testing";
 
 import {
   type StudioOrganizations,
@@ -19,7 +22,7 @@ import {
 } from "../../headless/providers/organizations.js";
 import { StudioProvider } from "../../headless/providers/studio.js";
 import { viewerWith } from "../../testing/viewer.js";
-import { ItineraryActionsMenu } from "./ItineraryActionsMenu.js";
+import { ItineraryActionsMenu, type ItineraryActionsMenuStrings } from "./ItineraryActionsMenu.js";
 
 /**
  * itemNamed matches a menu item by the verb it offers, ignoring the reason a disabled
@@ -116,7 +119,7 @@ const rosterWriting = (
   }) as unknown as StudioOrganizations;
 
 /** An editor item standing in for the host's own router link. */
-const hostEditItem = <Menu.Item>Edit itinerary</Menu.Item>;
+const hostEditItem = <Menu.Item>Edit</Menu.Item>;
 
 /** The reader every case mounts, `viewerWith`'s, who authored every itinerary a case shows. */
 const READER_ID = "00000000-0000-0000-0000-000000000001";
@@ -150,6 +153,7 @@ const renderMenu = ({
   publishes = true,
   published = false,
   segmentCount = 3,
+  strings,
   uiStore = createUiStore(),
   unowned = false,
   writes,
@@ -167,6 +171,7 @@ const renderMenu = ({
   publishes?: boolean;
   published?: boolean;
   segmentCount?: number;
+  strings?: ItineraryActionsMenuStrings;
   uiStore?: UiStoreApi;
   unowned?: boolean;
   /** The organizations the reader holds a write role in, `org-real` alone by default. */
@@ -198,6 +203,7 @@ const renderMenu = ({
             position={position}
             published={published}
             segmentCount={segmentCount}
+            strings={strings}
           />
         </StudioProvider>
       </StudioOrganizationsProvider>
@@ -229,15 +235,62 @@ test("opening the menu shows the itinerary actions in canonical order", async ()
   // remaining items keep edit -> other -> delete-last, the divider being a
   // separator the menuitem query skips).
   expect(labels).toEqual([
-    "Edit itinerary",
-    "Download itinerary",
-    "Share itinerary",
+    "Edit",
+    "Download",
+    "Share",
     "Print directions",
     "Embed in my website",
     "Manage collections",
-    "Duplicate itinerary",
-    "Delete itinerary",
+    "Duplicate",
+    "Delete",
   ]);
+});
+
+test("a host's words reach the trigger and every item, the endings included", async () => {
+  // A host places this menu itself, so its words are the host's to override at the call site,
+  // as on every surface a host mounts: the override reaches the items the menu draws through
+  // its own parts too.
+  renderMenu({
+    published: true,
+    strings: {
+      itineraryActions: { delete: "Remove", menu: "More" },
+      publish: { unpublish: "Withdraw" },
+    },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  const labels = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+
+  expect(labels).toContain("Withdraw");
+  expect(labels.at(-1)).toBe("Remove");
+  expect(labels).toContain("Duplicate");
+});
+
+test("a verb the host left out of its handlers takes its item out of the menu", async () => {
+  // The host built its studio without the collections dialog and the duplicate: the studio does
+  // not have either, so the menu offers neither rather than two items that refuse.
+  const held = emptyStudioToolBus();
+  registerStudioTools(held, {
+    ...createStudioHandlers(),
+    "studio.collection.manage.open": undefined,
+    "studio.itinerary.duplicate.open": undefined,
+  });
+  render(
+    <MantineProvider env="test">
+      <StudioOrganizationsProvider organizations={rosterWriting(undefined, undefined)}>
+        <StudioProvider data={{ bus: held, context: baseContext, store: createUiStore() }}>
+          <ItineraryActionsMenu itineraryId="itin-1" organizationId="org-real" segmentCount={3} />
+        </StudioProvider>
+      </StudioOrganizationsProvider>
+    </MantineProvider>,
+  );
+
+  const labels = (await openMenu()).map((item) => item.textContent);
+
+  expect(labels).not.toContain("Manage collections");
+  expect(labels).not.toContain("Duplicate");
+  expect(labels).toContain("Download");
+  expect(labels).toContain("Delete");
 });
 
 test("with a rename handler Rename leads and Delete stays last", async () => {
@@ -249,15 +302,15 @@ test("with a rename handler Rename leads and Delete stays last", async () => {
   // the other actions (download, share, manage collections), then the destructive
   // delete last below the divider.
   expect(labels).toEqual([
-    "Rename itinerary",
-    "Edit itinerary",
-    "Download itinerary",
-    "Share itinerary",
+    "Rename",
+    "Edit",
+    "Download",
+    "Share",
     "Print directions",
     "Embed in my website",
     "Manage collections",
-    "Duplicate itinerary",
-    "Delete itinerary",
+    "Duplicate",
+    "Delete",
   ]);
 });
 
@@ -265,7 +318,7 @@ test("choosing Export opens the export dialog for the whole itinerary", async ()
   renderMenu();
 
   const items = await openMenu();
-  const exportItem = items.find((item) => itemNamed(item, "Download itinerary"));
+  const exportItem = items.find((item) => itemNamed(item, "Download"));
   fireEvent.click(exportItem as HTMLElement);
 
   // Export opens the dialog for the whole itinerary (segmentId null) through the
@@ -293,7 +346,7 @@ test("choosing Delete dispatches studio.itinerary.delete", async () => {
   renderMenu();
 
   const items = await openMenu();
-  const deleteItem = items.find((item) => itemNamed(item, "Delete itinerary"));
+  const deleteItem = items.find((item) => itemNamed(item, "Delete"));
   fireEvent.click(deleteItem as HTMLElement);
 
   expect(dispatch).toHaveBeenCalledWith(baseContext, "studio.itinerary.delete", {
@@ -309,7 +362,7 @@ test("the Edit item is the host's, placed through the slot", async () => {
   // It is a LINK to the host's editor route rather than an action, so the host builds it and
   // this menu only decides where it sits: first, beside Rename, in the band about what the
   // itinerary IS.
-  expect(labels).toContain("Edit itinerary");
+  expect(labels).toContain("Edit");
 });
 
 test("with no edit item nothing is drawn in its place", async () => {
@@ -318,7 +371,7 @@ test("with no edit item nothing is drawn in its place", async () => {
   const labels = (await openMenu()).map((item) => item.textContent);
 
   // The absence is a host already INSIDE the editor, where there is nowhere to navigate.
-  expect(labels).not.toContain("Edit itinerary");
+  expect(labels).not.toContain("Edit");
 });
 
 test("the Rename item is absent when no rename handler is given", async () => {
@@ -327,7 +380,7 @@ test("the Rename item is absent when no rename handler is given", async () => {
   const labels = (await openMenu()).map((item) => item.textContent);
 
   // With no onRename the host owns no rename action, so the menu shows none.
-  expect(labels).not.toContain("Rename itinerary");
+  expect(labels).not.toContain("Rename");
 });
 
 test("the Rename item shows and calls back when a rename handler is given", async () => {
@@ -335,7 +388,7 @@ test("the Rename item shows and calls back when a rename handler is given", asyn
   renderMenu({ onRename });
 
   const items = await openMenu();
-  const renameItem = items.find((item) => itemNamed(item, "Rename itinerary"));
+  const renameItem = items.find((item) => itemNamed(item, "Rename"));
 
   // The host's rename action surfaces as a Rename item that calls straight back.
   expect(renameItem).toBeTruthy();
@@ -372,7 +425,7 @@ test("with no segment the Export item is disabled and a click dispatches nothing
   renderMenu({ segmentCount: 0 });
 
   const items = await openMenu();
-  const exportItem = items.find((item) => itemNamed(item, "Download itinerary"));
+  const exportItem = items.find((item) => itemNamed(item, "Download"));
 
   // With no segment there is nothing to export, so Export is present but disabled
   // and a click leads nowhere.
@@ -400,7 +453,7 @@ test("with no segment the Share item is disabled and a click dispatches nothing"
   renderMenu({ segmentCount: 0 });
 
   const items = await openMenu();
-  const shareItem = items.find((item) => itemNamed(item, "Share itinerary"));
+  const shareItem = items.find((item) => itemNamed(item, "Share"));
 
   // Share shares the export segment gate: with nothing to link to, the item is present
   // but disabled (wrapped in the same "add a segment" hover hint as Download), so a
@@ -435,15 +488,15 @@ test("opening the menu upward keeps the original order with Delete last", async 
   const labels = (await openMenu()).map((item) => item.textContent);
 
   expect(labels).toEqual([
-    "Download itinerary",
-    "Share itinerary",
+    "Download",
+    "Share",
     "Print directions",
     "Embed in my website",
     "Manage collections",
-    "Duplicate itinerary",
-    "Delete itinerary",
+    "Duplicate",
+    "Delete",
   ]);
-  expect(labels.at(-1)).toBe("Delete itinerary");
+  expect(labels.at(-1)).toBe("Delete");
 });
 
 test("opening the menu mirrors the open state through onToggle", () => {
@@ -491,7 +544,7 @@ test("the Share item shows for an org-owned itinerary to a reader with a write r
   renderMenu({ writes: ["org-real"] });
 
   const items = await openMenu();
-  const shareItem = items.find((item) => itemNamed(item, "Share itinerary"));
+  const shareItem = items.find((item) => itemNamed(item, "Share"));
 
   // Minting a link takes the edit grant, which a contributor, an admin and an owner of the
   // owning organization hold whoever created the itinerary. It is also gated on SCOPE, below.
@@ -506,9 +559,9 @@ test("the Share item is not offered to a reader whose role in the owning organiz
 
   const labels = (await openMenu()).map((item) => item.textContent);
 
-  expect(labels.some((label) => label?.startsWith("Share itinerary"))).toBe(false);
+  expect(labels.some((label) => label?.startsWith("Share"))).toBe(false);
   // The reads stay: a viewer downloads and prints what they may see.
-  expect(labels).toContain("Download itinerary");
+  expect(labels).toContain("Download");
   expect(labels).toContain("Print directions");
 });
 
@@ -518,7 +571,7 @@ test("a personal itinerary keeps its Share item, disabled for the scope, whoever
   renderMenu({ organizationId: PERSONAL_ORG_ID, writes: [] });
 
   const items = await openMenu();
-  const shareItem = items.find((item) => itemNamed(item, "Share itinerary"));
+  const shareItem = items.find((item) => itemNamed(item, "Share"));
 
   expect(shareItem).toBeTruthy();
   expect((shareItem as HTMLButtonElement).disabled).toBe(true);
@@ -531,8 +584,8 @@ test("Share and Print directions sit between Download and Embed for an org-owned
 
   // The canonical order for an organization's itinerary runs Download, Share, Print
   // directions, then Embed.
-  const download = labels.indexOf("Download itinerary");
-  const share = labels.indexOf("Share itinerary");
+  const download = labels.indexOf("Download");
+  const share = labels.indexOf("Share");
   const directions = labels.indexOf("Print directions");
   const embed = labels.indexOf("Embed in my website");
   expect(download).toBeGreaterThanOrEqual(0);
@@ -545,7 +598,7 @@ test("choosing Share opens the share modal for the itinerary through the bus", a
   renderMenu();
 
   const items = await openMenu();
-  const shareItem = items.find((item) => itemNamed(item, "Share itinerary"));
+  const shareItem = items.find((item) => itemNamed(item, "Share"));
   fireEvent.click(shareItem as HTMLElement);
 
   // Share opens the share-link modal for the itinerary through the bus, the one
@@ -633,7 +686,7 @@ test("a draft itinerary offers no withdrawal", async () => {
   // Nothing is live, so there is nothing to withdraw. An item that answered 404 would be
   // worse than no item, and the host is the one holding the record, so the default is the
   // safe answer for a surface that cannot say.
-  expect(labels).not.toContain("Unpublish itinerary");
+  expect(labels).not.toContain("Unpublish");
 });
 
 test("a published itinerary offers the withdrawal alone, directly above Delete", async () => {
@@ -645,15 +698,15 @@ test("a published itinerary offers the withdrawal alone, directly above Delete",
   // bottom. The position is asserted rather than mere presence: under Share it would sit well
   // above where anyone is looking, among the verbs that PRODUCE something.
   expect(labels).toEqual([
-    "Edit itinerary",
-    "Download itinerary",
-    "Share itinerary",
+    "Edit",
+    "Download",
+    "Share",
     "Print directions",
     "Embed in my website",
     "Manage collections",
-    "Duplicate itinerary",
-    "Unpublish itinerary",
-    "Delete itinerary",
+    "Duplicate",
+    "Unpublish",
+    "Delete",
   ]);
 });
 
@@ -672,7 +725,7 @@ test("the withdrawal needs no segment, unlike every export beside it", async () 
   renderMenu({ editItem: hostEditItem, published: true, segmentCount: 0 });
 
   const items = await openMenu();
-  const unpublish = items.find((item) => itemNamed(item, "Unpublish itinerary"));
+  const unpublish = items.find((item) => itemNamed(item, "Unpublish"));
 
   // A publication with no geometry is still a publication. The segment gate belongs to the
   // things that CONSUME the route, and withdrawing is not one of them.
@@ -683,7 +736,7 @@ test("withdrawing dispatches the unpublish tool through the bus", async () => {
   renderMenu({ editItem: hostEditItem, published: true });
 
   const items = await openMenu();
-  const unpublish = items.find((item) => itemNamed(item, "Unpublish itinerary"));
+  const unpublish = items.find((item) => itemNamed(item, "Unpublish"));
   fireEvent.click(unpublish as HTMLElement);
 
   // No dialog is built here: the tool declares `requiresConfirmation`, so the host's confirm
@@ -703,7 +756,7 @@ test("withdrawing dispatches the unpublish tool through the bus", async () => {
 const PERSONAL_SCOPE_HINT =
   "This itinerary is personal. Only an organization's itineraries can be published, downloaded, or shared.";
 
-test.each([["Download itinerary"], ["Share itinerary"], ["Print directions"]])(
+test.each([["Download"], ["Share"], ["Print directions"]])(
   "a personal itinerary disables %s and says why",
   async (label) => {
     renderMenu({ organizationId: PERSONAL_ORG_ID });
@@ -745,9 +798,9 @@ test("a viewer without the publish entitlement is offered neither the download n
   // Both are Map Publishing's: no state the reader can change would make them apply, so they are
   // hidden rather than disabled, as Export as video is from a viewer without its entitlement.
   const labels = (await openMenu()).map((item) => item.textContent);
-  expect(labels).not.toContain("Download itinerary");
+  expect(labels).not.toContain("Download");
   expect(labels).not.toContain("Embed in my website");
-  expect(labels).toContain("Share itinerary");
+  expect(labels).toContain("Share");
   expect(labels).toContain("Export as video");
 });
 
@@ -763,7 +816,7 @@ test("ownership outranks the segment gate, so a personal itinerary is never told
   renderMenu({ organizationId: PERSONAL_ORG_ID, segmentCount: 0 });
 
   const items = await openMenu();
-  const download = items.find((entry) => itemNamed(entry, "Download itinerary"));
+  const download = items.find((entry) => itemNamed(entry, "Download"));
 
   // Both gates apply. "Add a segment to export" would send the reader off to do work that was
   // never the obstacle (adding one changes nothing here), so the durable reason wins.
@@ -778,19 +831,14 @@ test("a personal itinerary keeps every action that is not an output", async () =
 
   // The control that proves the refusal is per-CAPABILITY rather than a blanket lockdown: a
   // personal itinerary is still edited, collected, duplicated and deleted like any other.
-  expect(labels).toContain("Edit itinerary");
+  expect(labels).toContain("Edit");
   expect(labels).toContain("Manage collections");
-  expect(labels).toContain("Duplicate itinerary");
-  expect(labels).toContain("Delete itinerary");
+  expect(labels).toContain("Duplicate");
+  expect(labels).toContain("Delete");
 });
 
 /** The items that change the itinerary, which a reader who may not change it is never offered. */
-const WRITING_ITEMS = [
-  "Rename itinerary",
-  "Edit itinerary",
-  "Unpublish itinerary",
-  "Delete itinerary",
-];
+const WRITING_ITEMS = ["Rename", "Edit", "Unpublish", "Delete"];
 
 test("a member whose role reads only is offered nothing that changes the itinerary", async () => {
   renderMenu({ editItem: hostEditItem, onRename: vi.fn(), published: true, writes: [] });
@@ -801,9 +849,9 @@ test("a member whose role reads only is offered nothing that changes the itinera
     expect(labels).not.toContain(label);
   }
   // The reads stay: a viewer downloads, prints, collects and copies what they may see.
-  expect(labels).toContain("Download itinerary");
+  expect(labels).toContain("Download");
   expect(labels).toContain("Print directions");
-  expect(labels).toContain("Duplicate itinerary");
+  expect(labels).toContain("Duplicate");
 });
 
 test("a member who holds a write role in the owning organization is offered every change", async () => {
@@ -828,10 +876,10 @@ test("an organization whose agreement lapsed still deletes and withdraws, and re
 
   const labels = (await openMenu()).map((item) => item.textContent);
 
-  expect(labels).toContain("Unpublish itinerary");
-  expect(labels).toContain("Delete itinerary");
-  expect(labels).not.toContain("Rename itinerary");
-  expect(labels).not.toContain("Edit itinerary");
+  expect(labels).toContain("Unpublish");
+  expect(labels).toContain("Delete");
+  expect(labels).not.toContain("Rename");
+  expect(labels).not.toContain("Edit");
 });
 
 test("a personal itinerary offers its changes to its author alone", async () => {
@@ -868,10 +916,10 @@ test("a role that changes shows or hides the changes at the next render", async 
   );
   const view = render(tree([]));
 
-  expect((await openMenu()).map((item) => item.textContent)).not.toContain("Delete itinerary");
+  expect((await openMenu()).map((item) => item.textContent)).not.toContain("Delete");
 
   // Promoted to contributor: the memberships are read again, and the roster with them.
   view.rerender(tree(["org-real"]));
 
-  expect(screen.getByRole("menuitem", { name: "Delete itinerary" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
 });

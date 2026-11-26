@@ -205,7 +205,9 @@ const OPENING_SNAPSHOTS: readonly CollabEvent["type"][] = ["presence.snapshot", 
  * mutation surface humans and the agent use), so the session touches no store, map, or
  * query cache directly. `ctx.viewer.getUserId()` supplies the local user id the session
  * drops the echoes of the user's own signals by; it is read live at each frame, so a
- * session built before the viewer hydrates still self-filters correctly once it does.
+ * session built before the viewer hydrates still self-filters correctly once it does. The
+ * member whose own `presence.join` shows no progress of the stream is the user the session token
+ * the stream was opened with names, and the viewer's only where the client is not told that user.
  */
 export interface CollabEngineConfig<TContext extends CollabContext = CollabContext> {
   /**
@@ -545,9 +547,13 @@ interface StreamLoopConfig {
    * stream broadcasts as a member's first stream opens, which reaches that stream as it reaches
    * every other. It follows the {@link OPENING_SNAPSHOTS} on such an open and shows what they
    * show, that the stream opened, so the loop reads no progress in it. Omitted, no frame is one:
-   * the list stream carries no presence.
+   * on the list stream every `presence.join` is progress.
+   *
+   * `member` is the user the stream is read as, the one the session token the open was made with
+   * names, as the transport tells it as the open is answered, and undefined where the client is
+   * not told that user.
    */
-  isOwnArrival?: ((event: CollabEvent) => boolean) | undefined;
+  isOwnArrival?: ((event: CollabEvent, member: string | undefined) => boolean) | undefined;
   /** Told once, with the failure, when a terminal fault stops the loop. */
   onError?: ((error: unknown) => void) | undefined;
   onFrame: (event: CollabEvent, frameId?: string) => void;
@@ -670,12 +676,15 @@ class StreamLoop {
     let failures = 0;
     // The wait the last refusal named (the `Retry-After` of a 429 or a 503), which the next open
     // waits out in place of the schedule's draw: a reopen sooner meets the same answer, a 429's
-    // counted against the same bound, and one later waits for nothing.
-    let named = 0;
+    // counted against the same bound, and one later waits for nothing. Undefined where it named
+    // none; a wait of zero seconds is named, and the draw above it is then the whole wait.
+    let named: number | undefined;
     while (!this.disposed) {
-      if (failures > 0 || named > 0) {
+      if (failures > 0 || named !== undefined) {
         const wait =
-          named > 0 ? retryAfterDelayMs(named) : reconnectDelayMs(failures, reconnectSchedule);
+          named === undefined
+            ? reconnectDelayMs(failures, reconnectSchedule)
+            : retryAfterDelayMs(named);
         await sleep(wait, this.lifecycle.signal);
         if (this.disposed) {
           return;
@@ -713,7 +722,7 @@ class StreamLoop {
       // failed, or delivered only the frames an open begins with, waits a jittered draw below a
       // ceiling that doubles, so a dead endpoint is retried at a cadence.
       failures = attempt.progressed || attempt.reconnect ? 0 : failures + 1;
-      named = attempt.waitMs ?? 0;
+      named = attempt.waitMs;
     }
   }
 
@@ -743,6 +752,9 @@ class StreamLoop {
       let settled = false;
       // The snapshots this open has yet to deliver; see OPENING_SNAPSHOTS.
       const opening = new Set(OPENING_SNAPSHOTS);
+      // The user this open reads the stream as, as the transport tells it once the open is
+      // answered; see StreamLoopConfig.isOwnArrival.
+      let member: string | undefined;
       // What the transport's subscribe returned for this attempt, until it is called.
       let handle: (() => void) | undefined;
 
@@ -810,7 +822,7 @@ class StreamLoop {
           // The first of each opening snapshot says nothing about the stream staying up, and
           // neither does the member's own arrival; any other frame, a second snapshot of a kind
           // included, does.
-          if (!opening.delete(frame.event.type) && !this.isOwnArrival(frame.event)) {
+          if (!opening.delete(frame.event.type) && !this.isOwnArrival(frame.event, member)) {
             progressed = true;
           }
 
@@ -839,6 +851,18 @@ class StreamLoop {
         onLastEventId: (lastEventId) => {
           if (!settled) {
             this.lastEventId = lastEventId;
+          }
+        },
+        onOpen: (open) => {
+          if (!settled) {
+            member = open.userId;
+          }
+        },
+        // A frame the transport skips, a kind this build does not know or data it cannot read, is
+        // none of those every open begins with, so the stream delivered something past them.
+        onSkippedFrame: () => {
+          if (!settled) {
+            progressed = true;
           }
         },
       };
@@ -877,9 +901,9 @@ class StreamLoop {
    * reach the transport as the subscriber's own, which ends the stream for good, where the same
    * fault met as the frame is applied loses that frame alone.
    */
-  private isOwnArrival(event: CollabEvent): boolean {
+  private isOwnArrival(event: CollabEvent, member: string | undefined): boolean {
     try {
-      return this.config.isOwnArrival?.(event) === true;
+      return this.config.isOwnArrival?.(event, member) === true;
     } catch {
       return true;
     }
@@ -986,7 +1010,12 @@ export class CollabEngine {
       this.postDraftUpdate({ draft: draft as CollabDraftPayload, entity, type: "draft.update" }),
     );
     this.loop = new StreamLoop({
-      isOwnArrival: (event) => event.type === "presence.join" && this.isSelf(event.user_id),
+      // The member the stream is read as is the user its session token names, and the viewer's
+      // only where the client is not told that user: the API sends the join of the member the
+      // token names, whoever the viewer says is signed in.
+      isOwnArrival: (event, member) =>
+        event.type === "presence.join" &&
+        event.user_id === (member ?? this.config.ctx.viewer.getUserId()),
       onError: (error) => this.config.onError?.(error),
       onFrame: (event, frameId) => this.applyFrame(event, frameId),
       onOpen: () => this.beginOpen(),

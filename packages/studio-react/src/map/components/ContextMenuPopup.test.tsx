@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CategoryOverlays, Layers, Overlay } from "@mountaya/client";
 import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import type { MapClient } from "@mountaya/elements/editor";
-import type { ContextMenu, ItineraryDraft } from "@mountaya/studio";
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
+import type { ContextMenu, ItineraryDraft, StudioUrlSeam } from "@mountaya/studio";
 import { type Clock, manualClock } from "@mountaya/studio/seams";
 
 import { studioTranslations } from "../../../test/studioLanguages.js";
@@ -31,6 +32,9 @@ afterEach(() => {
   unitLength.current = null;
   unitTemperature.current = null;
   layers.current = emptyLayers;
+  zoom.current = STREETVIEW_MIN_ZOOM + 1;
+  zoomThresholds.length = 0;
+  browsedUrl.current = null;
 });
 
 beforeEach(() => {
@@ -98,6 +102,14 @@ const unitTemperature = vi.hoisted(() => ({ current: null as string | null }));
 // manifest carrying the active overlay.
 const emptyLayers = vi.hoisted(() => ({ overlays: [] }) as Pick<Layers, "overlays">);
 const layers = vi.hoisted(() => ({ current: { overlays: [] } as Pick<Layers, "overlays"> }));
+// The map's zoom the menu opened at, read through the published threshold hook the pegman reads
+// too. Close in by default, so a test states the zoomed-out menu rather than meeting it; each
+// threshold the menu asks about is recorded, so a test can hold it to the pegman's.
+const zoom = vi.hoisted(() => ({ current: 14 }));
+const zoomThresholds = vi.hoisted((): number[] => []);
+// The address bar the studio mirrors, which names the space the reader browses. Null for a host
+// that mirrors none, which names no space at all.
+const browsedUrl = vi.hoisted(() => ({ current: null as StudioUrlSeam | null }));
 
 // Every seam the popup reads lives in the published headless entry (who the viewer is, what
 // they may reach, in what units, and what the studio is showing), so one stand-in drives all
@@ -209,7 +221,40 @@ vi.mock("@mountaya/elements-react", async (importOriginal) => ({
   // names the package that owns the facade: on the data package it would name nothing and the
   // surface would render against a null catalogue.
   useMountayaLayersManifest: () => ({ error: null, manifest: layers.current }),
+  // The camera is the map's, which the published hook reads through the elements' provider: the
+  // holder says how far in the map stands.
+  useZoomAtLeast: (threshold: number) => {
+    zoomThresholds.push(threshold);
+
+    return zoom.current >= threshold;
+  },
 }));
+
+vi.mock("../../headless/hooks/useStudioUrl.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../headless/hooks/useStudioUrl.js")>();
+
+  return {
+    ...original,
+    useStudioUrl: () => {
+      // The host's own seam is read on every render, as the hook it stands in for reads it.
+      const hosted = original.useStudioUrl();
+
+      return browsedUrl.current ?? hosted;
+    },
+  };
+});
+
+/** browsing mirrors an address bar that names the space the reader browses. */
+const browsing = (organizationId: string | undefined): StudioUrlSeam => {
+  const slice = organizationId === undefined ? {} : { organization_id: organizationId };
+
+  return {
+    read: () => slice,
+    readOnce: () => slice,
+    subscribe: () => () => {},
+    write: () => {},
+  };
+};
 
 /**
  * popupState assembles the pinned slice both selector stubs answer from, so the two cannot drift.
@@ -601,7 +646,7 @@ test("an editor is offered the reachability action", async () => {
 
   renderPopup();
 
-  expect(await screen.findByRole("button", { name: "Reachability from here…" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Reachability from here" })).toBeTruthy();
 });
 
 test("the reachability action needs no entitlement, only a scope that takes a zone", async () => {
@@ -613,7 +658,7 @@ test("the reachability action needs no entitlement, only a scope that takes a zo
 
   renderPopup();
 
-  expect(await screen.findByRole("button", { name: "Reachability from here…" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Reachability from here" })).toBeTruthy();
   expect(screen.queryByText("Open in Google Maps")).toBeNull();
 });
 
@@ -633,7 +678,7 @@ test("a reader whose every scope refuses a zone is not offered the reachability 
   });
 
   await waitFor(() => expect(screen.getByText("45.8500°N 6.8800°E")).toBeTruthy());
-  expect(screen.queryByRole("button", { name: "Reachability from here…" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reachability from here" })).toBeNull();
 });
 
 test("a reader with an organization that takes a zone is offered the reachability action", async () => {
@@ -653,7 +698,7 @@ test("a reader with an organization that takes a zone is offered the reachabilit
     },
   });
 
-  expect(await screen.findByRole("button", { name: "Reachability from here…" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Reachability from here" })).toBeTruthy();
 });
 
 test("a surface that cannot edit is never offered the reachability action", async () => {
@@ -664,7 +709,7 @@ test("a surface that cannot edit is never offered the reachability action", asyn
 
   // The readout above it is untouched: the popup still measures the point for everyone.
   await waitFor(() => expect(screen.getByText("45.8500°N 6.8800°E")).toBeTruthy());
-  expect(screen.queryByRole("button", { name: "Reachability from here…" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reachability from here" })).toBeNull();
 });
 
 test("a camera move closes the menu through the bus", async () => {
@@ -1487,4 +1532,209 @@ test("a clock that reads no instant shows no moment, and the rest of the menu st
 
   expect(screen.queryByText(/^As of/)).toBeNull();
   expect(screen.getByText("45.8500°N 6.8800°E")).toBeTruthy();
+});
+
+/** A menu over a point of interest inside a zone, with the terrain read under it. */
+const detailedMenu: ContextMenu = {
+  lngLat: [6.88, 45.85],
+  overlayFeatures: [{ aspect: 135, elevation: 2400, slope: 28 }],
+  point: [320, 240],
+  pois: [{ category: "restaurant", id: null, name: "Refuge du Goûter" }],
+  zone: {
+    description: "Avalanche danger",
+    endAt: null,
+    id: "zone-1",
+    level: "danger",
+    name: "Couloir Nord",
+    organizationId: "org-1",
+    startAt: null,
+  },
+};
+
+test("the menu reads the zoom the pegman is aimed from, and no other", () => {
+  contextMenu.current = namedMenu;
+
+  renderPopup();
+
+  // One threshold for the two surfaces: the pegman comes alive at it, and so does the menu.
+  expect(zoomThresholds.length).toBeGreaterThan(0);
+  expect(new Set(zoomThresholds)).toEqual(new Set([STREETVIEW_MIN_ZOOM]));
+});
+
+test("below the pegman's zoom the menu keeps the coordinate, says to zoom in, and names no place", async () => {
+  zoom.current = STREETVIEW_MIN_ZOOM - 1;
+  contextMenu.current = detailedMenu;
+  studio.current = {
+    activeItinerary: { id: "itin-1" },
+    segmentEditSession: null,
+    waypointEditSession: null,
+  };
+
+  renderPopup();
+
+  // What holds at any zoom stays: the coordinate and its copy.
+  expect(screen.getByText("45.8500°N 6.8800°E")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy coordinates" })).toBeTruthy();
+  expect(screen.getByText("Zoom in to see more details.")).toBeTruthy();
+  // What names a precise place waits: the point of interest, the terrain's reading, the zone.
+  expect(screen.queryByText("Refuge du Goûter")).toBeNull();
+  expect(screen.queryByText("Altitude")).toBeNull();
+  expect(screen.queryByText("Couloir Nord")).toBeNull();
+  // And so does every action at the point.
+  for (const name of [
+    "Add POI to waypoints",
+    "Reachability from here",
+    "Open in Street View",
+    "Open in Google Maps",
+  ]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  expect(screen.queryByText("Open in Google Maps")).toBeNull();
+  // A panorama the menu does not offer is not asked about: no billable lookup is made.
+  await Promise.resolve();
+  expect(coverageProbe).not.toHaveBeenCalled();
+});
+
+test("below the pegman's zoom an overlay's reading stays, since it holds for the area", () => {
+  zoom.current = STREETVIEW_MIN_ZOOM - 1;
+  contextMenu.current = {
+    lngLat: [6.88, 45.85],
+    overlayFeatures: [{ maxValue: 4, minValue: 0 }],
+    point: [320, 240],
+    pois: [],
+  };
+  overlay.current = {
+    activeEnrichments: [],
+    activeOverlay: "temperature-actual",
+    overlayTimestamp: "2024-06-01T12:00:00.000Z",
+  };
+  layers.current = buildLayers("temperature-actual", "Temperature", "application/x-protobuf");
+
+  renderPopup();
+
+  expect(screen.getByText("Temperature")).toBeTruthy();
+  expect(screen.getByText(hasNormalizedText("Between 0°C and 4°C"))).toBeTruthy();
+  expect(screen.getByText("Zoom in to see more details.")).toBeTruthy();
+});
+
+test("at the pegman's zoom the menu names the place and offers its actions, with no hint", async () => {
+  zoom.current = STREETVIEW_MIN_ZOOM;
+  contextMenu.current = detailedMenu;
+
+  renderPopup();
+
+  expect(screen.getByText("Refuge du Goûter")).toBeTruthy();
+  expect(screen.getByText("Altitude")).toBeTruthy();
+  expect(screen.getByText("Couloir Nord")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Open in Street View" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Reachability from here" })).toBeTruthy();
+  expect(screen.queryByText("Zoom in to see more details.")).toBeNull();
+});
+
+/** A roster whose personal space keeps no zone and whose one organization keeps them. */
+const zonesInOrganization: StudioOrganizations = {
+  isPersonalScope: (organizationId) => organizationId == null,
+  readable: { isPending: false, options: [] },
+  writable: {
+    defaultOrganizationId: "org-1",
+    options: [{ id: "org-1", label: "Trail Team", role: "owner" }],
+    writableOrgIds: new Set(["org-1"]),
+  },
+  writeRefusal: (resource, organizationId) =>
+    resource === "zone" && organizationId == null ? "personal" : null,
+};
+
+test("browsing the personal space, the menu shows nothing of zones", async () => {
+  browsedUrl.current = browsing(undefined);
+  contextMenu.current = detailedMenu;
+
+  renderPopup({ organizations: zonesInOrganization });
+
+  // The space draws no zone, so neither the advisory nor the reachability action stands, even
+  // with an organization that keeps zones a form could pick.
+  await waitFor(() => expect(screen.getByText("Refuge du Goûter")).toBeTruthy());
+  expect(screen.queryByText("Zone")).toBeNull();
+  expect(screen.queryByText("Couloir Nord")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reachability from here" })).toBeNull();
+});
+
+test("browsing an organization's space, the menu reads the zone out and offers reachability", async () => {
+  browsedUrl.current = browsing("org-1");
+  contextMenu.current = detailedMenu;
+
+  renderPopup({ organizations: zonesInOrganization });
+
+  expect(await screen.findByRole("button", { name: "Reachability from here" })).toBeTruthy();
+  expect(screen.getByText("Couloir Nord")).toBeTruthy();
+});
+
+test("a personal space that keeps zones offers them while it is browsed", async () => {
+  browsedUrl.current = browsing(undefined);
+  contextMenu.current = detailedMenu;
+
+  // A host whose roster refuses nothing keeps zones in the personal space as well.
+  renderPopup({
+    organizations: { ...zonesInOrganization, writeRefusal: undefined },
+  });
+
+  expect(await screen.findByRole("button", { name: "Reachability from here" })).toBeTruthy();
+  expect(screen.getByText("Couloir Nord")).toBeTruthy();
+});
+
+test("Reachability from here closes the menu and opens the zone editor at the point", async () => {
+  contextMenu.current = namedMenu;
+  dispatch.mockClear();
+
+  renderPopup();
+  fireEvent.click(await screen.findByRole("button", { name: "Reachability from here" }));
+
+  await waitFor(() =>
+    expect(dispatchesOf("studio.zone.createBegin")).toEqual([
+      { method: "reachability", origin: [6.88, 45.85] },
+    ]),
+  );
+  expect(dispatchesOf("studio.contextmenu.close")).toEqual([{}]);
+  // The menu closes before the editor answers, so a question about unsaved work stands alone.
+  const names = (dispatch.mock.calls as unknown[][]).map(([name]) => name);
+  expect(names.indexOf("studio.contextmenu.close")).toBeLessThan(
+    names.indexOf("studio.zone.createBegin"),
+  );
+  expect(dispatchesOf("studio.alert.show")).toEqual([]);
+});
+
+test("a refused reachability start is told on the map alert", async () => {
+  contextMenu.current = namedMenu;
+  dispatch.mockClear();
+  // The spy is typed as the hook's dispatch with its arguments erased, so the verb is read off
+  // the arguments it was handed.
+  dispatch.mockImplementation(async (...args: unknown[]) =>
+    args[0] === "studio.zone.createBegin"
+      ? { code: "edit-in-progress", error: "zone create: a segment edit is armed", ok: false }
+      : { ok: true },
+  );
+
+  renderPopup();
+  fireEvent.click(await screen.findByRole("button", { name: "Reachability from here" }));
+
+  await waitFor(() => expect(dispatchesOf("studio.alert.show")).toHaveLength(1));
+  expect(dispatchesOf("studio.alert.show")[0]).toMatchObject({ level: "info" });
+});
+
+test("a reader who keeps their work over the reachability start is told nothing more", async () => {
+  contextMenu.current = namedMenu;
+  dispatch.mockClear();
+  // The spy is typed as the hook's dispatch with its arguments erased, so the verb is read off
+  // the arguments it was handed.
+  dispatch.mockImplementation(async (...args: unknown[]) =>
+    args[0] === "studio.zone.createBegin"
+      ? { code: "confirmation-denied", error: "kept the open edit", ok: false }
+      : { ok: true },
+  );
+
+  renderPopup();
+  fireEvent.click(await screen.findByRole("button", { name: "Reachability from here" }));
+
+  await waitFor(() => expect(dispatchesOf("studio.zone.createBegin")).toHaveLength(1));
+  await Promise.resolve();
+  expect(dispatchesOf("studio.alert.show")).toEqual([]);
 });

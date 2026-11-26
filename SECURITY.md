@@ -38,7 +38,7 @@ vulnerability is reachable through code here.
 
 Out of scope for this repository, but very much wanted at the same address: a flaw in the
 Mountaya API itself, or in the contract it publishes at
-[`mountayaapp/schemas`](https://entire.com/et/mountaya/schemas). Those are fixed where they
+[`mountaya/schemas`](https://entire.com/et/mountaya/schemas). Those are fixed where they
 live, and a fix applied here would be overwritten on the next release.
 
 ## Which versions get fixes

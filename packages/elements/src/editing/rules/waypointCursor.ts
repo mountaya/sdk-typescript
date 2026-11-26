@@ -1,4 +1,6 @@
+import { paintAttributes } from "../../compose/rules/glyphNode.js";
 import { MountayaElementsError } from "../../errors/rules/errors.js";
+import { glyphPaint } from "../../icons/rules/paint.js";
 import { parseGlyph } from "../../icons/rules/parse.js";
 import { fitGlyph, type IconProvider } from "../../icons/rules/provider.js";
 
@@ -98,10 +100,10 @@ const sizeFrom = (subject: string, size: number): number => {
  * provider's markup is read through {@link parseGlyph}, which keeps shapes and geometry
  * attributes and drops every other tag and attribute, a `<script>` and an `onerror` included.
  *
- * The glyph is painted the way its provider says it is painted, filled or stroked: a stroke set
- * drawn as fills is a solid blob, a fill set drawn as strokes is invisible, and neither failure
- * says which one happened. The current colour is white under both, so a shape the glyph fills
- * with `currentColor` is white too.
+ * The glyph is painted the way its provider says it is painted (`glyphPaint`), filled or
+ * stroked: a stroke set drawn as fills is a solid blob, a fill set drawn as strokes is invisible,
+ * and neither failure says which one happened. The current colour is white under both, so a shape
+ * the glyph fills with `currentColor` is white too.
  *
  * @param subject The published name a refusal is reported under. Defaults to this function's.
  * @throws {MountayaElementsError} When `size` is not a finite number above 6, twice the ring's
@@ -120,17 +122,7 @@ export const describeWaypointSvg = (
   // The current colour is stated with the paint, because a cursor image inherits none from the
   // page: a shape the glyph fills with `currentColor` (the dot of a stroke set) is drawn white
   // like the rest of its glyph, as the marker sprite draws it.
-  const paint: Record<string, string> =
-    provider.paint === "fill"
-      ? { color: "white", fill: "white" }
-      : {
-          color: "white",
-          fill: "none",
-          stroke: "white",
-          "stroke-width": String(provider.strokeWidth),
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-        };
+  const paint = { color: "white", ...paintAttributes(glyphPaint(provider), "white") };
 
   return {
     attributes: {

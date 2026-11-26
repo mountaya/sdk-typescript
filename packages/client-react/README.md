@@ -350,8 +350,8 @@ A token names the member it acts as, and every `studio-embedded` operation, each
 them, requires one that does. Your endpoint then adds `user_id`, the user your own sign-in vouches
 for, read from your server's session and never from the request, and returns the `user_id` the
 session answers beside the token. The token is the whole statement of who acts: no header names a
-user, and the client refuses locally a call that acts as a member under a token minted for no
-user, which the API would answer with a `401`. A change of person is a new session: mount the
+user, and the client refuses locally a call that acts as a member under a token minted without
+`user_id`, which the API would answer with a `401`. A change of person is a new session: mount the
 component that calls the hook under a `key` naming the user, so the token minted for the last
 person is never sent on the next one's behalf. The cache keys every read under the user the
 token names, so a read made for one person is never served to the next.
@@ -380,7 +380,7 @@ Its operation requires a session, and the client held none when it was sent: the
 The read went out under the key alone, which the API answers at the read tier a key alone
 opens: the client was built over `getToken` rather than `session`, or the first mint failed.
 Hand the client `session`, as [Session tokens](#session-tokens) does. Or the token was minted
-without `user_id`: a token naming nobody reads as the key alone, so mint with `user_id` set to
+without `user_id`: such a token reads as the key alone, so mint with `user_id` set to
 the member your backend signed in.
 
 ### `data.name` is `undefined` on an answer of `useMountayaQuery`
@@ -406,14 +406,14 @@ the throw.
 
 ### A write rejects with `MountayaConfigurationError` before it is sent
 
-The write acts as a member, and the session token was minted for no user: your endpoint called
+The write acts as a member, and the session token was minted without `user_id`: your endpoint called
 `POST /v1/sessions` without `user_id`. Mint the token for the signed-in user
-([Session tokens](#session-tokens)). A token minted for no user still reads.
+([Session tokens](#session-tokens)). A token minted without `user_id` still reads.
 
 ### A write rejects with a `401` or a `403`
 
-A `401` says the session token names no user, or has expired: the client is not told whom a
-token held as a string names, so it sends the write for the API to decide. Mint the token for the
+A `401` says the session token is minted without `user_id`, or has expired: the client is not
+told whom a token held as a string names, so it sends the write for the API to decide. Mint the token for the
 signed-in user and hand the client `session`. A `403` says the member the token was minted for
 lacks the role the write asks, or the key lacks the scope.
 
@@ -500,7 +500,7 @@ and where a non-React caller already reaches for them.
 
 ## Contributing
 
-Published from [`mountayaapp/sdk-typescript`](https://entire.com/et/mountaya/sdk-typescript).
+Published from [`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript).
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md) covers the setup, the
 gates `npm run lint` runs, and what the guard tests are guarding.

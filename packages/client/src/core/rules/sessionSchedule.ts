@@ -45,10 +45,11 @@ export const MAX_TIMER_MS = 10 * 60_000;
  *
  * A flat floor turns that case into a call to the application's own mint endpoint every five
  * seconds for as long as the skew lasts, which is a slower loop rather than an end to one. So
- * the floor is only the FIRST step: each consecutive token that arrives with no usable lifetime
- * doubles the wait, up to REFRESH_MARGIN_MS, the same interval a failed mint waits. The first
- * healthy token resets it, so the cost of a skew that clears is one short wait rather than a
- * schedule the caller never climbs back out of.
+ * the floor is only the FIRST step: each consecutive mint that fails, or answers a token with
+ * no usable lifetime, doubles the wait, up to REFRESH_MARGIN_MS. Failed mints and spent tokens
+ * count in one run, since either way the endpoint gave nothing to schedule from. The first
+ * healthy token resets it, so the cost of a skew or an outage that clears is one short wait
+ * rather than a schedule the caller never climbs back out of.
  */
 export const MIN_TIMER_MS = 5_000;
 
@@ -57,8 +58,8 @@ export const MIN_TIMER_MS = 5_000;
  *
  * The two fields are alternatives rather than a pair, because they answer different questions: a
  * lifetime asks what the token's own headroom implies, and a spent count asks how long to wait
- * when it implied nothing usable. A caller holding both asks twice, in that order, which is
- * exactly the sequence {@link SessionTokenEngine} runs.
+ * when it implied nothing usable, or when the mint brought no token at all. A caller holding both
+ * asks twice, in that order, which is exactly the sequence {@link SessionTokenEngine} runs.
  */
 interface RefreshScheduleInput {
   /**
@@ -71,10 +72,12 @@ interface RefreshScheduleInput {
    */
   readonly lifetimeMs?: number | undefined;
   /**
-   * How many tokens in the current run arrived with no usable lifetime, counting from one.
+   * How many mints in the current run failed or answered a token with no usable lifetime,
+   * counting from one.
    *
-   * Asked only after a lifetime reported `armed: false`. The run resets on the first healthy
-   * token, so the wait describes the CURRENT skew rather than every one the process has seen.
+   * Asked after a failed mint, and after a lifetime reported `armed: false`. The run resets on the
+   * first healthy token, so the wait describes the CURRENT outage or skew rather than every one
+   * the process has seen.
    */
   readonly consecutiveSpent?: number | undefined;
 }

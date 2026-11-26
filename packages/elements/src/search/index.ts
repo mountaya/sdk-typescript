@@ -47,10 +47,14 @@ export {
 } from "./rules/describe.js";
 export {
   everySectionEmpty,
+  type FailedSearchSection,
   firstActiveSection,
   SEARCH_FILTERS,
   type SearchFilter,
+  type SearchListState,
+  type SearchListStatus,
   searchFilterTargets,
+  searchListState,
   sectionHasRows,
   sectionsForFilter,
 } from "./rules/filters.js";
@@ -59,6 +63,7 @@ export {
   highlightRanges,
   splitByRanges,
 } from "./rules/highlight.js";
+export { pickTarget, type SearchPick, type SearchPickCamera } from "./rules/pick.js";
 export {
   collectionRow,
   itineraryRow,
@@ -73,6 +78,11 @@ export {
   type SearchCameraSource,
 } from "./rules/searchViewport.js";
 export {
+  type SearchOwed,
+  shownSearchSnapshot,
+  unansweredSearchSnapshot,
+} from "./rules/shown.js";
+export {
   type BoundingBox,
   type CollectionRow,
   type DataZoneLevel,
@@ -81,6 +91,7 @@ export {
   type PlaceRow,
   type PoiRow,
   SECTION_ORDER,
+  type SearchHighlight,
   type SearchLabel,
   type SearchLabelResolver,
   type SearchRow,

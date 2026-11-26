@@ -6,7 +6,8 @@ import { isEnrichmentCategory } from "../rules/enrichment.js";
 
 /**
  * LayersSelectionTarget is the map a {@link LayersSelectionEngine} drives: the layers manifest,
- * and the terrain, overlay and enrichment slots a selection draws into.
+ * the terrain, overlay and enrichment slots a selection draws into, and the instant it draws the
+ * time-aware overlays for.
  *
  * Structural, so `MountayaMap` satisfies it without being named and a double satisfies it with no
  * renderer behind it. That is also what keeps `@mountaya/elements/layers` free of `maplibre-gl`:
@@ -24,6 +25,11 @@ export interface LayersSelectionTarget {
   readonly addEnrichment: (slug: string) => Promise<void>;
   /** Removes the enrichment overlay with this slug. */
   readonly removeEnrichment: (slug: string) => void;
+  /**
+   * Pins the instant the map draws the classic overlay the server stamps for, or none with null,
+   * which draws the catalogue's own addresses, the server's present.
+   */
+  readonly setInstant: (instant: Date | null) => Promise<void>;
   /**
    * Reports the slug of the catalogue terrain the map shows, or null when it shows none: before
    * one is up, or under a style of the host's own. Read once per manifest, as it lands, and
@@ -46,8 +52,8 @@ export interface LayersSelectionEngineOptions {
 
 /**
  * LayersSelectionSnapshot is what a {@link LayersSelectionEngine} holds: the manifest, the
- * catalogue split into the categories that replace and the ones that stack, and the current
- * selection.
+ * catalogue split into the categories that replace and the ones that stack, the current
+ * selection, and the instant pinned.
  */
 export interface LayersSelectionSnapshot {
   /** The manifest, or null until it has been read from the current map. */
@@ -70,6 +76,11 @@ export interface LayersSelectionSnapshot {
   /** The selected enrichments' slugs, in the order they were turned on. */
   readonly enrichments: readonly string[];
   /**
+   * The instant pinned for the time-aware overlays, or null with none pinned, which is the clock's
+   * reading. A replaced map starts with none.
+   */
+  readonly instant: Date | null;
+  /**
    * The outcome of the latest manifest read or command to settle: the failure it met, or null
    * once one succeeds, and null while none has settled since the current map was configured. A
    * failure is the `Error` the map rejected or threw with, or, for a failure that is no `Error`,
@@ -84,6 +95,7 @@ const emptySelection: LayersSelectionSnapshot = {
   enrichmentCategories: [],
   enrichments: [],
   error: null,
+  instant: null,
   manifest: null,
   overlay: null,
   terrain: null,
@@ -127,6 +139,8 @@ const withManifest = (
  *    ground, so selecting one replaces the last, and a second press on the selected one clears it.
  *  - **Enrichment overlays stack.** Hillshade under a slope overlay under an itinerary is a
  *    legitimate composition, so each toggles on its own.
+ *  - **One instant is pinned, or none.** The map draws the classic overlay the server stamps for
+ *    the instant pinned last, and the pin stands through every other command.
  *
  * Which category is which is {@link isEnrichmentCategory}'s answer, read once per manifest.
  *
@@ -145,8 +159,9 @@ const withManifest = (
  * first subscriber reads the manifest and states the terrain the map reports it shows, without
  * asking the map to switch to it; the last unsubscribe parks, and an answer landing while parked
  * reaches no snapshot. A resume joins the read already made, so React's StrictMode, which
- * subscribes, unsubscribes and subscribes again, costs one read. A failed read is not kept, and
- * the next resume asks again.
+ * subscribes, unsubscribes and subscribes again, costs one read. A failed read is not kept: the
+ * next resume asks again, and so does the same map handed to
+ * {@link LayersSelectionEngine.configure} again.
  * {@link LayersSelectionEngine.dispose} is the latch, for an owner that is not a component.
  *
  * A replaced map starts a fresh selection: it draws nothing the previous one did, so an overlay
@@ -248,11 +263,24 @@ export class LayersSelectionEngine {
   /**
    * configure replaces the map the selection drives.
    *
-   * A binding calls it on every render, so the same map is no change at all. A different one,
-   * null included, starts a fresh selection and, while anything subscribes, reads its manifest.
+   * The map it drives already changes nothing, except that, while anything subscribes, it is asked
+   * for its manifest again where its read failed: handing the map again is how a failed read is
+   * retried, and the failure stays the snapshot's `error` until the new read settles. A binding
+   * that hands the map on every render retries a failed read on each one. A different map, null
+   * included, starts a fresh selection and, while anything subscribes, reads its manifest.
    */
   configure(options: LayersSelectionEngineOptions): void {
-    if (this.disposed || options.map === this.map) {
+    if (this.disposed) {
+      return;
+    }
+
+    if (options.map === this.map) {
+      // A failed read is dropped as it fails (see `resume`), so while anything subscribes, no
+      // manifest held and no read in flight means this map's read failed.
+      if (!this.parked && this.manifestRead === null && this.snapshot.manifest === null) {
+        this.resume();
+      }
+
       return;
     }
 
@@ -319,6 +347,32 @@ export class LayersSelectionEngine {
       enrichments: active ? current.filter((entry) => entry !== slug) : [...current, slug],
     });
     this.drive((map) => (active ? map.removeEnrichment(slug) : map.addEnrichment(slug)));
+  }
+
+  /**
+   * setInstant pins the instant the map draws the time-aware overlays for, and asks the map for it
+   * at once; null pins none, which is the clock's reading. An Invalid Date names no instant and
+   * pins none.
+   *
+   * The map is asked even for the instant already pinned, which is how a pin it refused is
+   * retried, and the pin stands through every other command until the map is replaced. Without a
+   * map the pin is held and drives nothing, so a selection with no map is a store of the time a
+   * host drives its own map from.
+   */
+  setInstant(instant: Date | null): void {
+    if (this.disposed) {
+      return;
+    }
+
+    const pinnedMs = instant === null ? Number.NaN : instant.getTime();
+    const pinned = Number.isNaN(pinnedMs) ? null : new Date(pinnedMs);
+
+    if ((this.snapshot.instant?.getTime() ?? null) !== (pinned?.getTime() ?? null)) {
+      this.commit({ ...this.snapshot, instant: pinned });
+    }
+
+    // A date of the map's own, so the snapshot's stays the selection's.
+    this.drive((map) => map.setInstant(pinned === null ? null : new Date(pinnedMs)));
   }
 
   /**

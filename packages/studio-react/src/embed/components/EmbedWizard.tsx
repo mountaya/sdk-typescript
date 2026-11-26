@@ -1,122 +1,94 @@
-import { Alert, Box, Center, Loader, Select, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Box,
+  Button,
+  Center,
+  CopyButton,
+  Group,
+  Loader,
+  Tabs,
+  Text,
+  Tooltip,
+} from "@mantine/core";
+import { useId } from "@mantine/hooks";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 
-import { useCollection, useCollections } from "@mountaya/client-react";
+import { useCollection } from "@mountaya/client-react";
+import type { UiGlyph } from "@mountaya/elements/icons";
 import {
   clampConfigToFieldDependencies,
   clampConfigToSafetyRules,
+  defaultEmbedTableOptions,
   type EmbedConfig,
+  type EmbedElement,
+  type EmbedElementSection,
   type EmbedSafetyRules,
+  type EmbedTableOptions,
+  embedElementSections,
+  embedSectionChanges,
+  embedTableChanges,
+  isEmbedTableElement,
+  isLoopbackDomain,
   type PublishableKeySeam,
   resolveOrgEmbedDefaults,
   type ShareLinkTarget,
   type StoredEmbedDefaults,
 } from "@mountaya/studio";
-import {
-  failureAlertFor,
-  type PublicationState,
-  publicationStateOf,
-} from "@mountaya/studio/strings";
+import { type PublicationState, publicationStateOf } from "@mountaya/studio/strings";
 
-import { useEveryPage } from "../../collections/hooks/useEveryPage.js";
 import { FullscreenHeader } from "../../fullscreen/components/FullscreenHeader.js";
 import { FullscreenModal } from "../../fullscreen/components/FullscreenModal.js";
 import { WizardLayout } from "../../fullscreen/components/WizardLayout.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
-import { useStudioNotify } from "../../headless/providers/notify.js";
 import {
   type ScopedStudioStrings,
   StudioStringsScope,
   useStudioScopedStrings,
 } from "../../headless/providers/studioStrings.js";
 import { useEmbeddedStudio } from "../../host/hooks/useEmbeddedStudio.js";
-import { useItineraryEditable } from "../../itinerary/hooks/useItineraryEditable.js";
+import { Glyph } from "../../internal/components/Glyph.js";
 import {
   type ItinerarySubject,
   useItinerarySubjectById,
 } from "../../itinerary/hooks/useItinerarySubject.js";
 import { useStudioItinerary } from "../../itinerary/hooks/useStudioItinerary.js";
-import { ConfirmModal } from "../../modals/components/ConfirmModal.js";
 import { DialogSubject } from "../../primitives/components/DialogSubject.js";
-import { PrivacyControl } from "../../primitives/components/PrivacyControl.js";
 import { usePublishableScope } from "../../publication/hooks/usePublishableScope.js";
-import { CONFIRM_MODAL_Z_INDEX } from "../../theme/rules/zIndex.js";
+import { iconSizes } from "../../rules/sizing.js";
+import { SectionNav, type SectionNavEntry } from "../../sections/components/SectionTabs.js";
+import { useEmbedCode } from "../hooks/useEmbedCode.js";
+import { useEmbedCollectionItineraries } from "../hooks/useEmbedCollectionItineraries.js";
 import { useEmbedLayerOptions } from "../hooks/useEmbedLayerOptions.js";
 import { useEmbedPreviewCamera } from "../hooks/useEmbedPreviewCamera.js";
 import { type DefaultView, emptyDefaultView } from "./DefaultViewControl.js";
-import { EmbedConfigForm } from "./EmbedConfigForm.js";
+import { EmbedCodeSection } from "./EmbedCodeSection.js";
+import { EmbedColumnsSection } from "./EmbedColumnsSection.js";
+import { EmbedConfigForm, EmbedDefaultViewSection } from "./EmbedConfigForm.js";
+import { EmbedElementSwitcher } from "./EmbedElementSwitcher.js";
 import type { EmbedConfigPatch } from "./EmbedFieldControl.js";
-import { EmbedKeyPanel } from "./EmbedKeyPanel.js";
+import { EmbedGeneralSection } from "./EmbedGeneralSection.js";
 import { EmbedStage } from "./EmbedStage.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["actions", "controls", "embed", "preferences", "privacy", "publish"] as const;
 
-/** The section a refusal's reason is read from, apart from the words a host overrides here. */
-const FAILURE_SECTIONS = ["failure"] as const;
-
-/** An override of the words CollectionSelect says. */
-type CollectionSelectStrings = ScopedStudioStrings<(typeof SECTIONS)[number]>;
-
 /** An override of the words {@link EmbedWizard} says. */
 export type EmbedWizardStrings = ScopedStudioStrings<(typeof SECTIONS)[number]>;
 
 /**
- * CollectionSelectProps drive the embed collection picker: the itinerary the embed
- * renders (whose memberships the picker offers), the currently scoped collection id
- * (null when the embed is a standalone itinerary), and the change callback the wizard
- * stores the choice through.
+ * sectionGlyphs pairs each section of the wizard with its glyph ROLE, so the rows of its list
+ * read with the icon-beside-name rhythm of a settings rail. Hoisted as a module constant since
+ * the mapping never changes.
  */
-interface CollectionSelectProps {
-  itineraryId: string;
-  onChange: (collectionId: string | null) => void;
-  value: string | null;
-  /**
-   * Overrides the words this surface says, for this surface only.
-   *
-   * Folded onto whatever the provider resolved, so an override naming one key leaves the rest of
-   * the section alone, and carried down to the rows and pickers this surface mounts. Scoped to
-   * the sections it renders: a key it never says is a type error rather than a silent no-op.
-   */
-  readonly strings?: CollectionSelectStrings | undefined;
-}
-
-/**
- * CollectionSelect lets the publisher scope the embed to a collection the itinerary
- * belongs to, so the embed can layer that collection's other itineraries/zones (the
- * with_collection_* toggles below it). It lists the collections holding the itinerary
- * (`useCollections` filtered by `itinerary_id`), every page of them, since those are the only
- * ones whose collection_id the embed can meaningfully render. Clearable: clearing it returns
- * the embed to the standalone itinerary (and disables the content toggles upstream).
- */
-const CollectionSelect = ({ itineraryId, onChange, strings, value }: CollectionSelectProps) => {
-  const words = useStudioScopedStrings(SECTIONS, strings);
-
-  const holding = useCollections({ itinerary_id: itineraryId }, { enabled: itineraryId !== "" });
-  useEveryPage(holding);
-  const { data, isLoading } = holding;
-
-  const options = useMemo(
-    () => (data ?? []).map((collection) => ({ label: collection.name, value: collection.id })),
-    [data],
-  );
-
-  return (
-    <StudioStringsScope sections={SECTIONS} strings={strings}>
-      <Select
-        clearable
-        data={options}
-        description={words.embed.collection.pickerDescription}
-        disabled={isLoading}
-        label={words.embed.collection.pickerLabel}
-        nothingFoundMessage={words.embed.collection.pickerEmpty}
-        onChange={onChange}
-        placeholder={words.embed.collection.pickerPlaceholder}
-        searchable
-        value={value}
-      />
-    </StudioStringsScope>
-  );
+const sectionGlyphs: Record<EmbedElementSection, UiGlyph> = {
+  appearance: "appearance",
+  code: "action-copy",
+  columns: "menu",
+  controls: "controls",
+  defaultView: "default-view",
+  general: "info",
+  layers: "layers",
+  profile: "profile",
 };
 
 /**
@@ -230,103 +202,6 @@ export interface EmbedWizardProps {
 }
 
 /**
- * EmbedVisibilityProps are the itinerary whose visibility the rail flips, what it is now, and the
- * organization that owns it.
- */
-interface EmbedVisibilityProps {
-  isPrivate: boolean;
-  itineraryId: string;
-  organizationId: string;
-}
-
-/**
- * EmbedVisibility is the wizard's one mutating affordance: the itinerary's visibility, flipped
- * behind an acknowledgement.
- *
- * The control is read off the persisted `isPrivate`, and a change is staged, not sent: flipping
- * public↔private changes who can embed the itinerary across organizations, so the reader
- * acknowledges the consequence first and the control stays where it is until the write lands.
- *
- * A refused flip leaves the control where it was, behind a dialog that has closed, and the
- * reader who ticked an acknowledgement would take the itinerary for flipped. So the reason is
- * said, through the host's toasts: the wizard fills the screen, and an alert on the map would
- * sit behind it. It is the reason alone, by the rule every refused dispatch is worded by, which
- * also says what is no failure at all.
- *
- * The flip writes the itinerary, so it is offered only to a reader who may edit it: for anyone
- * else, a member whose role reads only among them, the control states the visibility and is
- * disabled.
- */
-const EmbedVisibility = ({ isPrivate, itineraryId, organizationId }: EmbedVisibilityProps) => {
-  const words = useStudioScopedStrings(SECTIONS);
-  // An embed is an organization's, so the organization's arm of the grant answers.
-  const editable = useItineraryEditable({ createdById: undefined, organizationId });
-  const { failure } = useStudioScopedStrings(FAILURE_SECTIONS);
-  const notify = useStudioNotify();
-  const { dispatch } = useStudioDispatch();
-
-  // The flip the reader asked for, held until they acknowledge it. Null while none is pending,
-  // which is the dialog closed.
-  const [pendingPrivate, setPendingPrivate] = useState<boolean | null>(null);
-
-  // The direction of the pending flip selects the acknowledge dialog's wording. Reading the
-  // "to public" side while nothing is pending is harmless: the dialog is closed, so nothing is
-  // shown, and the alternative is four conditionals down in the markup.
-  const visibilityCopy =
-    pendingPrivate === true ? words.privacy.confirm.toPrivate : words.privacy.confirm.toPublic;
-
-  // Acknowledged: flip the visibility through the bus like every other mutation (an
-  // edit in flight is not tracked here: the bus serializes), then close the dialog.
-  // The persisted isPrivate updates on the write-through refetch, which is what moves
-  // the privacy control to its new state.
-  const onConfirmVisibility = () => {
-    if (pendingPrivate !== null) {
-      void dispatch("studio.itinerary.update", {
-        isPrivate: pendingPrivate,
-        itineraryId,
-      }).then((result) => {
-        const refusal = failureAlertFor(result, "", failure);
-        if (refusal !== null) {
-          notify.error(refusal.message.trim());
-        }
-      });
-    }
-
-    setPendingPrivate(null);
-  };
-
-  return (
-    <>
-      <PrivacyControl
-        caption={words.privacy.embedScope}
-        disabled={!editable}
-        onChange={setPendingPrivate}
-        resource="itinerary"
-        value={isPrivate}
-      />
-
-      {/* The privacy acknowledge gate: flipping public↔private changes which
-          organizations can embed the itinerary, so the confirm spells out the
-          consequence and demands an explicit acknowledgement before the bus write. The
-          direction (going private vs public) selects the words. */}
-      <ConfirmModal
-        acknowledgeLabel={visibilityCopy.acknowledge}
-        body={visibilityCopy.body}
-        cancelLabel={words.actions.cancel}
-        closeLabel={words.actions.close}
-        confirmLabel={visibilityCopy.confirm}
-        onCancel={() => setPendingPrivate(null)}
-        onConfirm={onConfirmVisibility}
-        opened={pendingPrivate !== null}
-        title={visibilityCopy.title}
-        tone="cautionary"
-        zIndex={CONFIRM_MODAL_Z_INDEX}
-      />
-    </>
-  );
-};
-
-/**
  * EmbedWizardBodyProps thread the loaded, embeddable context down to the body: the target and its
  * name, its private flag, its publication state, the owning organization id, whether the
  * organization requires a session token, the keys the host resolved, and the organization's embed
@@ -349,7 +224,7 @@ interface EmbedWizardBodyProps {
   name: string;
   organizationId: string;
   /**
-   * publication is what the preview can honestly show: the stage swaps the iframe for
+   * publication is what the preview can honestly show: the stage swaps the preview for
    * the unpublished panel when nothing is live, and states above the preview when the
    * editor has moved past the publication it renders.
    */
@@ -360,24 +235,38 @@ interface EmbedWizardBodyProps {
 }
 
 /**
- * EmbedWizardBody is the wizard's interactive surface once the data has loaded: the
- * header (title, the target's name, close), the left configuration rail (visibility,
- * publishable key, collection scope, the grouped config sections), and the right stage
- * (live preview and copy-paste snippet). It owns the single local EmbedConfig (the config
- * form is local state, not a mutation: only the visibility flip and the modal close go
- * through the bus), plus the selected key and the captured default view. Each config
- * section carries its own reset to the organization defaults, leaving the key and visibility alone.
- * The body mounts only once the organization has resolved (the wizard gates on it), so the config
- * seeds directly from the organization's own defaults; a later background refetch never clobbers
- * an in-progress edit. The live preview map always renders (a member sees any itinerary
- * they own); only the copyable snippet is gated, while no key is selected, since a
- * snippet is served to an anonymous visitor through a publishable key.
+ * EmbedWizardBody is the wizard's interactive surface once the data has loaded.
+ *
+ * **It is laid out as the account and organization pages are** (`WizardLayout`). The rail
+ * opens on the ELEMENT being embedded, the hosted map or one of the itinerary's tables, on a
+ * line that leads to the others, and lists the sections that element is configured in under it.
+ * The open section stands beside the rail. The stage shows the element live, as a visitor meets
+ * it. The footer holds the wizard's one outcome, the code, beside what stands between the
+ * reader and it.
+ *
+ * **An element shows only what it supports.** The hosted map is configured by the embed's own
+ * parameters: its default view, appearance, controls, profile panel and layers. A table is a
+ * component a developer renders, so it has columns, and of the appearance only a language and
+ * distance units. What is common to both is held once, so French chosen for the map is French
+ * for the tables.
+ *
+ * **The last section is the code**, read as the steps a developer follows: the key, the
+ * packages where the element is a component, the snippet, and the sites allowed to show it. It
+ * is a page of its own, at a page's width, so the stage is not drawn beside it.
+ *
+ * It owns the single local EmbedConfig (the config form is local state, not a mutation: only
+ * the visibility flip and the modal close go through the bus), the tables' options, the
+ * selected key, and the captured default view. The body mounts only once the organization has
+ * resolved (the wizard gates on it), so the config seeds directly from the organization's own
+ * defaults; a later background refetch never clobbers an in-progress edit. The live preview
+ * always renders (a member sees any itinerary they own); only the copyable code is gated, while
+ * no key is selected, since code is served to an anonymous visitor through a publishable key.
  *
  * The preview shows the PUBLISHED itinerary, so the publication state drives two more
- * branches: nothing published yet swaps the whole stage for the unpublished panel
- * (there would be no map and no usable snippet), and a draft ahead of the publication
- * raises the publication notice above the preview, so the gap between the editor and the
- * preview is stated rather than mistaken for a bug.
+ * branches: nothing published yet swaps the stage for the unpublished panel and withholds the
+ * code (there would be nothing to show and no usable snippet), and a draft ahead of the
+ * publication raises the publication notice above the preview, so the gap between the editor
+ * and the preview is stated rather than mistaken for a bug.
  */
 const EmbedWizardBody = ({
   defaults,
@@ -391,16 +280,13 @@ const EmbedWizardBody = ({
   safetyRules,
   target,
 }: EmbedWizardBodyProps) => {
-  // The wizard's one MUTATING affordance, the visibility flip, is itinerary-only.
-  // A collection's privacy is not flipped from here: the collection update is a full
-  // metadata replace (name, description and privacy), so a wizard holding a stale name
-  // would clobber a colleague's concurrent rename to move one boolean. The collection's
-  // own edit dialog owns that choice, where the full explanation and the narrower
-  // author-or-owner/admin authorization already live; here the rail only STATES the
-  // privacy so a publisher learns why their embed renders blank.
+  // The wizard's one MUTATING affordance, the visibility flip, is itinerary-only, and so is the
+  // choice of a collection to frame the map's itinerary in. A COLLECTION target already IS the
+  // scope, and offers the itinerary a table lists in their place.
   const itineraryId = target.kind === "itinerary" ? target.id : undefined;
   const words = useStudioScopedStrings(SECTIONS);
   const { dispatch } = useStudioDispatch();
+  const sectionsId = useId();
 
   // The organization defaults a publisher edits from and resets to are first clamped to the
   // organization's safety rules, so a capability the organization locked off for embeds (e.g.
@@ -419,21 +305,39 @@ const EmbedWizardBody = ({
   );
 
   const [config, setConfig] = useState<EmbedConfig>(clampedDefaults);
-  const [publishableKey, setPublishableKey] = useState<string | null>(null);
+  // What the publisher set for the tables. Held for both at once, beside the configuration the
+  // tables share with the map, so each element is found as it was left.
+  const [tables, setTables] = useState<EmbedTableOptions>(defaultEmbedTableOptions);
+  // The element the wizard is open on, and the section the reader chose of it. A section the
+  // open element does not hold falls back to the element's first, so a switch of element never
+  // lands on nothing.
+  const [element, setElement] = useState<EmbedElement>("map");
+  const [chosenSection, setChosenSection] = useState<EmbedElementSection | null>(null);
+  const [chosenKey, setChosenKey] = useState<string | null>(null);
   // The collection the publisher scoped the embed to (null = standalone itinerary). It
   // rides the snippet as collection_id, which frames the embed on this itinerary inside
   // its collection rather than showing the route alone.
   const [collectionId, setCollectionId] = useState<string | null>(null);
+  // The itinerary of the target collection a table lists, as the publisher chose it. Null
+  // until they choose, which reads as the collection's first.
+  const [chosenItineraryId, setChosenItineraryId] = useState<string | null>(null);
   // The per-embed default camera the publisher captured from the preview (all-null =
   // no default, so the embed opens at the plain fit-to-route). It rides the snippet and
   // the preview as the `#view` hash: a presentation choice held here rather than a
   // config mutation.
   const [defaultView, setDefaultView] = useState<DefaultView>(emptyDefaultView);
 
+  // The key the code carries: the one the publisher chose while the host still offers it, and
+  // the first one offered otherwise. Derived rather than seeded, so a publisher with a key
+  // reads the code at once, whichever section the wizard is open on, and a key revoked under an
+  // open wizard is not what the code goes on carrying.
+  const publishableKey =
+    keys.keys.find((key) => key.key === chosenKey)?.key ?? keys.keys[0]?.key ?? null;
+
   // The seam to the preview iframe's live camera: registerPreviewWindow is handed to
   // the stage (it assigns the iframe's contentWindow), and requestCamera drives the
   // "Set current view as default" round-trip over postMessage. The wizard owns it so
-  // the capture button (in the rail) and the iframe (in the stage) share one transport.
+  // the capture button (in the open section) and the iframe (in the stage) share one transport.
   const previewCamera = useEmbedPreviewCamera();
 
   // Capture reads the live preview camera and writes it into the default view (mapping
@@ -480,18 +384,261 @@ const EmbedWizardBody = ({
     void dispatch("studio.embed.close", {});
   };
 
-  // Gate the snippet only on a missing key: a snippet needs a publishable key to
-  // authenticate at all. Visibility is NOT gated: a private itinerary still gets its
-  // correct snippet; it simply renders blank for an anonymous visitor until the
-  // publisher makes the itinerary public, which the publisher accepts. The preview
-  // iframe is owner-truthful and always renders the publisher's own itinerary
-  // regardless of privacy.
-  const gated = !publishableKey
-    ? { description: words.embed.gated.noKey.description, title: words.embed.gated.noKey.title }
-    : null;
+  // A table lists ONE itinerary. Over an itinerary target it is that itinerary. Over a
+  // collection it is the one the publisher chose of the collection's own, and the first of them
+  // until they choose: the listing is asked only for a collection, and holds every itinerary
+  // filed in it, drafts included, since the reader's session reads it.
+  const collection = useEmbedCollectionItineraries(
+    itineraryId === undefined ? target.id : undefined,
+  );
+  const tableItineraryId =
+    itineraryId ??
+    (
+      collection.itineraries.find((itinerary) => itinerary.id === chosenItineraryId) ??
+      collection.itineraries[0]
+    )?.id ??
+    null;
+
+  const table = isEmbedTableElement(element);
+
+  // Where the publication of the table's itinerary stands. Over an itinerary target it is the
+  // target's own. Over a collection it is read off the chosen itinerary's DRAFT, the only record
+  // that says the editor has moved past what is live, and asked only while a table is shown.
+  const chosenDraft = useStudioItinerary(
+    itineraryId === undefined && table ? (tableItineraryId ?? undefined) : undefined,
+  );
+  // While the collection's listing is on its way there is no telling which itinerary a table
+  // lists: that is a wait, and never the empty collection it would otherwise read as.
+  const listingPending = itineraryId === undefined && table && collection.pending;
+  const tablePublication: PublicationState =
+    itineraryId !== undefined
+      ? publication
+      : listingPending
+        ? "loading"
+        : tableItineraryId === null
+          ? "published"
+          : publicationStateOf(chosenDraft.data, chosenDraft.isError);
+
+  // The general section holds an itinerary's visibility, and the itinerary of a collection a
+  // table lists. The hosted map of a whole collection has neither, and is shown no such section.
+  const sections = useMemo(
+    () => embedElementSections(element, itineraryId !== undefined || table),
+    [element, itineraryId, table],
+  );
+  const section =
+    sections.find((candidate) => candidate === chosenSection) ?? sections[0] ?? "code";
+
+  const code = useEmbedCode({
+    collectionId: target.kind === "collection" ? target.id : collectionId,
+    config,
+    defaultView,
+    defaults: clampedDefaults,
+    element,
+    itineraryId: itineraryId ?? null,
+    name,
+    publishableKey,
+    requireSessionToken,
+    tableItineraryId,
+    tables,
+  });
+
+  // Nothing published means nothing to show and nothing worth copying, whichever element reads
+  // the itinerary: the code is withheld with the preview.
+  const unpublished = (table ? tablePublication : publication) === "unpublished";
+  const copyable = unpublished ? null : code;
+
+  // The organization's allowed domains, where the host says anything about them. A hosted embed
+  // is framed by a listed site alone, and the API accepts the publishable key a table calls it
+  // with from a listed site alone, so a list that names none stops every element from working
+  // on the publisher's sites, and so does a list of local addresses alone (isLoopbackDomain),
+  // which works on the developer's machine and on no live site. The wizard says so beside the
+  // code and on the section's row, in the element's own words.
+  const domains = safetyRules?.domains;
+  const localOnly =
+    domains !== undefined &&
+    domains.length > 0 &&
+    domains.every((entry) => isLoopbackDomain(entry));
+  const noSite = domains !== undefined && (domains.length === 0 || localOnly);
+  const noSiteWords = localOnly
+    ? table
+      ? {
+          status: words.embed.status.tableNoLiveSite,
+          title: words.embed.domains.tableLocalOnly.title,
+        }
+      : { status: words.embed.status.noLiveSite, title: words.embed.domains.embedLocalOnly.title }
+    : table
+      ? { status: words.embed.status.tableNoSite, title: words.embed.domains.tableNone.title }
+      : { status: words.embed.status.noSite, title: words.embed.domains.embedNone.title };
+
+  // What stands between the reader and the code, or what the code is: one line, beside the one
+  // action. The reason the code is withheld comes first, then what would stop it from showing.
+  const withheld = unpublished
+    ? words.embed.status.unpublished
+    : publishableKey === null
+      ? words.embed.gated.noKey.description
+      : copyable === null
+        ? listingPending
+          ? words.publish.loading
+          : words.embed.itinerary.pickerEmpty
+        : null;
+  const standing =
+    withheld ??
+    (noSite ? noSiteWords.status : table ? words.embed.status.table : words.embed.status.map);
+
+  // What each row of the list ends on. A configuration section counts the fields that stand
+  // apart from the organization's defaults, the default view its captured camera and the
+  // columns what the table states of its own, so a reader sees where the snippet says
+  // something. The code wears a warning while it is withheld, described by the sentence the
+  // footer says, or while no site may load the element, described by the warning the section
+  // itself raises.
+  const changesIn = (id: EmbedElementSection): number => {
+    switch (id) {
+      case "appearance":
+      case "controls":
+      case "layers":
+      case "profile":
+        return embedSectionChanges(element, id, config, clampedDefaults);
+      case "columns":
+        return table ? embedTableChanges(element, tables) : 0;
+      case "defaultView":
+        return defaultView.center === null && defaultView.zoom === null ? 0 : 1;
+      default:
+        return 0;
+    }
+  };
+
+  const entries = sections.map((id): SectionNavEntry<EmbedElementSection> => {
+    const changes = changesIn(id);
+    // A wait is nothing to attend to: the row wears no warning while the listing is on its way.
+    const attention =
+      id === "code" && !listingPending ? (withheld ?? (noSite ? noSiteWords.title : null)) : null;
+
+    return {
+      glyph: sectionGlyphs[id],
+      id,
+      label: words.embed.sections[id],
+      status:
+        attention !== null
+          ? { description: attention, kind: "attention" }
+          : changes > 0
+            ? { count: changes, description: words.embed.sectionChanges(changes), kind: "count" }
+            : undefined,
+    };
+  });
+
+  // The open section's body. Only the open one is mounted, so a section costs nothing until a
+  // reader opens it.
+  const panelOf = (id: EmbedElementSection): ReactNode => {
+    switch (id) {
+      case "general":
+        return (
+          <EmbedGeneralSection
+            collectionId={collectionId}
+            element={element}
+            isPrivate={isPrivate}
+            itineraries={collection.itineraries}
+            itinerariesPending={collection.pending}
+            itineraryId={itineraryId}
+            onCollectionIdChange={setCollectionId}
+            onTableItineraryIdChange={setChosenItineraryId}
+            organizationId={organizationId}
+            tableItineraryId={tableItineraryId}
+          />
+        );
+      case "defaultView":
+        return (
+          <EmbedDefaultViewSection
+            defaultView={defaultView}
+            onCaptureCamera={captureDefaultView}
+            onDefaultViewReset={() => setDefaultView(emptyDefaultView)}
+          />
+        );
+      case "columns":
+        return table ? (
+          <EmbedColumnsSection element={element} onChange={setTables} options={tables} />
+        ) : null;
+      case "code":
+        return (
+          <EmbedCodeSection
+            code={copyable}
+            domains={domains}
+            element={element}
+            keys={keys}
+            onPublishableKeyChange={setChosenKey}
+            publishableKey={publishableKey}
+            requireSessionToken={requireSessionToken}
+            withheld={withheld}
+          />
+        );
+      default:
+        return (
+          <EmbedConfigForm
+            config={config}
+            defaults={clampedDefaults}
+            element={element}
+            layerOptions={layerOptions}
+            onPatch={patchConfig}
+            safetyRules={safetyRules}
+            section={id}
+          />
+        );
+    }
+  };
 
   return (
     <WizardLayout
+      footer={
+        // The bar every full-screen surface of the studio ends on (the shell's own divider and
+        // a primary), holding the wizard's one outcome. What withholds it is said beside the
+        // button as well as on it: the sentence stands in the bar, where a reader on a touch
+        // screen meets it, and the tooltip repeats it under a pointer, pointed UP because the
+        // bar sits at the bottom edge of the studio the dialog fills. The span shim is there
+        // because a disabled Button dispatches no pointer events to its Tooltip parent.
+        <Box className="mtya-fullscreen-footer" px="md" py="sm">
+          <Group gap="sm" justify="space-between" wrap="nowrap">
+            <Group flex={1} gap="xs" miw={0} wrap="nowrap">
+              {withheld === null && noSite ? (
+                <Box c="orange" className="mtya-embed-status-mark">
+                  <Glyph name="warning" size={iconSizes.sm} />
+                </Box>
+              ) : null}
+              {/* It stands for as long as the bar does: a live region is announced when its
+                  content changes, and the line changes as the code comes within reach. */}
+              <Text aria-live="polite" c="dimmed" flex={1} lineClamp={3} miw={0} size="xs">
+                {standing}
+              </Text>
+            </Group>
+
+            {copyable === null ? (
+              <Tooltip label={withheld} position="top" withinPortal>
+                <span>
+                  <Button disabled leftSection={<Glyph name="action-copy" size={iconSizes.sm} />}>
+                    {words.embed.code.copy}
+                  </Button>
+                </span>
+              </Tooltip>
+            ) : (
+              <CopyButton value={copyable.code}>
+                {({ copied, copy }) => (
+                  <Button
+                    color={copied ? "teal" : undefined}
+                    leftSection={
+                      copied ? (
+                        <Glyph name="check" size={iconSizes.sm} />
+                      ) : (
+                        <Glyph name="action-copy" size={iconSizes.sm} />
+                      )
+                    }
+                    onClick={copy}
+                  >
+                    {copied ? words.embed.code.copied : words.embed.code.copy}
+                  </Button>
+                )}
+              </CopyButton>
+            )}
+          </Group>
+        </Box>
+      }
       header={
         <FullscreenHeader
           closeLabel={words.actions.close}
@@ -506,78 +653,46 @@ const EmbedWizardBody = ({
           title={words.embed.title}
         />
       }
+      id={sectionsId}
+      onChange={setChosenSection}
+      panel={sections.map((id) => (
+        <Tabs.Panel key={id} value={id}>
+          {panelOf(id)}
+        </Tabs.Panel>
+      ))}
       rail={
-        <Stack gap="lg">
-          {itineraryId === undefined ? (
-            // A collection's privacy is stated, not flipped (see the note on itineraryId
-            // above). A public collection needs no line at all: the embed will render, which
-            // is the unremarkable case.
-            isPrivate ? (
-              <Text c="dimmed" size="xs">
-                {words.embed.collection.privateNotice}
-              </Text>
-            ) : null
-          ) : (
-            <EmbedVisibility
-              isPrivate={isPrivate}
-              itineraryId={itineraryId}
-              organizationId={organizationId}
-            />
-          )}
-
-          <EmbedKeyPanel
-            keys={keys}
-            onChange={setPublishableKey}
-            requireSessionToken={requireSessionToken}
-            value={publishableKey}
+        <>
+          <EmbedElementSwitcher onChange={setElement} value={element} />
+          <SectionNav
+            ariaLabel={words.embed.sectionsLabel}
+            entries={entries}
+            id={sectionsId}
+            value={section}
           />
-
-          {/* The collection scope is a CONTENT choice, not a display setting, so it
-                rides the rail beside the visibility and key panels rather than inside
-                the display-config accordion. Choosing one frames the embed on this
-                itinerary inside its collection; what that collection may expose of its
-                contents is the organization's own clamp, applied server-side. A
-                COLLECTION target already IS the scope, so it offers no picker. */}
-          {itineraryId === undefined ? null : (
-            <CollectionSelect
-              itineraryId={itineraryId}
-              onChange={setCollectionId}
-              value={collectionId}
-            />
-          )}
-
-          <EmbedConfigForm
-            config={config}
-            defaults={clampedDefaults}
-            defaultView={defaultView}
-            layerOptions={layerOptions}
-            onCaptureCamera={captureDefaultView}
-            onDefaultViewReset={() => setDefaultView(emptyDefaultView)}
-            onPatch={patchConfig}
-            safetyRules={safetyRules}
-          />
-        </Stack>
+        </>
       }
+      sectionLayout={section === "code" ? "page" : "split"}
+      sections={sections}
+      stageAriaLabel={words.embed.stageLabel}
+      value={section}
     >
-      {/* Trim the stage's top inset (pt) so the preview sits closer under the header
-            divider, matching the rail, while keeping the side and bottom room at md. */}
-      <Box className="mtya-fullscreen-stage" flex={1} pb="md" pt="sm" px="md">
-        <EmbedStage
-          collectionId={target.kind === "collection" ? target.id : collectionId}
-          config={config}
-          defaults={clampedDefaults}
-          defaultView={defaultView}
-          dirty={publication === "dirty"}
-          gated={gated}
-          itineraryId={itineraryId ?? null}
-          name={name}
-          onPreviewWindow={previewCamera.registerPreviewWindow}
-          organizationId={organizationId}
-          publishableKey={publishableKey}
-          requireSessionToken={requireSessionToken}
-          unpublished={publication === "unpublished"}
-        />
-      </Box>
+      <EmbedStage
+        collectionId={target.kind === "collection" ? target.id : collectionId}
+        config={config}
+        defaults={clampedDefaults}
+        defaultView={defaultView}
+        dirty={publication === "dirty"}
+        element={element}
+        itineraryId={itineraryId ?? null}
+        name={name}
+        onPreviewWindow={previewCamera.registerPreviewWindow}
+        organizationId={organizationId}
+        publishableKey={publishableKey}
+        tableItineraryId={tableItineraryId}
+        tablePublication={tablePublication}
+        tables={tables}
+        unpublished={publication === "unpublished"}
+      />
     </WizardLayout>
   );
 };

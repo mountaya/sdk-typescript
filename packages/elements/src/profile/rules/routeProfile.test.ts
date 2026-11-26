@@ -581,6 +581,27 @@ test("buildInfoBands merges two butted bands of one value into one stretch", () 
   expect(bands).toEqual([{ endKm: expect.closeTo(2 * STEP_KM, 9), startKm: 0, value: "paved" }]);
 });
 
+test("buildInfoBands merges two butted bands at no number, which are one value", () => {
+  // A value compares as every derived value does: NaN is the same number as NaN.
+  const bands = buildInfoBands([threeVertexLeg("a")], () => [
+    { from_index: 0, to_index: 1, value: Number.NaN },
+    { from_index: 1, to_index: 2, value: Number.NaN },
+  ]);
+
+  expect(bands).toEqual([{ endKm: expect.closeTo(2 * STEP_KM, 9), startKm: 0, value: Number.NaN }]);
+});
+
+test("buildInfoBands keeps a band of 0 and a band of -0 apart, which are two values", () => {
+  const bands = buildInfoBands([threeVertexLeg("a")], () => [
+    { from_index: 0, to_index: 1, value: 0 },
+    { from_index: 1, to_index: 2, value: -0 },
+  ]);
+
+  expect(bands).toHaveLength(2);
+  expect(Object.is(bands[0]?.value, 0)).toBe(true);
+  expect(Object.is(bands[1]?.value, -0)).toBe(true);
+});
+
 test("buildInfoBands keeps two bands of one value apart where a stretch lies between them", () => {
   const leg = makeSegment(
     "a",

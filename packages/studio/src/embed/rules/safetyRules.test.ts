@@ -16,12 +16,13 @@ import {
 import { resolveEmbedDefaults } from "./snippet.js";
 
 /**
- * unrestrictedRules is an organization's safety-rules slice that locks nothing down: every
- * gated embed-permission boolean is present and true, so no field is restricted, and the
- * overlay cap holds the wildcard, since an EMPTY cap would refuse every overlay. A test
- * that needs a specific restriction flips one flag false from this baseline.
+ * ungatedRules is an organization's safety-rules slice that gates no field of the embed: every
+ * gated embed-permission boolean is present and true, and the overlay cap holds the wildcard,
+ * since an EMPTY cap would refuse every overlay. Its empty `domains` lets no site but Mountaya's
+ * own use the key, which no clamp reads. A test that needs a specific restriction flips one flag
+ * false from this baseline.
  */
-const unrestrictedRules: EmbedSafetyRules = {
+const ungatedRules: EmbedSafetyRules = {
   domains: [],
   require_session_token: false,
   with_collection_itineraries: true,
@@ -69,7 +70,7 @@ const baseConfig: EmbedConfig = resolveEmbedDefaults(defaultProps);
 test("isFieldRestricted reports a gated field restricted only when its rule is present and false", () => {
   // The overlays-control field is gated by with_overlays_control; with that rule
   // explicitly false the organization has withheld the capability, so the field is restricted.
-  const rules: EmbedSafetyRules = { ...unrestrictedRules, with_overlays_control: false };
+  const rules: EmbedSafetyRules = { ...ungatedRules, with_overlays_control: false };
 
   expect(isFieldRestricted("withOverlaysControl", rules)).toBe(true);
 });
@@ -77,7 +78,7 @@ test("isFieldRestricted reports a gated field restricted only when its rule is p
 test("isFieldRestricted treats a present-and-true rule as unrestricted", () => {
   // The same gated field, but its governing rule is true (the organization allows it), so the
   // wizard leaves it freely configurable.
-  expect(isFieldRestricted("withOverlaysControl", unrestrictedRules)).toBe(false);
+  expect(isFieldRestricted("withOverlaysControl", ungatedRules)).toBe(false);
 });
 
 test("isFieldRestricted leaves every field unrestricted when the org carries no safety rules", () => {
@@ -89,7 +90,7 @@ test("isFieldRestricted never restricts a field that carries no safety rule", ()
   // Street View carries no safety-rules flag, so even a rules object that disables every
   // gated capability does not restrict it.
   const allOff: EmbedSafetyRules = {
-    ...unrestrictedRules,
+    ...ungatedRules,
     with_collection_itineraries: false,
     with_collection_zones: false,
     with_overlays_control: false,
@@ -129,7 +130,7 @@ test("clampConfigToSafetyRules forces a restricted boolean off and leaves other 
   // Only the overlays control is restricted; the clamp must turn it off while leaving
   // every other field (the overlay allowlist and the other gated booleans included)
   // exactly as the config carried them.
-  const rules: EmbedSafetyRules = { ...unrestrictedRules, with_overlays_control: false };
+  const rules: EmbedSafetyRules = { ...ungatedRules, with_overlays_control: false };
 
   const clamped = clampConfigToSafetyRules(baseConfig, rules);
 
@@ -142,7 +143,7 @@ test("clampConfigToSafetyRules forces a restricted boolean off and leaves other 
 test("clampConfigToSafetyRules returns the same reference when no rule bites", () => {
   // No gated capability is withheld, so the config is already safety-clean and the clamp
   // returns it unchanged by reference (referentially stable for a clamped seed/patch).
-  expect(clampConfigToSafetyRules(baseConfig, unrestrictedRules)).toBe(baseConfig);
+  expect(clampConfigToSafetyRules(baseConfig, ungatedRules)).toBe(baseConfig);
 });
 
 test("clampConfigToSafetyRules returns the same reference when there are no safety rules", () => {
@@ -155,7 +156,7 @@ test("clampConfigToSafetyRules leaves a restricted-but-already-off field as the 
   // The overlays control is restricted, but the config already has it off, so the clamp
   // finds nothing to change and returns the same reference.
   const offConfig: EmbedConfig = { ...baseConfig, withOverlaysControl: false };
-  const rules: EmbedSafetyRules = { ...unrestrictedRules, with_overlays_control: false };
+  const rules: EmbedSafetyRules = { ...ungatedRules, with_overlays_control: false };
 
   expect(clampConfigToSafetyRules(offConfig, rules)).toBe(offConfig);
 });

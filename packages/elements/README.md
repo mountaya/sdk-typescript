@@ -156,6 +156,7 @@ cannot cost every other slot its own.
 import { LayerRank } from "@mountaya/elements/layers";
 
 map.addLayer({ id: "corridor", source: "my-src", type: "line" }, LayerRank.STREETVIEW_CORRIDOR);
+map.editLayer("corridor", { paint: { "line-color": "#e64980", "line-opacity": 0.8 } });
 map.removeLayer("corridor");
 ```
 
@@ -172,6 +173,11 @@ which is what makes that re-add a single call. On a map whose style has loaded t
 the style in the step of the call, whether or not that style's tiles have loaded. A layer added
 before any style has loaded is placed as the first one loads, ahead of `styleload`, and
 `removeLayer` withdraws it meanwhile.
+
+`editLayer` merges an edit onto a layer's paint and layout in its place: a property the edit
+states replaces the one the layer holds, one stated as `undefined` keeps it, and one stated as
+`null` goes back to MapLibre's default. It edits a layer of yours and a layer of a drawing the map
+makes, and throws `MountayaElementsNotFoundError` for an id the map places no layer under.
 
 ## Swapping the base style yourself
 
@@ -229,12 +235,17 @@ const stop = picker.subscribe(() => {
 picker.setOverlay("aspectslope");       // replaces the classic overlay drawn before it
 picker.setOverlay("aspectslope");       // a second press clears it
 picker.toggleEnrichment("hillshade");   // stacks on whatever is drawn
+picker.setInstant(new Date("2026-03-14T09:00:00Z")); // the time the stamped overlays show
+picker.setInstant(null);                // back to the server's present
 stop();
 ```
 
 The selection is what was asked for and the map is what is drawn, and the engine never copies
 one into the other: a slot the map refuses keeps its selection, with the refusal in `error`. A
-replaced map starts a fresh selection, because it draws nothing the previous one did. The map is
+replaced map starts a fresh selection, because it draws nothing the previous one did, with no
+instant pinned. A pin is a command like any other: the map draws the classic overlay the server
+stamps for it, its tiles asked again in place, and `overlayInstant`, `timeSliderWindow` and the
+slider rules beside them in `./layers` say what a time slider shows and pins. The map is
 anything shaped like `LayersSelectionTarget`, which `MountayaMap` is, and `useMountayaLayers` in
 `@mountaya/elements-react` is a binding over this engine rather than a second implementation.
 
@@ -516,9 +527,10 @@ construction.
 
 ## Marker glyphs
 
-Markers ship with **Lucide** glyphs (ISC, bundled, no install). That is a licensing
-decision, not a design one: Mountaya's own studio uses the Nucleo Core family, whose
-licence does not permit redistributing derived path data in a public package.
+Markers ship with **Lucide** glyphs (ISC, with MIT for the icons it derives from Feather;
+bundled, no install). That is a licensing decision, not a design one: Mountaya's own studio
+uses the Nucleo Core family, whose licence does not permit redistributing derived path data in a
+public package.
 
 If you hold a Nucleo licence and want pixel parity with the studio, supply your own set:
 the path data stays in your tree, where your licence covers it:
@@ -585,6 +597,33 @@ A title's matched ranges are found without regard to case or accents, and always
 as written: `evian` emphasizes `Évian`. The filters a result list offers are here as well:
 `SEARCH_FILTERS` in the order a list shows them, `searchFilterTargets` for the branches each one
 shows, and `sectionsForFilter` to apply one, which is what `<SearchControl>`'s filter chips run.
+`searchListState` reads the rest of what a list shows under a filter: its rows, a line for each
+branch that failed, whether to say nothing was found, the note that a round fell back from the
+visible area, and what its status line announces.
+
+### Showing what a reader picked
+
+`pickTarget` answers what a pick does to the map: the camera frames the result's extent, or flies
+to its point where it has none, and the map's search highlight marks it, above everything else
+and in your accent. A collection has no place of its own and moves nothing.
+
+```ts
+import { pickTarget, placeRow } from "@mountaya/elements/search";
+
+const result = await map.search({ query, targets: { places: true } }, { signal });
+const [row] = (result.places?.places ?? []).flatMap((place) => placeRow(place, query) ?? []);
+
+if (row !== undefined) {
+  const { camera, mark } = pickTarget(row.payload);
+  if (camera?.kind === "fit") {
+    map.fitBounds(camera.bounds);
+  } else if (camera?.kind === "fly") {
+    map.flyTo({ center: camera.center, zoom: camera.zoom });
+  }
+  // One result is marked at a time, and `null` takes the mark down.
+  map.setSearchHighlight(mark);
+}
+```
 
 ### The box, not just the rows
 
@@ -625,7 +664,8 @@ stop();
 `useSearch` in `@mountaya/elements-react` is a binding rather than a second implementation. A Vue
 `shallowRef` or a Svelte store wraps the same pair. A snapshot names the query it answers
 (`snapshot.query`, trimmed as a round asks it), so a binding that draws the typed text shows a
-skeleton until the two agree, and nothing for a blank query or with no transport to ask through.
+skeleton until the two agree, and nothing for a blank query or with no transport to ask through:
+`shownSearchSnapshot` makes that choice, over the stand-in `unansweredSearchSnapshot` builds.
 `fetch` is the seam: the default reaches `map.search`, and an application with its own mutation
 surface supplies it instead and keeps everything above it.
 
@@ -800,6 +840,10 @@ because the object they configure is built once.
 address `STREETVIEW_COVERAGE_TILES` names; showing it is subject to Google's terms, which are
 yours to meet.
 
+`getCredits()` answers what the map credits: Mountaya first, then each source a layer draws at the
+camera's zoom, by the credit it states. A host that turns MapLibre's credit line off with
+`maplibre: { attributionControl: false }` and draws its own reads the credits it owes there.
+
 ## What a map reports
 
 `map.on(event, handler)` returns its own unsubscribe. `accessrequired` and `error` carry what no
@@ -812,6 +856,9 @@ const map = new MountayaMap({ client: mountaya, container });
 map.on("accessrequired", ({ status, url }) => {
   console.warn(`The API refused ${url} with a ${status}.`);
 });
+map.on("accessrestored", () => {
+  console.info("Every refusal of access the map heard is over.");
+});
 map.on("error", ({ error }) => {
   console.error(error);
 });
@@ -820,19 +867,39 @@ map.on("error", ({ error }) => {
 `accessrequired` is a 401, a 402 or a 403 on a tile, a sprite, a glyph, a style or the layers
 manifest, with the address refused: a session token that expired, an entitlement the agreement
 does not include ([talk to us](https://mountaya.com/en/contact/) to add one), a resource the
-credential may not read. `error` is every other failure MapLibre
+credential may not read, or a page the organization's allowed domains do not list. `error` is
+every other failure MapLibre
 raised or the base map not arriving. A refusal is never also an `error`, and an event emitted
 while no handler is attached is not kept. `<MapView>` in `@mountaya/elements-react` attaches
 both for you, as `onAccessRequired` and `onError`.
 
 A 402 on the layers manifest (`GET /v1/tile-layers` on the Tile API) means the organization's
 agreement does not include the Tile API, and a 403 that the key lacks `tiles`; the agreement is
-asked first, so a key lacking both is told the 402. Under a publishable key or a share token the
-manifest lists only the overlays the organization's allowlist admits.
+asked first, so a key lacking both is told the 402. A page the organization's allowed domains do
+not list is refused with a 403 before either is asked. Under a publishable key or a share token
+the manifest lists only the overlays the organization's allowlist admits.
+
+A refusal stands for the source it came from until a tile of that source loads, and a refusal of a
+style, a sprite or the manifest until the next style loads, so a tile refused with a session token
+that had just expired is answered by the next tile sent with the fresh one. `accessrestored` is
+told once as the last standing refusal ends, which is when to lower a notice `accessrequired`
+raised, and `isAccessRequired()` answers whether one stands now: read it as you attach, since the
+first refusal can land before you do.
+
+A 401 or a 403 answering a request that left with a session token your client has replaced since,
+or under the key alone before its first token arrived, is told to nobody: neither `accessrequired`
+nor `error` hears it, and no refusal stands for it, since the next request carries the token the
+client sends now. A style refused that way is asked for again. The map holds a refusal against the
+credential its own transform attached, so under a `transformRequest` of your own every refusal is
+told. A share-link visitor's cookie is the browser's, and the page cannot read it, so a refusal of
+a cookie the visitor's session has changed since is told too: that is this SDK's divergence from
+the contract's rule that such a refusal is told to nobody.
 
 `featurehover` reports the itinerary's features under the pointer, routed lines and waypoints,
 at most once per animation frame, and an empty list while the pointer is off them and as it
-leaves the map. `featureclick` reports every feature of ours a click landed on. `click`,
+leaves the map. `featureclick` reports every feature of ours a click landed on. Each feature is a
+`QueriedFeature`, as `featuresAt` answers it: a GeoJSON feature naming the `layer` that drew it
+and the `sourceLayer` it was read from, once for each layer that drew it. `click`,
 `featureclick` and `contextmenu` are told once every listener of the gesture has run, and never
 for a gesture an edit engine took with `preventDefault`.
 
@@ -885,9 +952,10 @@ one added meanwhile is yours to add again on that `styleload`, as after a base-m
 renderer reported, that is none arrives as a `MountayaElementsRejectionError`, with that value as
 its `cause`.
 
-A destroyed map is inert. No method reaches the renderer, throws or is left pending, a call
-waiting on its style settles, `setItinerary` resolves `{ drawn: false }`, and a getter keeps
-answering what the map showed.
+A destroyed map is inert. No method reaches the renderer or is left pending, a call waiting on its
+style settles, `setItinerary` resolves `{ drawn: false }`, and a getter keeps answering what the
+map showed. `loadLayers` answers the catalogue the map held, and rejects where it held none, since
+a destroyed map reads nothing.
 
 ## Driving a map by command, with no editor
 
@@ -940,7 +1008,9 @@ const recordingMap = new MountayaMap({
   maplibre: { canvasContextAttributes: { preserveDrawingBuffer: true } },
 });
 const client = new MapLibreViewClient(recordingMap, {
-  video: new VideoRunEngine(recordingMap.raw, recordingMap.events),
+  video: new VideoRunEngine(recordingMap.raw, recordingMap.events, () =>
+    recordingMap.loadOrganization(),
+  ),
 });
 
 const flight = new VideoFlightEngine({
@@ -959,8 +1029,9 @@ client.dispose();
 ```
 
 A recording loads the optional `mediabunny` peer as it starts, and answers an outcome rather than
-rejecting. Every recording carries the brand mark this package holds: `watermark: false` on the
-engine records without it, and `VideoRunEngine`'s `watermarkUrl` reads another.
+rejecting. Every recording carries the Mountaya watermark unless the map's organization holds
+white label: `VideoRunEngine` reads the organization it is built with as a recording starts, and
+no option takes the mark off.
 `examples/elements-video` is the same flight as a page.
 
 ## Following a collaboration stream
@@ -1149,7 +1220,13 @@ for a resource the credential may not read. Every other failure is an `error` ev
 soon as the map is built ([What a map reports](#what-a-map-reports)): the layers manifest is
 read before the style loads, and an event emitted while no handler is attached is not kept.
 A 402 on the manifest (`GET /v1/tile-layers` on the Tile API) means the organization's agreement
-does not include the Tile API, and a 403 that the key lacks `tiles`.
+does not include the Tile API, and a 403 that the key lacks `tiles`, or that the page is not one
+of the organization's allowed domains. The API accepts a publishable key from a browser only on a
+listed site, so a 403 on every request of a page names the page: list its host under
+**Organization → Security** in the Mountaya app, and `localhost` with its port, such as
+`localhost:5173`, while you develop. Under an agreement, Mountaya lists the sites, so
+[tell us](https://mountaya.com/en/contact/) each host, and an owner or admin adds
+`localhost` entries there themself.
 
 ### A build cannot resolve `terra-draw`, `@maplibre/maplibre-gl-directions` or `maplibre-gl`
 
@@ -1214,9 +1291,9 @@ the reason beside `cancelled: true`, `VideoFlightEngine.record()` answers
 
 ### A recording goes out with no brand mark
 
-The default mark is an SVG `data:` URI, and a Content-Security-Policy whose `img-src` omits
+The mark is an SVG `data:` URI, and a Content-Security-Policy whose `img-src` omits
 `data:` blocks it: the recorder cannot load the image and records without it. Add `data:` to
-`img-src`, or pass `VideoRunEngine` a `watermarkUrl` served from an origin the policy allows.
+`img-src`.
 
 ### A type-check rejects `import "@mountaya/elements/styles.css"` with `TS2882`
 
@@ -1260,7 +1337,7 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `CURSOR_LOCK_DATA_ATTRIBUTE`, `EDIT_CROSS_CURSOR`, `EDIT_GRAB_CURSOR`, `EDIT_GRABBING_CURSOR`, `EDIT_MOVE_CURSOR`, `MapEventEngine`, `MountayaMap`, `STREETVIEW_COVERAGE_LAYER`, `STREETVIEW_COVERAGE_SOURCE`, `STREETVIEW_COVERAGE_TILES`, `ZONE_CREATE_CURSOR`, `ZOOM_EASE_MS` | `MapEvents` |
-| rules | `appendGlyph`, `beforeIdForRank`, `createTransformRequest`, `currentMapHash`, `ensureMapLibreWorker`, `inDevelopment` | `AnalysisHandle`, `AnalysisId`, `BoundaryDraft`, `BoundaryEditOptions`, `Camera`, `CameraConstraints`, `CameraPose`, `CategoryOverlays`, `CollectionDrawOptions`, `DataActivitySlug`, `DataLanguage`, `DataRangeType`, `DirectionsInput`, `DraftPhase`, `DrawOptions`, `FitBoundsOptions`, `GeocodeInput`, `IsochronesInput`, `ItineraryDrawOptions`, `Layers`, `MapCredential`, `MapLibreOptions`, `MarkerOptions`, `MatrixDrawOptions`, `MatrixInput`, `MatrixMetric`, `MountayaMapEvent`, `MountayaMapEvents`, `MountayaMapOptions`, `MountedSpecification`, `MountOptions`, `Overlay`, `PoiCategory`, `PoisInput`, `RasterPaint`, `RawMap`, `Renderable`, `RequestTransform`, `RouteHazard`, `SearchInput`, `SearchTargetsInput`, `SegmentDraft`, `SegmentEditOptions`, `SegmentViaPromptEvent`, `SuggestionDrawOptions`, `SuggestionsInput`, `Terrain`, `TerrainVariant`, `TileLayer`, `TileSource`, `TileSourceType`, `TransformedRequest`, `TransformRequestOptions`, `Unsubscribe`, `WaypointDraftSnapshot`, `WaypointEditOptions`, `WaypointEngineDraftChange`, `WaypointPoiCapture`, `WaypointPoiSeed`, `ZoneDraft`, `ZoneEditOptions`, `ZoomRange` |
+| rules | `appendGlyph`, `beforeIdForRank`, `createTransformRequest`, `currentMapHash`, `ensureMapLibreWorker`, `inDevelopment` | `AnalysisHandle`, `AnalysisId`, `BoundaryDraft`, `BoundaryEditOptions`, `Camera`, `CameraConstraints`, `CameraPose`, `CategoryOverlays`, `CollectionDrawOptions`, `DataActivitySlug`, `DataLanguage`, `DataRangeType`, `DirectionsInput`, `DraftPhase`, `DrawOptions`, `FitBoundsOptions`, `GeocodeInput`, `GeometrySlot`, `IsochronesInput`, `ItineraryDrawOptions`, `LayerPatch`, `Layers`, `MapCredential`, `MapLibreOptions`, `MarkerOptions`, `MatrixDrawOptions`, `MatrixInput`, `MatrixMetric`, `MountayaMapEvent`, `MountayaMapEvents`, `MountayaMapOptions`, `MountedSpecification`, `MountOptions`, `Overlay`, `PoiCategory`, `PoisInput`, `QueriedFeature`, `RasterPaint`, `RawMap`, `Renderable`, `RequestTransform`, `RouteHazard`, `SearchInput`, `SearchTargetsInput`, `SegmentDraft`, `SegmentEditOptions`, `SegmentViaPromptEvent`, `SuggestionDrawOptions`, `SuggestionsInput`, `Terrain`, `TerrainVariant`, `TileLayer`, `TileSource`, `TileSourceType`, `TransformedRequest`, `TransformRequestOptions`, `Unsubscribe`, `WaypointDraftSnapshot`, `WaypointEditOptions`, `WaypointEngineDraftChange`, `WaypointPoiCapture`, `WaypointPoiSeed`, `ZoneDraft`, `ZoneEditOptions`, `ZoomRange` |
 | `@mountaya/client` | none | `DirectionsResult`, `GeocodeResult`, `IsochronesResult`, `MatrixResult`, `PoisResult`, `SearchResult`, `SuggestionsResult` |
 | `maplibre-gl` | `maplibregl` | none |
 
@@ -1276,7 +1353,7 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `defaultVideoFlightProfile`, `VideoFlightEngine` | `VideoFlight`, `VideoFlightMap`, `VideoFlightOptions`, `VideoFlightOutcome`, `VideoFlightProfile`, `VideoFlightRecording`, `VideoFlightStatus` |
-| rules | `altitudeToZoom`, `aspectRatio`, `bearingDegBetween`, `BITRATE_MBPS_MAX`, `BITRATE_MBPS_MIN`, `bitrateForOutput`, `CAMERA_ASPECTS`, `CAMERA_BEARING_MODES`, `CAMERA_FPS`, `CAMERA_MODES`, `CAMERA_OUTPUT_FORMATS`, `CAMERA_RESOLUTIONS`, `cameraPlanGenerators`, `capturesSweptViewports`, `CINEMATIC_EYE_HEIGHT_METERS`, `clearanceStrideFor`, `createCameraPlan`, `cumulativeMeters`, `cursorAtFraction`, `DEFAULT_TARGET_DURATION_MS`, `DEFAULT_VIEWPORT_HEIGHT_PX`, `defaultCameraOutput`, `defaultCameraShot`, `elevationAtFraction`, `estimatedVideoSizeMb`, `generateChasePlan`, `generateCinematicPlan`, `generateDronePlan`, `generateHelicopterPlan`, `generateOverviewPlan`, `generateSmartPlan`, `groundMetersPerPixel`, `insertShotSorted`, `itineraryToRouteGeometry`, `measuredCameraPlanner`, `modeEyeHeightMeters`, `neutralDirectorPlan`, `planDurationMs`, `POINT_ZOOM`, `pointAtMeters`, `posePlanSignature`, `PROFILE_DESIGNS`, `QUALITY_TIERS`, `representativeStillFraction`, `resolveCameraTrack`, `resolveClearanceAdjustments`, `resolveFrameProgressions`, `resolveProfileSamples`, `resolveRouteMarkers`, `routeLengthMeters`, `sameRouteContent`, `slopeDegAtFraction`, `suggestVideoLengthMs`, `synchronousCameraPlanner`, `tangentBearingAtMeters`, `VIDEO_PRESETS_AVAILABLE`, `VIDEO_RECORDING_PHASES`, `videoPresets`, `viewportGroundSpanMeters`, `zoomToAltitude` | `BoundingBox`, `CameraAspect`, `CameraBearingMode`, `CameraFps`, `CameraMode`, `CameraOutput`, `CameraOutputFormat`, `CameraPlan`, `CameraPlanGenerator`, `CameraPlanInput`, `CameraPlanner`, `CameraResolution`, `CameraShot`, `ClearanceAdjustment`, `ClearanceFrame`, `ClearanceOptions`, `GeneratorParams`, `LngLat`, `ProfileDesign`, `ProfileSample`, `ProfileSource`, `Quality`, `RecordingCamera`, `RecordOutput`, `RecordProfile`, `RouteCursor`, `RouteGeometry`, `SegmentSpan`, `ShotCamera`, `TerrainSampler`, `UnitFormatOptions`, `VideoPreset`, `VideoPresetTemplate`, `VideoProgress`, `VideoRecordingPhase`, `VideoRecordingResult` |
+| rules | `altitudeToZoom`, `aspectRatio`, `bearingDegBetween`, `BITRATE_MBPS_MAX`, `BITRATE_MBPS_MIN`, `bitrateForOutput`, `CAMERA_ASPECTS`, `CAMERA_BEARING_MODES`, `CAMERA_FPS`, `CAMERA_MODES`, `CAMERA_OUTPUT_FORMATS`, `CAMERA_RESOLUTIONS`, `cameraForBounds`, `cameraPlanGenerators`, `capturesSweptViewports`, `CINEMATIC_EYE_HEIGHT_METERS`, `clearanceStrideFor`, `createCameraPlan`, `cumulativeMeters`, `cursorAtFraction`, `DEFAULT_TARGET_DURATION_MS`, `DEFAULT_VIEWPORT_HEIGHT_PX`, `defaultCameraOutput`, `defaultCameraShot`, `elevationAtFraction`, `estimatedVideoSizeMb`, `generateChasePlan`, `generateCinematicPlan`, `generateDronePlan`, `generateHelicopterPlan`, `generateOverviewPlan`, `generateSmartPlan`, `groundMetersPerPixel`, `insertShotSorted`, `itineraryToRouteGeometry`, `measuredCameraPlanner`, `modeEyeHeightMeters`, `neutralDirectorPlan`, `planDurationMs`, `POINT_ZOOM`, `pointAtMeters`, `posePlanSignature`, `PROFILE_DESIGNS`, `QUALITY_TIERS`, `representativeStillFraction`, `resolveCameraTrack`, `resolveClearanceAdjustments`, `resolveFrameProgressions`, `resolveProfileSamples`, `resolveRouteMarkers`, `routeLengthMeters`, `sameRouteContent`, `slopeDegAtFraction`, `suggestVideoLengthMs`, `synchronousCameraPlanner`, `tangentBearingAtMeters`, `VIDEO_PRESETS_AVAILABLE`, `VIDEO_RECORDING_PHASES`, `videoPresets`, `viewportGroundSpanMeters`, `zoomControlsDisabled`, `zoomLimitReached`, `zoomToAltitude` | `BoundingBox`, `BoundsCamera`, `BoundsCameraOptions`, `CameraAspect`, `CameraBearingMode`, `CameraFps`, `CameraMode`, `CameraOutput`, `CameraOutputFormat`, `CameraPlan`, `CameraPlanGenerator`, `CameraPlanInput`, `CameraPlanner`, `CameraResolution`, `CameraShot`, `ClearanceAdjustment`, `ClearanceFrame`, `ClearanceOptions`, `GeneratorParams`, `LngLat`, `ProfileDesign`, `ProfileSample`, `ProfileSource`, `Quality`, `RecordingCamera`, `RecordOutput`, `RecordProfile`, `RouteCursor`, `RouteGeometry`, `SegmentSpan`, `ShotCamera`, `TerrainSampler`, `UnitFormatOptions`, `VideoPreset`, `VideoPresetTemplate`, `VideoProgress`, `VideoRecordingPhase`, `VideoRecordingResult`, `ZoomLimitReached` |
 
 #### `@mountaya/elements/collab`
 
@@ -1290,7 +1367,7 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `invalidateItineraryResource`, `ItineraryResourceEngine` | `ItineraryResource`, `ItineraryResourceEngineOptions` |
-| rules | `applySegmentGroups`, `fetchItinerary`, `groupIdForSegment`, `itineraryCharacteristics`, `itineraryGeometry`, `itinerarySegments`, `itineraryWaypoint`, `itineraryWaypoints`, `maxOrNull`, `minOrNull`, `ROAD_ACCESS_KINDS`, `roadAccessFeatures`, `roadAccessKindOf`, `SEGMENT_EDIT_MODES`, `SEGMENT_GROUP_ID_PREFIX`, `SEGMENT_GROUP_MIN_MEMBERS`, `segmentGeometries`, `segmentGroupOptionId`, `segmentIdsForOption`, `segmentsForSelection`, `sumOrNull`, `WAYPOINT_EDIT_MODES`, `waypointGeometries`, `waypointsForSelection`, `ZONE_LEVELS`, `ZONE_MODES` | `FetchItineraryOptions`, `ItineraryCharacteristics`, `ItinerarySegment`, `ItinerarySegmentGroup`, `ItinerarySegmentInput`, `ItinerarySource`, `ItineraryWaypoint`, `ItineraryWithDetails`, `ProfileInput`, `RoadAccessKind`, `SegmentEditMode`, `Waypoint`, `WaypointEditMode`, `ZoneLevel`, `ZoneMode` |
+| rules | `applySegmentGroups`, `fetchItinerary`, `groupIdForSegment`, `itineraryCharacteristics`, `itineraryGeometry`, `itinerarySegments`, `itineraryWaypoint`, `itineraryWaypoints`, `maxOrNull`, `minOrNull`, `ROAD_ACCESS_KINDS`, `roadAccessFeatures`, `roadAccessKindOf`, `SEGMENT_EDIT_MODES`, `SEGMENT_GROUP_ID_PREFIX`, `SEGMENT_GROUP_MIN_MEMBERS`, `segmentGeometries`, `segmentGroupOptionId`, `segmentIdsForOption`, `segmentsForSelection`, `sumOrNull`, `WAYPOINT_EDIT_MODES`, `waypointGeometries`, `waypointsForSelection`, `ZONE_LEVELS`, `ZONE_MODES` | `FetchItineraryOptions`, `ItineraryCharacteristics`, `ItinerarySegment`, `ItinerarySegmentGroup`, `ItinerarySegmentInput`, `ItinerarySource`, `ItineraryWaypoint`, `ItineraryWithDetails`, `ProfileCharacteristics`, `ProfileInput`, `RoadAccessKind`, `SegmentEditMode`, `Waypoint`, `WaypointEditMode`, `ZoneLevel`, `ZoneMode` |
 
 #### `@mountaya/elements/editor`
 
@@ -1309,13 +1386,13 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `boundaryToBoundingBox`, `boundingBoxSpanMeters`, `boundingBoxToBoundary`, `boundingBoxToPolygon`, `boundsOf`, `boundsTuple`, `boundsWithPixelPadding`, `buildGeometryCollection`, `buildSegmentGeometry`, `DIRECTIONS_VIA_COUNTER_THRESHOLD`, `DIRECTIONS_VIA_MAX`, `DIRECTIONS_VIA_MIN`, `distanceToSegmentMeters`, `EARTH_RADIUS_METERS`, `EFFECTIVE_MIN_ZOOM_FLOOR`, `EFFECTIVE_ZOOM_MIN_SPAN`, `effectiveZoomBounds`, `extractLines`, `extractLineStrings`, `extractPoint`, `extractVias`, `flattenGeometries`, `formatLngLat`, `geometriesEqual`, `haversineMeters`, `LATITUDE_LIMIT`, `LONGITUDE_LIMIT`, `longitudeDelta`, `MAX_BOUNDS_MIN_PAD_DEG`, `MAX_BOUNDS_PAD_FRACTION`, `maxBoundsLongitudes`, `metersToRoute`, `normalizeBoundingBox`, `paddedMaxBounds`, `pointTuple`, `routeLines`, `SEARCH_LIMIT_MAX`, `SEGMENT_MIN_VIAS`, `segmentLineCoordinates`, `selectBoundary`, `slopeAspectFromNeighbours`, `specificationBounds`, `TILE_ZOOM_MAX`, `TILE_ZOOM_MIN`, `viewportBoundsFrom`, `WEB_MERCATOR_MAX_LAT`, `wrapLongitude`, `wrapLongitudePastRange`, `ZOOM_BUFFER` | `BoundingBox`, `FitBoundsPadding`, `LngLat`, `MapViewport`, `SlopeAspect`, `TerrainNeighbours`, `ZoomBounds` |
+| rules | `aspectCardinal`, `boundaryToBoundingBox`, `boundingBoxSpanMeters`, `boundingBoxToBoundary`, `boundingBoxToPolygon`, `boundsOf`, `boundsTuple`, `boundsWithPixelPadding`, `buildGeometryCollection`, `buildSegmentGeometry`, `decodeElevation`, `DIRECTIONS_VIA_COUNTER_THRESHOLD`, `DIRECTIONS_VIA_MAX`, `DIRECTIONS_VIA_MIN`, `distanceToSegmentMeters`, `EARTH_RADIUS_METERS`, `EFFECTIVE_MIN_ZOOM_FLOOR`, `EFFECTIVE_ZOOM_MIN_SPAN`, `effectiveZoomBounds`, `elevationTilesAt`, `extractLines`, `extractLineStrings`, `extractPoint`, `extractVias`, `flattenGeometries`, `formatLngLat`, `geometriesEqual`, `haversineMeters`, `LATITUDE_LIMIT`, `LONGITUDE_LIMIT`, `longitudeDelta`, `MAX_BOUNDS_MIN_PAD_DEG`, `MAX_BOUNDS_PAD_FRACTION`, `maxBoundsLongitudes`, `metersToRoute`, `normalizeBoundingBox`, `paddedMaxBounds`, `pointTuple`, `routeLines`, `SEARCH_LIMIT_MAX`, `SEGMENT_MIN_VIAS`, `segmentLineCoordinates`, `selectBoundary`, `slopeAspectFromNeighbours`, `specificationBounds`, `terrainFromElevationTiles`, `TILE_ZOOM_MAX`, `TILE_ZOOM_MIN`, `viewportBoundsFrom`, `WEB_MERCATOR_MAX_LAT`, `wrapLongitude`, `wrapLongitudePastRange`, `ZOOM_BUFFER` | `AspectCardinal`, `BoundingBox`, `ElevationEncoding`, `ElevationSource`, `ElevationTile`, `FitBoundsPadding`, `LngLat`, `MapViewport`, `SlopeAspect`, `TerrainNeighbours`, `TerrainReading`, `ZoomBounds` |
 
 #### `@mountaya/elements/i18n`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `clampMapLanguage`, `dataLanguageFor`, `elementsStrings`, `elementsStringsPartial`, `isPerLanguage`, `languageEndonym`, `localizedName`, `MAP_LANGUAGES`, `mergeSection`, `resolveBundle`, `resolveElementsStrings`, `translatedLanguages`, `videoOverlayStringsFor` | `AmenityStrings`, `Bundle`, `BundleLanguageOverrides`, `BundleOverrides`, `CardStrings`, `ControlStrings`, `DataLanguage`, `ElementsStrings`, `ElementsStringsOverrides`, `LayersStrings`, `MapLanguage`, `MountayaI18n`, `PartialDeep`, `PartialElementsStrings`, `PoiStrings`, `PreferencesStrings`, `ProfileStrings`, `SearchStrings`, `StreetViewStrings`, `TableStrings`, `TooltipStrings`, `Translations`, `VideoOverlayStrings`, `WaypointStrings` |
+| rules | `clampMapLanguage`, `dataLanguageFor`, `elementsStrings`, `elementsStringsPartial`, `inheritsWords`, `isPerLanguage`, `languageEndonym`, `localizedName`, `MAP_LANGUAGES`, `mergeSection`, `resolveBundle`, `resolveElementsStrings`, `scopeOf`, `translatedLanguages`, `videoOverlayStringsFor` | `AmenityStrings`, `Bundle`, `BundleLanguageOverrides`, `BundleOverrides`, `CardStrings`, `ControlStrings`, `DataLanguage`, `ElementsScope`, `ElementsScopeStatement`, `ElementsStrings`, `ElementsStringsOverrides`, `LayersStrings`, `MapLanguage`, `MountayaI18n`, `PartialDeep`, `PartialElementsStrings`, `PoiStrings`, `PreferencesStrings`, `ProfileStrings`, `ReadoutStrings`, `SearchStrings`, `StreetViewStrings`, `TableStrings`, `TooltipStrings`, `Translations`, `VideoOverlayStrings`, `WatermarkStrings`, `WaypointStrings` |
 
 #### `@mountaya/elements/i18n/fr`
 
@@ -1327,14 +1404,14 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `ACTIVITY_MARKER_PREFIX`, `activityMarkerIcon`, `allowedAttributes`, `AMENITY_GLYPHS`, `amenityGlyph`, `createIconProvider`, `DEFAULT_WAYPOINT_COLOR`, `DEFAULT_WAYPOINT_ICON`, `fallbackProvider`, `lucideIconProvider`, `lucideUiIconProvider`, `parseGlyph`, `UI_GLYPHS`, `USER_WAYPOINT_ICONS`, `WAYPOINT_AMENITIES`, `WAYPOINT_AMENITY_GROUPS`, `WAYPOINT_FALLBACK_GLYPH`, `WAYPOINT_GLYPHS`, `WAYPOINT_ICON_GROUPS`, `WAYPOINT_ICON_PREFIX`, `WAYPOINT_PROPERTY_FORMATS`, `waypointIconImageId` | `AmenityGlyph`, `GlyphElement`, `GlyphPaint`, `IconProvider`, `IconProviderOptions`, `UiGlyph`, `UserWaypointIcon`, `WaypointAmenity`, `WaypointAmenityGroupId`, `WaypointGlyph`, `WaypointIconGroupId`, `WaypointPropertyFormat` |
+| rules | `ACTIVITY_MARKER_PREFIX`, `activityMarkerIcon`, `allowedAttributes`, `AMENITY_GLYPHS`, `amenityGlyph`, `createIconProvider`, `DEFAULT_WAYPOINT_COLOR`, `DEFAULT_WAYPOINT_ICON`, `fallbackProvider`, `glyphPaint`, `lucideIconProvider`, `lucideUiIconProvider`, `parseGlyph`, `placeGlyph`, `UI_GLYPHS`, `USER_WAYPOINT_ICONS`, `watermarkArtwork`, `WAYPOINT_AMENITIES`, `WAYPOINT_AMENITY_GROUPS`, `WAYPOINT_FALLBACK_GLYPH`, `WAYPOINT_GLYPHS`, `WAYPOINT_ICON_GROUPS`, `WAYPOINT_ICON_PREFIX`, `WAYPOINT_PROPERTY_FORMATS`, `waypointIconImageId` | `AmenityGlyph`, `Artwork`, `GlyphElement`, `GlyphPaint`, `IconProvider`, `IconProviderOptions`, `ShapePaint`, `UiGlyph`, `UserWaypointIcon`, `WaypointAmenity`, `WaypointAmenityGroupId`, `WaypointGlyph`, `WaypointIconGroupId`, `WaypointPropertyFormat` |
 
 #### `@mountaya/elements/layers`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| engines | `LayersSelectionEngine` | `LayersSelectionEngineOptions`, `LayersSelectionSnapshot`, `LayersSelectionTarget` |
-| rules | `analysisProps`, `DIRECTIONS_LINE_COLOR`, `directionsToGeoJson`, `ENRICHMENT_CATEGORY_SLUG`, `findOverlay`, `isEnrichmentCategory`, `isItineraryCasingLayer`, `ISOCHRONE_FILL_OPACITY`, `ISOCHRONE_LINE_COLOR`, `ISOCHRONE_LINE_WIDTH`, `ISOCHRONE_RAMP`, `isochroneColor`, `isochronesToGeoJson`, `ITINERARY_CASING_COLOR`, `ITINERARY_CASING_LAYER_SUFFIX`, `ITINERARY_CASING_OPACITY`, `ITINERARY_CASING_WIDTH_STOPS`, `ITINERARY_DASHED_OPACITY`, `ITINERARY_ENDPOINT_ICONS`, `ITINERARY_LINE_DASHARRAY`, `ITINERARY_LINE_SOURCE_LAYER`, `ITINERARY_LINE_WIDTH_STOPS`, `ITINERARY_POINT_SOURCE_LAYER`, `ITINERARY_RESTRICTION_SOURCE_LAYER`, `itineraryLineLayout`, `LayerRank`, `MATRIX_LINE_COLOR`, `MATRIX_LINE_MAX_WIDTH`, `MATRIX_LINE_MIN_WIDTH`, `MATRIX_LINE_OPACITY`, `matrixLineWidth`, `matrixToGeoJson`, `omtCategoryToPoiEnum`, `paintZoomRange`, `PLACE_POINT_COLOR`, `placesToGeoJson`, `POI_RESULT_POINT_COLOR`, `POI_SOURCE_LAYER_NAMES`, `poiCategoryStyles`, `poiSourceLayers`, `poisToGeoJson`, `rankForTileLayer`, `RESULT_POINT_RADIUS`, `RESULT_POINT_STROKE_COLOR`, `RESULT_POINT_STROKE_WIDTH`, `roadAccessIconLayerIdOf`, `SUGGESTION_ALTERNATIVE_COLOR`, `SUGGESTION_ALTERNATIVE_DASHARRAY`, `SUGGESTION_ALTERNATIVE_OPACITY`, `SUGGESTION_CHOSEN_COLOR`, `suggestionsToGeoJson`, `tileSourceLayerRanks`, `ZONE_DEFAULT_COLOR`, `ZONE_FILL_SOURCE_LAYER`, `zoneLevelColors` | `OverlayKind`, `PaintedLayers`, `PoiCategoryStyle` |
+| engines | `LayersSelectionEngine`, `ReadoutEngine` | `LayersSelectionEngineOptions`, `LayersSelectionSnapshot`, `LayersSelectionTarget`, `ReadoutEngineOptions`, `ReadoutOpen` |
+| rules | `analysisProps`, `DIRECTIONS_LINE_COLOR`, `directionsToGeoJson`, `ENRICHMENT_CATEGORY_SLUG`, `findOverlay`, `hoveredItinerary`, `isEnrichmentCategory`, `isItineraryCasingLayer`, `ISOCHRONE_FILL_OPACITY`, `ISOCHRONE_LINE_COLOR`, `ISOCHRONE_LINE_WIDTH`, `ISOCHRONE_RAMP`, `isochroneColor`, `isochronesToGeoJson`, `ITINERARY_CASING_COLOR`, `ITINERARY_CASING_LAYER_SUFFIX`, `ITINERARY_CASING_OPACITY`, `ITINERARY_CASING_WIDTH_STOPS`, `ITINERARY_DASHED_OPACITY`, `ITINERARY_ENDPOINT_ICONS`, `ITINERARY_LINE_DASHARRAY`, `ITINERARY_LINE_SOURCE_LAYER`, `ITINERARY_LINE_WIDTH_STOPS`, `ITINERARY_POINT_SOURCE_LAYER`, `ITINERARY_RESTRICTION_SOURCE_LAYER`, `itineraryLineLayout`, `LayerRank`, `layersPanelPress`, `layersPanelSections`, `MATRIX_LINE_COLOR`, `MATRIX_LINE_MAX_WIDTH`, `MATRIX_LINE_MIN_WIDTH`, `MATRIX_LINE_OPACITY`, `matrixLineWidth`, `matrixToGeoJson`, `omtCategoryToPoiEnum`, `overlayInstant`, `paintZoomRange`, `PLACE_POINT_COLOR`, `placesToGeoJson`, `POI_RESULT_POINT_COLOR`, `POI_SOURCE_LAYER_NAMES`, `poiCategoryStyles`, `poiPanelNoteZoom`, `poiPanelRows`, `POIS_OVERLAY_SLUG`, `poiSourceLayers`, `poisToGeoJson`, `rankForTileLayer`, `readoutRows`, `RESULT_POINT_RADIUS`, `RESULT_POINT_STROKE_COLOR`, `RESULT_POINT_STROKE_WIDTH`, `roadAccessIconLayerIdOf`, `STREETVIEW_MIN_ZOOM`, `SUGGESTION_ALTERNATIVE_COLOR`, `SUGGESTION_ALTERNATIVE_DASHARRAY`, `SUGGESTION_ALTERNATIVE_OPACITY`, `SUGGESTION_CHOSEN_COLOR`, `suggestionsToGeoJson`, `tileSourceLayerRanks`, `TIME_WINDOW_FUTURE_HOURS`, `TIME_WINDOW_PAST_HOURS`, `timeSliderReadout`, `timeSliderRelease`, `timeSliderTicks`, `timeSliderWindow`, `timestampedSources`, `ZONE_DEFAULT_COLOR`, `ZONE_FILL_SOURCE_LAYER`, `zoneLevelColors`, `zoomIntoRange` | `HoveredItinerary`, `LayersPanelCategory`, `LayersPanelChoice`, `LayersPanelInput`, `LayersPanelPress`, `LayersPanelRow`, `LayersPanelSection`, `OverlayKind`, `PaintedLayers`, `PoiCategoryStyle`, `PoiPanelRow`, `PoiPanelRows`, `PoiPanelRowsInput`, `ReadoutCategoryLabel`, `ReadoutInput`, `ReadoutMeasure`, `ReadoutReading`, `ReadoutRow`, `TimeSliderReadout`, `TimeSliderTick`, `TimeSliderWindow`, `TimestampedSource` |
 
 #### `@mountaya/elements/map-client`
 
@@ -1347,32 +1424,34 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `NavigationEngine` | `NavigationEngineOptions`, `NavigationRouteSource`, `NavigationSnapshot` |
-| rules | `followedRouteOf`, `NAVIGATION_INSTRUCTION_KEYS`, `NAVIGATION_STATUSES`, `navigationProgressAt`, `readDirectionsSteps`, `readItineraryDirectionsSteps`, `stepInstruction` | `FollowedRoute`, `LngLat`, `ManeuverType`, `NavigationInstruction`, `NavigationInstructionKey`, `NavigationProgress`, `NavigationRemainder`, `NavigationRoute`, `NavigationStatus`, `NavigationStep`, `NavigationStepsReading` |
+| rules | `followedRouteOf`, `NAVIGATION_INSTRUCTION_KEYS`, `NAVIGATION_STATUSES`, `navigationProgressAt`, `readDirectionsSteps`, `readItineraryDirectionsSteps`, `readItineraryRoute`, `stepInstruction` | `FollowedRoute`, `LngLat`, `ManeuverType`, `NavigationInstruction`, `NavigationInstructionKey`, `NavigationProgress`, `NavigationRemainder`, `NavigationRoute`, `NavigationStatus`, `NavigationStep`, `NavigationStepsReading` |
 
 #### `@mountaya/elements/profile`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `activePointAt`, `amenityName`, `ASCENT_RAMP_STOPS`, `aspectCardinal`, `bandValueAt`, `buildElevationPoints`, `buildElevationSeries`, `buildInfoBands`, `buildSlices`, `carriesElevation`, `chainGeometry`, `clampRange`, `classAt`, `classifySteepness`, `clearIntlCache`, `CLIMB_CATEGORIES`, `climbAt`, `climbCategoryFor`, `committedPaceOf`, `cullCrowdedLabels`, `cumulativeElevation`, `curveSpans`, `curveStops`, `dateTimeFormat`, `defaultUnits`, `DESCENT_RAMP_STOPS`, `detectClimbs`, `displayNames`, `displayToKilometersPerHour`, `distanceForSlice`, `distanceTicks`, `distanceToFraction`, `distanceUnitFor`, `dividesRoute`, `downsampleElevation`, `durationForSpeed`, `ELEVATION_NOISE_THRESHOLD_METERS`, `elevationAt`, `elevationUnitFor`, `EMBED_FIT_BASE_MARGIN`, `EMBED_PROFILE_ANALYSIS_HEIGHT`, `EMBED_PROFILE_ANCHOR_INSET`, `EMBED_PROFILE_CHARACTERISTICS_HEIGHT`, `EMBED_PROFILE_PANEL_CHROME`, `EMBED_PROFILE_SECTION_GAP`, `embedFitPadding`, `estimateProfileHeight`, `formatAltitudeRange`, `formatDistance`, `formatDuration`, `formatElevation`, `formatHumidity`, `formatNavDistance`, `formatNumber`, `formatPaceClock`, `formatProportion`, `formatSlope`, `formatSnowDepth`, `formatSnowfall`, `formatSpeed`, `formatTemperature`, `GRADE_WINDOW_METERS`, `gradeAt`, `haversineMeters`, `HIT_SLICES`, `isWebAddress`, `itinerarySegmentRows`, `itineraryWaypointRows`, `kilometersPerHourToDisplay`, `lineBetween`, `MARKER_BELONGING_METERS`, `MARKER_PROXIMITY_METERS`, `MAX_PROFILE_POINTS`, `MIN_RANGE_SPAN_METERS`, `nearestPointIndexAt`, `nearestRoutePointIndexAt`, `numberFormat`, `paceClockNumberToMinutes`, `paceMinutesToClockNumber`, `parseAscentToMeters`, `parseDistanceToMeters`, `parsePaceClock`, `parseSpeedToKmh`, `placeOnCurve`, `PROFILE_BASELINE`, `PROFILE_BOTTOM_INSET`, `PROFILE_CHART_HEIGHT`, `PROFILE_LABEL_COLUMN`, `PROFILE_PANEL_MIN_GAP`, `PROFILE_PLOT_RIGHT_INSET`, `PROFILE_TOP_INSET`, `PROFILE_VIEWBOX`, `profileAreaPath`, `profileCharacteristics`, `profileDomain`, `profileLength`, `profileLines`, `profilePolyline`, `profileSpans`, `profileTotals`, `profileX`, `profileY`, `projectMarkers`, `projectWaypoints`, `rangeTotals`, `relativeTimeFormat`, `resolveCharacteristics`, `resolveProfileVisibility`, `resolveSpeedKmh`, `resolveWaypoints`, `SLICE_WIDTH`, `SLOPE_COLOR_STOPS`, `slopeColors`, `slopeRampColor`, `speedUnitFor`, `splitDuration`, `STEEPNESS_OVERLAY_SLUG`, `STEEPNESS_THRESHOLDS`, `surfaceColors`, `trailDifficultyRank`, `WAYPOINT_PROXIMITY_METERS`, `waypointContactRows`, `waypointDeclaresNothing`, `waypointHeadline`, `waypointMediaLinkIsLink`, `waypointMediaLinks`, `waypointMediaPhotos`, `waypointPropertyIsLink`, `waypointPropertyValue`, `waypointSummary`, `waypointTimingRows`, `wayTypeColors` | `AspectCardinal`, `AxisLabelBox`, `ClimbCategory`, `ClimbSpan`, `CumulativeElevation`, `CurveColor`, `CurveStop`, `DistanceTick`, `DurationForSpeedInput`, `ElevationDomain`, `ElevationPoint`, `ElevationSeries`, `EmbedProfileSections`, `FitBoundsPadding`, `HitSlice`, `IndexedInfo`, `InfoBand`, `ItineraryCharacteristics`, `ItinerarySegmentInput`, `ItinerarySegmentRow`, `ItinerarySegmentRowMetrics`, `ItinerarySegmentRowOverride`, `ItineraryWaypointRow`, `ItineraryWaypointRowMetrics`, `MarkerToProject`, `MeasurementFormatOptions`, `PlacedCutoff`, `PlacedDivider`, `PlacedWaypoint`, `PlacedWaypointMark`, `PlaceOnCurveInput`, `PlaceOnCurveValue`, `ProfileCharacteristics`, `ProfileClass`, `ProfileInput`, `ProfileRange`, `ProfileSpan`, `ProfileTotals`, `ProfileVisibility`, `ProfileVisibilityInput`, `ProjectedMarker`, `ResolvedCharacteristics`, `RouteProfilePoint`, `SlopeColorStop`, `SlopeRampStop`, `SteepnessClass`, `UnitFormatOptions`, `Waypoint`, `WaypointAt`, `WaypointCardRow`, `WaypointCardStringsLike`, `WaypointContactDetail`, `WaypointContactRow`, `WaypointDetails`, `WaypointLinkDetail`, `WaypointMediaDetail`, `WaypointMediaLink`, `WaypointOn`, `WaypointPhotoDetail`, `WaypointProjection`, `WaypointPropertyDetail`, `WaypointPropertyFormatDetail`, `WaypointTimingDetail` |
+| rules | `activePointAt`, `amenityFilter`, `amenityName`, `amenityStacks`, `anchoredDomain`, `ASCENT_RAMP_STOPS`, `badgeFallback`, `bandValueAt`, `buildElevationPoints`, `buildElevationSeries`, `buildInfoBands`, `buildSlices`, `carriesElevation`, `chainGeometry`, `clampRange`, `classAt`, `classifySteepness`, `clearIntlCache`, `CLIMB_CATEGORIES`, `climbAt`, `climbCategoryFor`, `committedPaceOf`, `cullCrowdedLabels`, `cumulativeElevation`, `CURSOR_MARKER_GLYPH`, `cursorMarkerIds`, `curveSpans`, `curveStops`, `dateTimeFormat`, `DEFAULT_AMENITY_STACK_MAX`, `DEFAULT_READOUT_STATS`, `DEFAULT_SECTION_CHIP_STATS`, `DEFAULT_SEGMENT_TABLE_COLUMNS`, `DEFAULT_STAT_STRIP_STATS`, `DEFAULT_WAYPOINT_TABLE_COLUMNS`, `defaultUnits`, `DESCENT_RAMP_STOPS`, `detectClimbs`, `displayNames`, `displayToKilometersPerHour`, `distanceForSlice`, `distanceTicks`, `distanceToFraction`, `distanceUnitFor`, `dividesRoute`, `domainTicks`, `downsampleElevation`, `durationForSpeed`, `ELEVATION_NOISE_THRESHOLD_METERS`, `elevationAt`, `elevationUnitFor`, `EMBED_FIT_BASE_MARGIN`, `EMBED_PROFILE_ANALYSIS_HEIGHT`, `EMBED_PROFILE_ANCHOR_INSET`, `EMBED_PROFILE_CHARACTERISTICS_HEIGHT`, `EMBED_PROFILE_PANEL_CHROME`, `EMBED_PROFILE_SECTION_GAP`, `embedFitPadding`, `estimateProfileHeight`, `formatAltitudeRange`, `formatDistance`, `formatDuration`, `formatElevation`, `formatHumidity`, `formatNavDistance`, `formatNumber`, `formatPaceClock`, `formatProportion`, `formatSlope`, `formatSnowDepth`, `formatSnowfall`, `formatSpeed`, `formattedInstant`, `formatTemperature`, `GRADE_WINDOW_METERS`, `gradeAt`, `haversineMeters`, `hideCursorMarker`, `HIT_SLICES`, `isSegmentRowLit`, `isWebAddress`, `itinerarySegmentRows`, `itineraryWaypointRows`, `kilometersPerHourToDisplay`, `lineBetween`, `litSegmentId`, `MARKER_BELONGING_METERS`, `MARKER_PROXIMITY_METERS`, `MAX_PROFILE_POINTS`, `MIN_RANGE_SPAN_METERS`, `nearestPointIndexAt`, `nearestRoutePointIndexAt`, `numberFormat`, `paceClockNumberToMinutes`, `paceMinutesToClockNumber`, `parseAscentToMeters`, `parseDistanceToMeters`, `parsePaceClock`, `parseSpeedToKmh`, `placeOnCurve`, `placeSpans`, `PROFILE_BASELINE`, `PROFILE_BOTTOM_INSET`, `PROFILE_CHART_HEIGHT`, `PROFILE_LABEL_COLUMN`, `PROFILE_PANEL_MIN_GAP`, `PROFILE_PLOT_RIGHT_INSET`, `PROFILE_TOP_INSET`, `PROFILE_VIEWBOX`, `profileAreaPath`, `profileCharacteristics`, `profileDomain`, `profileLength`, `profileLines`, `profilePolyline`, `profileReadout`, `profileSpans`, `profileTotals`, `profileX`, `profileY`, `projectMarkers`, `projectWaypoints`, `rangeTotals`, `relativeTimeFormat`, `resolveCharacteristics`, `resolveProfileVisibility`, `resolveSpeedKmh`, `resolveWaypoints`, `rowAt`, `rowStandsFor`, `sectionChipCells`, `sectionGrade`, `segmentRowCell`, `segmentRowCursor`, `showCursorMarker`, `SLICE_WIDTH`, `SLOPE_COLOR_STOPS`, `slopeColors`, `slopeRampColor`, `speedUnitFor`, `splitDuration`, `statStripCells`, `STEEPNESS_OVERLAY_SLUG`, `STEEPNESS_THRESHOLDS`, `surfaceColors`, `toggleAmenity`, `trailDifficultyRank`, `WAYPOINT_PROXIMITY_METERS`, `waypointCard`, `waypointContactRows`, `waypointDeclaresNothing`, `waypointHeadline`, `waypointMediaLinkIsLink`, `waypointMediaLinks`, `waypointMediaPhotos`, `waypointPropertyIsLink`, `waypointPropertyValue`, `waypointRowCell`, `waypointRowCursor`, `waypointSummary`, `waypointTimingRows`, `wayTypeColors`, `writeLegEmphasis` | `AmenityFilter`, `AmenityStack`, `AxisLabelBox`, `BadgeSurface`, `ClimbCategory`, `ClimbSpan`, `CumulativeElevation`, `CursorMarkerMap`, `CursorMarkerPin`, `CursorMarkerPoint`, `CurveColor`, `CurveStop`, `DistanceTick`, `DurationForSpeedInput`, `ElevationDomain`, `ElevationPoint`, `ElevationSeries`, `EmbedProfileSections`, `FitBoundsPadding`, `HitSlice`, `IndexedInfo`, `InfoBand`, `ItineraryCharacteristics`, `ItinerarySegmentInput`, `ItinerarySegmentRow`, `ItinerarySegmentRowMetrics`, `ItinerarySegmentRowOverride`, `ItineraryWaypointRow`, `ItineraryWaypointRowMetrics`, `LegEmphasisMap`, `MarkerToProject`, `MeasurementFormatOptions`, `PlacedCutoff`, `PlacedDivider`, `PlacedSpan`, `PlacedWaypoint`, `PlacedWaypointMark`, `PlaceOnCurveInput`, `PlaceOnCurveValue`, `ProfileAnchor`, `ProfileCharacteristics`, `ProfileClass`, `ProfileInput`, `ProfileRange`, `ProfileReadout`, `ProfileReadoutOptions`, `ProfileSpan`, `ProfileTotals`, `ProfileVisibility`, `ProfileVisibilityInput`, `ProjectedMarker`, `ReadoutCell`, `ReadoutStat`, `ResolvedCharacteristics`, `RouteProfilePoint`, `SectionChipCell`, `SectionChipStat`, `SegmentRowCell`, `SegmentTableColumn`, `SlopeColorStop`, `SlopeRampStop`, `StatStripCell`, `StatStripCursor`, `StatStripStat`, `SteepnessClass`, `TableCursor`, `UnitFormatOptions`, `Waypoint`, `WaypointAt`, `WaypointCardFacts`, `WaypointCardField`, `WaypointCardRow`, `WaypointCardService`, `WaypointCardStringsLike`, `WaypointContactDetail`, `WaypointContactRow`, `WaypointDetails`, `WaypointLinkDetail`, `WaypointMediaDetail`, `WaypointMediaLink`, `WaypointOn`, `WaypointPhotoDetail`, `WaypointProjection`, `WaypointPropertyDetail`, `WaypointPropertyFormatDetail`, `WaypointRowCell`, `WaypointRowCellOptions`, `WaypointTableColumn`, `WaypointTimingDetail` |
 
 #### `@mountaya/elements/seams`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `browserGeolocation`, `inertGeolocation`, `SEGMENT_ROUTE_REFUSED` | `GeolocationFix`, `GeolocationFixOptions`, `GeolocationPermission`, `GeolocationSeam`, `SegmentAnalyzeFn`, `SegmentRoute`, `SegmentRouteAnalysis`, `SegmentRouteAnalysisEntry`, `SegmentRouteElevation`, `SegmentRouteFn`, `SegmentRouteOptions`, `SegmentRouteResult` |
+| engines | `GeolocateControlEngine` | `GeolocateControlEngineOptions`, `GeolocateControlSnapshot`, `GeolocateControlTarget` |
+| rules | `browserGeolocation`, `inertGeolocation`, `manualClock`, `repeatEvery`, `SEGMENT_ROUTE_REFUSED`, `systemClock` | `Clock`, `GeolocationFix`, `GeolocationFixOptions`, `GeolocationPermission`, `GeolocationSeam`, `SegmentAnalyzeFn`, `SegmentRoute`, `SegmentRouteAnalysis`, `SegmentRouteAnalysisEntry`, `SegmentRouteElevation`, `SegmentRouteFn`, `SegmentRouteOptions`, `SegmentRouteResult` |
 
 #### `@mountaya/elements/search`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `SEARCH_DEBOUNCE_MS`, `SEARCH_TARGETS`, `SEARCH_VIEWPORT_REFRESH_MS`, `SearchEngine` | `SearchConfig`, `SearchEngineOptions`, `SearchFetch`, `SearchUnsubscribe`, `SearchViewport` |
-| rules | `collectionRow`, `createSearchViewport`, `describePlace`, `describePoi`, `describeWay`, `describeZone`, `everySectionEmpty`, `firstActiveSection`, `highlightRanges`, `itineraryRow`, `placeRow`, `placeTitle`, `poiRow`, `poiTitle`, `SEARCH_FILTERS`, `SEARCH_LIMIT_MAX`, `searchFilterTargets`, `SECTION_ORDER`, `sectionHasRows`, `sectionsForFilter`, `splitByRanges`, `wayRow`, `wayTitle`, `zoneRow` | `BoundingBox`, `CollectionRow`, `DataZoneLevel`, `HighlightPart`, `ItineraryRow`, `MapViewport`, `MatchedRange`, `PlaceRow`, `PoiRow`, `SearchCameraSource`, `SearchFilter`, `SearchLabel`, `SearchLabelResolver`, `SearchRow`, `SearchRowPayload`, `SearchRowPayloadCollection`, `SearchRowPayloadItinerary`, `SearchRowPayloadPlace`, `SearchRowPayloadPoi`, `SearchRowPayloadWay`, `SearchRowPayloadZone`, `SearchRowSecondary`, `SearchSection`, `SearchSectionState`, `SearchSnapshot`, `SearchTargetName`, `SearchWording`, `UnitFormatOptions`, `WayRow`, `ZoneRow` |
+| rules | `collectionRow`, `createSearchViewport`, `describePlace`, `describePoi`, `describeWay`, `describeZone`, `everySectionEmpty`, `firstActiveSection`, `highlightRanges`, `itineraryRow`, `pickTarget`, `placeRow`, `placeTitle`, `poiRow`, `poiTitle`, `SEARCH_FILTERS`, `SEARCH_LIMIT_MAX`, `searchFilterTargets`, `searchListState`, `SECTION_ORDER`, `sectionHasRows`, `sectionsForFilter`, `shownSearchSnapshot`, `splitByRanges`, `unansweredSearchSnapshot`, `wayRow`, `wayTitle`, `zoneRow` | `BoundingBox`, `CollectionRow`, `DataZoneLevel`, `FailedSearchSection`, `HighlightPart`, `ItineraryRow`, `MapViewport`, `MatchedRange`, `PlaceRow`, `PoiRow`, `SearchCameraSource`, `SearchFilter`, `SearchHighlight`, `SearchLabel`, `SearchLabelResolver`, `SearchListState`, `SearchListStatus`, `SearchOwed`, `SearchPick`, `SearchPickCamera`, `SearchRow`, `SearchRowPayload`, `SearchRowPayloadCollection`, `SearchRowPayloadItinerary`, `SearchRowPayloadPlace`, `SearchRowPayloadPoi`, `SearchRowPayloadWay`, `SearchRowPayloadZone`, `SearchRowSecondary`, `SearchSection`, `SearchSectionState`, `SearchSnapshot`, `SearchTargetName`, `SearchWording`, `UnitFormatOptions`, `WayRow`, `ZoneRow` |
 
 #### `@mountaya/elements/style`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `applyLanguageToStyle`, `applySpecification`, `assignDistinctColors`, `BASEMAP_ATTRIBUTION`, `clampMapLanguage`, `DEFAULT_SEGMENT_COLOR`, `defaultMapPaint`, `itineraryCasingSpec`, `itineraryDashedLineSpec`, `itineraryLineSpec`, `languageEndonym`, `LIVELY_PALETTE`, `MAP_LANGUAGES`, `pickLivelyColor`, `removeSpecification`, `resolveMapPaint`, `roadAccessColors`, `roadAccessGlyph`, `segmentColorAt`, `tileLayerSpec`, `tileSourceSpec`, `zoomInterpolatedWidth` | `ApplySpecificationOptions`, `ItineraryLineOptions`, `LanguageStyleTarget`, `MapLanguage`, `MapPaint`, `MapPaintOverrides`, `StyleTarget`, `TileSpecification` |
+| engines | `OrganizationReadEngine` | none |
+| rules | `applyLanguageToStyle`, `applySpecification`, `assignDistinctColors`, `BASEMAP_ATTRIBUTION`, `clampMapLanguage`, `DEFAULT_SEGMENT_COLOR`, `defaultMapPaint`, `itineraryCasingSpec`, `itineraryDashedLineSpec`, `itineraryLineSpec`, `languageEndonym`, `LIVELY_PALETTE`, `MAP_LANGUAGES`, `organizationWatermark`, `panelLayout`, `pickLivelyColor`, `removeSpecification`, `resolveMapPaint`, `roadAccessColors`, `roadAccessGlyph`, `segmentColorAt`, `tileLayerSpec`, `tileSourceSpec`, `zoomInterpolatedWidth` | `ApplySpecificationOptions`, `ItineraryLineOptions`, `LanguageStyleTarget`, `MapLanguage`, `MapPaint`, `MapPaintOverrides`, `OrganizationReadState`, `PanelFrame`, `PanelLayout`, `StyleTarget`, `TileSpecification`, `WatermarkPage`, `WatermarkPlacement` |
 
 #### `@mountaya/elements/testing`
 
@@ -1390,7 +1469,7 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 
 | Declared under | Values | Types |
 | --- | --- | --- |
-| rules | `convertDataSize`, `convertDuration`, `convertLength`, `convertProportion`, `convertSlope`, `convertSpeed`, `convertTemperature`, `DEGREES_PER_TURN`, `DEGREES_TO_RADIANS`, `isPaceUnit`, `METERS_PER_KILOMETER`, `MILLISECONDS_PER_SECOND`, `MINUTES_PER_HOUR`, `RADIANS_TO_DEGREES`, `SECONDS_PER_HOUR`, `SECONDS_PER_MINUTE`, `UNIT_LENGTHS`, `UNIT_PACES`, `UNIT_SLOPES`, `UNIT_TEMPERATURES` | `DataSizeUnit`, `DurationUnit`, `LengthUnit`, `ProportionUnit`, `SlopeUnit`, `SpeedUnit`, `UnitLength`, `UnitPace`, `UnitSlope`, `UnitTemperature` |
+| rules | `convertDataSize`, `convertDuration`, `convertLength`, `convertProportion`, `convertSlope`, `convertSpeed`, `convertTemperature`, `DEGREES_PER_TURN`, `DEGREES_TO_RADIANS`, `isPaceUnit`, `METERS_PER_KILOMETER`, `MILLISECONDS_PER_SECOND`, `MINUTES_PER_HOUR`, `preferenceChoices`, `preferencePress`, `RADIANS_TO_DEGREES`, `SECONDS_PER_HOUR`, `SECONDS_PER_MINUTE`, `UNIT_LENGTHS`, `UNIT_PACES`, `UNIT_SLOPES`, `UNIT_TEMPERATURES` | `DataSizeUnit`, `DurationUnit`, `LengthUnit`, `PreferenceChoice`, `PreferenceField`, `PreferenceOption`, `PreferencePress`, `ProportionUnit`, `SlopeUnit`, `SpeedUnit`, `UnitLength`, `UnitPace`, `UnitSlope`, `UnitTemperature` |
 
 #### `@mountaya/elements/video`
 
@@ -1410,7 +1489,7 @@ The root also publishes every export of `@mountaya/elements/data`, `@mountaya/el
 ## Contributing
 
 Published from
-[`mountayaapp/sdk-typescript`](https://entire.com/et/mountaya/sdk-typescript).
+[`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript).
 `src/icons/rules/lucideMarkers.gen.ts`, `src/icons/rules/lucideUi.gen.ts` and the exports table
 above are generated: run
 `npm run generate:glyphs` and `npm run generate:readme` rather than editing them. Both are

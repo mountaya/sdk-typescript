@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { ResourceRef } from "@mountaya/client";
@@ -117,23 +117,23 @@ const activityCatalog: readonly CategoryActivities[] = [
 
 /**
  * CapturedProfileProps are the props the panel handed the (mocked) StudioItineraryProfile on
- * the latest render, so a test can read the threaded activitySlug/itineraryId/
- * segmentCount and drive the onHover callback directly. The recharts hover chain
- * is replaced by this seam.
+ * the latest render, so a test can read the threaded activitySlug/itineraryId, the chain it
+ * plots under the chooser's pick, and drive the onHover callback directly. The recharts hover
+ * chain is replaced by this seam.
  */
 interface CapturedProfileProps {
   activitySlug: string | null;
   itineraryId: string | null;
   onHover: (point: ElevationPoint | null) => void;
   onWaypointSelect: (waypointId: string) => void;
-  published: boolean;
-  segmentCount: number;
+  segments: readonly { readonly id: string }[];
+  selectedSegmentId: string | null;
 }
 
 let capturedProps: CapturedProfileProps | null = null;
 
 // Mock StudioItineraryProfile to a capturing stub: the panel→profile prop contract (the
-// resolved activity, the persisted id, the segment count, and the hover callback)
+// resolved activity, the persisted id, the plotted chain, and the hover callback)
 // is exactly what these tests assert, so the real chart is swapped for a probe
 // that records the props and renders nothing.
 vi.mock("./StudioItineraryProfile.js", () => ({
@@ -210,25 +210,42 @@ const samplePoint: ElevationPoint = {
   lngLat: [6.1, 45.1],
 };
 
-test("the panel threads the resolved activity, the persisted id, and the segment count to the profile", async () => {
+test("the panel threads the resolved activity and the persisted id to the profile", async () => {
   await renderPanel();
 
   expect(capturedProps).not.toBeNull();
   expect(capturedProps?.activitySlug).toBe("hiking-and-trail");
   expect(capturedProps?.itineraryId).toBe(loadedItinerary.id);
-  expect(capturedProps?.segmentCount).toBe(loadedItinerary.segments.length);
 });
 
-test("the panel answers the profile's menu about the publication, which the profile cannot", async () => {
-  // The render-model source the profile is built from is the narrow subset shared with import
-  // previews and carries no status, so this fact has to come off the ACTIVE itinerary in the
-  // store, exactly as the owning org beside it does. Without it the shared actions menu would
-  // drop Unpublish on this surface alone.
-  await renderPanel();
-  expect(capturedProps?.published).toBe(false);
-
+test("the panel hands the profile nothing a menu would read: it mounts no itinerary menu", async () => {
+  // The owner, the author, the publication and the segment count were what the profile's own
+  // menu asked about. The itinerary's one menu stands in its editor's header, so none of them
+  // travels to the profile, a published itinerary's included.
   await renderPanel({ ...itineraryFixture, status: "published" });
-  expect(capturedProps?.published).toBe(true);
+
+  for (const menuFact of ["createdById", "organizationId", "published", "segmentCount"]) {
+    expect(capturedProps ?? {}, menuFact).not.toHaveProperty(menuFact);
+  }
+});
+
+test("a segment the map's pointer rests on narrows nothing: the profile plots every segment", async () => {
+  // A click on a closed itinerary's line opens it with nothing selected, and the pointer that
+  // made the click still rests on that line: the map reports it as hovered, which lights the
+  // segment's row and nothing more. The chooser reads the selection alone, so it stays on all
+  // the segments, as it does for an itinerary opened from the list.
+  await renderPanel();
+  const chain = capturedProps?.segments.map((segment) => segment.id);
+  const first = itineraryFixture.segments[0]?.id ?? "";
+
+  act(() => {
+    ctxHandle.current?.ui.getState().setHoveredEntity({ id: first, kind: "segment" });
+  });
+
+  expect(capturedProps?.selectedSegmentId).toBeNull();
+  expect(capturedProps?.segments.map((segment) => segment.id)).toEqual(chain);
+  expect(chain?.length).toBe(itineraryFixture.segments.length);
+  expect(itineraryFixture.segments.length).toBeGreaterThan(1);
 });
 
 vi.mock("../../headless/providers/studio.js", async (importOriginal) => ({

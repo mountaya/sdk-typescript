@@ -13,6 +13,7 @@ import { failureAlertFor } from "@mountaya/studio/strings";
 import { usePluginSlot } from "../../headless/hooks/usePluginSlot.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useStudioUserId } from "../../headless/hooks/useStudioUserId.js";
+import { useStudioVerbHeld } from "../../headless/hooks/useStudioVerbHeld.js";
 import {
   useStudioOrganizations,
   useStudioOrganizationsStated,
@@ -172,7 +173,12 @@ export const ZoneActionsMenu = ({
     );
   // A reshape is an edit, so a reader without the grant is not offered it at all: the scope's
   // reason below explains a refusal of the scope, not of the reader's role.
-  const offersReshape = sourced && mayWrite;
+  // A verb the host took out of its studio (stated as `undefined` in its handlers) is one the
+  // studio does not have, so its item is left out too.
+  const reshapeHeld = useStudioVerbHeld("studio.zone.editBegin");
+  const offersReshape = sourced && mayWrite && reshapeHeld;
+  const unpublishHeld = useStudioVerbHeld("studio.zone.unpublish");
+  const deleteHeld = useStudioVerbHeld("studio.zone.delete");
 
   // A menu closes on the click and holds no message, so a refusal lands on the map alert. The
   // alert is the reason alone: the reader has just chosen the action, and the rule decides what
@@ -208,7 +214,8 @@ export const ZoneActionsMenu = ({
 
   // A reader without the write grant is offered no verb of the menu's own, so with no plugin
   // item either there is nothing to open.
-  if (!mayWrite && pluginItems.length === 0) {
+  const endings = mayWrite && ((published && unpublishHeld) || deleteHeld);
+  if (!offersReshape && !endings && pluginItems.length === 0) {
     return null;
   }
 
@@ -243,7 +250,7 @@ export const ZoneActionsMenu = ({
           <PluginMenuItems items={pluginItems} />
           {/* The endings write, so a reader without the write grant is offered neither, and
               the divider above them goes with them. */}
-          {mayWrite ? (
+          {endings ? (
             <>
               {/* The destructive verb is set off below a divider as the last item, the same
                   posture every other contextual menu takes. A hand-drawn zone with no plugin
@@ -252,7 +259,7 @@ export const ZoneActionsMenu = ({
               {offersReshape || pluginItems.length > 0 ? <Menu.Divider /> : null}
               {/* Withdrawal stands in a band of its own above Delete, and below a divider only
                   when a band precedes it. */}
-              {published ? (
+              {published && unpublishHeld ? (
                 <>
                   <Menu.Item
                     fz="xs"
@@ -261,17 +268,19 @@ export const ZoneActionsMenu = ({
                   >
                     {words.publish.zone.unpublish}
                   </Menu.Item>
-                  <Menu.Divider />
+                  {deleteHeld ? <Menu.Divider /> : null}
                 </>
               ) : null}
-              <Menu.Item
-                color="red"
-                fz="xs"
-                leftSection={<DeleteIcon size={iconSizes.sm} />}
-                onClick={onDelete}
-              >
-                {words.zoneForm.menuDelete}
-              </Menu.Item>
+              {deleteHeld ? (
+                <Menu.Item
+                  color="red"
+                  fz="xs"
+                  leftSection={<DeleteIcon size={iconSizes.sm} />}
+                  onClick={onDelete}
+                >
+                  {words.zoneForm.menuDelete}
+                </Menu.Item>
+              ) : null}
             </>
           ) : null}
         </Menu.Dropdown>

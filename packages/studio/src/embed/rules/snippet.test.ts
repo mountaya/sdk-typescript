@@ -754,7 +754,8 @@ test.each<[string, unknown]>([
 );
 
 test("the session script posts a session that states no user at all", async () => {
-  // An endpoint that answers only the token and its expiry names nobody: the embed is handed it.
+  // An endpoint that answers only the token and its expiry answers a token minted without
+  // `user_id`: the embed is handed it.
   const page = runOnPage(buildEmbedSessionScript({ appOrigin: "https://app.example.com" }), () =>
     Promise.resolve({
       json: () => Promise.resolve({ expires_at: "2026-10-27T12:05:00Z", token: TOKEN }),

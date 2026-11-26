@@ -334,7 +334,7 @@ const ExportModalController = ({ target }: { target: ExportTarget }) => {
   } = usePublishedItinerary(target.itineraryId);
 
   // A target carrying a segment id opens the dialog scoped to that one segment (the
-  // segment row's "Download segment"), so the chooser is hidden and the scope is fixed to
+  // segment row's "Download"), so the chooser is hidden and the scope is fixed to
   // it. A null segment id opens at the itinerary level, where the chooser lets the user
   // pick, but only when there is a real choice, so a single-segment itinerary shows none
   // and exports whole.

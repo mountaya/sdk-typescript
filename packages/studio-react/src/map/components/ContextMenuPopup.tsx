@@ -17,18 +17,18 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useState } from "react";
 
 import type { ContextMenuZone, MapClient, PoiInfo } from "@mountaya/elements/editor";
-import { formatLngLat, metersToRoute, routeLines } from "@mountaya/elements/geo";
+import { aspectCardinal, formatLngLat, metersToRoute, routeLines } from "@mountaya/elements/geo";
 import { localizedName } from "@mountaya/elements/i18n";
 import type { UiGlyph } from "@mountaya/elements/icons";
 import {
   findOverlay,
   omtCategoryToPoiEnum,
   poiCategoryStyles,
+  STREETVIEW_MIN_ZOOM,
   ZONE_DEFAULT_COLOR,
   zoneLevelColors,
 } from "@mountaya/elements/layers";
 import {
-  aspectCardinal,
   formatElevation,
   formatSlope,
   slopeRampColor,
@@ -39,6 +39,7 @@ import {
   checkStreetViewCoverage,
   useMountayaLanguage,
   useMountayaLayersManifest,
+  useZoomAtLeast,
 } from "@mountaya/elements-react";
 import {
   type ContextMenuReadoutRow,
@@ -61,9 +62,7 @@ import { useStudioEntitlement } from "../../headless/hooks/useStudioEntitlement.
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";
 import { useUiStore, useUiStoreApi } from "../../headless/hooks/useUiStore.js";
 import { useUiStoreShallow } from "../../headless/hooks/useUiStoreShallow.js";
-import { useStudioWritableOrganizations } from "../../headless/providers/organizations.js";
 import {
-  useCapability,
   useStudioClock,
   useStudioFormatters,
   useStudioLinks,
@@ -74,6 +73,8 @@ import { Stat } from "../../itinerary/components/ProfileStat.js";
 import { useOpenItineraryEditable } from "../../itinerary/hooks/useOpenItineraryEditable.js";
 import { PluginContextMenuActions } from "../../plugins/components/PluginContextMenuActions.js";
 import { iconSizes } from "../../rules/sizing.js";
+import { useStudioReachabilityStart } from "../../zone/hooks/useStudioReachabilityStart.js";
+import { useStudioZonesBrowsed } from "../../zone/hooks/useStudioZonesBrowsed.js";
 import { useStudioContextMenuWaypoint } from "../hooks/useStudioContextMenuWaypoint.js";
 import { PoiFallbackGlyph, resolvePoiGlyph } from "../rules/poiGlyphs.js";
 import { MAP_POPUP_Z_INDEX, MapAnchoredPopup } from "./MapAnchoredPopup.js";
@@ -380,6 +381,12 @@ interface ContextMenuPopupProps {
  * screen. The Street View action appears only when imagery covers the clicked spot: the popup
  * probes coverage on open (the same metadata check the pegman drop uses) and reveals the
  * button once it confirms, so the action never opens an empty panorama.
+ *
+ * What names a precise place waits for the zoom the pegman is aimed from
+ * (`STREETVIEW_MIN_ZOOM`): further out, the menu keeps the coordinate, an overlay's reading and
+ * a host's own items, and says to zoom in for the rest. While the reader browses a personal
+ * space that keeps no zone, it shows nothing of zones, neither the advisory nor the reachability
+ * action, whose refusal is told on the map alert.
  */
 export const ContextMenuPopup = ({
   googleMapsApiKey,
@@ -394,13 +401,20 @@ export const ContextMenuPopup = ({
   const clock = useStudioClock();
   const { dispatch } = useStudioDispatch();
   const uiStore = useUiStoreApi();
-  const canEdit = useCapability("editor");
   // The open itinerary takes a waypoint only where its scope takes the write as well.
   const itineraryEditable = useOpenItineraryEditable();
   const withInsights = useStudioEntitlement("context-menu-insights");
-  // Whether any scope the reader may write in takes a zone, which a reachability zone needs.
+  // Where a reachability zone may be started from, and whether the space browsed holds zones at
+  // all: a personal space that keeps none draws none, so the menu says nothing of them there.
   // Read here, ahead of the early return below, so the hook count is the same on every render.
-  const zoneTargets = useStudioWritableOrganizations("zone");
+  const reachability = useStudioReachabilityStart();
+  const zonesBrowsed = useStudioZonesBrowsed();
+  // Whether the map is close enough in for a right-click to name a precise place: the zoom the
+  // pegman is aimed from, by the one threshold both read, so the two come alive together. Below
+  // it the menu keeps what holds at any zoom (the coordinate, an overlay's reading) and says to
+  // zoom in for the rest. The menu closes on the camera's next move, so the zoom it opened at is
+  // the one it reads.
+  const zoomedIn = useZoomAtLeast(STREETVIEW_MIN_ZOOM);
   // Resolved once at the top so it runs on every render path: moving it past the
   // early `return null` below would break the Rules of Hooks (the hook count
   // would differ between a closed-slot render and an open-slot render).
@@ -483,8 +497,9 @@ export const ContextMenuPopup = ({
     // the action until that point's own probe confirms it.
     setStreetViewCovered(false);
 
-    // With no key there is nothing to ask Google, so the action stays withdrawn.
-    if (!withStreetviewControl || !lngLat || googleMapsApiKey === undefined) {
+    // With no key there is nothing to ask Google, so the action stays withdrawn, and from a map
+    // too far out to aim a panorama the action is not offered, so nothing is asked either.
+    if (!withStreetviewControl || !lngLat || googleMapsApiKey === undefined || !zoomedIn) {
       return;
     }
 
@@ -508,7 +523,7 @@ export const ContextMenuPopup = ({
     return () => {
       active = false;
     };
-  }, [embedded, googleMapsApiKey, lngLat, uiStore, withStreetviewControl]);
+  }, [embedded, googleMapsApiKey, lngLat, uiStore, withStreetviewControl, zoomedIn]);
 
   const close = useCallback(() => {
     void dispatch("studio.contextmenu.close", {});
@@ -524,7 +539,11 @@ export const ContextMenuPopup = ({
   }
 
   const [lng, lat] = lngLat;
-  const poi: PoiInfo | undefined = pois[0];
+  // A point of interest, the terrain's reading, a zone and every action at the point name a
+  // precise place, which a map too far out cannot point at: below the threshold the menu keeps
+  // the coordinate and an overlay's reading, which hold at any zoom, and the host's own items,
+  // whose needs it cannot know.
+  const poi: PoiInfo | undefined = zoomedIn ? pois[0] : undefined;
   // Two spellings of one pair, and the split is deliberate. The READOUT is for a person: latitude
   // first, each with its hemisphere, in the one coordinate spelling every studio surface uses, so
   // this card and the embed's default view never print one place two ways. The COPY value is
@@ -535,8 +554,11 @@ export const ContextMenuPopup = ({
   // The moment a time-aware overlay shows, by the rule its tiles are stamped by: the pinned
   // instant, or the start of the clock seam's minute with none pinned. Null under a clock that
   // reads no instant, and then no "as of" line is written.
-  const shownAt = overlayInstant(overlayTimestamp, clock.now());
-  const overlayRows = overlayFeatureRows(overlayFeatures, unitFormat, words);
+  const shownAt = overlayInstant(
+    overlayTimestamp === null ? null : new Date(overlayTimestamp),
+    clock.now(),
+  );
+  const overlayRows = zoomedIn ? overlayFeatureRows(overlayFeatures, unitFormat, words) : [];
 
   // The vector-overlay band block: a localized header (the overlay's glyph + name)
   // plus a humanized sentence reading its min/max band in the viewer's preferred
@@ -580,10 +602,12 @@ export const ContextMenuPopup = ({
 
   // The zone section's localized pieces: the level badge label falls back to the
   // raw tile level when the bundle does not name it, and the active window is null
-  // for an unbounded zone so the row is omitted.
-  const zoneColor = zone ? zoneLevelColor(zone.level) : null;
-  const zoneLevelLabel = zone ? zoneLevelName(words.zoneForm.levels, zone.level) : null;
-  const zoneWindow = zone ? zoneWindowLabel(zone, formatters, words) : null;
+  // for an unbounded zone so the row is omitted. A space that holds no zone draws none and
+  // reads none out, whatever a tile left under the cursor.
+  const shownZone = zoomedIn && zonesBrowsed ? zone : null;
+  const zoneColor = shownZone ? zoneLevelColor(shownZone.level) : null;
+  const zoneLevelLabel = shownZone ? zoneLevelName(words.zoneForm.levels, shownZone.level) : null;
+  const zoneWindow = shownZone ? zoneWindowLabel(shownZone, formatters, words) : null;
 
   // A POI under the cursor whose category maps to the waypoint vocabulary seeds an
   // "add POI to waypoints" action; otherwise the action drops a plain point. The
@@ -605,6 +629,7 @@ export const ContextMenuPopup = ({
   // truthful about what it can do. An itinerary whose organization's agreement does not include
   // Map Studio opens read-only, and is offered none either.
   const canAddWaypoint =
+    zoomedIn &&
     itineraryEditable &&
     !agentDriving &&
     activeItineraryId !== null &&
@@ -622,21 +647,21 @@ export const ContextMenuPopup = ({
   // the Stop control with it. The place link is held by `context-menu-insights` and is an
   // in-app affordance: it never shows on the public embed surface, and it opens a new tab
   // rather than covering this one, so it stays reachable through a run.
-  const showStreetView = withStreetviewControl && streetViewCovered && !agentDriving;
+  const showStreetView = zoomedIn && withStreetviewControl && streetViewCovered && !agentDriving;
   // The link's URL comes from the links seam, which may answer null: a white-labelled
   // deployment, an air-gapped one, or a market where the default provider is blocked all need
   // this row GONE rather than pointing somewhere its users cannot reach. A URL that opens
   // nothing is a worse affordance than one that was never offered, so the row is gated on the
   // answer rather than on the seam being present.
   const placeUrl = links.placeAt([lng, lat], poi?.name ?? undefined);
-  const showGoogleMaps = !embedded && withInsights && placeUrl !== null;
+  const showGoogleMaps = zoomedIn && !embedded && withInsights && placeUrl !== null;
   // Building a reachability zone needs the editor capability but no open itinerary: a
   // zone stands on its own, so an editor can start one from any point. A zone is kept in an
-  // organization whose agreement includes Map Studio, and the personal space holds none, so the
-  // entry point shows only while a scope the reader may write in takes a zone. Gated off
-  // agentDriving like the waypoint action, so a keypress cannot open it mid-run, and hidden
-  // rather than disabled while a run holds the workspace.
-  const canReachability = canEdit && !agentDriving && zoneTargets.available;
+  // organization whose agreement includes Map Studio, so the entry point shows only while a
+  // scope the reader may write in takes a zone, and never while the reader browses a personal
+  // space that keeps none. Gated off agentDriving like the waypoint action, so a keypress cannot
+  // open it mid-run, and hidden rather than disabled while a run holds the workspace.
+  const canReachability = zoomedIn && reachability.anywhere;
 
   const openStreetView = () => {
     void dispatch("studio.streetview.open", { lat, lng });
@@ -645,13 +670,12 @@ export const ContextMenuPopup = ({
 
   // Open the zone panel on a reachability create seeded at the clicked point,
   // through the bus, the one mutation surface. The panel is a sidenav surface, not
-  // a dialog, so the map the user is measuring from stays visible throughout.
+  // a dialog, so the map the user is measuring from stays visible throughout. The menu closes
+  // first: the editor may ask the reader about work they hold before it opens, and a refusal is
+  // told on the map alert rather than in a menu that is gone.
   const openReachability = () => {
-    void dispatch("studio.zone.createBegin", {
-      method: "reachability",
-      origin: [lng, lat],
-    });
     close();
+    void reachability.start([lng, lat]);
   };
 
   // One-tap create + save at the click via the one-shot create tool: a mappable POI
@@ -752,7 +776,9 @@ export const ContextMenuPopup = ({
         ) : null}
 
         <Group align="flex-end">
-          <Stat glyph="pin" label={words.contextmenu.coordinates} value={coordinates} />
+          {coordinates === null ? null : (
+            <Stat glyph="pin" label={words.contextmenu.coordinates} value={coordinates} />
+          )}
           <CopyButton value={copyableCoordinates}>
             {/*
               Renamed on destructure, because Mantine's render prop is also called `copy` and
@@ -785,7 +811,14 @@ export const ContextMenuPopup = ({
           </CopyButton>
         </Group>
 
-        {zone && zoneColor ? (
+        {/* Worded as the pegman's own zoomed-out tooltip is: the two come alive at one zoom. */}
+        {zoomedIn ? null : (
+          <Text c="dimmed" size="xs">
+            {words.contextmenu.zoomInForDetails}
+          </Text>
+        )}
+
+        {shownZone && zoneColor ? (
           <Paper p="xs" radius="sm" style={zoneInsetStyle} withBorder>
             <Stack gap="xxs">
               <Group justify="space-between">
@@ -800,12 +833,12 @@ export const ContextMenuPopup = ({
                   {zoneLevelLabel}
                 </Badge>
               </Group>
-              {zone.name ? (
+              {shownZone.name ? (
                 <Text fw={600} size="xs">
-                  {zone.name}
+                  {shownZone.name}
                 </Text>
               ) : null}
-              {zone.description ? <Text size="xs">{zone.description}</Text> : null}
+              {shownZone.description ? <Text size="xs">{shownZone.description}</Text> : null}
               {zoneWindow ? (
                 <Group>
                   <Glyph name="time-window" size={iconSizes.xs} style={dimmedTint} />

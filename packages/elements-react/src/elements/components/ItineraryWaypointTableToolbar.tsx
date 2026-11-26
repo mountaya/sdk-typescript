@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { amenityGlyph } from "@mountaya/elements/icons";
-import { amenityName } from "@mountaya/elements/profile";
+import { amenityName, toggleAmenity } from "@mountaya/elements/profile";
 
 import { useMountayaMarkerIcons } from "../../headless/providers/MountayaElementsProvider.js";
 import {
@@ -103,11 +103,7 @@ export const ItineraryWaypointTableToolbar = ({
                     aria-pressed={on}
                     className="mtya-table-chip"
                     disabled={disabled}
-                    onClick={() =>
-                      onSelect?.(
-                        on ? selected.filter((entry) => entry !== amenity) : [...selected, amenity],
-                      )
-                    }
+                    onClick={() => onSelect?.(toggleAmenity(selected, amenity))}
                     type="button"
                   >
                     <Glyph aria-hidden icons={icons} name={amenityGlyph(amenity)} size={12} />

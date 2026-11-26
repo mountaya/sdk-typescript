@@ -145,6 +145,10 @@ export interface IndexedInfo<T> {
  * with no line or no info contributes no bands. An index beyond the segment's coordinates clamps
  * to its last vertex so a stale range never reads past the line.
  *
+ * A band of no length is dropped, and a band that carries its predecessor's value and starts
+ * where it ends, or before, is merged into it. Two values are one as `Object.is` compares them,
+ * so two slopes at no number merge, and a slope of 0 and one of -0 stay two bands.
+ *
  * The distances are the ones {@link buildElevationPoints} walks, so a band stands under the
  * points it colours: distance accumulates within a line, the jump to the next line or the next
  * segment costs none, and a segment advances the axis by every line it holds, the lines of a
@@ -193,13 +197,15 @@ export const buildInfoBands = <T>(
         // they cannot paint a strip and would otherwise key-collide with their
         // neighbour. Merge a band with the previous one when it carries the same
         // value and butts up against it, so the analysis bar shows one continuous
-        // stretch instead of two visually identical cells.
+        // stretch instead of two visually identical cells. The same value is the
+        // same as every derived value compares, `Object.is`: two slopes at no
+        // number are one value, and a slope of 0 and one of -0 are two.
         if (endKm - startKm <= 0) {
           continue;
         }
 
         const previous = bands.at(-1);
-        if (previous && previous.value === info.value && previous.endKm >= startKm) {
+        if (previous && Object.is(previous.value, info.value) && previous.endKm >= startKm) {
           previous.endKm = endKm;
 
           continue;

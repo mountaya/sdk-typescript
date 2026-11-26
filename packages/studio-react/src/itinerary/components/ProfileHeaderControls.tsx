@@ -7,24 +7,15 @@ import { usePluginSlot } from "../../headless/hooks/usePluginSlot.js";
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { PluginProfileHeader } from "../../plugins/components/PluginProfileHeader.js";
 import { type SegmentOption, SegmentSelect } from "../../segments/components/SegmentSelect.js";
-import { ItineraryActionsMenu } from "./ItineraryActionsMenu.js";
 import { ProfilePaceControl } from "./ProfilePaceControl.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
-const SECTIONS = [
-  "agentLock",
-  "itineraryActions",
-  "profile",
-  "publish",
-  "segment",
-  "segments",
-] as const;
+const SECTIONS = ["agentLock", "profile", "segment", "segments"] as const;
 
 /**
- * The chooser and the menu behind memo boundaries: the row renders whenever the profile does,
- * and neither moves with a scrub.
+ * The chooser behind a memo boundary: the row renders whenever the profile does, and the
+ * chooser does not move with a scrub.
  */
-const ActionsMenu = memo(ItineraryActionsMenu);
 const SegmentChooser = memo(SegmentSelect);
 
 /**
@@ -35,11 +26,9 @@ const SegmentChooser = memo(SegmentSelect);
 interface ProfileHeaderControlsProps {
   /** The rate the chain's figures were committed at, or null where the segments state none. */
   readonly committedPaceKmh: number | null;
-  /** The id of the user who created the itinerary, or undefined in a preview. */
-  readonly createdById?: string | undefined;
-  /** Whether the profile is drawn in an embed, which shows no menu and no host chrome. */
+  /** Whether the profile is drawn in an embed, which shows no host chrome. */
   readonly embedded: boolean;
-  /** The itinerary the actions menu acts on, or null in a preview, which mounts no menu. */
+  /** The itinerary a host's header chrome acts on, or null in a preview. */
   readonly itineraryId: string | null;
   /** Whether the co-pilot drives, which holds the segment chooser. */
   readonly locked: boolean;
@@ -47,16 +36,10 @@ interface ProfileHeaderControlsProps {
   readonly onPaceKmhChange?: ((paceKmh: number | null) => void) | undefined;
   /** Told the segment the reader picks, or null for the whole chain. */
   readonly onSegmentSelect: (segmentId: string | null) => void;
-  /** The id of the organization that owns the itinerary, or null in a preview. */
-  readonly organizationId: string | null;
   /** The reader's own rate, in kilometers per hour, or null for the committed one. */
   readonly paceKmh: number | null;
   /** Whether the pace control is shown: offered, with a chart and a row to sit in. */
   readonly paceShown: boolean;
-  /** Whether the itinerary has a publication. */
-  readonly published: boolean;
-  /** How many segments the itinerary holds. */
-  readonly segmentCount: number;
   /** The segments the chooser offers. */
   readonly segmentOptions: SegmentOption[];
   /** The segment the chooser shows picked, or null for the whole chain. */
@@ -67,22 +50,18 @@ interface ProfileHeaderControlsProps {
 
 /**
  * ProfileHeaderControls is the control group of the characteristics row, where the profile
- * keeps what a reader operates: the pace, the segment chooser, the itinerary's menu and a
- * host's own header chrome.
+ * keeps what a reader operates: the pace, the segment chooser and a host's own header chrome.
+ * The itinerary's own menu stands in the editor's header, so the row holds none.
  */
 export const ProfileHeaderControls = ({
   committedPaceKmh,
-  createdById,
   embedded,
   itineraryId,
   locked,
   onPaceKmhChange,
   onSegmentSelect,
-  organizationId,
   paceKmh,
   paceShown,
-  published,
-  segmentCount,
   segmentOptions,
   selectedSegmentId,
   unitFormat,
@@ -128,22 +107,9 @@ export const ProfileHeaderControls = ({
           value={selectedSegmentId}
         />
       ) : null}
-      {/* The public embed shows no three-dot menu (editing/sharing actions are
-          owner-only, and its download lives in a top-right map control); the
-          in-app studio renders the actions menu beside the chooser. */}
-      {embedded ? null : itineraryId ? (
-        <ActionsMenu
-          createdById={createdById}
-          itineraryId={itineraryId}
-          organizationId={organizationId ?? undefined}
-          position="top-end"
-          published={published}
-          segmentCount={segmentCount}
-        />
-      ) : null}
-      {/* A host's own header chrome, beside the chooser and the menu. Gated on the same
-          `embedded` flag they are: an embed's header is the publisher's surface, and a
-          visitor of theirs has no session a contribution could act on. */}
+      {/* A host's own header chrome, beside the chooser. Gated on `embedded`: an embed's
+          header is the publisher's surface, and a visitor of theirs has no session a
+          contribution could act on. */}
       {embedded ? null : <PluginProfileHeader items={pluginHeader} />}
     </Group>
   );

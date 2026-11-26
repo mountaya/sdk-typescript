@@ -111,7 +111,7 @@ const { authored: AUTHORED, files: FILES, moduleFindings, parsed } = orphanDocbl
  *
  * Not because the walk is slow. It parses every source file in the repository with the
  * TypeScript compiler, which takes a couple of seconds alone and six under load, and
- * `mountayaapp/platform`'s `make test` runs the backend, the frontend and this repository's
+ * `mountaya/platform`'s `make test` runs the backend, the frontend and this repository's
  * suites CONCURRENTLY. A tighter ceiling passes here and times out there, which is the worst shape
  * a gate can have: green on the machine that wrote it, red on the one that gates the merge, and a
  * failure message about a timeout rather than about a docblock.

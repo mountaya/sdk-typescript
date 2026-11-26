@@ -360,7 +360,7 @@ test("the chart renders no x-axis tick labels", async () => {
   expect(xAxisTickLabels).toHaveLength(0);
 });
 
-test("a persisted itinerary renders the activity badge and the actions menu in the header", async () => {
+test("a persisted itinerary renders the activity badge in the header, and no itinerary menu", async () => {
   loadedItinerary = enrichedItinerary;
   const { ItineraryProfilePanel } = await import("./ItineraryProfilePanel.js");
   const { container } = renderPanel(<ItineraryProfilePanel />);
@@ -370,9 +370,8 @@ test("a persisted itinerary renders the activity badge and the actions menu in t
   const badge = container.querySelector(".mtya-activity-badge");
   expect(badge).toBeTruthy();
 
-  // The itinerary actions menu mounts because a persisted itinerary carries an id;
-  // its trigger exposes the localized aria-label.
-  expect(screen.getByLabelText("Itinerary actions")).toBeTruthy();
+  // The itinerary's one menu stands in its editor's header, so the profile repeats none.
+  expect(screen.queryByLabelText("Itinerary actions")).toBeNull();
 });
 
 test("renders the surface and way-type bars from the segments' analysis for a viewer with insights", async () => {

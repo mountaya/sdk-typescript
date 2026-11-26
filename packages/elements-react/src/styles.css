@@ -77,6 +77,7 @@
   .mtya-profile-waypoint-layer,
   .mtya-profile-amenity-layer,
   .mtya-profile-cutoff-layer,
+  .mtya-readout,
   .mtya-table-row,
   .mtya-table-toolbar,
   .mtya-table-spark
@@ -104,6 +105,7 @@
       .mtya-profile-waypoint-layer,
       .mtya-profile-amenity-layer,
       .mtya-profile-cutoff-layer,
+      .mtya-readout,
       .mtya-table-row,
       .mtya-table-toolbar,
       .mtya-table-spark
@@ -123,8 +125,9 @@
   --mtya-panel-fg: #212529;
   --mtya-panel-border: #dee2e6;
   --mtya-panel-radius: 12px;
-  --mtya-panel-width: 280px;
+  --mtya-panel-width: 340px;
   --mtya-accent: #1c7ed6;
+  --mtya-focus-ring: #1c7ed6;
   --mtya-dimmed: #868e96;
   --mtya-tooltip-bg: #212529;
   --mtya-tooltip-fg: #ffffff;
@@ -181,6 +184,7 @@
     .mtya-profile-waypoint-layer,
     .mtya-profile-amenity-layer,
     .mtya-profile-cutoff-layer,
+    .mtya-readout,
     .mtya-table-row,
     .mtya-table-toolbar,
     .mtya-table-spark
@@ -208,6 +212,7 @@
         .mtya-profile-waypoint-layer,
         .mtya-profile-amenity-layer,
         .mtya-profile-cutoff-layer,
+        .mtya-readout,
         .mtya-table-row,
         .mtya-table-toolbar,
         .mtya-table-spark
@@ -249,8 +254,9 @@
   --mtya-panel-fg: #212529;
   --mtya-panel-border: #dee2e6;
   --mtya-panel-radius: 12px;
-  --mtya-panel-width: 280px;
+  --mtya-panel-width: 340px;
   --mtya-accent: #1c7ed6;
+  --mtya-focus-ring: #1c7ed6;
   --mtya-dimmed: #868e96;
   --mtya-tooltip-bg: #212529;
   --mtya-tooltip-fg: #ffffff;
@@ -334,8 +340,15 @@
   background: var(--mtya-control-bg-hover);
 }
 
+/*
+ * A control the keyboard moved the focus to draws a ring 2px wide in `--mtya-focus-ring`, and one
+ * a press focused draws none, which is what `:focus-visible` tells apart. The ring is a colour of
+ * its own rather than the accent, so a consumer's accent leaves it standing at least 3 to 1 on
+ * the panel in both schemes, as WCAG 1.4.11 asks of a focus indicator. Every element's ring
+ * below reads it alike.
+ */
 .mtya-control-button:focus-visible {
-  outline: 2px solid var(--mtya-accent);
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: 2px;
 }
 
@@ -539,8 +552,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  inline-size: var(--mtya-panel-width);
-  max-block-size: 70vh;
+  /* A narrow map's panel fills the width its corner leaves, which its control measures. */
+  inline-size: var(--mtya-panel-fill, var(--mtya-panel-width));
+  /* The room the map leaves a panel its control opened, measured; the window's under no map. */
+  max-block-size: var(--mtya-panel-room, 70vh);
   padding: 16px;
   overflow-y: auto;
   font-family: var(--mtya-font);
@@ -591,6 +606,164 @@
 .mtya-controls[data-position="bottom-right"] .mtya-panel-floating {
   inset-block-start: auto;
   inset-block-end: 0;
+}
+
+/*
+ * The Mountaya mark a map draws over its canvas (`geo.organization.watermark`): at its frame's
+ * corner, which the element writes, past the map's own so the drawing's margin falls outside it.
+ * Above the canvas and the markers, and beneath the controls, their panels and the readout.
+ */
+.mtya-watermark {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  line-height: 0;
+}
+
+.mtya-watermark svg {
+  display: block;
+  overflow: visible;
+}
+
+/*
+ * The readout a right-click opens on a map, as the embed draws it: a card beside the point, above
+ * the watermark, its rows a label over a value, the coordinates with their copy button.
+ */
+.mtya-readout {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-inline-size: calc(100% - 16px);
+  padding: 12px;
+  font-family: var(--mtya-font);
+  font-size: 13px;
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: var(--mtya-panel-radius);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+.mtya-readout[data-placement="above"] {
+  transform: translateY(-100%);
+}
+
+.mtya-readout p,
+.mtya-readout dl,
+.mtya-readout dd {
+  margin: 0;
+}
+
+.mtya-readout-poi,
+.mtya-readout-band,
+.mtya-readout-reading,
+.mtya-readout-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.mtya-readout-title {
+  font-weight: 600;
+}
+
+.mtya-readout-label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mtya-dimmed);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mtya-readout-value {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mtya-readout-dimmed {
+  color: var(--mtya-dimmed);
+}
+
+.mtya-readout-terrain {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mtya-readout-dot {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+}
+
+.mtya-readout-coordinates {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mtya-readout-copy {
+  flex: none;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--mtya-accent);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: 6px;
+}
+
+/*
+ * The preferences panel's options, as the embed lays them out: cards, two to a row, each a radio
+ * of its preference's group, outlined and filled faintly with the accent where it is in force.
+ */
+.mtya-preference-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mtya-preference-grid .mtya-option {
+  min-block-size: 57px;
+  border-color: var(--mtya-panel-border);
+  border-radius: 8px;
+}
+
+.mtya-preference-grid .mtya-option[data-checked="true"] {
+  border-color: var(--mtya-accent);
+  box-shadow: 0 0 0 1px var(--mtya-accent);
+}
+
+/*
+ * The title of a panel a control opened: the control's label, as the map studio's panels show
+ * theirs. It stays at the top while the rows scroll under it. The panel is its scroll container,
+ * so the title pins to the panel's top edge: it reaches back over the panel's padding to sit
+ * flush there, and paints the panel's own background so a row scrolling under it disappears.
+ */
+.mtya-panel-title {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding-block: 16px 4px;
+  padding-inline: 16px;
+  margin-block: -16px 0;
+  margin-inline: -16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
 }
 
 .mtya-panel-heading {
@@ -668,8 +841,8 @@
 /*
  * The input is visually hidden, not removed. `display: none` and `visibility: hidden` both
  * take it out of the focus order, which would strip the whole picker off the keyboard: the
- * exact regression a native input is meant to avoid. This keeps it focusable and lets the
- * label's own :focus-within paint the ring.
+ * exact regression a native input is meant to avoid. This keeps it focusable, and the label
+ * paints the ring while the input holds the keyboard's focus: a row a press checked draws none.
  */
 .mtya-option-input {
   position: absolute;
@@ -680,8 +853,8 @@
   clip-path: inset(50%);
 }
 
-.mtya-option:focus-within {
-  outline: 2px solid var(--mtya-accent);
+.mtya-option:has(.mtya-option-input:focus-visible) {
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: -2px;
 }
 
@@ -696,6 +869,355 @@
   color: #ffffff;
   background: var(--mtya-accent);
   border-radius: 999px;
+}
+
+/*
+ * The layers panel's cards: each base map and overlay as its picture above its name, three to a
+ * row in the panel's width.
+ *
+ * The picture has a fixed height and covers it, so a row of cards stays level whatever each
+ * picture's own proportions, and the grid stretches a card whose name wraps to the height of its
+ * row. The radio inside is visually hidden, as an option row's is, so the card paints the
+ * selection, the keyboard's ring and the lock itself.
+ */
+.mtya-layer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mtya-layer-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid var(--mtya-panel-border);
+  border-radius: 8px;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.mtya-layer-card:hover:not([data-checked="true"], [data-locked="true"]) {
+  border-color: var(--mtya-dimmed);
+}
+
+/*
+ * The selected card: its border in the accent, thickened by a ring drawn outside it, so a
+ * selection adds no width and moves no card. A ring painted inside would sit under the picture,
+ * which reaches the card's edges.
+ */
+.mtya-layer-card[data-checked="true"] {
+  border-color: var(--mtya-accent);
+  box-shadow: 0 0 0 1px var(--mtya-accent);
+}
+
+.mtya-layer-card:has(.mtya-option-input:focus-visible) {
+  outline: 2px solid var(--mtya-focus-ring);
+  outline-offset: 2px;
+}
+
+/* A neutral fill under the picture, which is all a card shows while its picture loads. */
+.mtya-layer-card-media {
+  position: relative;
+  display: block;
+  /* 52 tall, and 40 on a narrow map, which the control that opened the panel measures. */
+  block-size: var(--mtya-panel-picture-height, 52px);
+  background: var(--mtya-control-bg-hover);
+}
+
+.mtya-layer-card-picture {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* What a card draws for a layer with no picture, or one that failed to load. */
+.mtya-layer-card-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 100%;
+  color: var(--mtya-dimmed);
+}
+
+/*
+ * The lock of an entry out of the viewer's reach, over the picture's corner, with the picture
+ * itself in grey. A press on the card still reports the entry, so the cursor stays a pointer.
+ */
+.mtya-layer-card-lock {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  display: flex;
+  padding: 2px;
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
+  border-radius: 999px;
+}
+
+.mtya-layer-card[data-locked="true"] :is(.mtya-layer-card-picture, .mtya-layer-card-placeholder) {
+  filter: grayscale(1);
+}
+
+/*
+ * The name under the picture: one line, ended with an ellipsis where it is longer than the card,
+ * as the studio's own cards name a layer. A name is never broken inside a word, and every card in
+ * a row keeps the same height.
+ */
+.mtya-layer-card-name {
+  padding: 4px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/*
+ * The category switch above the overlay cards: a radio per category, drawn as one track with the
+ * category shown raised out of it.
+ */
+.mtya-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--mtya-control-bg-hover);
+  border-radius: 8px;
+}
+
+.mtya-segmented-option {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mtya-dimmed);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.mtya-segmented-option[data-checked="true"] {
+  color: var(--mtya-panel-fg);
+  background: var(--mtya-panel-bg);
+  box-shadow: var(--mtya-control-shadow);
+}
+
+.mtya-segmented-option:has(.mtya-option-input:focus-visible) {
+  outline: 2px solid var(--mtya-focus-ring);
+  outline-offset: -2px;
+}
+
+.mtya-segmented-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * An enrichment's row: its name, then a switch drawn from the state the row carries. The thumb
+ * moves along the inline axis, so it travels the reading direction in a right-to-left page too.
+ */
+.mtya-layer-switch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.mtya-switch-track {
+  position: relative;
+  flex: none;
+  inline-size: 30px;
+  block-size: 18px;
+  background: var(--mtya-panel-border);
+  border-radius: 999px;
+  transition: background-color 120ms ease;
+}
+
+.mtya-switch-thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 14px;
+  block-size: 14px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: inset-inline-start 120ms ease;
+}
+
+.mtya-layer-switch[data-checked="true"] .mtya-switch-track {
+  background: var(--mtya-accent);
+}
+
+.mtya-layer-switch[data-checked="true"] .mtya-switch-thumb {
+  inset-inline-start: 14px;
+}
+
+.mtya-layer-switch:has(.mtya-option-input:focus-visible) .mtya-switch-track {
+  outline: 2px solid var(--mtya-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-layer-card,
+  .mtya-switch-track,
+  .mtya-switch-thumb {
+    transition: none;
+  }
+}
+
+/*
+ * The time section's slider, a native range. Its thumb is 16px wide, so its centre runs from 8px
+ * into the track to 8px short of its end: the fill and the ticks are placed on that span, from
+ * the fractions of the track the panel states as `--mtya-time-from`, `--mtya-time-to` and
+ * `--mtya-time-at`. The fill runs from now to the thumb, either side, and follows the reading
+ * direction: a range runs from the inline start in a right-to-left page too.
+ */
+.mtya-time-caption {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mtya-dimmed);
+}
+
+.mtya-time {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mtya-time-readout {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mtya-time-slider {
+  inline-size: 100%;
+  block-size: 20px;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+}
+
+/* Each engine's track is a rule of its own: a selector list naming another engine's pseudo-element is dropped whole. */
+.mtya-time-slider::-webkit-slider-runnable-track {
+  block-size: 4px;
+  background: linear-gradient(
+    to right,
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-from, 0)),
+    var(--mtya-accent) calc(8px + (100% - 16px) * var(--mtya-time-from, 0))
+      calc(8px + (100% - 16px) * var(--mtya-time-to, 0)),
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-to, 0))
+  );
+  border-radius: 999px;
+}
+
+.mtya-time-slider::-moz-range-track {
+  block-size: 4px;
+  background: linear-gradient(
+    to right,
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-from, 0)),
+    var(--mtya-accent) calc(8px + (100% - 16px) * var(--mtya-time-from, 0))
+      calc(8px + (100% - 16px) * var(--mtya-time-to, 0)),
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-to, 0))
+  );
+  border-radius: 999px;
+}
+
+.mtya-time-slider:dir(rtl)::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to left,
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-from, 0)),
+    var(--mtya-accent) calc(8px + (100% - 16px) * var(--mtya-time-from, 0))
+      calc(8px + (100% - 16px) * var(--mtya-time-to, 0)),
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-to, 0))
+  );
+}
+
+.mtya-time-slider:dir(rtl)::-moz-range-track {
+  background: linear-gradient(
+    to left,
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-from, 0)),
+    var(--mtya-accent) calc(8px + (100% - 16px) * var(--mtya-time-from, 0))
+      calc(8px + (100% - 16px) * var(--mtya-time-to, 0)),
+    var(--mtya-panel-border) calc(8px + (100% - 16px) * var(--mtya-time-to, 0))
+  );
+}
+
+.mtya-time-slider::-webkit-slider-thumb {
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block-start: -6px;
+  appearance: none;
+  background: var(--mtya-panel-bg);
+  border: 2px solid var(--mtya-accent);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+.mtya-time-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  inline-size: 16px;
+  block-size: 16px;
+  background: var(--mtya-panel-bg);
+  border: 2px solid var(--mtya-accent);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+.mtya-time-slider:focus-visible {
+  outline: 2px solid var(--mtya-focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Held on now while the clock reads no instant: no pointer, and drawn faded. */
+.mtya-time-slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.mtya-time-ticks {
+  position: relative;
+  block-size: 18px;
+  margin-inline: 8px;
+}
+
+/* A tick is a short mark under the track, and a labelled day carries its word beneath it. */
+.mtya-time-tick {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(var(--mtya-time-at, 0) * 100%);
+  padding-block-start: 6px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--mtya-dimmed);
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+.mtya-time-tick:dir(rtl) {
+  translate: 50% 0;
+}
+
+.mtya-time-tick::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  inline-size: 1px;
+  block-size: 4px;
+  content: "";
+  background: var(--mtya-panel-border);
 }
 
 /*
@@ -718,6 +1240,7 @@
   --mtya-panel-radius: 12px;
   --mtya-panel-width: 320px;
   --mtya-accent: #1c7ed6;
+  --mtya-focus-ring: #1c7ed6;
   --mtya-dimmed: #868e96;
   --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
 
@@ -767,7 +1290,7 @@
 }
 
 .mtya-search-field:has(.mtya-search-input:focus-visible) {
-  outline: 2px solid var(--mtya-accent);
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: -2px;
 }
 
@@ -948,6 +1471,7 @@
   --mtya-panel-radius: 12px;
   --mtya-panel-border: #dee2e6;
   --mtya-accent: #1c7ed6;
+  --mtya-focus-ring: #1c7ed6;
   --mtya-dimmed: #868e96;
   --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
   --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
@@ -1100,7 +1624,7 @@
 }
 
 .mtya-profile-chart:focus-visible {
-  outline: 2px solid var(--mtya-accent);
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1327,7 +1851,7 @@
 }
 
 .mtya-profile-waypoint:focus-visible {
-  outline: 2px solid var(--mtya-accent);
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1530,6 +2054,33 @@
 }
 
 /*
+ * A chip its host listens for a press of: one button over the whole chip, laid out as the chip
+ * is, so the name and the figures sit where they sit on a chip that is text.
+ */
+.mtya-profile-section-button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  min-inline-size: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* Inside the chip: the chip clips what it holds, a ring drawn outside it included. */
+.mtya-profile-section-button:focus-visible {
+  outline: 2px solid var(--mtya-focus-ring);
+  outline-offset: -2px;
+}
+
+/*
  * What a chip gives up first, and what it gives up last.
  *
  * The figures go before the name: a leg is identified by where it runs, and a distance with no
@@ -1690,7 +2241,7 @@
 }
 
 .mtya-profile-navigator-handle:focus-visible {
-  outline: 2px solid var(--mtya-accent);
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1723,6 +2274,7 @@
   --mtya-panel-radius: 12px;
   --mtya-panel-border: #dee2e6;
   --mtya-accent: #1c7ed6;
+  --mtya-focus-ring: #1c7ed6;
   --mtya-dimmed: #868e96;
   --mtya-control-shadow: 0 1px 3px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 10%);
   --mtya-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
@@ -1900,7 +2452,7 @@
 }
 
 .mtya-table-segment:focus-visible {
-  outline: 2px solid var(--mtya-accent);
+  outline: 2px solid var(--mtya-focus-ring);
   outline-offset: 2px;
 }
 
@@ -2354,7 +2906,7 @@
   --mtya-waypoint-card-gap: 16px;
   --mtya-waypoint-card-mark-size: 36px;
   --mtya-waypoint-card-mark-color: #3b82f6;
-  --mtya-waypoint-card-mark-fg: #fff;
+  --mtya-waypoint-card-mark-fg: #ffffff;
 
   display: flex;
   flex-direction: column;

@@ -95,18 +95,20 @@ export type AgentStreamCloseReason = "terminal" | "reconnect" | "ended";
 
 /**
  * AgentStreamHandlers are the callbacks a subscriber wires into a run's event stream. The
- * transport drives them as it reads: `onFrame` per decoded frame, `onLastEventId` when the run's
- * position moves without a frame to carry it, then exactly one of `onClose` (finished cleanly) or
- * `onError` (it failed). An abort is the subscriber's own teardown and fires neither.
+ * transport drives them as it reads: `onFrame` per decoded frame, `onSkippedFrame` per frame it
+ * skips, `onLastEventId` when the run's position moves without a frame to carry it, then exactly
+ * one of `onClose` (finished cleanly) or `onError` (it failed). An abort is the subscriber's own
+ * teardown and fires neither.
  */
 export interface AgentStreamHandlers {
   /** onClose is told once the stream finished with no error, and why. */
   onClose: (reason: AgentStreamCloseReason) => void;
   /**
    * onError receives the failure once. It is an error of the client's family, except a fault the
-   * subscriber's own `onFrame` or `onLastEventId` threw, which arrives as it was thrown: an open
-   * the API refused raises the class a request answered the same way raises, and a connection
-   * that failed or broke off raises a `MountayaConnectionError` naming `getAgentRunEvents`.
+   * subscriber's own `onFrame`, `onSkippedFrame` or `onLastEventId` threw, which arrives as it was
+   * thrown: an open the API refused raises the class a request answered the same way raises, and
+   * a connection that failed or broke off raises a `MountayaConnectionError` naming
+   * `getAgentRunEvents`.
    */
   onError: (error: unknown) => void;
   /**
@@ -122,11 +124,19 @@ export interface AgentStreamHandlers {
    * frame's id, so a reopen resumes from the last position the stream named.
    *
    * A frame {@link decodeAgentFrame} skips (a kind this build does not know, or a payload that is
-   * not an object) is neither handed to onFrame nor reported, whatever id it carries, so its
+   * not an object) is neither handed to onFrame nor reported here, whatever id it carries, so its
    * position reaches a cursor only once a later frame or record names one. A reopen before then
    * replays it, and it is skipped again.
    */
   onLastEventId?: ((lastEventId: string | undefined) => void) | undefined;
+  /**
+   * onSkippedFrame is told of each frame the stream delivers that {@link decodeAgentFrame} skips:
+   * one naming an event this build does not know, or carrying data it cannot read. Nothing of it
+   * is handed over, and it moves no position, but it is a frame the stream delivered, so a reader
+   * counting what an open delivered, as a reconnect policy does to tell an open that made progress
+   * from one that did not, counts it. A `reconnect`, which is the transport's own, is not one.
+   */
+  onSkippedFrame?: (() => void) | undefined;
 }
 
 /**
@@ -314,7 +324,8 @@ const isReconnect = (event: AgentEvent): boolean => event.type === agentRunEvent
  * API ends a stream with, when its credential ends or when it cannot keep delivering it
  * (`interrupted`), is never handed to `onFrame`: it ends the read and closes it as `reconnect`,
  * whatever reason it names, and so does a close at or after the expiry of the token the open
- * carried, where the credential's source reports one.
+ * carried, where the credential's source reports one. A frame it skips is told to
+ * `onSkippedFrame`.
  */
 export const createAgentTransport = (transport: MountayaTransport): AgentTransport => ({
   sendInput: async (runId, input, options) => {
@@ -357,8 +368,8 @@ export const createAgentTransport = (transport: MountayaTransport): AgentTranspo
         // What `getAgentRunEvents` declares, stated as its generated operation states it: its
         // only security requirement pairs the key with a session token, and the stream acts as
         // the member that token names. Stating both here is what refuses a credential carrying no
-        // session token, or one a source reports as minted for nobody, before the open; the
-        // refusal reaches onError like any other failed open. No share token reaches it, which
+        // session token, or one a source reports as minted without `user_id`, before the open;
+        // the refusal reaches onError like any other failed open. No share token reaches it, which
         // the absence of `acceptsShareToken` says.
         applyAuth: (init, method) => {
           const applied = seam.applyAuth(init, method, {
@@ -370,7 +381,16 @@ export const createAgentTransport = (transport: MountayaTransport): AgentTranspo
 
           return applied;
         },
-        decode: decodeAgentFrame,
+        // A frame skipped is still one the stream delivered, which the subscriber is told of as it
+        // is read, in order with the frames handed over.
+        decode: (frame) => {
+          const event = decodeAgentFrame(frame);
+          if (event === null) {
+            handlers.onSkippedFrame?.();
+          }
+
+          return event;
+        },
         doFetch: seam.doFetch,
         lastEventId: options?.lastEventId,
         onClose: (outcome) => {

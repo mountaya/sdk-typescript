@@ -14,6 +14,7 @@
  */
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
+import { CLIENT_HEADER_VALUE } from "./clientHeader.js";
 
 /**
  * TransformedRequest is the part of MapLibre's `RequestParameters` a transform answers.
@@ -198,16 +199,18 @@ const SECRET_KEY_PREFIX = "sk_";
 const edgeWhitespacePattern = /^[\t\n\r ]+|[\t\n\r ]+$/g;
 
 /**
- * Matches what an HTTP field value holds between its ends: a tab, a space, visible ASCII, and a
- * byte from 0x80 to 0xFF, which is how a character of Latin-1 travels.
+ * Matches a value a request header carries: printable ASCII alone, U+0020 to U+007E, as every
+ * Mountaya SDK holds a header (the contract's SPEC §1, in `mountaya/schemas`). A tab, a line
+ * break and every other control character are none, at either end too, and so is a character past
+ * ASCII, a letter of Latin-1 such as `é` included.
  */
-const fieldValuePattern = /^[\t\x20-\x7e\x80-\xff]*$/;
+const printableAsciiPattern = /^[\x20-\x7e]*$/;
 
 /**
  * headerValueRefusal answers why a value cannot be sent as a credential header, or undefined
  * where it can: the client's own local checks, held here because a map's requests never pass
  * through the client. A value that is empty or whitespace alone is a missing credential; one
- * holding a line break, another control character or a character outside Latin-1 is one no
+ * holding a character outside printable ASCII is one no
  * header carries; and one without its member's prefix is a value in the wrong place, a secret
  * key in a publishable key's above all, which would otherwise ride every tile request a page
  * makes. The value itself is never quoted: it may be a key.
@@ -225,8 +228,8 @@ const headerValueRefusal = (
     return value === "" ? "is an empty string" : "is whitespace alone";
   }
 
-  if (!fieldValuePattern.test(trimmed)) {
-    return "holds a character no request header carries: a line break or another control character inside it, or a character outside Latin-1";
+  if (!printableAsciiPattern.test(value)) {
+    return "holds a character no request header carries: a request header carries printable ASCII alone, so a line break, a tab or another control character, at either end too, or a character past ASCII such as a letter of Latin-1, is none";
   }
 
   if (member === "language") {
@@ -494,11 +497,6 @@ interface Attachment {
  * as where a page resolved a relative one.
  */
 interface Claim {
-  /**
-   * Whether the request goes to the origin of the page the transform runs in. False where there
-   * is no page.
-   */
-  readonly ofPage: boolean;
   readonly path: string;
   readonly resolved: string | undefined;
 }
@@ -575,7 +573,8 @@ const sessionTokenFrom = (read: () => string | undefined): string | undefined =>
 };
 
 /**
- * attachmentFor resolves a credential into the headers and cookie flag it carries.
+ * attachmentFor resolves a credential into the headers and cookie flag it carries, beside the
+ * header that names the SDK, which every claimed request carries whatever its credential.
  *
  * A share token replaces the API key rather than accompanying it: the API, sent both, reads the
  * key and ignores the token, so those two are an either/or and the token is the one sent. The
@@ -586,7 +585,7 @@ const sessionTokenFrom = (read: () => string | undefined): string | undefined =>
  * publishable key, with no share token to replace the pair.
  */
 const attachmentFor = (credential: MapCredential, language?: string): Attachment => {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { "X-Mountaya-Client": CLIENT_HEADER_VALUE };
 
   if (credential.shareToken !== undefined) {
     headers["X-Share-Token"] = credential.shareToken;
@@ -636,49 +635,17 @@ const attachmentReaderFor = (credential: MapCredential, language?: string): (() 
 const OMIT_COOKIES = "omit" as string as "same-origin" | "include";
 
 /**
- * The header a claimed request of the page's own origin states where it would otherwise state
- * none, and its value: the conventional mark of a request a script makes, valued by what makes
- * this one.
- *
- * MapLibre loads a raster tile through an image element when a map is built with
- * `refreshExpiredTiles: false` and the request states no header beyond `accept`. An image
- * element reads no `credentials`, and a request to the page's own origin then carries the page's
- * cookies whatever the transform stated. One header beyond `accept` keeps the request on
- * `fetch`, where `"omit"` is read ({@link heldToFetch}).
- */
-const SCRIPTED_REQUEST_HEADER = "X-Requested-With";
-const SCRIPTED_REQUEST_VALUE = "fetch";
-
-/**
- * heldToFetch states {@link SCRIPTED_REQUEST_HEADER} on a claimed request that keeps the page's
- * cookies off and states no header beyond `accept`, where the request goes to the page's own
- * origin.
- *
- * Every other claimed request is handed back as it is. One made under a key, a token or a
- * language states a header already. One made under the cookie flag is meant to carry the
- * cookies. And one bound for another origin is sent no cookie by an image element, so a header
- * there would cost it a preflight for nothing.
- *
- * The name `accept` is compared as MapLibre compares it, in lower case alone.
- */
-const heldToFetch = (request: TransformedRequest, ofPage: boolean): TransformedRequest => {
-  const statesAHeader = Object.keys(request.headers ?? {}).some((name) => name !== "accept");
-  if (!ofPage || request.credentials !== OMIT_COOKIES || statesAHeader) {
-    return request;
-  }
-
-  return {
-    ...request,
-    headers: { [SCRIPTED_REQUEST_HEADER]: SCRIPTED_REQUEST_VALUE, ...request.headers },
-  };
-};
-
-/**
  * apply merges an attachment onto a claimed request: its headers, and whether the page's cookies
  * ride.
  *
  * A header the chained transform already set wins: it is the more specific statement, and
  * an application that set `Accept-Language` per request meant it.
+ *
+ * The request always states a header beyond `accept`, the one that names the SDK, and that is
+ * what keeps a raster tile on `fetch`. MapLibre loads one through an image element when a map is
+ * built with `refreshExpiredTiles: false` and the request states no header beyond `accept`. An
+ * image element reads no `credentials`, and a request to the page's own origin then carries the
+ * page's cookies whatever the transform stated.
  *
  * Whether the cookies ride is the credential's to say, and what the chained transform stated is
  * replaced: the cookie flag sends them, and without it they stay off the request, the page's own
@@ -686,7 +653,6 @@ const heldToFetch = (request: TransformedRequest, ofPage: boolean): TransformedR
  * a key would change who the request is made as.
  */
 const apply = (base: TransformedRequest, attachment: Attachment): TransformedRequest => {
-  const names = Object.keys(attachment.headers);
   // A header's name is read without regard to case, so a name the chained transform states in
   // another case is the same header: the attachment's entry leaves, where two keys would reach
   // fetch as one header of two joined values.
@@ -697,8 +663,8 @@ const apply = (base: TransformedRequest, attachment: Attachment): TransformedReq
 
   return {
     ...base,
-    ...(names.length > 0 ? { headers: { ...attached, ...base.headers } } : {}),
     credentials: attachment.withCookie ? "include" : OMIT_COOKIES,
+    headers: { ...attached, ...base.headers },
   };
 };
 
@@ -735,12 +701,12 @@ const apply = (base: TransformedRequest, attachment: Attachment): TransformedReq
  * **A relative request leaves for the address its claim was read against.** It is resolved as
  * the browser resolves it, and one the transform claims is handed on as that absolute URL.
  *
- * **A claimed request of the page's own origin that keeps the cookies off always states a
- * header.** One that would state none carries `X-Requested-With: fetch`. MapLibre loads a
- * raster tile through an image element when the map is built with `refreshExpiredTiles: false`
- * and the request states no header, and an image element sends the page's cookies to the page's
- * own origin whatever `credentials` says. The header keeps the request on `fetch`. Under the
- * cookie flag the page's cookies are meant to ride, and the request is handed on as it is.
+ * **Every claimed request names the SDK**, as `X-Mountaya-Client: mountaya-typescript/<version>`
+ * beside the credential, and under no credential as well; a request the transform does not
+ * claim carries nothing of it. That header is also what keeps a raster tile on `fetch`. MapLibre
+ * loads one through an image element when the map is built with `refreshExpiredTiles: false` and
+ * the request states no header beyond `accept`, and an image element sends the page's cookies to
+ * the page's own origin whatever `credentials` says.
  *
  * **A credential that cannot be sent is refused before any request.** A key or a token that is
  * empty or whitespace alone, holds a character no request header carries, or does not start with
@@ -816,11 +782,7 @@ export const createTransformRequest = (options: TransformRequestOptions = {}): R
 
     return entry === undefined
       ? undefined
-      : {
-          ofPage: page !== undefined && (request.origin ?? own) === own,
-          path: request.path.slice(entry.path.length),
-          resolved: request.resolved,
-        };
+      : { path: request.path.slice(entry.path.length), resolved: request.resolved };
   };
 
   return (url: string, resourceType?: string): TransformedRequest => {
@@ -833,14 +795,9 @@ export const createTransformRequest = (options: TransformRequestOptions = {}): R
 
     // Read now, for this request: a session token held as a function answers here. The request
     // leaves for the address the claim was read against, so a relative one is handed on absolute.
-    return heldToFetch(
-      apply(
-        claim.resolved === undefined ? base : { ...base, url: claim.resolved },
-        scoped !== undefined && isUnder(claim.path, scoped.path)
-          ? scoped.attachment()
-          : attachment(),
-      ),
-      claim.ofPage,
+    return apply(
+      claim.resolved === undefined ? base : { ...base, url: claim.resolved },
+      scoped !== undefined && isUnder(claim.path, scoped.path) ? scoped.attachment() : attachment(),
     );
   };
 };

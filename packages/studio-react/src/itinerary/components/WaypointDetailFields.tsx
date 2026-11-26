@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   ColorSwatch,
-  Group,
   Input,
   NumberInput,
   Popover,
@@ -11,8 +10,8 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
-import type { ComponentType } from "react";
-import { lazy, Suspense } from "react";
+import type { ComponentType, FocusEvent, ReactNode } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import type { WaypointEditorSection } from "@mountaya/studio";
 import {
@@ -22,11 +21,13 @@ import {
   isWaypointPhone,
   isWaypointWebUrl,
   waypointDetailLimits,
+  waypointSectionLabel,
 } from "@mountaya/studio";
 
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { DateTimeInput } from "../../primitives/components/DateTimeInput.js";
 import { iconSizes } from "../../rules/sizing.js";
+import { SectionHead } from "../../sections/components/SectionHead.js";
 import type { WaypointDetailsEditor } from "../hooks/useWaypointDetailsEditor.js";
 import { PlaceCard } from "./PlaceCard.js";
 import { WaypointAmenityPicker } from "./WaypointAmenityPicker.js";
@@ -34,22 +35,22 @@ import { FIELD_GAP, LinkRows, PhotoRows, PropertyRows } from "./WaypointDetailsR
 import { WaypointIconPicker } from "./WaypointIconPicker.js";
 
 /**
- * The one spacing scale every tab of this editor lays itself out on.
+ * The one spacing scale every section of this editor lays itself out on.
  *
- * Named rather than spelled at each call site because a drift between tabs is invisible one
- * file at a time: a tab with a rhythm of its own looks deliberate on its own, and only the
+ * Named rather than spelled at each call site because a drift between sections is invisible one
+ * file at a time: a section with a rhythm of its own looks deliberate on its own, and only the
  * editor as a whole shows the inconsistency.
  *
- * `CARD_GAP` matches the gap the sheet's own stack uses, so a tab that lays its cards out in a
- * grid and a tab that stacks them read identically. `FIELD_GAP`, which the lists of rows state,
- * is every gap INSIDE a card: between stacked fields, and between fields sharing a line.
+ * `CARD_GAP` matches the gap the sheet's own stack uses, so a section that lays its cards out
+ * in a grid and one that stacks them read identically. `FIELD_GAP`, which the lists of rows
+ * state, is every gap INSIDE a card: between stacked fields, and between fields sharing a line.
  */
 const CARD_GAP = "xl";
 
 /**
- * cardGridVars hand `CARD_GAP` to `.mtya-pe-card-grid`, the grid of the tabs whose cards are not
- * prose-shaped: two columns in a studio of the `md` breakpoint's width and up, one below. The
- * columns are the stylesheet's, because the breakpoint is a container query on the studio
+ * cardGridVars hand `CARD_GAP` to `.mtya-pe-card-grid`, the grid of the sections whose cards are
+ * not prose-shaped: two columns in a studio of the `md` breakpoint's width and up, one below.
+ * The columns are the stylesheet's, because the breakpoint is a container query on the studio
  * rather than a media query on the window. Hoisted so the object is a stable reference across
  * renders.
  */
@@ -116,6 +117,40 @@ interface FieldsProps {
   readonly editor: WaypointDetailsEditor;
 }
 
+/** SectionProps carry one section: what it is, and the cards it lays out. */
+interface SectionProps {
+  readonly children: ReactNode;
+  /** The sentence under the section's name, saying what the section holds and who reads it. */
+  readonly description: string;
+  readonly section: WaypointEditorSection;
+}
+
+/**
+ * Section is one section of the editor: its heading, then its cards.
+ *
+ * **The heading is a settings page's.** The navigation beside it names the section, and the
+ * section opens by saying the same name and what it holds, as an account page does under the
+ * row that led to it. So a section reads top to bottom as its name, one sentence, and the
+ * cards, whichever section it is, and the one card of a section needs no heading of its own.
+ *
+ * **The sentence is required.** Every section here is written for somebody other than the
+ * author (a visitor reading the card, a runner checking a cut-off, an app following a link),
+ * and saying who is the difference between a form and an editor.
+ *
+ * The name is a heading under the dialog's own, so a reader moving by headings lands on the
+ * open section.
+ */
+const Section = ({ children, description, section }: SectionProps) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <Stack gap="lg">
+      <SectionHead description={description} title={waypointSectionLabel(words, section)} />
+      {children}
+    </Stack>
+  );
+};
+
 /**
  * IdentityCard holds the two lines that NAME a place: what it is called, and what it is.
  *
@@ -129,8 +164,10 @@ const IdentityCard = ({ editor }: FieldsProps) => {
 
   return (
     <PlaceCard
-      description={words.waypointDetails.identityHelp}
-      title={words.waypointDetails.identityCard}
+      heading={{
+        description: words.waypointDetails.identityHelp,
+        title: words.waypointDetails.identityCard,
+      }}
     >
       <Stack gap={FIELD_GAP}>
         <TextInput
@@ -166,33 +203,79 @@ const IdentityCard = ({ editor }: FieldsProps) => {
 };
 
 /**
+ * The box that holds the wheel takes the focus as a place to start from and is no control of its
+ * own, so it draws no ring. Hoisted so the object is a stable reference across renders.
+ */
+const wheelBoxStyle = { outline: "none" } as const;
+
+/**
+ * keepEscape marks the control that takes the focus inside the colour popover, so an Escape
+ * pressed on it closes the popover and nothing behind it.
+ *
+ * The editor is a dialog, and a dialog reads Escape off the window before the popover it holds
+ * does. Mantine's dialogs leave the key alone where its target says so, which is how its own
+ * menus and selects keep a dialog open under them; a popover's contents say nothing, so each is
+ * marked as the focus reaches it.
+ */
+const keepEscape = (event: FocusEvent<HTMLElement>): void => {
+  event.target.setAttribute("data-mantine-stop-propagation", "true");
+};
+
+/**
  * MarkCard is the disc the place wears: the colour on the left, the glyph grid on the right.
  *
- * The same two columns the sidenav disc's popover offers, inline rather than behind a second
- * popover. A popover nested inside a dialog gives Escape two things to close and the reader no
- * way to say which they meant, which is the whole reason a full-screen surface can do better
- * here than a centred one ever could.
+ * The same two controls the sidenav disc's popover offers. The glyph grid is inline; the colour
+ * wheel opens from its swatch, since a wheel laid out inline is four times the height of every
+ * other field of the form.
+ *
+ * **Escape closes the wheel, and only the wheel.** A popover inside a dialog gives the key two
+ * things to close, and the dialog reads it first: left alone, an Escape meant for the wheel
+ * would leave the editor, and drop everything typed into it. So the wheel takes the focus while
+ * it is open and hands it back to the swatch when it closes, and the key stops at whichever of
+ * the two holds it.
  */
 const MarkCard = ({ editor }: FieldsProps) => {
   const words = useStudioScopedStrings(SECTIONS);
+  const [wheelOpen, setWheelOpen] = useState(false);
 
   return (
-    <PlaceCard description={words.waypointDetails.markHelp} title={words.waypointDetails.markCard}>
+    <PlaceCard
+      heading={{
+        description: words.waypointDetails.markHelp,
+        title: words.waypointDetails.markCard,
+      }}
+    >
       {/* The swatch sits over the grid, because the card is a column: they are one decision and a
           reader picking a glyph is looking at the colour it will be drawn in, but a seven-column
           grid and a button do not share 340 pixels. */}
       <Stack gap={FIELD_GAP}>
         <Input.Wrapper label={words.waypointEditor.colorLabel}>
           <Box>
-            {/* The swatch IS the control, and the wheel opens from it. A full colour picker laid
-              out inline is four times the height of every other field on the page, which is why
-              the studio shows none that way: the sidenav disc opens the same picker from the
-              same kind of affordance. */}
-            <Popover position="bottom-start" radius="md" shadow="md" withinPortal>
+            {/* The swatch IS the control, and the wheel opens from it: the sidenav disc opens
+                the same picker from the same kind of affordance. */}
+            <Popover
+              onChange={setWheelOpen}
+              opened={wheelOpen}
+              position="bottom-start"
+              radius="md"
+              returnFocus
+              shadow="md"
+              trapFocus
+              withinPortal
+            >
               <Popover.Target>
                 <Button
+                  // The swatch holds the focus until the wheel has loaded, and after a press
+                  // with a pointer on some browsers. Escape on it closes the wheel it opened.
+                  data-mantine-stop-propagation={wheelOpen}
                   justify="flex-start"
                   leftSection={<ColorSwatch color={editor.color} size={iconSizes.md} />}
+                  onClick={() => setWheelOpen((open) => !open)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setWheelOpen(false);
+                    }
+                  }}
                   variant="default"
                   w={COLOR_BUTTON_WIDTH}
                 >
@@ -201,14 +284,19 @@ const MarkCard = ({ editor }: FieldsProps) => {
                   </Text>
                 </Button>
               </Popover.Target>
-              <Popover.Dropdown>
-                <Suspense fallback={null}>
-                  <LazySegmentColorPicker
-                    onChange={editor.setColor}
-                    onChangeEnd={editor.setColor}
-                    value={editor.color}
-                  />
-                </Suspense>
+              <Popover.Dropdown onFocusCapture={keepEscape}>
+                {/* The wheel is loaded once the popover is open, so there is nothing of its own
+                    to take the focus yet. The box around it takes it, and the wheel's controls
+                    are the next stops from there. */}
+                <Box data-autofocus style={wheelBoxStyle} tabIndex={-1}>
+                  <Suspense fallback={null}>
+                    <LazySegmentColorPicker
+                      onChange={editor.setColor}
+                      onChangeEnd={editor.setColor}
+                      value={editor.color}
+                    />
+                  </Suspense>
+                </Box>
               </Popover.Dropdown>
             </Popover>
           </Box>
@@ -227,236 +315,272 @@ const MarkCard = ({ editor }: FieldsProps) => {
 /**
  * AppearanceFields are what the place IS: its name, the line under it, and the mark it wears.
  *
- * One tab rather than two. Naming a place and giving it a colour are the same pass by the same
- * author, and a tab holding only a name and a description would be a tab whose whole content
- * fits above the colour swatch anyway. Two CARDS inside it, because they are still two
+ * One section rather than two. Naming a place and giving it a colour are the same pass by the
+ * same author, and a section holding only a name and a description would be one whose whole
+ * content fits above the colour swatch anyway. Two CARDS inside it, because they are still two
  * questions.
  *
- * **Side by side, and this is the one tab that is.** Stacked, the icon grid would push the
+ * **Side by side, and this is the one section that is.** Stacked, the icon grid would push the
  * card holding it below the fold, so the first thing an author does to a place (name it, then
  * mark it) would take a scroll to finish. Neither card wants the reading measure (a name is a
  * few words, a glyph grid is a fixed seven columns), so the width the others need for prose is
  * width these two would only pad. Everything else on this surface stays one column, because
  * everything else is prose-shaped.
  */
-const AppearanceFields = ({ editor }: FieldsProps) => (
-  <Box __vars={cardGridVars} className="mtya-pe-card-grid">
-    <IdentityCard editor={editor} />
-    <MarkCard editor={editor} />
-  </Box>
-);
+const AppearanceFields = ({ editor }: FieldsProps) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <Section description={words.waypointDetails.appearanceHelp} section="appearance">
+      <Box __vars={cardGridVars} className="mtya-pe-card-grid">
+        <IdentityCard editor={editor} />
+        <MarkCard editor={editor} />
+      </Box>
+    </Section>
+  );
+};
 
 /** AmenityFields are the services this place offers, as the sectioned tile grid. */
 const AmenityFields = ({ editor }: FieldsProps) => {
   const words = useStudioScopedStrings(SECTIONS);
 
   return (
-    <PlaceCard
-      description={words.waypointDetails.amenitiesHelp}
-      title={words.waypointDetails.amenitiesSection}
-    >
-      <WaypointAmenityPicker
-        disabled={editor.pending}
-        onChange={(amenities) => editor.patch({ amenities })}
-        value={editor.draft.amenities}
-      />
-    </PlaceCard>
+    <Section description={words.waypointDetails.amenitiesHelp} section="amenities">
+      <PlaceCard>
+        <WaypointAmenityPicker
+          disabled={editor.pending}
+          onChange={(amenities) => editor.patch({ amenities })}
+          value={editor.draft.amenities}
+        />
+      </PlaceCard>
+    </Section>
   );
 };
 
 /**
  * TimingFields are when the place can be used: the cut-off, then the planned stop.
  *
- * Two cards, because they answer two different people. A cut-off is a RULE, an instant: miss it
- * and you are out. The stop is PLANNING: how long to allow here.
+ * One card of two fields, each under its own sentence, which is the shape a field takes on a
+ * settings page: its name, what it means, then the control. A cut-off is a RULE, an instant
+ * (miss it and you are out), and the stop is PLANNING, how long to allow here. The sentences
+ * say which is which, where a card apiece spent a heading and a second sentence on one control.
  */
 const TimingFields = ({ editor }: FieldsProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const { draft, patch, pending } = editor;
 
   return (
-    // Two cards of one field each, side by side in a studio of `md` width and up: a cut-off is an
-    // instant and a stop is a duration, so they belong in separate cards, and stacked they would
-    // leave a tab mostly empty. The same grid the appearance tab uses, at the same gap, for the
-    // same reason.
-    <Box __vars={cardGridVars} className="mtya-pe-card-grid">
-      <PlaceCard
-        description={words.waypointDetails.cutoffHelp}
-        title={words.waypointDetails.cutoffCard}
-      >
-        <DateTimeInput
-          disabled={pending}
-          label={words.waypointDetails.cutoffAtLabel}
-          onChange={(cutoffAt) => patch({ cutoffAt })}
-          value={draft.cutoffAt}
-        />
+    <Section description={words.waypointDetails.timingHelp} section="timing">
+      <PlaceCard>
+        <Stack gap={FIELD_GAP}>
+          {/* The wrapper states the field's name and its sentence, in the order every field
+              of this form states them, and the picker inside is named for a reader who meets
+              it without them. A `div`, since the wrapper's label points at no control. */}
+          <Input.Wrapper
+            description={words.waypointDetails.cutoffHelp}
+            label={words.waypointDetails.cutoffAtLabel}
+            labelElement="div"
+          >
+            {/* The gap a control keeps under its field's sentence, which the wrapper gives only
+                to an input of its own. */}
+            <Box className="mtya-field-control" data-described>
+              <DateTimeInput
+                aria-label={words.waypointDetails.cutoffAtLabel}
+                disabled={pending}
+                onChange={(cutoffAt) => patch({ cutoffAt })}
+                value={draft.cutoffAt}
+              />
+            </Box>
+          </Input.Wrapper>
+          <NumberInput
+            allowDecimal={false}
+            allowNegative={false}
+            description={words.waypointDetails.stopHelp}
+            disabled={pending}
+            label={words.waypointDetails.stopLabel}
+            mb={0}
+            min={0}
+            mt={0}
+            // Text that spells no finite number (an empty field, a sign typed on its own) is no
+            // stop, so the draft never holds a value the contract refuses.
+            onChange={(value) => {
+              const minutes = Number(value);
+              patch({ stopMinutes: value === "" || !Number.isFinite(minutes) ? null : minutes });
+            }}
+            placeholder={words.waypointDetails.minutesPlaceholder}
+            suffix={words.waypointDetails.minutesSuffix}
+            value={draft.stopMinutes ?? ""}
+          />
+        </Stack>
       </PlaceCard>
-
-      <PlaceCard
-        description={words.waypointDetails.arrivalHelp}
-        title={words.waypointDetails.arrivalCard}
-      >
-        <NumberInput
-          allowDecimal={false}
-          allowNegative={false}
-          description={words.waypointDetails.stopHelp}
-          disabled={pending}
-          label={words.waypointDetails.stopLabel}
-          mb={0}
-          min={0}
-          mt={0}
-          // Text that spells no finite number (an empty field, a sign typed on its own) is no
-          // stop, so the draft never holds a value the contract refuses.
-          onChange={(value) => {
-            const minutes = Number(value);
-            patch({ stopMinutes: value === "" || !Number.isFinite(minutes) ? null : minutes });
-          }}
-          placeholder={words.waypointDetails.minutesPlaceholder}
-          suffix={words.waypointDetails.minutesSuffix}
-          value={draft.stopMinutes ?? ""}
-        />
-      </PlaceCard>
-    </Box>
+    </Section>
   );
 };
 
-/** ContactFields are how to reach the place: hours, address, and the ways to call it. */
+/**
+ * ContactFields are how to reach the place: hours, address, and the ways to call it.
+ *
+ * The hours and the address take a line each, since each is a sentence. The four that follow
+ * are short and go two to a line where the studio has the room for two, and one under the
+ * other where it does not: half a phone's width cuts an email address to its first letters.
+ */
 const ContactFields = ({ editor }: FieldsProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const { draft, patch, pending } = editor;
 
   return (
-    <PlaceCard
-      description={words.waypointDetails.contactHelp}
-      title={words.waypointDetails.contactSection}
-    >
-      <Stack gap={FIELD_GAP}>
-        <TextInput
-          disabled={pending}
-          label={words.waypointDetails.openingHoursLabel}
-          maxLength={waypointDetailLimits.openingHours}
-          mb={0}
-          mt={0}
-          onChange={(event) => patch({ openingHours: event.currentTarget.value })}
-          placeholder={words.waypointDetails.openingHoursPlaceholder}
-          value={draft.openingHours}
-        />
-        <TextInput
-          disabled={pending}
-          label={words.waypointDetails.addressLabel}
-          maxLength={waypointDetailLimits.address}
-          mb={0}
-          mt={0}
-          onChange={(event) => patch({ address: event.currentTarget.value })}
-          placeholder={words.waypointDetails.addressPlaceholder}
-          value={draft.address}
-        />
-        <Group align="flex-start" gap={FIELD_GAP} grow>
-          {/* `type` is the keyboard a phone raises and the autofill a browser offers, and the
-              error is the rule the API keeps: a number that cannot be dialled makes a `tel:`
-              link that silently does nothing. */}
+    <Section description={words.waypointDetails.contactHelp} section="contact">
+      <PlaceCard>
+        <Stack gap={FIELD_GAP}>
           <TextInput
             disabled={pending}
-            error={onlyWhenFilled(draft.phone, isWaypointPhone, words.waypointDetails.phoneInvalid)}
-            inputMode="tel"
-            label={words.waypointDetails.phoneLabel}
-            maxLength={waypointDetailLimits.phone}
+            label={words.waypointDetails.openingHoursLabel}
+            maxLength={waypointDetailLimits.openingHours}
             mb={0}
             mt={0}
-            onChange={(event) => patch({ phone: event.currentTarget.value })}
-            type="tel"
-            value={draft.phone}
+            onChange={(event) => patch({ openingHours: event.currentTarget.value })}
+            placeholder={words.waypointDetails.openingHoursPlaceholder}
+            value={draft.openingHours}
           />
           <TextInput
             disabled={pending}
-            error={onlyWhenFilled(draft.email, isWaypointEmail, words.waypointDetails.emailInvalid)}
-            inputMode="email"
-            label={words.waypointDetails.emailLabel}
-            maxLength={waypointDetailLimits.email}
+            label={words.waypointDetails.addressLabel}
+            maxLength={waypointDetailLimits.address}
             mb={0}
             mt={0}
-            onChange={(event) => patch({ email: event.currentTarget.value })}
-            type="email"
-            value={draft.email}
+            onChange={(event) => patch({ address: event.currentTarget.value })}
+            placeholder={words.waypointDetails.addressPlaceholder}
+            value={draft.address}
           />
-        </Group>
-        <Group align="flex-start" gap={FIELD_GAP} grow>
-          <TextInput
-            disabled={pending}
-            error={onlyWhenFilled(
-              draft.website,
-              isWaypointWebUrl,
-              words.waypointDetails.urlInvalid,
-            )}
-            inputMode="url"
-            label={words.waypointDetails.websiteLabel}
-            maxLength={waypointDetailLimits.url}
-            mb={0}
-            mt={0}
-            onChange={(event) => patch({ website: event.currentTarget.value })}
-            placeholder={words.waypointDetails.urlPlaceholder}
-            type="url"
-            value={draft.website}
-          />
-          <TextInput
-            disabled={pending}
-            error={onlyWhenFilled(
-              draft.bookingUrl,
-              isWaypointWebUrl,
-              words.waypointDetails.urlInvalid,
-            )}
-            inputMode="url"
-            label={words.waypointDetails.bookingUrlLabel}
-            maxLength={waypointDetailLimits.url}
-            mb={0}
-            mt={0}
-            onChange={(event) => patch({ bookingUrl: event.currentTarget.value })}
-            placeholder={words.waypointDetails.urlPlaceholder}
-            type="url"
-            value={draft.bookingUrl}
-          />
-        </Group>
-      </Stack>
-    </PlaceCard>
+          <Box className="mtya-pe-field-pair">
+            {/* `type` is the keyboard a phone raises and the autofill a browser offers, and the
+                error is the rule the API keeps: a number that cannot be dialled makes a `tel:`
+                link that silently does nothing. */}
+            <TextInput
+              disabled={pending}
+              error={onlyWhenFilled(
+                draft.phone,
+                isWaypointPhone,
+                words.waypointDetails.phoneInvalid,
+              )}
+              inputMode="tel"
+              label={words.waypointDetails.phoneLabel}
+              maxLength={waypointDetailLimits.phone}
+              mb={0}
+              mt={0}
+              onChange={(event) => patch({ phone: event.currentTarget.value })}
+              placeholder={words.waypointDetails.phonePlaceholder}
+              type="tel"
+              value={draft.phone}
+            />
+            <TextInput
+              disabled={pending}
+              error={onlyWhenFilled(
+                draft.email,
+                isWaypointEmail,
+                words.waypointDetails.emailInvalid,
+              )}
+              inputMode="email"
+              label={words.waypointDetails.emailLabel}
+              maxLength={waypointDetailLimits.email}
+              mb={0}
+              mt={0}
+              onChange={(event) => patch({ email: event.currentTarget.value })}
+              placeholder={words.waypointDetails.emailPlaceholder}
+              type="email"
+              value={draft.email}
+            />
+          </Box>
+          <Box className="mtya-pe-field-pair">
+            <TextInput
+              disabled={pending}
+              error={onlyWhenFilled(
+                draft.website,
+                isWaypointWebUrl,
+                words.waypointDetails.urlInvalid,
+              )}
+              inputMode="url"
+              label={words.waypointDetails.websiteLabel}
+              maxLength={waypointDetailLimits.url}
+              mb={0}
+              mt={0}
+              onChange={(event) => patch({ website: event.currentTarget.value })}
+              placeholder={words.waypointDetails.urlPlaceholder}
+              type="url"
+              value={draft.website}
+            />
+            <TextInput
+              disabled={pending}
+              error={onlyWhenFilled(
+                draft.bookingUrl,
+                isWaypointWebUrl,
+                words.waypointDetails.urlInvalid,
+              )}
+              inputMode="url"
+              label={words.waypointDetails.bookingUrlLabel}
+              maxLength={waypointDetailLimits.url}
+              mb={0}
+              mt={0}
+              onChange={(event) => patch({ bookingUrl: event.currentTarget.value })}
+              placeholder={words.waypointDetails.urlPlaceholder}
+              type="url"
+              value={draft.bookingUrl}
+            />
+          </Box>
+        </Stack>
+      </PlaceCard>
+    </Section>
   );
 };
 
 /**
  * MediaFields are what the place SHOWS: its photos, then its links.
  *
- * Two cards stacked at the same gap the grid tabs put between theirs, stated here rather than
- * inherited from the sheet, so every tab's cards sit the same distance apart whether the tab
- * lays them out in a column or a grid.
+ * Two cards stacked at the same gap the grid sections put between theirs, stated here rather
+ * than inherited from the sheet, so every section's cards sit the same distance apart whether
+ * the section lays them out in a column or a grid.
  */
-const MediaFields = ({ editor }: FieldsProps) => (
-  <Stack gap={CARD_GAP}>
-    <PhotoRows
-      disabled={editor.pending}
-      onChange={(photos) => editor.patch({ photos })}
-      photos={editor.draft.photos}
-    />
-    <LinkRows
-      disabled={editor.pending}
-      links={editor.draft.links}
-      onChange={(links) => editor.patch({ links })}
-    />
-  </Stack>
-);
+const MediaFields = ({ editor }: FieldsProps) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <Section description={words.waypointDetails.mediaHelp} section="media">
+      <Stack gap={CARD_GAP}>
+        <PhotoRows
+          disabled={editor.pending}
+          onChange={(photos) => editor.patch({ photos })}
+          photos={editor.draft.photos}
+        />
+        <LinkRows
+          disabled={editor.pending}
+          links={editor.draft.links}
+          onChange={(links) => editor.patch({ links })}
+        />
+      </Stack>
+    </Section>
+  );
+};
 
 /** PropertyFields are whatever else the author needs to say about the place. */
-const PropertyFields = ({ editor }: FieldsProps) => (
-  <PropertyRows
-    disabled={editor.pending}
-    onChange={(properties) => editor.patch({ properties })}
-    properties={editor.draft.properties}
-  />
-);
+const PropertyFields = ({ editor }: FieldsProps) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <Section description={words.waypointDetails.propertiesHelp} section="properties">
+      <PropertyRows
+        disabled={editor.pending}
+        onChange={(properties) => editor.patch({ properties })}
+        properties={editor.draft.properties}
+      />
+    </Section>
+  );
+};
 
 /**
  * fieldsBySection resolves a section to the block that edits it.
  *
  * A table rather than a chain of conditionals, and exhaustive by type: a section added to the
- * vocabulary is a compile error here rather than a tab with nothing under it.
+ * vocabulary is a compile error here rather than a row of the navigation with nothing under it.
  */
 const fieldsBySection: Record<WaypointEditorSection, ComponentType<FieldsProps>> = {
   amenities: AmenityFields,
@@ -472,7 +596,7 @@ interface WaypointSectionFieldsProps extends FieldsProps {
   readonly section: WaypointEditorSection;
 }
 
-/** WaypointSectionFields renders one section's controls, and nothing around them. */
+/** WaypointSectionFields renders one section: its heading and its controls. */
 export const WaypointSectionFields = ({ editor, section }: WaypointSectionFieldsProps) => {
   const Fields = fieldsBySection[section];
 

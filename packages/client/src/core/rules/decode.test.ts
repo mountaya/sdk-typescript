@@ -4,6 +4,12 @@ import { restSchemaDates } from "../../rest/dates.gen.js";
 import type { components } from "../../rest/schema.gen.js";
 import { type DateMask, decodeDates } from "./dates.js";
 import { decodeRestSchema } from "./decode.js";
+import { type NullableMask, withAbsentNulls } from "./nullMask.js";
+import {
+  itineraryWaypointNulls,
+  itineraryWithDetailsNulls,
+  restSchemaNulls,
+} from "./nullMasks.gen.js";
 
 /**
  * `decodeRestSchema` gives JSON a caller already holds the instants a response would have given
@@ -94,6 +100,17 @@ const DECLARED_STRINGS: ReadonlyArray<ReadonlyArray<string | number>> = [
   ["waypoints", 0, "properties", 0, "value"],
 ];
 
+/**
+ * statedNulls answers null at each member `mask` marks required and nullable, for a value that
+ * states every such member, so that none is written into it.
+ */
+const statedNulls = (mask: { readonly [member: string]: NullableMask }): Record<string, null> =>
+  Object.fromEntries(
+    Object.entries(mask)
+      .filter(([, inner]) => inner === true || (Array.isArray(inner) && inner[0] === true))
+      .map(([member]) => [member, null]),
+  );
+
 /** deepFreeze freezes a JSON value at every depth, and answers it. */
 const deepFreeze = <T>(value: T): T => {
   if (typeof value === "object" && value !== null) {
@@ -180,6 +197,34 @@ describe("decoding JSON a caller already holds", () => {
     expect(itinerary.waypoints[1]?.timing).toBeNull();
   });
 
+  it("reads null at each member the schema types required and nullable that the JSON leaves out", () => {
+    const baked = bakedItinerary();
+
+    // What a cast hands a caller: a member the JSON leaves out is undefined, behind a type that
+    // says null.
+    expect(at(baked, "description")).toBeUndefined();
+    expect(at(baked, "segments", 0, "color")).toBeUndefined();
+    expect(at(baked, "waypoints", 1, "name")).toBeUndefined();
+
+    const itinerary = decodeRestSchema("ItineraryWithDetails", baked);
+
+    expect(itinerary.description).toBeNull();
+    expect(itinerary.segments[0]?.color).toBeNull();
+    expect(itinerary.waypoints[1]?.name).toBeNull();
+    // A member the JSON states keeps what it holds.
+    expect(itinerary.segments[1]?.geojson).toBeNull();
+    expect(itinerary.waypoints[0]?.properties).toEqual([
+      { key: "opened", label: "Opened", value: INSTANT },
+    ]);
+  });
+
+  it("leaves a member the schema types optional out where the JSON leaves it out", () => {
+    const event = decodeRestSchema("ItineraryEventObject", { id: "it-1", object: "itinerary" });
+
+    expect(event.description).toBeNull();
+    expect(Object.hasOwn(event, "origin")).toBe(false);
+  });
+
   it("never writes to the value it is given", () => {
     const baked = deepFreeze(bakedItinerary());
 
@@ -188,6 +233,7 @@ describe("decoding JSON a caller already holds", () => {
     // A frozen value decodes like any other, and still reads as the JSON it was.
     expect(itinerary.created_at).toBeInstanceOf(Date);
     expect(itinerary.waypoints[0]?.timing?.cutoff_at).toBeInstanceOf(Date);
+    expect(itinerary.description).toBeNull();
     expect(baked).toEqual(bakedItinerary());
   });
 
@@ -223,7 +269,12 @@ describe("decoding JSON a caller already holds", () => {
   });
 
   it("reads a declared field only where the value owns it", () => {
-    const inherited: unknown = Object.create({ created_at: INSTANT });
+    // Each member the schema types required and nullable is stated, so none is written and the
+    // answer can be the value itself.
+    const inherited: unknown = Object.assign(
+      Object.create({ created_at: INSTANT }),
+      statedNulls(itineraryWithDetailsNulls),
+    );
 
     // JSON parses to own members alone, so a field a prototype holds is no field of the record:
     // decoding it would answer a copy that owns an instant the value never did.
@@ -240,14 +291,20 @@ describe("decoding JSON a caller already holds", () => {
 
   it("leaves a member whose shape differs from its declaration as it arrived", () => {
     const mismatched = {
+      ...statedNulls(itineraryWithDetailsNulls),
       created_at: "2026-02-30T00:00:00Z",
       segments: { created_at: INSTANT },
       updated_at: 1_778_577_240_000,
-      waypoints: [null, INSTANT, { created_at: "2026-05-12" }],
+      waypoints: [
+        null,
+        INSTANT,
+        { ...statedNulls(itineraryWaypointNulls), created_at: "2026-05-12" },
+      ],
     };
 
     // A day February does not have, an object where a list is declared, a number where a string
-    // is, and list members that are no objects: none names an instant, so nothing decodes.
+    // is, and list members that are no objects: none names an instant, so nothing decodes. Each
+    // member that reads null is stated, so none is written either.
     expect(decodeRestSchema("ItineraryWithDetails", mismatched)).toBe(mismatched);
   });
 });
@@ -265,8 +322,11 @@ describe("every schema that declares an instant", () => {
     const sample = sampleOf(mask);
     const decoded: unknown = Reflect.apply(decodeRestSchema, undefined, [schema, sample]);
 
-    // The response path decodes in place, so it is given a copy to write to.
-    expect(decoded).toEqual(decodeDates(structuredClone(sample), mask));
+    // The response path decodes in place, so it is given a copy to write to, and then reads null
+    // at each member the schema types required and nullable that the sample leaves out.
+    expect(decoded).toEqual(
+      withAbsentNulls(decodeDates(structuredClone(sample), mask), restSchemaNulls[schema]),
+    );
     expect(instantsIn(decoded)).toBeGreaterThan(0);
     expect(instantsIn(sample)).toBe(0);
   });

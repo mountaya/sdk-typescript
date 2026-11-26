@@ -16,6 +16,7 @@ import {
   type Surface,
   tiles,
 } from "@mountaya/client";
+import { rest as adminRest } from "@mountaya/client/admin";
 
 import { MountayaProvider } from "../providers/MountayaProvider.js";
 import type { OperationArgsOf, OperationIdOf } from "../rules/mountayaKeys.js";
@@ -27,6 +28,9 @@ import {
   useMountayaMutation,
   useMountayaQuery,
 } from "./mountayaQueries.js";
+
+// A member the record's type marks required and nullable, which this fixture leaves out, reads
+// null as the answer is decoded, so a record is matched by the members it states.
 
 /**
  * A query client with retry DELAYS out of the way, and nothing else changed.
@@ -252,12 +256,12 @@ describe("useMountayaQuery", () => {
     );
 
     await waitFor(() => expect(view.result.current.read.isSuccess).toBe(true));
-    expect(view.result.current.read.data).toEqual({ data: record });
+    expect(view.result.current.read.data).toMatchObject({ data: record });
     expect(
       queries.getQueryData(
         view.result.current.keys.operation("rest", "getItinerary", { itinerary_id: "itin_1" }),
       ),
-    ).toEqual({ data: record });
+    ).toMatchObject({ data: record });
     const [input] = fetch.mock.calls[0] ?? [];
     expect(String(input)).toBe("https://api.mountaya.com/v1/itineraries/itin_1");
   });
@@ -419,7 +423,8 @@ describe("mountayaQueryOptions", () => {
   it("tells an operation that takes no arguments by the parameters it declares", () => {
     // The fetcher calls an operation that declares the transport and the options alone without
     // arguments, and every other with them. Listed by type, so an operation added to the
-    // contract with no arguments fails to compile here until it is named.
+    // contract with no arguments fails to compile here until it is named. The REST surface's are
+    // both units', the core's and the admin unit's.
     const none = {
       getActivities: true,
       getAiProviders: true,
@@ -438,7 +443,7 @@ describe("mountayaQueryOptions", () => {
         .map(([name]) => name)
         .sort();
 
-    expect(declaredBare(rest)).toEqual(Object.keys(none).sort());
+    expect(declaredBare({ ...rest, ...adminRest })).toEqual(Object.keys(none).sort());
     expect(declaredBare(tiles)).toEqual(Object.keys(tilesNone).sort());
     expect(declaredBare(data)).toEqual([]);
   });

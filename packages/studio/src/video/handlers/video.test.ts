@@ -1436,7 +1436,9 @@ test("studio.video.record forwards the stored activity glyph to the recorder", a
   expect(options?.focusGlyphUrl).toBe("/activity.svg");
 });
 
-test("studio.video.record keeps the brand mark for an ordinary viewer", async () => {
+test("studio.video.record states nothing of the brand mark, white label or not", async () => {
+  // `geo.organization.watermark`: the mark is the wizard map's organization's to answer, so no
+  // entitlement the studio's viewer holds reaches the recording's options.
   const bus = makeBus();
   const blob = new Blob(["x"], { type: "video/mp4" });
   const videoMap = createMapClientSpy(vi.fn, {
@@ -1448,31 +1450,14 @@ test("studio.video.record keeps the brand mark for an ordinary viewer", async ()
   await openWithRoute(bus, ctx);
 
   await bus.dispatch(ctx, "studio.video.record", {});
-
-  // The control for the suppression below, and the direction it is safe to be wrong in: a
-  // file once exported cannot be un-exported, so a viewer who holds nothing gets the mark.
-  const options = vi.mocked(videoMap.recordPoses).mock.calls[0]?.[2];
-  expect(options?.watermark).toBe(true);
-});
-
-test("studio.video.record suppresses the brand mark for a white-label viewer", async () => {
-  const bus = makeBus();
-  const blob = new Blob(["x"], { type: "video/mp4" });
-  const videoMap = createMapClientSpy(vi.fn, {
-    recordPoses: (): Promise<VideoRecordingResult> =>
-      Promise.resolve({ blob, cancelled: false, extension: "mp4" }),
-  });
-  const { ctx, viewer } = makeCtx(videoMap);
   viewer.setEntitlements("video-export", "white-label");
-  await openWithRoute(bus, ctx);
-
   await bus.dispatch(ctx, "studio.video.record", {});
 
-  // Read off the SAME seam the wizard's preview reads, so the preview and the file cannot
-  // disagree about one recording. It is the MARK that goes: tile attribution is a licence
-  // obligation the renderer composites, and nothing here touches it.
-  const options = vi.mocked(videoMap.recordPoses).mock.calls[0]?.[2];
-  expect(options?.watermark).toBe(false);
+  const keys = vi.mocked(videoMap.recordPoses).mock.calls.map((call) => Object.keys(call[2]));
+  expect(keys).toHaveLength(2);
+  for (const named of keys) {
+    expect(named).not.toContain("watermark");
+  }
 });
 
 test("studio.video.preview.start fails when the wizard map is not mounted", async () => {
@@ -3695,25 +3680,6 @@ test("a dispatch under another camera planner resolves through it and warms the 
 
   expect(resolveTrack).toHaveBeenCalled();
   expect(vi.mocked(videoMap.prewarmTerrain).mock.calls).toHaveLength(terrainWarms);
-});
-
-test("studio.video.record reads the brand mark off the viewer as it captures", async () => {
-  const bus = makeBus();
-  const blob = new Blob(["x"], { type: "video/mp4" });
-  const videoMap = createMapClientSpy(vi.fn, {
-    recordPoses: (): Promise<VideoRecordingResult> =>
-      Promise.resolve({ blob, cancelled: false, extension: "mp4" }),
-  });
-  const { ctx, viewer } = makeCtx(videoMap);
-  canExport(viewer);
-  await openWithRoute(bus, ctx);
-
-  await bus.dispatch(ctx, "studio.video.record", {});
-  viewer.setEntitlements("video-export", "white-label");
-  await bus.dispatch(ctx, "studio.video.record", {});
-
-  const marks = vi.mocked(videoMap.recordPoses).mock.calls.map((call) => call[2]?.watermark);
-  expect(marks).toEqual([true, false]);
 });
 
 test("a seek after a pause parks once the paused flight has given the camera back", async () => {

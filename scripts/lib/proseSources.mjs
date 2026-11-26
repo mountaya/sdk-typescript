@@ -149,8 +149,8 @@ export const workspaceRoots = (root) => {
 /**
  * Whether a program writes a file, so that a fix belongs in the program's inputs.
  *
- * A `*.gen.ts` is regenerated from `mountayaapp/schemas`, from the agent's authored YAML in
- * `mountayaapp/platform`, or from this repository's own glyph script, and an edit to one is lost
+ * A `*.gen.ts` is regenerated from `mountaya/schemas`, from the agent's authored YAML in
+ * `mountaya/platform`, or from this repository's own glyph script, and an edit to one is lost
  * at the next run. `package-lock.json` is npm's.
  */
 export const isGenerated = (path) => path.endsWith(".gen.ts") || path === "package-lock.json";

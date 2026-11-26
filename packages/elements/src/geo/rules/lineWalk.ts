@@ -15,7 +15,7 @@ export type PlacedPosition = [number, number, ...number[]];
  *
  * @param position The vertex as it is written, or `undefined` for a hole in the array.
  */
-export const namesPlace = (position: Position | undefined): position is PlacedPosition =>
+export const namesPlace = (position: Readonly<Position> | undefined): position is PlacedPosition =>
   position !== undefined && Number.isFinite(position[0]) && Number.isFinite(position[1]);
 
 /**

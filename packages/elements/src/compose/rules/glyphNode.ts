@@ -1,3 +1,4 @@
+import type { ShapePaint } from "../../icons/rules/paint.js";
 import { parseGlyph } from "../../icons/rules/parse.js";
 
 /**
@@ -34,3 +35,28 @@ export const appendGlyph = (svg: SVGElement, markup: string): void => {
     svg.append(node);
   }
 };
+
+/**
+ * paintAttributes writes a paint as the SVG attributes that state it, `"current"` as the colour
+ * the caller names for it.
+ *
+ * The one spelling every SVG this package writes a glyph's paint in: the marker sprite, the
+ * placement cursor, a pin's glyph and the profile's follow pin. It lives on this side of the
+ * pipeline because it is SVG's spelling: a renderer with no SVG paints from the rule's answer.
+ *
+ * @param paint The paint, as `glyphPaint` answers it.
+ * @param current What `"current"` is written as: `currentColor` where the element inherits its
+ * colour, or the colour itself where the caller states it.
+ */
+export const paintAttributes = (
+  paint: ShapePaint,
+  current: string,
+): Readonly<Record<string, string>> => ({
+  fill: paint.fill === "current" ? current : "none",
+  stroke: paint.stroke === "current" ? current : "none",
+  "stroke-width": String(paint.strokeWidth),
+  "stroke-linecap": paint.lineCap,
+  "stroke-linejoin": paint.lineJoin,
+  "stroke-miterlimit": String(paint.miterLimit),
+  "fill-rule": paint.fillRule,
+});

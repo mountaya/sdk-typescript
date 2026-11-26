@@ -2,9 +2,10 @@
  * The things a waypoint can say about itself, in the order a reader asks about them.
  *
  * The vocabulary, the order, the glyph each section wears and the words each is headed with:
- * one list, read by the tab row, the fields table under it and the label lookup beside them, so
- * a section cannot appear in one and be missing from another. It names no framework, so a
- * second language renders its own tab row against the same sections in the same order.
+ * one list, read by the list of sections a surface draws, the fields table beside it and the
+ * label lookup beside them, so a section cannot appear in one and be missing from another. It
+ * names no framework, so a second language renders its own list against the same sections in
+ * the same order.
  */
 
 import type { UiGlyph } from "@mountaya/elements/icons";
@@ -18,9 +19,9 @@ import type { StudioStrings } from "../../strings/index.js";
  * mark), then what is HERE, WHEN it can be used, how to REACH it, what it SHOWS, and finally
  * whatever else the author needs to say about it.
  *
- * One list, read by the tab row and by the fields table under it, and the vocabulary
- * {@link WaypointEditorSection} is read off it, so a section cannot appear in one and be missing
- * from the other.
+ * One list, read by the list of sections a surface draws and by the fields table beside it, and
+ * the vocabulary {@link WaypointEditorSection} is read off it, so a section cannot appear in one
+ * and be missing from the other.
  */
 export const WAYPOINT_SECTIONS = [
   { glyph: "appearance", id: "appearance" },
@@ -36,7 +37,7 @@ export const WAYPOINT_SECTIONS = [
  * {@link WAYPOINT_SECTIONS}.
  *
  * The vocabulary rather than a list of strings, because every surface that groups this editor
- * reads it (the tab row, the fields table under it, the label lookup beside them) and a
+ * reads it (the list of sections, the fields table beside it, the label lookup beside them) and a
  * surface that spelled its own section names would be one whose "Services" heading counted
  * something slightly different from the one beside it.
  *

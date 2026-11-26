@@ -2,8 +2,9 @@ import { expect, test, vi } from "vitest";
 
 import { SessionTokenEngine } from "@mountaya/client";
 import { MountayaElementsError } from "@mountaya/elements/errors";
+import { systemClock } from "@mountaya/elements/seams";
 
-import { manualClock, systemClock } from "../../seams/rules/clock.js";
+import { manualClock } from "../../seams/rules/clock.js";
 import {
   REQUEST_SESSION_TOKEN_MESSAGE,
   SET_ITINERARY_MESSAGE,

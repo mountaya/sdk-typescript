@@ -36,6 +36,14 @@ export {
   type SpeedUnit,
 } from "./rules/conversions.js";
 export {
+  type PreferenceChoice,
+  type PreferenceField,
+  type PreferenceOption,
+  type PreferencePress,
+  preferenceChoices,
+  preferencePress,
+} from "./rules/preferenceChoices.js";
+export {
   UNIT_LENGTHS,
   UNIT_PACES,
   UNIT_SLOPES,

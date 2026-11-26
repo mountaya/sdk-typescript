@@ -6,23 +6,36 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
+  defaultEmbedTableOptions,
   type EmbedConfig,
   type EmbeddedStudioDefaultProps,
+  type EmbedElement,
+  type EmbedTableOptions,
   resolveEmbedDefaults,
 } from "@mountaya/studio";
+import { type PublicationState, studioStrings } from "@mountaya/studio/strings";
 
 import { StudioProvider } from "../../headless/providers/studio.js";
 import { type DefaultView, emptyDefaultView } from "./DefaultViewControl.js";
-import { EmbedStage } from "./EmbedStage.js";
 
 /**
- * EmbedStage is the wizard's right column (preview iframe and copyable snippet). These
- * tests pin the deliberate handling of the captured default view: it always rides the
- * SNIPPET so the published embed opens on the anchor, and it is re-applied to the preview
- * src on a config-driven reload so a param change keeps the framed camera, while a bare
- * capture/reset never reloads the live preview the publisher framed by hand. They also
- * pin the unpublished branch, where neither half of the stage has anything real to show.
+ * EmbedStage is the wizard's stage: the live preview of the element being embedded. These tests
+ * pin the deliberate handling of the hosted map's captured default view: it is re-applied to
+ * the preview src on a config-driven reload so a param change keeps the framed camera, while a
+ * bare capture/reset never reloads the live preview the publisher framed by hand. They pin
+ * what a table's side of the stage shows for each state of its itinerary's publication, and
+ * that the map's preview stays mounted under a table.
  */
+
+// A table's preview is the published element over a read of its own, which its own suite
+// covers. Here it is a marker that states what it was handed.
+vi.mock("./EmbedTablePreview.js", () => ({
+  EmbedTablePreview: (props: Record<string, unknown>) => (
+    <div data-props={JSON.stringify(props)} data-testid="table-preview" />
+  ),
+}));
+
+const { EmbedStage } = await import("./EmbedStage.js");
 
 // The unpublished panel publishes through the bus; this suite's provider carries no bus, so
 // the hook is stubbed with a dispatch that resolves ok.
@@ -113,36 +126,59 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** What a case states of the stage, beside the view and the configuration every case passes. */
+interface StageOptions {
+  readonly dirty?: boolean;
+  readonly element?: EmbedElement;
+  readonly itineraryId?: string | null;
+  readonly tableItineraryId?: string | null;
+  readonly tablePublication?: PublicationState;
+  readonly tables?: EmbedTableOptions;
+  readonly unpublished?: boolean;
+}
+
 const stageTree = (
   defaultView: DefaultView,
   config: EmbedConfig = defaults,
-  requireSessionToken = false,
+  {
+    dirty = false,
+    element = "map",
+    itineraryId = "itin-1",
+    tableItineraryId = "itin-1",
+    tablePublication = "published",
+    tables = defaultEmbedTableOptions,
+    unpublished = false,
+  }: StageOptions = {},
 ) => (
   <Providers>
     <EmbedStage
-      collectionId={null}
+      collectionId={itineraryId === null ? "col-1" : null}
       config={config}
       defaults={defaults}
       defaultView={defaultView}
-      dirty={false}
-      gated={null}
-      itineraryId="itin-1"
+      dirty={dirty}
+      element={element}
+      itineraryId={itineraryId}
       name="Mont Blanc"
       onPreviewWindow={() => {}}
       organizationId="org-1"
       publishableKey="pk_live_test"
-      requireSessionToken={requireSessionToken}
-      unpublished={false}
+      tableItineraryId={tableItineraryId}
+      tablePublication={tablePublication}
+      tables={tables}
+      unpublished={unpublished}
     />
   </Providers>
 );
 
 const previewSrc = (): string => document.querySelector("iframe")?.getAttribute("src") ?? "";
 
-// The snippet block is `React.lazy`, and its module pulls `@mantine/code-highlight`. Importing
-// it here, while the file is collected, keeps that cold import out of the first test that waits
-// for a snippet: the stage's own import then resolves from the module cache.
-await import("./EmbedSnippetCode.js");
+/**
+ * What the table's preview was handed, as the marker that stands in for it states it. The
+ * preview is code-split, so it is awaited.
+ */
+const tablePreviewProps = async (): Promise<Record<string, unknown>> =>
+  JSON.parse((await screen.findByTestId("table-preview")).getAttribute("data-props") ?? "{}");
 
 test("the preview src omits the captured camera, so capturing a view does not reload the iframe", () => {
   const { rerender } = render(stageTree(emptyDefaultView));
@@ -214,11 +250,12 @@ test("a colour dragged across the picker navigates the preview once, when it res
   expect(new URL(previewSrc()).searchParams.get("segments_color")).toBe("#ffaa00");
 });
 
-test("the preview of an organization that requires a session token carries no token", () => {
+test("the preview reads over the owner's session, and carries no session token", () => {
   // The preview reads over the owner's session cookie, flagged `preview`, so a token in its
-  // address would change nothing it shows.
+  // address would change nothing it shows: the stage is not even told whether the
+  // organization requires one.
   vi.useFakeTimers();
-  render(stageTree(emptyDefaultView, defaults, true));
+  render(stageTree(emptyDefaultView));
   act(() => {
     vi.advanceTimersByTime(RESTED_MS);
   });
@@ -280,84 +317,28 @@ test("a reset that moves the colour with another key navigates the preview once"
   expect(new URL(previewSrc()).searchParams.get("segments_color")).toBe("#00aa55");
 });
 
-test("the captured view rides the copyable snippet as the MapLibre #view hash, not search params", async () => {
-  render(stageTree(aView));
-
-  // aView (zoom 13.5, center [6.12, 45.6], bearing 45, pitch 30) encodes as MapLibre's
-  // `#view=<zoom>/<lat>/<lng>/<bearing>/<pitch>` so a `hash:"view"` embed frames there on
-  // load. The snippet is debounced + lazily highlighted, so wait for it to settle.
-  await waitFor(() => {
-    const snippet = document.querySelector("pre")?.textContent ?? "";
-    expect(snippet).toContain("#view=13.50/45.600000/6.120000/45/30");
-  });
-
-  const snippet = document.querySelector("pre")?.textContent ?? "";
-  // The camera is the hash, NOT search params; the snippet never carries the preview flag.
-  expect(snippet).not.toContain("center=");
-  expect(snippet).not.toContain("zoom=");
-  expect(snippet).not.toContain("bearing=");
-  expect(snippet).not.toContain("pitch=");
-  expect(snippet).not.toContain("preview=true");
-});
-
-test("the snippet of an organization that requires a session token carries the session script, and never a token", async () => {
-  render(stageTree(emptyDefaultView, defaults, true));
-
-  await waitFor(() => {
-    const snippet = document.querySelector("pre")?.textContent ?? "";
-    expect(snippet).toContain("<script>");
-  });
-
-  const snippet = document.querySelector("pre")?.textContent ?? "";
-  // The iframe first, then the script that answers its requests, to the embed's origin.
-  expect(snippet.indexOf("<iframe")).toBeLessThan(snippet.indexOf("<script>"));
-  expect(snippet).toContain('var origin = "https://app.test";');
-  expect(snippet).toContain("mountaya:requestSessionToken");
-  expect(snippet).toContain("mountaya:setSessionToken");
-  // No token rides the snippet, script or src: the page hands one over when the embed asks.
-  expect(snippet).not.toContain("session_token=");
-  expect(snippet).not.toContain("sess_");
-});
-
-test("the snippet of an organization that requires no session token carries no script", async () => {
+test("the stage holds no code: the snippet is the wizard's last section", () => {
   render(stageTree(emptyDefaultView));
 
-  await waitFor(() => {
-    const snippet = document.querySelector("pre")?.textContent ?? "";
-    expect(snippet).toContain("</iframe>");
-  });
-
-  expect(document.querySelector("pre")?.textContent ?? "").not.toContain("<script>");
+  expect(document.querySelector("pre")).toBeNull();
+  expect(document.body.textContent).not.toContain("<iframe");
 });
 
-test("an unpublished itinerary replaces the whole stage with the publish panel, with no preview and no snippet", async () => {
-  render(
-    <Providers>
-      <EmbedStage
-        collectionId={null}
-        config={defaults}
-        defaults={defaults}
-        defaultView={emptyDefaultView}
-        dirty={false}
-        gated={null}
-        itineraryId="itin-1"
-        name="Mont Blanc"
-        onPreviewWindow={() => {}}
-        organizationId="org-1"
-        publishableKey="pk_live_test"
-        requireSessionToken={false}
-        unpublished
-      />
-    </Providers>,
+test("the preview frame is titled with what it previews", () => {
+  render(stageTree(emptyDefaultView));
+
+  expect(document.querySelector("iframe")?.getAttribute("title")).toBe(
+    studioStrings.en.embed.preview.title("Mont Blanc"),
   );
+});
+
+test("an unpublished itinerary replaces the map's preview with the publish panel", async () => {
+  render(stageTree(emptyDefaultView, defaults, { unpublished: true }));
 
   expect(screen.getByText("Nothing published yet")).not.toBeNull();
 
-  // Both halves are gone, not just the map: the preview reads the published surface (it
-  // would render empty) and the snippet would be pasteable HTML for that same empty
-  // embed, the broken artifact this branch exists to prevent.
+  // The preview reads the published surface: before there is one it would frame an empty map.
   expect(document.querySelector("iframe")).toBeNull();
-  expect(document.querySelector("pre")).toBeNull();
 
   // The panel's action is the fix, dispatched through the bus like every other mutation.
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
@@ -366,4 +347,170 @@ test("an unpublished itinerary replaces the whole stage with the publish panel, 
       itineraryId: "itin-1",
     }),
   );
+});
+
+test("a draft ahead of its publication says so above the map's preview", () => {
+  render(stageTree(emptyDefaultView, defaults, { dirty: true }));
+
+  expect(screen.getByText(studioStrings.en.publish.notice.dirty)).toBeTruthy();
+  // The preview stands under the notice: the published surface, which is what it qualifies.
+  expect(document.querySelector("iframe")).not.toBeNull();
+});
+
+test("a collection has no publication, so its map is previewed whatever the flags say", () => {
+  // Both publication states are an itinerary's answers. A wizard open on a whole collection
+  // names no itinerary, and neither the panel nor the notice has one to act on.
+  render(
+    stageTree(emptyDefaultView, defaults, { dirty: true, itineraryId: null, unpublished: true }),
+  );
+
+  expect(screen.queryByText("Nothing published yet")).toBeNull();
+  expect(screen.queryByText(studioStrings.en.publish.notice.dirty)).toBeNull();
+  expect(new URL(previewSrc()).searchParams.get("collection_id")).toBe("col-1");
+  expect(new URL(previewSrc()).searchParams.has("itinerary_id")).toBe(false);
+});
+
+test.each(["segment-table", "waypoint-table"] as const)(
+  "the %s is previewed as the element itself, handed what the publisher set",
+  async (element) => {
+    const tables: EmbedTableOptions = {
+      segmentColumns: ["segment", "distance"],
+      serviceFilter: true,
+      waypointColumns: ["waypoint", "amenities", "cutoff"],
+    };
+    render(
+      stageTree(
+        emptyDefaultView,
+        { ...defaults, preferredLanguage: "fr", preferredUnitLength: "imperial" },
+        { element, tableItineraryId: "itin-7", tables },
+      ),
+    );
+
+    // The language and the units are the configuration's, shared with the map. The columns
+    // and the filter are the tables' own.
+    expect(await tablePreviewProps()).toEqual({
+      element,
+      itineraryId: "itin-7",
+      language: "fr",
+      length: "imperial",
+      options: tables,
+    });
+  },
+);
+
+test("the map's preview stays mounted under a table, and is not loaded again on the way back", async () => {
+  const { rerender } = render(stageTree(emptyDefaultView));
+  const frame = document.querySelector("iframe");
+  const src = previewSrc();
+
+  rerender(stageTree(emptyDefaultView, defaults, { element: "segment-table" }));
+
+  // Not drawn, and not unmounted: a publisher who framed the map by hand and looks at a
+  // table finds the map as they left it.
+  expect(document.querySelector("iframe")).toBe(frame);
+  expect(frame?.closest(".mtya-fullscreen-stage")?.getAttribute("style")).toContain(
+    "display: none",
+  );
+  expect(await screen.findByTestId("table-preview")).toBeTruthy();
+
+  rerender(stageTree(emptyDefaultView));
+
+  expect(document.querySelector("iframe")).toBe(frame);
+  expect(previewSrc()).toBe(src);
+  expect(frame?.closest(".mtya-fullscreen-stage")?.getAttribute("style") ?? "").not.toContain(
+    "display: none",
+  );
+  expect(screen.queryByTestId("table-preview")).toBeNull();
+});
+
+test("a table over an itinerary with nothing published offers to publish it", async () => {
+  render(
+    stageTree(emptyDefaultView, defaults, {
+      element: "waypoint-table",
+      tableItineraryId: "itin-7",
+      tablePublication: "unpublished",
+    }),
+  );
+
+  // A table of nothing is no preview.
+  expect(screen.queryByTestId("table-preview")).toBeNull();
+
+  // The panel acts on the TABLE's itinerary, which over a collection is the one the publisher
+  // chose and not the wizard's target. The map's hidden panel offers the same act for its own.
+  const publish = screen
+    .getAllByRole("button", { hidden: true, name: "Publish" })
+    .filter((button) => button.closest('[style*="display: none"]') === null);
+  expect(publish).toHaveLength(1);
+  fireEvent.click(publish[0] as HTMLElement);
+
+  await waitFor(() =>
+    expect(dispatch).toHaveBeenCalledWith("studio.itinerary.publish", { itineraryId: "itin-7" }),
+  );
+});
+
+test("a table whose draft moved past its publication says so above the table", async () => {
+  render(
+    stageTree(emptyDefaultView, defaults, { element: "segment-table", tablePublication: "dirty" }),
+  );
+
+  // The gap between the editor and the preview is stated, and the table is still drawn: it is
+  // what a visitor is served.
+  expect(screen.getByText(studioStrings.en.publish.notice.dirty)).toBeTruthy();
+  expect(await screen.findByTestId("table-preview")).toBeTruthy();
+});
+
+test("the table's preview is code-split: a publisher who embeds the map alone never mounts it", async () => {
+  // The preview mounts the published tables, which the map's side of the stage never draws.
+  render(stageTree(emptyDefaultView));
+
+  expect(screen.queryByTestId("table-preview")).toBeNull();
+  cleanup();
+
+  // Opened on a table, the stage holds its place until the preview is there to draw.
+  render(stageTree(emptyDefaultView, defaults, { element: "segment-table" }));
+
+  expect(await screen.findByTestId("table-preview")).toBeTruthy();
+  expect(screen.getByTestId("table-preview").closest(".mtya-embed-table-frame")).not.toBeNull();
+});
+
+test("a table waits for its itinerary's publication to be known before it draws anything", () => {
+  const { container } = render(
+    stageTree(emptyDefaultView, defaults, {
+      element: "segment-table",
+      tablePublication: "loading",
+    }),
+  );
+
+  expect(container.querySelector(".mantine-Loader-root")).not.toBeNull();
+  expect(screen.queryByTestId("table-preview")).toBeNull();
+  expect(screen.queryByText("Nothing published yet")).toBeNull();
+});
+
+test("while a collection's listing is on its way, a table waits and calls the collection nothing", () => {
+  // No itinerary is named yet because none is known yet: a wait, not an empty collection.
+  const { container } = render(
+    stageTree(emptyDefaultView, defaults, {
+      element: "segment-table",
+      itineraryId: null,
+      tableItineraryId: null,
+      tablePublication: "loading",
+    }),
+  );
+
+  expect(container.querySelector(".mantine-Loader-root")).not.toBeNull();
+  expect(screen.queryByText(studioStrings.en.embed.itinerary.pickerEmpty)).toBeNull();
+  expect(screen.queryByTestId("table-preview")).toBeNull();
+});
+
+test("a collection that holds no itinerary has no table to draw, and says so", () => {
+  render(
+    stageTree(emptyDefaultView, defaults, {
+      element: "segment-table",
+      itineraryId: null,
+      tableItineraryId: null,
+    }),
+  );
+
+  expect(screen.getByText(studioStrings.en.embed.itinerary.pickerEmpty)).toBeTruthy();
+  expect(screen.queryByTestId("table-preview")).toBeNull();
 });

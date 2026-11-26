@@ -49,6 +49,7 @@ export default defineConfig({
   // `scripts/packaging.test.mjs` holds it, and says what a list costs.
   entry: {
     index: "src/index.ts",
+    "admin/index": "src/admin/index.ts",
     browser: "src/browser.ts",
     "events/index": "src/events/index.ts",
   },

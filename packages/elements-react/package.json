@@ -141,7 +141,7 @@
   "repository": {
     "directory": "packages/elements-react",
     "type": "git",
-    "url": "https://entire.com/et/mountaya/sdk-typescript"
+    "url": "git+https://github.com/mountaya/sdk-typescript.git"
   },
   "scripts": {
     "attw": "attw --pack . --exclude-entrypoints ./styles.css",

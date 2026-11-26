@@ -2,7 +2,7 @@
 //
 // Every named schema on the public 'rest' surface, re-exported so the package root
 // can offer them without a hand-maintained list. Generated from the
-// mountayaapp/schemas contract.
+// mountaya/schemas contract.
 //
 // Declared in schema.gen.ts and only re-exported here, so a type has one definition
 // and both access paths (the root and the RestSchema namespace) name the same one.

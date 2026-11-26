@@ -241,7 +241,7 @@ describe("ItineraryWaypointTable", () => {
     mount(
       <ItineraryWaypointTable
         columns={["waypoint", "cutoff"]}
-        formatCutoffAt={(iso) => new Date(iso).toISOString().slice(11, 16)}
+        formatCutoffAt={(instant) => instant.toISOString().slice(11, 16)}
         geojson={route}
         waypoints={PLACES}
       />,

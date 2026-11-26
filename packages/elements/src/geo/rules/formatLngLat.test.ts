@@ -50,3 +50,9 @@ test("prints a longitude within the range as it is written, the antimeridian on 
   expect(formatLngLat([-180, 0])).toBe("0.0000°N 180.0000°W");
   expect(formatLngLat([179.99996, 0])).toBe("0.0000°N 180.0000°E");
 });
+
+test("prints nothing for a position that names no place", () => {
+  expect(formatLngLat([6.8652] as unknown as [number, number])).toBeNull();
+  expect(formatLngLat([Number.POSITIVE_INFINITY, 45.9237])).toBeNull();
+  expect(formatLngLat([6.8652, Number.NaN])).toBeNull();
+});

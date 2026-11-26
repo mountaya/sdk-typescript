@@ -17,7 +17,7 @@ describe("readSessionAnswer", () => {
 
   it.each<[string, unknown, string | null | undefined]>([
     ["a user id as the user the token names", "user-1", "user-1"],
-    ["null as a token naming no user", null, null],
+    ["null as a token minted without user_id", null, null],
     ["an absent user_id as a user it was not told", undefined, undefined],
     ["an empty user_id as a user it was not told", "", undefined],
     ["a user_id that is no string as a user it was not told", 42, undefined],

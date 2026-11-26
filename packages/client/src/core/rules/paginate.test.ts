@@ -3,8 +3,10 @@ import { dirname, join } from "node:path";
 import ts from "@typescript/typescript6";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { MountayaAdmin } from "../../admin/index.js";
 import { Mountaya as BrowserMountaya } from "../../browser.js";
-import { Mountaya, type rest } from "../../index.js";
+import { Mountaya } from "../../index.js";
+import type * as restOperations from "../../rest/operations.gen.js";
 import type { operations } from "../../rest/schema.gen.js";
 import { MountayaApiError, MountayaConfigurationError } from "./errors.js";
 import { type PagedResponse, type PaginateOptions, paginate } from "./paginate.js";
@@ -596,7 +598,7 @@ describe("a walk over the client's own operations", () => {
     });
 
     const members = await collect(
-      paginate(mountaya.admin.members.getOrganizationMembers, {
+      paginate(new MountayaAdmin(mountaya).members.getOrganizationMembers, {
         ...organization,
         query: { role: "admin" },
       }),
@@ -616,9 +618,12 @@ describe("a walk over the client's own operations", () => {
     const mountaya = new Mountaya({ credential });
     type Rows<Listing> = Listing extends AsyncIterable<infer Row> ? Row : never;
 
-    const members = paginate(mountaya.admin.members.getOrganizationMembers, organization);
+    const members = paginate(
+      new MountayaAdmin(mountaya).members.getOrganizationMembers,
+      organization,
+    );
     const itineraries = paginate(mountaya.studio.itineraries.getItineraries, {});
-    const keys = paginate(mountaya.admin.keys.getOrganizationPublishableKeys, {
+    const keys = paginate(new MountayaAdmin(mountaya).keys.getOrganizationPublishableKeys, {
       ...organization,
       query: { limit: 10 },
     });
@@ -639,7 +644,7 @@ describe("a walk over the client's own operations", () => {
           ? Id
           : never;
     }[keyof operations];
-    type Answer<Id extends Paged> = Awaited<ReturnType<(typeof rest)[Id]>>;
+    type Answer<Id extends Paged> = Awaited<ReturnType<(typeof restOperations)[Id]>>;
     type Unwalkable = {
       [Id in Paged]: Answer<Id> extends PagedResponse<unknown> ? never : Id;
     }[Paged];
@@ -659,7 +664,8 @@ describe("a walk over the client's own operations", () => {
       ? true
       : false;
     held<Walkable<typeof mountaya.studio.itineraries.getItineraries>>(true);
-    held<Walkable<typeof mountaya.admin.members.getOrganizationMembers>>(true);
+    const organizationHalf = new MountayaAdmin(mountaya);
+    held<Walkable<typeof organizationHalf.members.getOrganizationMembers>>(true);
     refuted<Walkable<typeof mountaya.studio.itineraries.getItinerary>>(false);
 
     // The arguments are the operation's own, never `undefined`, where the operation's parameter
@@ -687,7 +693,8 @@ const SURPLUS_MEMBER = 2353;
 
 /** The module each judged call is written in: beside this suite, importing what it imports. */
 const PRELUDE = [
-  'import { type Mountaya, type MountayaTransport, rest } from "../../index.js";',
+  'import { MountayaAdmin, rest } from "../../admin/index.js";',
+  'import type { Mountaya, MountayaTransport } from "../../index.js";',
   'import { paginate } from "./paginate.js";',
   "declare const mountaya: Mountaya;",
   "declare const transport: MountayaTransport;",
@@ -756,7 +763,7 @@ const judgementsOf = (calls: readonly string[]): ReadonlyArray<readonly Judgemen
 };
 
 describe("the arguments of a walk, as the compiler reads them", () => {
-  const members = "mountaya.admin.members.getOrganizationMembers";
+  const members = "new MountayaAdmin(mountaya).members.getOrganizationMembers";
   const itineraries = "mountaya.studio.itineraries.getItineraries";
   const bound = "rest.getOrganizationPublishableKeys.bind(undefined, transport)";
   const wrapped =

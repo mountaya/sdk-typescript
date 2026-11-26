@@ -60,7 +60,7 @@ const zoomDigits: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
  * writes the resulting view through the wizard (or leaves it unchanged when the
  * preview is not ready). The control owns no view state: the wizard holds it and
  * threads it down, so the preview, the snippet, and this control read one view. The
- * section's accordion header owns the reset that clears the view.
+ * section's heading owns the reset that clears the view.
  */
 interface DefaultViewControlProps {
   /**
@@ -78,8 +78,8 @@ interface DefaultViewControlProps {
  * DefaultViewControl is the embed's "Default view" body: one "Set current view as default"
  * capture button over a read-only readout of the captured camera. The publisher pans, zooms
  * and pitches the live preview, clicks the button to capture the full anchor (center, zoom,
- * bearing and pitch), and the readouts then reflect it; the section header's reset clears it
- * back to the plain fit. It is read-only on purpose (the camera is framed in the preview, not
+ * bearing and pitch), and the readouts then reflect it; the section header says how, and its
+ * reset clears the view back to the plain fit. It is read-only on purpose (the camera is framed in the preview, not
  * dialed on inputs here), so the values are confirmation, not controls. The capture button
  * shows a pending state while the preview round-trip is in flight. With no view captured
  * every channel reads a dash. Every camera read goes through the preview round-trip the
@@ -124,16 +124,13 @@ export const DefaultViewControl = ({ onCapture, view }: DefaultViewControlProps)
     },
     {
       label: words.embed.defaultView.centerLabel,
-      value: view.center === null ? UNSET_READOUT : formatLngLat(view.center),
+      // A centre that names no place states nothing, as no centre does.
+      value: (view.center === null ? null : formatLngLat(view.center)) ?? UNSET_READOUT,
     },
   ];
 
   return (
     <Stack gap="sm">
-      <Text c="dimmed" size="xs">
-        {words.embed.defaultView.help}
-      </Text>
-
       <Button
         leftSection={<Glyph name="action-capture-view" size={iconSizes.sm} />}
         loading={capturing}

@@ -9,9 +9,11 @@ import {
 } from "react";
 
 import {
+  anchoredDomain,
   type CurveColor,
   chainGeometry,
   cumulativeElevation,
+  domainTicks,
   type ElevationDomain,
   type ElevationPoint,
   type ElevationSeries,
@@ -24,11 +26,11 @@ import {
   type ProfileClass,
   type ProfileRange,
   placeOnCurve,
-  profileDomain,
   profileTotals,
   profileX,
   profileY,
   resolveCharacteristics,
+  rowStandsFor,
   type SlopeColorStop,
   slopeColors,
   type UnitFormatOptions,
@@ -347,6 +349,16 @@ export interface ItineraryProfileProps {
   /** Called with a waypoint's id when its pin is pressed. Unset leaves the pins inert. */
   readonly onWaypointClick?: ((id: string) => void) | undefined;
   /**
+   * Called with a leg's id when its chip under the chart is pressed (`sections`). Unset leaves
+   * the chips as text, and a disabled profile presses none.
+   *
+   * The id the leg was given, which for a collapsed group is the group's synthetic id rather than
+   * any one member's: the chip stands for the run, so pressing it means the run, as pressing the
+   * same leg's row of `<ItinerarySegmentTable>` does. A press writes nothing to the map: what it
+   * does is the handler's.
+   */
+  readonly onSegmentClick?: ((id: string) => void) | undefined;
+  /**
    * The services each place offers, stacked above its pin.
    *
    * On by default, unlike every other opt-in part of this element, and the data is the switch: the
@@ -372,12 +384,12 @@ export interface ItineraryProfileProps {
    *   timeStyle: "short",
    *   timeZone: "Europe/Paris",
    * });
-   * const formatCutoffAt = (iso: string): string => cutoffTime.format(new Date(iso));
+   * const formatCutoffAt = (instant: Date): string => cutoffTime.format(instant);
    *
    * <ItineraryProfile formatCutoffAt={formatCutoffAt} itineraryId="itin_abc" />;
    * ```
    */
-  readonly formatCutoffAt?: ((iso: string) => string) | undefined;
+  readonly formatCutoffAt?: ((instant: Date) => string) | undefined;
   /**
    * Which scales the chart draws.
    *
@@ -487,10 +499,10 @@ export interface ItineraryProfileProps {
   /**
    * Renders the profile non-interactive.
    *
-   * No cursor, no scrub, no map marker, no lit leg, no drag. The curve, the strip and the bands
-   * still draw and still read: a disabled profile is a picture, not a blank. A scrub a child asks
-   * for through `useProfilePlot().scrubTo` is not taken either, and `onHover` hears `null` for the
-   * cursor a disable clears.
+   * No cursor, no scrub, no map marker, no lit leg, no drag, and no pin or chip pressed. The curve,
+   * the strip and the bands still draw and still read: a disabled profile is a picture, not a
+   * blank. A scrub a child asks for through `useProfilePlot().scrubTo` is not taken either, and
+   * `onHover` hears `null` for the cursor a disable clears.
    *
    * @default false
    */
@@ -619,27 +631,20 @@ const useProfileCurve = (
   });
   const zoomed = window.from > 0 || window.to < series.totalDistance;
 
-  const domain = useMemo(() => {
-    if (anchor === "sea-level") {
-      // Only the floor moves. The ceiling stays the rounded one the series chose, so a sea-level
-      // scale is the itinerary's own scale extended downward rather than a second rounding rule.
-      return { max: routeDomain.max, min: 0 };
-    }
+  // The route's own domain stands for the whole itinerary, read once with the series, so a scale
+  // anchored on the route, or on a window that is no zoom, keeps the object every part memoized on.
+  const domain = useMemo(
+    () =>
+      anchor === "route" || (anchor === "window" && !zoomed)
+        ? routeDomain
+        : anchoredDomain(series, anchor, window),
+    [anchor, routeDomain, series, window, zoomed],
+  );
 
-    return anchor === "window" && zoomed ? profileDomain(series, window) : routeDomain;
-  }, [anchor, routeDomain, series, window, zoomed]);
-
-  // The gridline values, low to high. Three is what an eighty-pixel plot holds without the labels
-  // touching, and it is enough to read a curve against: the floor, the ceiling, and the halfway
-  // mark that says whether a climb is in the top or bottom half of its range.
-  //
-  // These need no rounded lattice the way the distance axis does, because they are not a scale of
-  // chosen intervals: each states one of the frame's own bounds, so an unround "3,281 ft" is the
-  // honest reading of a summit rather than a step that skipped a number. Rounding them onto whole
-  // feet would move the frame, and two readers on different units would see two different curves
-  // for one itinerary.
+  // The gridline values, low to high: the frame's floor, its middle and its ceiling. Each states
+  // one of the frame's own bounds, so two readers on different units read one curve.
   const ticks = useMemo(
-    () => (axes.y === true ? [domain.min, (domain.min + domain.max) / 2, domain.max] : EMPTY_TICKS),
+    () => (axes.y === true ? domainTicks(domain) : EMPTY_TICKS),
     [axes.y, domain],
   );
 
@@ -907,6 +912,7 @@ const ProfilePlotBox = ({
         )}
         <ItineraryProfileCursorChart
           classes={classes}
+          cumulative={cumulative}
           cursor={cursor}
           curveColors={painted}
           detailed={parts.tooltip !== null}
@@ -916,6 +922,7 @@ const ProfilePlotBox = ({
           onScrub={onScrub}
           points={series.points}
           range={window}
+          series={series}
           totalDistance={series.totalDistance}
           units={units}
         />
@@ -967,13 +974,22 @@ const ProfilePlotBox = ({
 interface ProfileRowsBelowProps {
   readonly curve: ProfileCurveModel;
   readonly disabled: boolean;
+  /** The press the chips report, one function for as long as a host listens for one. */
+  readonly onSegmentClick: ItineraryProfileProps["onSegmentClick"];
   readonly painted: readonly CurveColor[];
   readonly parts: ReturnType<typeof useProfileParts>;
   readonly units: UnitFormatOptions;
 }
 
 /** The rows under the plot, each drawn when asked for: the distance axis, the chips, the navigator. */
-const ProfileRowsBelow = ({ curve, disabled, painted, parts, units }: ProfileRowsBelowProps) => {
+const ProfileRowsBelow = ({
+  curve,
+  disabled,
+  onSegmentClick,
+  painted,
+  parts,
+  units,
+}: ProfileRowsBelowProps) => {
   const { placed, routeDomain, rows, series, setRange, window } = curve;
 
   return (
@@ -989,6 +1005,8 @@ const ProfileRowsBelow = ({ curve, disabled, painted, parts, units }: ProfileRow
       )}
       {parts.sections === null ? null : (
         <MemoizedSections
+          disabled={disabled}
+          onSegmentClick={onSegmentClick}
           range={window}
           rows={rows}
           stats={parts.sections.stats ?? DEFAULT_PROFILE_SECTION_STATS}
@@ -1017,6 +1035,7 @@ const ItineraryProfileSurface = (props: ItineraryProfileProps) => {
     height = DEFAULT_HEIGHT,
     onHover,
     onWaypointClick,
+    onSegmentClick,
     children,
     highlighted,
     emphasisColor,
@@ -1057,11 +1076,19 @@ const ItineraryProfileSurface = (props: ItineraryProfileProps) => {
   const { segmentId } = useMapFeatureHover(driving && !controlled);
   const lit = disabled ? null : controlled ? highlighted : segmentId;
   const litRow = useMemo(
-    () =>
-      lit === null
-        ? null
-        : (rows.find((row) => row.id === lit || row.memberIds?.includes(lit) === true) ?? null),
+    () => (lit === null ? null : (rows.find((row) => rowStandsFor(row, lit)) ?? null)),
     [lit, rows],
+  );
+
+  // One press for the element's life, reading the caller's handler at each press: the chips sit
+  // behind a memo boundary, and a handler a host writes inline is a new function at every render.
+  // Whether there is one decides whether a chip is a button, so the chips are handed a new
+  // function only when that answer changes.
+  const latestOnSegmentClick = useLatestRef(onSegmentClick);
+  const pressable = onSegmentClick !== undefined;
+  const onChipClick = useMemo(
+    () => (pressable ? (id: string) => latestOnSegmentClick.current?.(id) : undefined),
+    [latestOnSegmentClick, pressable],
   );
 
   // The provider's tokens first, then the caller's style, then the two lengths this element
@@ -1140,6 +1167,7 @@ const ItineraryProfileSurface = (props: ItineraryProfileProps) => {
               <ProfileRowsBelow
                 curve={curve}
                 disabled={disabled}
+                onSegmentClick={onChipClick}
                 painted={painted}
                 parts={parts}
                 units={units}

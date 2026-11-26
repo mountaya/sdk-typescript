@@ -39,8 +39,10 @@ import { useStudioToolContext } from "../../headless/providers/studio.js";
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { useStudioSessionHeld } from "../../host/hooks/useStudioSessionHeld.js";
 import { useStudioHostRegistry } from "../../host/providers/hostRegistry.js";
+import { useStudioHostVideo } from "../../host/providers/hostVideo.js";
 import { StudioEditorRootProvider } from "../../internal/providers/studioEditorRoot.js";
 import { EDITOR_ROOT_ATTRIBUTE } from "../../internal/rules/editorRoot.js";
+import { ItineraryProfilePanel } from "../../itinerary/components/ItineraryProfilePanel.js";
 import { ItineraryProfileSheet } from "../../itinerary/components/ItineraryProfileSheet.js";
 import { useProfileVisibility } from "../../itinerary/hooks/useProfileVisibility.js";
 import { useWaypointCreateFollowUp } from "../../itinerary/hooks/useWaypointCreateFollowUp.js";
@@ -172,6 +174,17 @@ const LazyRoadAccessModal = lazy(() =>
 );
 
 /**
+ * LazyDirectionsModal is the dialog that prints an itinerary's turn-by-turn directions,
+ * code-split behind the flag that opens it: a reader who never prints never downloads it, and the
+ * PDF renderer behind it loads only when the sheet is generated.
+ */
+const LazyDirectionsModal = lazy(() =>
+  import("../../directions/components/DirectionsModal.js").then((module) => ({
+    default: module.DirectionsModal,
+  })),
+);
+
+/**
  * LazyLocationPermissionModal is code-split behind the flag that opens it, on the
  * `LazyShareModal` precedent.
  *
@@ -242,6 +255,21 @@ const LazyNewCollectionModal = lazy(() =>
 const LazyEditCollectionModal = lazy(() =>
   import("../../collections/components/EditCollectionModal.js").then((module) => ({
     default: module.EditCollectionModal,
+  })),
+);
+
+/**
+ * LazyVideoExportWizard is the export-as-video wizard, code-split behind the export that opens it:
+ * it brings a second map, the encoder and the camera's trajectory maths, which a reader who never
+ * exports a video never downloads.
+ *
+ * Prefixed rather than named for the component, like every lazy mount here: the wizard is
+ * published from `@mountaya/studio-react/video`, and a bare `VideoExportWizard` here would be a
+ * second declaration of its name.
+ */
+const LazyVideoExportWizard = lazy(() =>
+  import("../../video/components/VideoExportWizard.js").then((module) => ({
+    default: module.VideoExportWizard,
   })),
 );
 
@@ -457,9 +485,22 @@ export interface MountayaStudioProps {
   /**
    * The elevation panel, drawn inside the studio's own docked sheet.
    *
+   * Omitted, the sheet draws the studio's own profile ({@link ItineraryProfilePanel}), as
+   * Mountaya's map studio does. Pass a render prop to draw another in its place, or one that
+   * returns `null` to draw none.
+   *
    * A render prop rather than a node, because the sheet resolves how much room the panel has
    * from the live geometry around it (an open floating panel collapses the profile to its
    * stat bar), and that answer is the studio's to make and the panel's to obey.
+   *
+   * @example
+   * ```tsx
+   * const profile = (collapsed: boolean) => (
+   *   <ItineraryProfilePanel collapsed={collapsed} showAnalysis={false} />
+   * );
+   *
+   * <MountayaStudio elevationPanel={profile} />;
+   * ```
    */
   readonly elevationPanel?: ((collapsed: boolean) => ReactNode) | undefined;
   /**
@@ -538,6 +579,14 @@ interface StudioRootProps extends MountayaStudioProps {
   readonly rootRef: RefObject<HTMLDivElement | null>;
 }
 
+/**
+ * renderStudioProfile is the docked profile a host that states no `elevationPanel` gets: the
+ * studio's own, as the map studio draws it. Hoisted, so the render prop keeps one identity.
+ */
+const renderStudioProfile = (collapsed: boolean): ReactElement => (
+  <ItineraryProfilePanel collapsed={collapsed} />
+);
+
 /** StudioRoot is MountayaStudio's body, mounted below the elements provider. */
 const StudioRoot = ({
   className,
@@ -545,7 +594,7 @@ const StudioRoot = ({
   config = defaultStudioConfig,
   constraints,
   demTilesUrl,
-  elevationPanel,
+  elevationPanel = renderStudioProfile,
   googleMapsApiKey,
   mapClient,
   modals,
@@ -622,14 +671,29 @@ const StudioRoot = ({
   const dispatchRef = useLatestRef(dispatch);
   const ctxRef = useLatestRef(ctx);
 
+  // The map the camera was last framed on. Its first framing lands at once rather than flying.
+  // A map that has just mounted is still being given its zoom window (the organization's limits,
+  // the floor of an overlay turned on at load), and a window applied while a flight is under its
+  // floor clamps the zoom with a jump, which ends the flight wherever it was: an itinerary handed
+  // to the studio at mount then opened on a view of no route at all. Landing on the route puts the
+  // camera inside any window that admits it, so a window applied after it moves nothing. Every
+  // later framing on the same map, an itinerary switched to, keeps the flight.
+  const framedOn = useRef<MapClient | null>(null);
+
   useEffect(() => {
     if (!client || !activeItineraryId) {
       return;
     }
 
+    const cold = framedOn.current !== client;
+    framedOn.current = client;
+
     // A null `segmentId` frames every segment, which is the whole itinerary. Routed through the
     // bus so the human-load path and the agent share the one camera mutation surface.
-    void dispatchRef.current("studio.map.fitBoundsToSegment", { segmentId: null });
+    void dispatchRef.current(
+      "studio.map.fitBoundsToSegment",
+      cold ? { animate: false, segmentId: null } : { segmentId: null },
+    );
   }, [dispatchRef, client, activeItineraryId]);
 
   // Tear an open authoring session down when the studio unmounts, and at no other time. The
@@ -856,7 +920,7 @@ const StudioWorkspace = ({
           the segment being edited: remove that point, or route through it again. The
           popup guards on its own store slot, so it costs nothing while no edit is open. */}
       <SegmentViaPopup client={client} />
-      <StudioDialogs />
+      <StudioDialogs mapClient={mapClient} />
       {modals}
       <UnsavedEditsGuard />
       <StudioPromptBar style={promptAnchorStyle} />
@@ -935,8 +999,14 @@ const StudioProfileDock = ({
  * selector per surface reads the flag that already opened it, so a boundary adds a subscription
  * rather than a second source of truth about what is open, and a dialog opening re-renders this
  * list rather than the workspace around it.
+ *
+ * `mapClient` is the studio map's own client, which the video wizard's preview draws through.
  */
-const StudioDialogs = (): ReactElement => {
+const StudioDialogs = ({
+  mapClient,
+}: {
+  readonly mapClient: MountayaMapOptions["client"];
+}): ReactElement => {
   // A share target names its entity, and each entity has its own sheet: `studio.share.open`
   // writes either kind into the one share slot.
   const shareOpen = useUiStore((state) => state.share?.kind === "itinerary");
@@ -950,6 +1020,7 @@ const StudioDialogs = (): ReactElement => {
   const geolocatePromptOpen = useUiStore((state) => state.geolocatePromptOpen);
   const waypointDetailsOpen = useUiStore((state) => state.waypointDetailsDialog !== null);
   const roadAccessOpen = useUiStore((state) => state.roadAccessDialog !== null);
+  const directionsOpen = useUiStore((state) => state.directionsTarget !== null);
 
   return (
     <>
@@ -1012,7 +1083,54 @@ const StudioDialogs = (): ReactElement => {
           <LazyRoadAccessModal />
         </Suspense>
       ) : null}
+      {directionsOpen ? (
+        <Suspense fallback={null}>
+          <LazyDirectionsModal />
+        </Suspense>
+      ) : null}
+      <StudioVideoExport mapClient={mapClient} />
     </>
+  );
+};
+
+/**
+ * StudioVideoExport mounts the export-as-video wizard while a video export is open: the itinerary
+ * menu's "Export as video" opens one through `studio.video.open`, and the wizard's close clears it.
+ *
+ * It reads the open export's itinerary id ALONE, never the slice that holds it. A preview or a
+ * recording writes that slice at every frame of its flight, and a read of the whole slice here
+ * would render the wizard, its preview map among it, at each one; the wizard reads each field it
+ * draws through a selector of its own. Keyed on the id, so an export of another itinerary starts
+ * a wizard of its own rather than inheriting the last one's map and recording.
+ *
+ * The preview draws through the studio map's own client, so it reads under the credential the
+ * editor reads under, and from INSIDE the studio's element context, where the map's layer
+ * catalogue resolves the base map the preview mirrors. What only a host can say (the director's
+ * remedy, the transform the preview's tiles ride, the answer to a stale AI configuration) is the
+ * host's `behavior`, and each has a stated absence.
+ *
+ * A component of its own, so the host's bindings changing renders this mount and not every dialog
+ * beside it.
+ */
+const StudioVideoExport = ({
+  mapClient,
+}: {
+  readonly mapClient: MountayaMapOptions["client"];
+}): ReactElement | null => {
+  const itineraryId = useUiStore((state) => state.videoExport?.itineraryId ?? null);
+  const { invalidateAiConfig, recoveryAddendum, transformRequest } = useStudioHostVideo();
+
+  return itineraryId === null ? null : (
+    <Suspense fallback={null}>
+      <LazyVideoExportWizard
+        invalidateAiConfig={invalidateAiConfig}
+        itineraryId={itineraryId}
+        key={itineraryId}
+        mapClient={mapClient}
+        recoveryAddendum={recoveryAddendum}
+        transformRequest={transformRequest}
+      />
+    </Suspense>
   );
 };
 

@@ -255,8 +255,8 @@ const listing = <TPage extends PagedResponse<unknown>>(
  *
  * The listing is always the organization of the client's key: `organization_id` may name it,
  * which changes nothing, and naming another is refused with a 403. The session decides which
- * itineraries appear. The key alone, or with a session token naming nobody, lists the public
- * itineraries that are currently published, each as last published, and none while the
+ * itineraries appear. The key alone, or with a session token minted without `user_id`, lists the
+ * public itineraries that are currently published, each as last published, and none while the
  * organization's agreement does not include Map Publishing; with a session token naming a member,
  * the private and unpublished ones too, each as drafted. A personal itinerary, owned by no
  * organization, never appears.
@@ -295,8 +295,8 @@ export const itinerariesInfiniteQueryOptions = (
  *
  * `itinerary_id` and `zone_id` list only the collections holding that itinerary or that zone,
  * which is how a picker shows where something is filed. The key alone, or with a session token
- * naming nobody, lists the organization's public collections; with a session token naming a
- * member, every one, private included. A key lists no personal collection.
+ * minted without `user_id`, lists the organization's public collections; with a session token
+ * naming a member, every one, private included. A key lists no personal collection.
  *
  * @param client The client that reads the listing, and whose credential scopes the entry.
  * @param query The listing's filters, its `sort` and its page size. Omitted, every collection
@@ -316,10 +316,10 @@ export const collectionsInfiniteQueryOptions = (
  * zonesInfiniteQueryOptions reads the zones the client's credential reaches, a page at a time,
  * filtered and sorted by `query`.
  *
- * The listing is always the organization of the client's key, and the session decides which
- * zones appear, as it does for itineraries. The key alone, or with a session token naming nobody,
- * lists the public zones that are currently published, each as last published, and none while
- * the organization's agreement does not include Map Publishing; with a session token naming a
+ * The listing is always the organization of the client's key, and the session decides which zones
+ * appear, as it does for itineraries. The key alone, or with a session token minted without
+ * `user_id`, lists the public zones that are currently published, each as last published, and none
+ * while the organization's agreement does not include Map Publishing; with a session token naming a
  * member, the private and unpublished ones too, each as drafted. A personal zone, owned by no
  * organization, never appears.
  *

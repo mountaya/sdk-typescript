@@ -145,7 +145,7 @@ test("renders nothing when closed", () => {
 test("a string body renders beside the warning glyph the header always carries", () => {
   mount(
     <ConfirmModal
-      body="You are about to permanently delete this itinerary."
+      body="Delete this itinerary? This cannot be undone."
       cancelLabel="Cancel"
       closeLabel="Close"
       confirmLabel="Delete"
@@ -160,7 +160,7 @@ test("a string body renders beside the warning glyph the header always carries",
   // the consequence reads at a glance. The Modal portals to the body, so the accent is
   // queried from the document rather than the render container.
   expect(document.querySelector(".mantine-ThemeIcon-root svg")).toBeTruthy();
-  expect(screen.getByText("You are about to permanently delete this itinerary.")).toBeTruthy();
+  expect(screen.getByText("Delete this itinerary? This cannot be undone.")).toBeTruthy();
 });
 
 test("a node body renders beside the warning glyph the header always carries", () => {
@@ -210,7 +210,7 @@ test("an acknowledge prompt renders a checkbox that gates the confirm button", (
   mount(
     <ConfirmModal
       acknowledgeLabel="I understand this permanently deletes the zone."
-      body="You are about to permanently delete this zone."
+      body="Delete this zone? This cannot be undone."
       cancelLabel="Cancel"
       closeLabel="Close"
       confirmLabel="Delete"
@@ -245,7 +245,7 @@ test("the acknowledge tick resets when the modal reopens", () => {
         </button>
         <ConfirmModal
           acknowledgeLabel="I understand this permanently deletes the zone."
-          body="You are about to permanently delete this zone."
+          body="Delete this zone? This cannot be undone."
           cancelLabel="Cancel"
           closeLabel="Close"
           confirmLabel="Delete"
@@ -314,4 +314,34 @@ test("the tone picks the glyph and the confirm colour, and destructive is the de
 
   // Stated nowhere, and still the loudest: this dialog exists for consequential verbs.
   expect(document.querySelector(".mantine-ThemeIcon-root svg")).toBeTruthy();
+});
+
+test("the dialog is described by its consequence alone, the acknowledgement left out", () => {
+  // The body is what a confirm is described by, and it is read out as the dialog opens. The
+  // acknowledgement is a control the reader reaches next, with a label of its own: read as part
+  // of the description it ran the consequence and the consent into one sentence.
+  render(
+    <MantineProvider>
+      <ConfirmModal
+        acknowledgeLabel="I understand this permanently deletes the zone."
+        body="Delete this zone? This cannot be undone."
+        cancelLabel="Cancel"
+        closeLabel="Close"
+        confirmLabel="Delete"
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+        opened
+        title="Delete zone"
+      />
+    </MantineProvider>,
+  );
+
+  const dialog = screen.getByRole("dialog");
+  const description = document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
+
+  expect(description?.textContent).toBe("Delete this zone? This cannot be undone.");
+  // The acknowledgement is still in the dialog, between the consequence and the action row.
+  expect(
+    screen.getByRole("checkbox", { name: "I understand this permanently deletes the zone." }),
+  ).toBeTruthy();
 });

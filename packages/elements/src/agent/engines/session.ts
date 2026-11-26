@@ -500,7 +500,9 @@ interface StreamFailure {
  * whether a terminal event `ended` the run, how many `frames` it delivered, whether the
  * stream ended with the credential it was opened with (`reconnect`), and the
  * `failure` when the read failed rather than closed. The count tells a turn that
- * actually moved from one that delivered just enough to look like it did.
+ * actually moved from one that delivered just enough to look like it did. It counts every
+ * record that carries data, one the transport skips included, since the stream delivered it, and
+ * never a `reconnect`, which is the transport's own.
  */
 interface ConsumeResult {
   ended: boolean;
@@ -1736,6 +1738,14 @@ export class AgentEngine {
         onLastEventId: (lastEventId) => {
           if (!settled) {
             this.lastEventId = lastEventId;
+          }
+        },
+        // A frame the transport skips, an event this build does not know or data it cannot read,
+        // hands the run nothing and moves no position, and it is still a frame the stream
+        // delivered: a stream saying one thing and then one this build skips has said two.
+        onSkippedFrame: () => {
+          if (!settled) {
+            frames += 1;
           }
         },
       };

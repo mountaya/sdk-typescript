@@ -179,7 +179,7 @@ const paintedSources = (render) => {
 };
 
 /**
- * One runner per capability id, keyed as `sdk/registry.yaml` in `mountayaapp/schemas` spells it.
+ * One runner per capability id, keyed as `sdk/registry.yaml` in `mountaya/schemas` spells it.
  */
 export const studioMapRunners = {
   "studio.map.preview-ownership": async ({ input }) => {
@@ -365,14 +365,6 @@ export const studioMapRunners = {
     const { zoneTimeReferenceSeconds } = await import("@mountaya/studio");
 
     return zoneTimeReferenceSeconds(input.pinned, input.nowMs);
-  },
-
-  "studio.map.overlay-instant": async ({ input }) => {
-    const { overlayInstant } = await import("@mountaya/studio");
-
-    const instant = overlayInstant(input.pinned, input.nowMs);
-
-    return instant === null ? null : instant.getTime();
   },
 
   "studio.map.base-terrain": async ({ input }) => {

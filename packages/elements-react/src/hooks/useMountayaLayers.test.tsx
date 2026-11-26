@@ -61,7 +61,13 @@ const manifest = (): Layers =>
 /** The members of the map a layers picker reads and drives. */
 type LayersPickerSlice = Pick<
   MountayaMap,
-  "addEnrichment" | "getTerrain" | "loadLayers" | "removeEnrichment" | "setOverlay" | "setTerrain"
+  | "addEnrichment"
+  | "getTerrain"
+  | "loadLayers"
+  | "removeEnrichment"
+  | "setInstant"
+  | "setOverlay"
+  | "setTerrain"
 >;
 
 /**
@@ -93,6 +99,9 @@ const fakeMap = (
     },
     removeEnrichment: (slug: string) => {
       calls.push(["removeEnrichment", slug]);
+    },
+    setInstant: async (instant: Date | null) => {
+      calls.push(["setInstant", instant]);
     },
     setOverlay: async (slug: string | null) => {
       calls.push(["setOverlay", slug]);
@@ -219,6 +228,23 @@ describe("useMountayaLayers", () => {
       ["addEnrichment", "hillshade"],
       ["addEnrichment", "pois"],
       ["removeEnrichment", "hillshade"],
+    ]);
+  });
+
+  test("pins an instant, held by the selection and asked of the map, and pins none again", async () => {
+    const { calls, map } = fakeMap();
+    const view = mount(map);
+    await waitFor(() => expect(view.result.current.manifest).not.toBeNull());
+    const noon = new Date("2026-03-15T12:00:00Z");
+
+    act(() => view.result.current.setInstant(noon));
+    expect(view.result.current.instant).toEqual(noon);
+
+    act(() => view.result.current.setInstant(null));
+    expect(view.result.current.instant).toBeNull();
+    expect(calls).toEqual([
+      ["setInstant", noon],
+      ["setInstant", null],
     ]);
   });
 

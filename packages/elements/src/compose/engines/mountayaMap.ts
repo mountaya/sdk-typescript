@@ -12,7 +12,8 @@
  *
  *  1. **`setStyle` wipes every source and layer.** Switching the base map is a `setStyle`,
  *     so an overlay added before the switch is simply gone afterwards. The façade keeps the
- *     DESIRED set separately from the LIVE set and replays it on `style.load`, which is why
+ *     DESIRED set separately from the LIVE set and replays it on `style.load`, carrying the
+ *     layers a caller added by hand over with the sources they draw from, which is why
  *     `setTerrain` does not silently empty the map.
  *  2. **Layer order is add order.** MapLibre appends, so a hillshade toggled on after an
  *     itinerary draws over the itinerary. Every insert here resolves its anchor from `LayerRank`.
@@ -25,15 +26,19 @@
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import type {
   AddLayerObject,
+  AllLayoutProperties,
+  AllPaintProperties,
   ErrorEvent,
+  LayerSpecification,
   LngLatBoundsLike,
   MapMouseEvent,
+  MapSourceDataEvent,
   StyleSpecification,
   TransformStyleFunction,
 } from "maplibre-gl";
 import * as maplibregl from "maplibre-gl";
 
-import type { RestSchema, TileSchema } from "@mountaya/client";
+import type { Organization } from "@mountaya/client";
 
 import {
   assertMapCredential,
@@ -48,6 +53,8 @@ import {
 } from "../../errors/rules/errors.js";
 import { printValue } from "../../errors/rules/print.js";
 import {
+  accuracyBounds,
+  LOCATE_MAX_ZOOM,
   maxBoundsLongitudes,
   normalizeBoundingBox,
   specificationBounds,
@@ -56,9 +63,11 @@ import { boundsOf } from "../../geo/rules/geometry.js";
 import { wrapLongitudePastRange } from "../../geo/rules/longitude.js";
 import type { BoundingBox } from "../../geo/rules/types.js";
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
+import { glyphPaint } from "../../icons/rules/paint.js";
 import type { IconProvider } from "../../icons/rules/provider.js";
 import { LayerRank, rankForTileLayer } from "../../layers/rules/order.js";
-import { paintZoomRange } from "../../layers/rules/zoom.js";
+import { stampedSources } from "../../layers/rules/tileTimestamp.js";
+import { paintZoomRange, zoomIntoRange } from "../../layers/rules/zoom.js";
 import { notifyListeners } from "../../rules/listeners.js";
 import type { TileSpecification } from "../../rules/types.js";
 import {
@@ -66,40 +75,91 @@ import {
   type GeolocationFixOptions,
   type GeolocationSeam,
 } from "../../seams/rules/geolocation.js";
+import type { SearchHighlight } from "../../search/rules/types.js";
+import { OrganizationReadEngine } from "../../style/engines/organizationRead.js";
 import { applySpecification, removeSpecification } from "../../style/rules/apply.js";
-import { BASEMAP_ATTRIBUTION } from "../../style/rules/attribution.js";
+import {
+  BASEMAP_ATTRIBUTION,
+  creditedSourcesOf,
+  mapCredits,
+} from "../../style/rules/attribution.js";
 import {
   applyLanguageToStyle,
   clampMapLanguage,
   type MapLanguage,
 } from "../../style/rules/language.js";
 import { type MapPaint, resolveMapPaint } from "../../style/rules/paint.js";
-import { accessRefusalStatus, accessRefusalUrl } from "../rules/accessRefusal.js";
+import {
+  ROAD_ACCESS_STRIPE_IMAGE_PREFIX,
+  roadAccessLayersOf,
+} from "../../style/rules/roadAccessLine.js";
+import {
+  accessRefusalSource,
+  accessRefusalStatus,
+  accessRefusalUrl,
+  refusesSupersededCredential,
+} from "../rules/accessRefusal.js";
+import {
+  type AccessAnswer,
+  accessStandingAfter,
+  type StandingRefusals,
+} from "../rules/accessStanding.js";
 import {
   type AnalysisInput,
   type AnalysisKind,
   type AnalysisResult,
+  analysisEditOf,
   analysisMethods,
   analysisOperations,
   analysisSlotPrefix,
+  analysisSlotsOfKind,
   analysisSpecs,
-  article,
   type HeldAnalysis,
+  heldAnalysisOf,
   isAnalysisResult,
   POI_QUERY_SLOT,
 } from "../rules/analysisKinds.js";
+import { type ControlMove, controlMoveTarget } from "../rules/cameraMoves.js";
+import { carryOwnLayers } from "../rules/carriedLayers.js";
 import { warnOnCollapsedContainer, warnOnMissingStylesheet } from "../rules/developmentWarnings.js";
-import { geoJsonLayers } from "../rules/geoJsonSlot.js";
-import { appendGlyph } from "../rules/glyphNode.js";
-import { beforeIdForRank } from "../rules/layerOrder.js";
-import { markerPinColor, styleMarkerPin } from "../rules/markerPin.js";
+import { fitCameraOn } from "../rules/fitCamera.js";
+import {
+  emptyGeometrySlots,
+  type GeometrySlot,
+  type GeometrySlotWrite,
+  geometrySlotLayers,
+  geometrySlotsAfter,
+  type HeldGeometrySlots,
+  readGeometrySlot,
+} from "../rules/geometrySlots.js";
+import { appendGlyph, paintAttributes } from "../rules/glyphNode.js";
+import { drawnKeys, keyLayerIds } from "../rules/layerKeys.js";
+import { beforeIdForRank, placeRanked } from "../rules/layerOrder.js";
+import { layersManifestAddress } from "../rules/layersManifest.js";
+import { markerPinColor, markerPinSpec, styleMarkerPin } from "../rules/markerPin.js";
+import {
+  markersAdded,
+  markersEdited,
+  markersRemoved,
+  type PinnedMarker,
+} from "../rules/markerRegistry.js";
 import { readMaxBounds } from "../rules/maxBounds.js";
 import { requireOverlay } from "../rules/overlayLookup.js";
 import { paintOf, paintProperties, sameButPaint, sameValue } from "../rules/paintDiff.js";
 import { isBoundingBox } from "../rules/panLock.js";
-import { statedMembers } from "../rules/patch.js";
+import {
+  type LayerPatch,
+  layerPatchesMerged,
+  patchedProperties,
+  type StatedLayerPatch,
+  statedLayerPatch,
+  statedMembers,
+} from "../rules/patch.js";
+import { queriedFeature } from "../rules/queriedFeature.js";
+import { type PointQuery, queryLayerIds } from "../rules/queryLayers.js";
 import { ENRICHMENT_SLOT_PREFIX, SPECIFICATION_SLOT_PREFIX } from "../rules/slotNames.js";
 import {
+  baseMapOf,
   readTerrainVariant,
   type TerrainVariant,
   terrainVariantOfStyle,
@@ -133,6 +193,7 @@ import type {
   Overlay,
   PoisInput,
   PoisResult,
+  QueriedFeature,
   RasterPaint,
   RawMap,
   Renderable,
@@ -141,7 +202,6 @@ import type {
   SuggestionDrawOptions,
   SuggestionsInput,
   SuggestionsResult,
-  Terrain,
   Unsubscribe,
   ZoomRange,
 } from "../rules/types.js";
@@ -151,14 +211,15 @@ import {
   readCameraPose,
   readFit,
   readFitBoundsOptions,
-  readLngLat,
   readZoomLimits,
   refuseNonFiniteAmong,
   type ZoomLimitsWrite,
+  zoomWindowAfter,
 } from "../rules/viewOptions.js";
 import { ensureMapLibreWorker } from "../rules/workerUrl.js";
 import { BaseMapSwitchEngine, type LostContext } from "./baseMapSwitch.js";
-import { MapEventEngine, type MapEvents } from "./events.js";
+import { MapEventEngine, type MapEvents, tellNobodyOf } from "./events.js";
+import { SentCredentialsEngine } from "./sentCredentials.js";
 import { type PendingMount, type SlotClaim, SlotRequestEngine } from "./slotRequests.js";
 
 /**
@@ -177,18 +238,9 @@ const slots = {
   ITINERARY: "itinerary",
   OVERLAY: "overlay",
   PREVIEW: "preview",
+  SEARCH_HIGHLIGHT: "search-highlight",
   ZONES: "zones",
 } as const;
-
-/** The GeoJSON source ids the façade owns, for the client-side geometry slots. */
-const PREVIEW_SOURCE = "mountaya-preview";
-const HIGHLIGHT_SOURCE = "mountaya-highlight";
-const EMPHASIS_SOURCE = "mountaya-emphasis";
-
-/** Their default colours, named so `edit` has something to fall back to. */
-const PREVIEW_COLOR = "#2b8a3e";
-const HIGHLIGHT_COLOR = "#f59f00";
-const EMPHASIS_COLOR = "#e9501e";
 
 /**
  * The zoom easing that brings an out-of-range overlay into view.
@@ -198,6 +250,12 @@ const EMPHASIS_COLOR = "#e9501e";
  * two different animations to a user switching between surfaces.
  */
 export const ZOOM_EASE_MS = 250;
+
+/**
+ * How long a reset to north takes, in milliseconds: MapLibre's own, so a compass turns the camera
+ * back as its reset always has.
+ */
+const RESET_NORTH_MS = 1000;
 
 /** The class of the renderer's credit line, which `collapseCredits` finds it by. */
 const ATTRIBUTION_CONTROL_CLASS = "maplibregl-ctrl-attrib";
@@ -227,14 +285,10 @@ const unawaitedFailures = {
     "style, or what a sprite load or a protocol of your own rejected with. Check the value this " +
     "error holds as its cause.",
   replay: "The map failed to draw its content again onto the style that loaded.",
+  searchHighlight:
+    "The map failed to draw the search result it was asked to highlight. Check the result " +
+    "handed to setSearchHighlight.",
 } as const;
-
-/**
- * The layers manifest's path on the Tile API, held to the contract's own list of paths, so a
- * path the contract renames fails here at compile time. The map names it for one purpose: the
- * address an `accessrequired` event carries when the manifest itself is refused.
- */
-const LAYERS_MANIFEST_PATH = "/v1/tile-layers" satisfies keyof TileSchema.paths;
 
 /**
  * The source id of the Street View coverage raster, Google's own blue overlay of where panoramas
@@ -295,6 +349,13 @@ type Desired =
        * again after a base-map switch, which is precisely the case it exists to cover.
        */
       readonly onMounted?: MountOptions["onMounted"];
+      /**
+       * The classic overlay the slot draws, held for the instant the map stamps the tiles of the
+       * one the server stamps for ({@link MountayaMap.setInstant}), and none for every other
+       * slot: an enrichment is never stamped. Held with the intent for the reason the hook is:
+       * every drawing of the slot, a replay included, reads the pin as it stands then.
+       */
+      readonly overlay?: Overlay | undefined;
     }
   | {
       readonly kind: "geojson";
@@ -335,6 +396,12 @@ const unwrap = <T>(envelope: { data?: T | undefined }, what: string): T => {
 
   return envelope.data;
 };
+
+/** The refusal of a load of a map that closed holding no organization, or while one was waiting. */
+const organizationClosedError = (): MountayaElementsError =>
+  new MountayaElementsError(
+    "loadOrganization: the map is closed and holds no organization; read it from a map that is open.",
+  );
 
 /**
  * sameContent tells a slot restating what it already asks for from a slot asking for something
@@ -458,8 +525,28 @@ export class MountayaMap {
    */
   private readonly pendingLayers = new Map<
     string,
-    { readonly layer: AddLayerObject; readonly rank: LayerRank }
+    {
+      /** The edits {@link editLayer} made of the layer while it waited, merged in turn. */
+      readonly edit?: StatedLayerPatch | undefined;
+      readonly layer: AddLayerObject;
+      readonly rank: LayerRank;
+    }
   >();
+
+  /**
+   * The layers of the caller's own, by id, each with the rank it was last added at: every layer
+   * {@link addLayer} placed or holds until a style takes it, until {@link removeLayer} takes it off.
+   * What a base-map switch carries over to the style it brings in ({@link carryOwnLayers}).
+   */
+  private readonly ownLayers = new Map<string, LayerRank>();
+
+  /**
+   * The layers of the caller's own a base-map switch carried over and the map has not placed again
+   * yet, by id, each as the style the switch left held it: read as the style the switch asked for
+   * landed, and placed again at their ranks as that style's content is drawn again
+   * ({@link placeCarriedLayers}).
+   */
+  private carriedLayers = new Map<string, LayerSpecification>();
 
   /** Markers are DOM elements owned by the map container, so they survive `setStyle`. */
   private readonly markers = new Map<string, maplibregl.Marker>();
@@ -474,24 +561,30 @@ export class MountayaMap {
    */
   private readonly hiddenLayerIds = new Set<string>();
 
-  /** What each marker was built from, so `editMarker` has something to merge onto. */
-  private readonly markerOptions = new Map<string, MarkerOptions>();
+  /**
+   * Whether the map shows the restricted stretches of the itineraries it draws: a host's word,
+   * kept for every stretch drawn from here on, a base-map switch included
+   * ({@link setAccessRestrictionsVisibility}).
+   */
+  private accessRestrictionsVisible = true;
 
-  /** The preview and highlight inputs, for the same reason: `edit` needs a base to patch. */
-  private preview: { geometry: Geometry | null; color: string } = {
-    color: PREVIEW_COLOR,
-    geometry: null,
-  };
+  /**
+   * The markers pinned, in the order they stack, each with what it was built from, so `editMarker`
+   * has something to merge onto ({@link markersAdded}).
+   */
+  private pinned: readonly PinnedMarker[] = [];
 
-  private highlight: { geometry: Geometry | null; color: string } = {
-    color: HIGHLIGHT_COLOR,
-    geometry: null,
-  };
+  /**
+   * What the preview, the highlight and the emphasis hold, for the same reason: `edit` needs a
+   * base to patch ({@link geometrySlotsAfter}).
+   */
+  private geometrySlots: HeldGeometrySlots = emptyGeometrySlots;
 
-  private emphasis: { geometry: Geometry | null; color: string } = {
-    color: EMPHASIS_COLOR,
-    geometry: null,
-  };
+  /**
+   * How many times the search highlight was asked for, so a drawing that loads after a later call
+   * draws nothing ({@link setSearchHighlight}).
+   */
+  private searchHighlightAsked = 0;
 
   /**
    * The map's listeners, typed by MapLibre's own events, and the deferral to the style a
@@ -523,6 +616,12 @@ export class MountayaMap {
   private analysisSeq = 0;
 
   private readonly listeners = new Map<MountayaMapEvent, Set<ErasedListener>>();
+
+  /**
+   * The instant pinned for the classic overlay the server stamps ({@link setInstant}), or null with
+   * none pinned, under which every overlay is drawn from the manifest's own addresses.
+   */
+  private instant: Date | null = null;
 
   /**
    * The rendition of a catalogue terrain the host asked for last, with the `terrainVariant`
@@ -600,6 +699,23 @@ export class MountayaMap {
   private hoverFrame: number | null = null;
 
   private destroyed = false;
+
+  /** The organization the map's read answered, or `null` until a load of it does. */
+  private organization: Organization | null = null;
+
+  /**
+   * The refusals of access that stand, by the source each came from and null for one that names
+   * none ({@link accessStandingAfter}). Kept from the map's construction, listened to or not, so
+   * {@link isAccessRequired} answers a host handed the map after a refusal landed.
+   */
+  private refusals: StandingRefusals = new Set();
+
+  /**
+   * The credential each request the map's own transform claims left with, which a refusal of the
+   * request is read against ({@link SentCredentialsEngine}). Undefined under a `transformRequest` of
+   * the host's own, whose credential the map cannot read.
+   */
+  private sentCredentials: SentCredentialsEngine | undefined;
 
   /**
    * The waits on the style that are still open, each by the callback that settles it.
@@ -739,6 +855,29 @@ export class MountayaMap {
 
     this.eventEngine = new MapEventEngine(this.raw);
     this.events = this.eventEngine;
+    // The itinerary and POI tiles name a marker sprite by id (`section-icon-hut-1c7ed6`), and a
+    // style holds none of them: the map draws each one its style asks for from its own glyph set,
+    // in the colour the id names. The stripes the map draws an itinerary's restricted stretches
+    // with name a pattern of the stretch's kind (`road-access-stripe-permit`), the map's own
+    // image, answered the same way. An editor mounted over the map replaces this resolver with
+    // one that answers its own images as well as these.
+    //
+    // The drawing is loaded as the style first names an image the map does not hold, so a map
+    // whose style names none never loads it. MapLibre awaits the answer before it lays the symbol
+    // out, and a load that fails leaves the image missing, as a sprite that cannot be drawn does.
+    this.eventEngine.setMissingImageResolver((id) =>
+      id.startsWith(ROAD_ACCESS_STRIPE_IMAGE_PREFIX)
+        ? import("../rules/stripeImage.js").then(
+            ({ answerRoadAccessStripe }) => {
+              answerRoadAccessStripe(this.raw, id);
+            },
+            () => undefined,
+          )
+        : import("../rules/markerSprite.js").then(
+            ({ answerMarkerImage }) => answerMarkerImage(this.raw, id, this.icons),
+            () => undefined,
+          ),
+    );
     // The map waits on its first style itself, ahead of its own listeners. The event engine
     // counts a style as parsed from a wait it was asked for and from no listener of its own, so
     // on a map nothing had waited on, the first drawing asked for after `style.load` with tiles
@@ -752,6 +891,7 @@ export class MountayaMap {
         applyLanguage: () => {
           this.applyLanguage();
         },
+        carryOwnLayers: () => this.ownLayersCarrier(),
         emptyLive: () => {
           this.mounted.clear();
           this.layerRankById.clear();
@@ -1123,10 +1263,12 @@ export class MountayaMap {
     const asked = { slug };
     this.terrainRequest = asked;
     this.terrainLastAsked = asked;
-    let terrain: RestSchema.Terrain;
+    let terrain: { readonly slug: string; readonly style: string };
     try {
       const layers = await this.loadLayers();
-      const found = this.resolveTerrain(layers.terrains, slug);
+      // In the variant asked for last, as the manifest answers: a variant asked for while the
+      // manifest was read is the one drawn.
+      const found = baseMapOf(layers.terrains, slug, this.terrainVariant);
       if (found === undefined) {
         // A refused slug is never the terrain a later variant switch asks for again.
         if (this.terrainLastAsked === asked) {
@@ -1152,7 +1294,7 @@ export class MountayaMap {
     // The terrain the map is already on, in the variant asked for, needs no swap, unless a switch
     // given up on may still land ({@link BaseMapSwitchEngine.isAsking}): asked for this one again,
     // MapLibre drops that document, so the later request is the one that stands.
-    const style = terrain.variants[this.terrainVariant].style.url;
+    const { style } = terrain;
     if (this.baseMap.isAsking(terrain.slug, style)) {
       return;
     }
@@ -1181,8 +1323,8 @@ export class MountayaMap {
    * when a layer simply is not there. This announces the swap, waits for the new style, and
    * replays the desired set onto it.
    *
-   * Layers you added yourself with {@link addLayer} are not replayed and are yours to re-add
-   * once this resolves; everything this package drew comes back on its own.
+   * Layers you added yourself with {@link addLayer} are carried over with the sources they draw
+   * from, as {@link addLayer} states, and everything this package drew comes back on its own.
    *
    * The latest base-map request wins, as {@link setTerrain} states: a terrain switch still reading
    * the manifest when this is called resolves without swapping.
@@ -1317,6 +1459,35 @@ export class MountayaMap {
   }
 
   /**
+   * What the map credits: Mountaya, always and first, then each source of the style it shows
+   * that a layer draws at the camera's zoom, by the credit that source states, in the order the
+   * style lists its sources. Each credit is listed once, compared by its exact text, so a
+   * Mountaya source stating Mountaya's credit adds nothing, and a credit that is blank is left
+   * out.
+   *
+   * A credit is markup, which the renderer's own credit line renders as such. A host that draws
+   * its own credit line, having turned the renderer's off (`maplibre: { attributionControl: false }`),
+   * reads the credits it owes here, and reads them again as the camera, the style or a source
+   * moves. The credit of a source the renderer reads from its TileJSON is listed once that
+   * TileJSON has arrived.
+   *
+   * @returns The credits, each as its source states it. Before a style has loaded, and once the
+   *   map is destroyed, the map draws no source, and Mountaya's credit is the one listed.
+   */
+  getCredits(): readonly string[] {
+    if (this.destroyed) {
+      return mapCredits([]);
+    }
+
+    // MapLibre answers no style where none has loaded, whatever its type says.
+    const style: StyleSpecification | undefined = this.raw.getStyle();
+
+    return mapCredits(
+      creditedSourcesOf(style, this.raw.getZoom(), (id) => this.raw.getSource(id)?.attribution),
+    );
+  }
+
+  /**
    * terrainToAskAgain answers the terrain a {@link setTerrainVariant} asks for again: the one a
    * {@link setTerrain} still reading the manifest asks for, the one {@link getTerrain} names, or,
    * on a map that shows no base map, the one asked for last that the manifest did not refuse.
@@ -1400,6 +1571,7 @@ export class MountayaMap {
     const drawn = await this.mount(slots.OVERLAY, {
       kind: "tiles",
       onMounted: options.onMounted,
+      overlay,
       specification,
     });
     if (drawn) {
@@ -1513,6 +1685,85 @@ export class MountayaMap {
   }
 
   /**
+   * Pins the instant the map draws the classic overlay the server stamps for, or none with null.
+   *
+   * The classic overlay whose time the catalogue says the server resolves
+   * (`capabilities.server.timestamp`) asks each of its tiles for the instant pinned last, its
+   * addresses stamped as `timestampedSources` of `@mountaya/elements/layers` stamps them. The
+   * overlay drawn is asked again in place, its layers where they stand, one drawn later is stamped
+   * as it is drawn, and a base-map switch draws it again for the instant pinned. With none pinned
+   * it is drawn from the manifest's own addresses: the server's present, which a device clock set
+   * wrong cannot push outside the time the Tile API draws for. An enrichment, and a classic overlay
+   * whose time the client resolves, are drawn as the manifest writes them whatever is pinned, and a
+   * pin outlives the overlay it was asked for.
+   *
+   * An Invalid Date names no instant and pins none. A stamped tile the API refuses is told as any
+   * refusal is, as `accessrequired` with the address the tile was asked at, the instant included.
+   *
+   * @param instant The instant to pin, or null for none.
+   *
+   * @example
+   * ```ts
+   * import { MountayaMap } from "@mountaya/elements";
+   *
+   * declare const map: MountayaMap;
+   *
+   * await map.setOverlay("snow-depth");
+   * await map.setInstant(new Date("2026-03-14T09:00:00Z"));
+   * ```
+   */
+  async setInstant(instant: Date | null): Promise<void> {
+    if (this.destroyed) {
+      return;
+    }
+
+    const pinnedMs = instant === null ? Number.NaN : instant.getTime();
+    const pinned = Number.isNaN(pinnedMs) ? null : new Date(pinnedMs);
+    const moved = (this.instant?.getTime() ?? null) !== (pinned?.getTime() ?? null);
+    this.instant = pinned;
+
+    // The overlay drawn already asks for the instant pinned where the pin did not move, and asked
+    // again with the addresses it holds, a source would fetch every tile anew.
+    if (moved) {
+      this.stampDrawnOverlay();
+    }
+  }
+
+  /**
+   * The instant pinned for the classic overlay the server stamps ({@link setInstant}), or null
+   * with none pinned.
+   *
+   * @returns A date of the caller's own.
+   */
+  getInstant(): Date | null {
+    return this.instant === null ? null : new Date(this.instant.getTime());
+  }
+
+  /**
+   * stampDrawnOverlay asks the classic overlay on the style for the instant pinned, by swapping
+   * its sources' tiles in place, so it fetches its tiles again with no remove and add and its
+   * layers stay where they are. While a base-map switch fetches its document, that is the overlay
+   * the style before it still shows. An overlay the server does not stamp is left as it is drawn.
+   */
+  private stampDrawnOverlay(): void {
+    const drawn = this.liveOf(slots.OVERLAY)?.drawn;
+    if (drawn?.kind !== "tiles" || drawn.overlay?.capabilities.server.timestamp !== true) {
+      return;
+    }
+
+    for (const source of this.stampedSpecification(drawn).sources) {
+      const onStyle = this.raw.getSource(source.id);
+      // MapLibre answers every source as one type, with no member that tells the kinds apart: a
+      // tile source is the one that swaps its addresses, which an overlay's sources all are.
+      if (onStyle !== undefined && "setTiles" in onStyle) {
+        (onStyle as maplibregl.RasterTileSource | maplibregl.VectorTileSource).setTiles([
+          ...source.tiles,
+        ]);
+      }
+    }
+  }
+
+  /**
    * Draws a specification you already hold, under a name of your choosing.
    *
    * The path for an application that reads through its own cache (a query client, a store,
@@ -1607,11 +1858,15 @@ export class MountayaMap {
    * wrong-looking map rather than as an error, and is why this is offered instead of left to
    * `map.raw`. Layers added here are also queryable through {@link featuresAt}.
    *
-   * Not replayed across a style swap: the layer draws from a source this package did not
-   * create and cannot recreate, so re-add it once {@link setStyle} or {@link setTerrain}
-   * resolves. Adding an id already in the style re-ranks it instead of throwing, so a caller
-   * replaying its own layers need not check first: the layer goes to the rank it is added at,
-   * and stays where it is when that is the rank it has.
+   * Carried over a base-map switch as the map's own content is: the source the layer draws from
+   * goes into the style {@link setStyle} or {@link setTerrain} brings in, where that style names
+   * none under its id and it is none of the map's own, and the layer is drawn again on it at its
+   * rank, hidden where it was hidden, as the style before held it, its edits included. A switch
+   * carries the layers on the style as it is made: one added while it fetches its document goes
+   * with the style still shown, as the next paragraph states, and is the caller's to add again
+   * once the switch resolves. Adding an id already in the style re-ranks it instead of throwing,
+   * so a caller replaying its own layers need not check first: the layer goes to the rank it is
+   * added at, and stays where it is when that is the rank it has.
    *
    * On a map whose style has loaded the layer is placed in the step of the call, whether or not
    * that style's tiles have loaded. While a base-map switch fetches its document that style is
@@ -1636,6 +1891,7 @@ export class MountayaMap {
     this.pendingLayers.delete(layer.id);
     if (!this.baseMap.hasStyleParsed() || this.baseMap.isRebuilding()) {
       this.pendingLayers.set(layer.id, { layer, rank });
+      this.ownLayers.set(layer.id, rank);
 
       return;
     }
@@ -1643,7 +1899,10 @@ export class MountayaMap {
     // Layers still waiting go first, in the order they were asked for. Any are left only between
     // the reading that counts the style as parsed and the `style.load` that follows it.
     this.placePendingLayers();
-    if (this.placeLayer(layer, rank)) {
+    const moved = this.placeLayer(layer, rank);
+    // Recorded once the style took it: a layer the style refuses is no layer of the map's.
+    this.ownLayers.set(layer.id, rank);
+    if (moved) {
       this.reportDisplayChange();
     }
   }
@@ -1663,14 +1922,97 @@ export class MountayaMap {
       return;
     }
 
-    // An add still waiting on the style is withdrawn with the layer.
+    // An add still waiting on the style is withdrawn with the layer, and so is one a base-map
+    // switch carried over and has yet to place again.
     this.pendingLayers.delete(id);
+    this.ownLayers.delete(id);
+    this.carriedLayers.delete(id);
     // The style kept aside as the context was lost holds the layer, and nothing is on the map
     // to take it off: it comes off as that style returns.
     this.baseMap.lost()?.removed.add(id);
     if (this.dropLayer(id)) {
       this.reportDisplayChange();
     }
+  }
+
+  /**
+   * Merges an edit onto the paint and the layout of a layer the map places: one added by
+   * {@link addLayer}, or one of a drawing of the map's own. Each property the edit states replaces
+   * the one the layer holds, or is added where it held none, and the layer stays where it is
+   * among the others.
+   *
+   * A property stated as `undefined` names nothing, and the layer keeps the value it holds, so a
+   * caller forwards a value it may not have. One stated as `null` goes back to MapLibre's default
+   * for it. `false`, `0` and the empty string are values like any other.
+   *
+   * A layer {@link addLayer} holds while no style can take it is placed with the edit. A layer the
+   * map placed before its WebGL context was lost takes the edit as the context returns. A layer of
+   * your own is carried over a base-map switch with its edits, as {@link addLayer} states; a
+   * layer of a drawing of the map's own is drawn again from what the drawing asks for each time
+   * the map draws it again, a base-map switch included, so the edit lasts until then. The base
+   * map's own layers are the style's, and `map.raw` sets theirs.
+   *
+   * @example
+   * ```ts
+   * import { LayerRank, type MountayaMap } from "@mountaya/elements";
+   *
+   * declare const map: MountayaMap;
+   *
+   * map.addLayer(
+   *   { id: "corridor", paint: { "line-color": "#228be6" }, source: "corridor", type: "line" },
+   *   LayerRank.POI,
+   * );
+   * map.editLayer("corridor", { paint: { "line-color": "#e64980", "line-opacity": 0.8 } });
+   * ```
+   *
+   * @throws {MountayaElementsError} When the edit's layout states a `visibility`:
+   *   {@link setLayerVisibility} shows and hides a layer. Nothing changes.
+   * @throws {MountayaElementsNotFoundError} When the map places no layer under `id`. Nothing
+   *   changes.
+   */
+  editLayer(id: string, patch: LayerPatch): void {
+    const edit = statedLayerPatch(patch, "editLayer");
+    if (this.destroyed) {
+      return;
+    }
+
+    // An add still waiting on a style is placed with the edit.
+    const waiting = this.pendingLayers.get(id);
+    if (waiting !== undefined) {
+      this.pendingLayers.set(id, {
+        ...waiting,
+        edit: waiting.edit === undefined ? edit : layerPatchesMerged(waiting.edit, edit),
+      });
+
+      return;
+    }
+
+    // The style kept aside as the context was lost holds the layer, and nothing is on the map to
+    // write the edit onto: it is written as that style returns.
+    const lost = this.baseMap.lost();
+    if (
+      lost !== null &&
+      this.raw.getLayer(id) === undefined &&
+      lost.live.ranks.has(id) &&
+      !lost.removed.has(id)
+    ) {
+      const held = lost.edited.get(id);
+      lost.edited.set(id, held === undefined ? edit : layerPatchesMerged(held, edit));
+
+      return;
+    }
+
+    // While a base-map switch is on its way the registry is empty, and the style it is leaving
+    // still stands with what it held as the switch began.
+    const placed = this.layerRankById.has(id) || (this.baseMap.heldLive()?.ranks.has(id) ?? false);
+    if (!placed || this.raw.getLayer(id) === undefined) {
+      throw new MountayaElementsNotFoundError(
+        `editLayer: the map places no layer under ${printValue(id)}. Add it with addLayer ` +
+          "first; a layer of the base map's own is set on map.raw.",
+      );
+    }
+
+    this.writeLayerPatch(id, edit);
   }
 
   /**
@@ -2117,8 +2459,7 @@ export class MountayaMap {
       return;
     }
 
-    this.preview = { color: options.color ?? PREVIEW_COLOR, geometry };
-    this.setGeoJsonSlot(slots.PREVIEW, PREVIEW_SOURCE, geometry, this.preview.color);
+    this.writeGeometrySlot({ change: "set", color: options.color, geometry, slot: slots.PREVIEW });
   }
 
   /**
@@ -2136,14 +2477,14 @@ export class MountayaMap {
       return;
     }
 
-    // Read member by member: a patch spread over the preview would write a member stated as
-    // `undefined` over the one held, and draw a feature with no geometry.
-    const next = {
-      color: patch.color ?? this.preview.color,
-      geometry: patch.geometry ?? this.preview.geometry,
-    };
-    this.preview = next;
-    this.setGeoJsonSlot(slots.PREVIEW, PREVIEW_SOURCE, next.geometry, next.color);
+    // Read member by member: a geometry stated as `undefined`, or as null, keeps the one held,
+    // where a patch spread over the preview would draw a feature with no geometry.
+    this.writeGeometrySlot({
+      change: "edit",
+      color: patch.color,
+      geometry: patch.geometry ?? undefined,
+      slot: slots.PREVIEW,
+    });
   }
 
   /** Clears the unsaved geometry {@link setPreview} draws, as `setPreview(null)` does. */
@@ -2152,12 +2493,12 @@ export class MountayaMap {
       return;
     }
 
-    this.preview = { color: PREVIEW_COLOR, geometry: null };
-    this.unmount(slots.PREVIEW);
+    this.writeGeometrySlot({ change: "clear", slot: slots.PREVIEW });
   }
 
   /**
-   * Draws one highlighted feature, a search result. `null` clears.
+   * Draws one highlighted feature, the one a reader chose. `null` clears. A result picked from a
+   * search is drawn by {@link setSearchHighlight}, apart from this one.
    *
    * A point, which is what a place or a point of interest is, is drawn as a circle. A line or an
    * area is drawn as the itinerary's own cased line, an area by its outline. Asked for before the
@@ -2174,16 +2515,12 @@ export class MountayaMap {
       return;
     }
 
-    this.highlight = {
-      color: options.color ?? HIGHLIGHT_COLOR,
+    this.writeGeometrySlot({
+      change: "set",
+      color: options.color,
       geometry: feature?.geometry ?? null,
-    };
-    this.setGeoJsonSlot(
-      slots.HIGHLIGHT,
-      HIGHLIGHT_SOURCE,
-      this.highlight.geometry,
-      this.highlight.color,
-    );
+      slot: slots.HIGHLIGHT,
+    });
   }
 
   /**
@@ -2198,12 +2535,12 @@ export class MountayaMap {
       return;
     }
 
-    const next = {
-      color: patch.color ?? this.highlight.color,
-      geometry: patch.feature === undefined ? this.highlight.geometry : patch.feature.geometry,
-    };
-    this.highlight = next;
-    this.setGeoJsonSlot(slots.HIGHLIGHT, HIGHLIGHT_SOURCE, next.geometry, next.color);
+    this.writeGeometrySlot({
+      change: "edit",
+      color: patch.color,
+      geometry: patch.feature?.geometry,
+      slot: slots.HIGHLIGHT,
+    });
   }
 
   /** Clears the geometry {@link setHighlight} draws, as `setHighlight(null)` does. */
@@ -2212,15 +2549,71 @@ export class MountayaMap {
       return;
     }
 
-    this.highlight = { color: HIGHLIGHT_COLOR, geometry: null };
-    this.unmount(slots.HIGHLIGHT);
+    this.writeGeometrySlot({ change: "clear", slot: slots.HIGHLIGHT });
+  }
+
+  /**
+   * Draws the result a reader picked from a search, above everything else on the map, in the
+   * accent the map is drawn under (`--mtya-accent` at its container). `null` takes it down.
+   *
+   * A place is the point-of-interest pin carrying a point, or the map pin where the glyph set holds
+   * no point; a point of interest is its category's own pin in its category's colour, the pin the
+   * tiles draw it with, or a place's pin where it names no category `poiCategoryStyles` holds (one
+   * the Data API names after this package was built); and a way is its line, haloed and cased,
+   * with its two ends, else its extent washed and outlined dashed, across the antimeridian where
+   * it crosses it, else a pin at its anchor. `pickTarget` from `@mountaya/elements/search`
+   * answers what a pick marks.
+   *
+   * One is drawn at a time: a call replaces the result drawn before it, and one made before the
+   * drawing of an earlier call has loaded leaves that drawing undrawn. The result is drawn again on
+   * every base map a switch brings in, and apart from {@link setHighlight}, so lighting a feature
+   * leaves the picked result where it is. The drawing is loaded the first time a result is drawn,
+   * so a map that never draws one never loads it, and a failure to draw it is reported on `error`.
+   */
+  setSearchHighlight(payload: SearchHighlight | null): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.searchHighlightAsked += 1;
+    const asked = this.searchHighlightAsked;
+    if (payload === null) {
+      this.unmount(slots.SEARCH_HIGHLIGHT);
+
+      return;
+    }
+
+    Promise.all([
+      import("../rules/searchHighlight.js"),
+      import("../../editor/rules/accentColor.js"),
+    ])
+      .then(([{ searchHighlightLayers, searchHighlightStyle }, { accentHexAt }]) => {
+        if (this.destroyed || asked !== this.searchHighlightAsked) {
+          return;
+        }
+
+        const { data, layers, rank, sourceId } = searchHighlightLayers(payload, {
+          accent: accentHexAt(this.raw.getContainer()),
+          hasPointGlyph: this.icons.has(searchHighlightStyle.placeGlyph),
+        });
+        this.drawGeoJsonSlot(slots.SEARCH_HIGHLIGHT, {
+          data,
+          kind: "geojson",
+          layers,
+          rank,
+          sourceId,
+        });
+      })
+      .catch((error: unknown) => {
+        this.emit("error", { error: errorFrom(error, unawaitedFailures.searchHighlight) });
+      });
   }
 
   /**
    * Lights one stretch of what is already drawn: the leg a reader is pointing at.
    *
    * Its own slot rather than {@link setHighlight}'s, and that separation is the whole reason it
-   * exists. Highlight belongs to search: a result a reader chose stays lit while they decide
+   * exists. Highlight belongs to a choice: a feature a reader chose stays lit while they decide
    * what to do with it. Emphasis belongs to the pointer, and it changes on every row a cursor
    * crosses. Sharing one slot means every hover over a table wipes out the search result the
    * reader was still looking at, which is not a conflict either caller can see coming.
@@ -2241,16 +2634,12 @@ export class MountayaMap {
       return;
     }
 
-    this.emphasis = {
-      color: options.color ?? EMPHASIS_COLOR,
+    this.writeGeometrySlot({
+      change: "set",
+      color: options.color,
       geometry: feature?.geometry ?? null,
-    };
-    this.setGeoJsonSlot(
-      slots.EMPHASIS,
-      EMPHASIS_SOURCE,
-      this.emphasis.geometry,
-      this.emphasis.color,
-    );
+      slot: slots.EMPHASIS,
+    });
   }
 
   /** Clears the geometry {@link setEmphasis} draws, as `setEmphasis(null)` does. */
@@ -2259,19 +2648,38 @@ export class MountayaMap {
       return;
     }
 
-    this.emphasis = { color: EMPHASIS_COLOR, geometry: null };
-    this.unmount(slots.EMPHASIS);
+    this.writeGeometrySlot({ change: "clear", slot: slots.EMPHASIS });
   }
 
   /**
-   * Pins a marker. An id already in use is replaced, so this is safe to call on every render.
+   * What one geometry slot holds: the geometry it draws, `null` where it draws none, and the
+   * colour it draws in. `"preview"` is what {@link setPreview} draws, `"highlight"` what
+   * {@link setHighlight} draws and `"emphasis"` what {@link setEmphasis} draws.
+   *
+   * It answers the latest write of the slot from the step of the call, whether or not a style has
+   * loaded to draw it on. A slot no call wrote, and one cleared, holds no geometry and its own
+   * colour. The geometry is the one the write was handed, by identity, and a highlight or an
+   * emphasis holds its feature's geometry.
+   *
+   * @param slot `"preview"`, `"highlight"` or `"emphasis"`.
+   * @throws {MountayaElementsError} When `slot` is none of them.
+   */
+  getGeometry(slot: GeometrySlot): { readonly color: string; readonly geometry: Geometry | null } {
+    const { color, geometry } = this.geometrySlots[readGeometrySlot(slot, "getGeometry")];
+
+    return { color, geometry };
+  }
+
+  /**
+   * Pins a marker, on top of the markers already pinned. An id already in use is replaced, so
+   * this is safe to call on every render.
    *
    * A `render` that throws is thrown from here, and changes nothing: no marker is pinned for a
    * new id, and the marker already pinned under an id in use stays as it was. So does a position
-   * the renderer cannot hold.
+   * the renderer cannot hold. An altitude after the longitude and the latitude is ignored.
    *
    * @throws {MountayaElementsError} When `lngLat` is not two finite numbers with a latitude from
-   *   -90 to 90. Nothing changes.
+   *   -90 to 90, alone or followed by an altitude. Nothing changes.
    * @throws What `render` throws, as thrown. Nothing changes.
    */
   addMarker(marker: MarkerOptions): void {
@@ -2279,21 +2687,28 @@ export class MountayaMap {
       return;
     }
 
-    this.pinMarker(marker, "addMarker");
+    const pinned = markersAdded(this.pinned, marker);
+    this.pinMarker(pinned, marker.id, false);
   }
 
   /**
-   * pinMarker pins a marker for {@link addMarker} and {@link editMarker}, refusing in the words of
-   * the call that asked.
+   * pinMarker draws the marker pinned under `id` once a change of the markers stands, and records
+   * the markers as the change leaves them.
+   *
+   * The change was read before anything is drawn, and the element is built before anything is
+   * taken off the map: a position refused, or a `render` that throws, leaves the marker pinned
+   * under this id, and what it was built from, as they were. A marker that keeps its place takes
+   * the place of the element it replaces among the others; any other is drawn on top of them.
    */
-  private pinMarker(marker: MarkerOptions, operation: string): void {
-    // Read, and built, before anything is recorded or taken off the map: a position MapLibre
-    // refuses, or a `render` that throws, leaves the marker pinned under this id, and what it was
-    // built from, as they were.
-    const lngLat = readLngLat(marker.lngLat, operation, "lngLat");
+  private pinMarker(pinned: readonly PinnedMarker[], id: string, keepsPlace: boolean): void {
+    const entry = pinned.find((held) => held.marker.id === id);
+    if (entry === undefined) {
+      return;
+    }
+
+    const { lngLat, marker } = entry;
     const element = this.markerElement(marker);
-    this.markers.get(marker.id)?.remove();
-    const instance = new maplibregl.Marker({ element }).setLngLat(lngLat).addTo(this.raw);
+    const instance = new maplibregl.Marker({ element }).setLngLat([...lngLat]).addTo(this.raw);
 
     if (marker.label !== undefined) {
       // setText, never setHTML: a label is data (a place name from a search result, an
@@ -2302,8 +2717,17 @@ export class MountayaMap {
       instance.setPopup(new maplibregl.Popup({ offset: 24 }).setText(marker.label));
     }
 
-    this.markers.set(marker.id, instance);
-    this.markerOptions.set(marker.id, marker);
+    const replaced = this.markers.get(id);
+    if (replaced !== undefined) {
+      if (keepsPlace) {
+        // The renderer stacks markers in the order of their elements, and added the new one last.
+        replaced.getElement().replaceWith(element);
+      }
+      replaced.remove();
+    }
+
+    this.markers.set(id, instance);
+    this.pinned = pinned;
   }
 
   /**
@@ -2311,7 +2735,7 @@ export class MountayaMap {
    *
    * A marker is rebuilt rather than mutated, because its glyph, colour and popup are baked
    * into the DOM element at construction. That is invisible to the caller: the id, and so
-   * the identity, is what survives.
+   * the identity, is what survives, and so does its place among the other markers.
    *
    * A member the patch states as `undefined` names nothing, and the marker keeps the one it
    * holds ({@link statedMembers}). {@link addMarker} under the same id replaces the marker
@@ -2326,14 +2750,7 @@ export class MountayaMap {
       return;
     }
 
-    const held = this.markerOptions.get(id);
-    if (held === undefined) {
-      throw new MountayaElementsNotFoundError(
-        `No marker is pinned under "${id}". It was never added, or removed.`,
-      );
-    }
-
-    this.pinMarker({ ...held, ...statedMembers(patch), id }, "editMarker");
+    this.pinMarker(markersEdited(this.pinned, id, patch), id, true);
   }
 
   /**
@@ -2347,7 +2764,7 @@ export class MountayaMap {
 
     this.markers.get(id)?.remove();
     this.markers.delete(id);
-    this.markerOptions.delete(id);
+    this.pinned = markersRemoved(this.pinned, id);
   }
 
   /** Removes every marker {@link addMarker} placed. */
@@ -2442,12 +2859,22 @@ export class MountayaMap {
 
   /**
    * Moves the camera to frame a box, with the padding, zoom ceiling and duration `options` give.
-   * A member left out, or stated as `undefined`, takes MapLibre's own default.
+   *
+   * The camera lands where the contract's fit computes it, as `cameraForBounds` of
+   * `@mountaya/elements/camera` answers it for the canvas and the zoom window the map holds:
+   * facing north, at the highest zoom at which the box fits the canvas less its padding, held
+   * under the ceiling and within the zoom window, and centred on the box moved by half the
+   * difference of opposite paddings at that zoom. It flies there as MapLibre flies its own fit,
+   * keeping the pitch. A member left out, or stated as `undefined`, takes its default: no padding,
+   * the zoom window's ceiling, and the duration MapLibre gives the flight. A padding that leaves
+   * the canvas no room to frame the box in moves nothing.
    *
    * A `BoundingBox` is read in canonical form ({@link normalizeBoundingBox}): a box drawn from its
    * north-east corner is framed the right way round, and a box that crosses the antimeridian,
    * written with its east edge past 180 as `boundsOf` writes it, is framed across the line rather
-   * than up to it. Any other shape MapLibre takes for bounds is handed to it as it is.
+   * than up to it. Any other shape MapLibre takes for bounds is read by its corners as MapLibre
+   * reads them, a south-west corner east of the north-east one across the antimeridian, then in
+   * that form.
    *
    * @throws {MountayaElementsError} When `maxZoom` is no finite number, and when `duration`, or
    *   `padding` on any side, is no finite number from 0 up. Nothing moves.
@@ -2457,10 +2884,16 @@ export class MountayaMap {
       return;
     }
 
-    // Only the members that hold a value. MapLibre copies these over its defaults, `undefined`
-    // included, and a ceiling that arrives as `undefined` leaves the camera it computes with no
-    // zoom: the call throws "Invalid LngLat object: (NaN, NaN)".
-    this.raw.fitBounds(this.toLngLatBounds(bounds), readFitBoundsOptions(options, "fitBounds"));
+    const { duration, ...fit } = readFitBoundsOptions(options, "fitBounds");
+    const camera = fitCameraOn(this.raw, this.toBoundingBox(bounds), {
+      ...fit,
+      window: this.getZoomLimits(),
+    });
+    if (camera !== null) {
+      // A duration only where the caller states one, so MapLibre times any other flight by its
+      // length, as it times its own fit's.
+      this.raw.flyTo(duration === undefined ? camera : { ...camera, duration });
+    }
   }
 
   /**
@@ -2493,50 +2926,35 @@ export class MountayaMap {
       return;
     }
 
-    const zoom = this.raw.getZoom();
-
     const range = "sources" in target ? paintZoomRange(target.sources) : target;
-    if (range === null) {
-      return;
+    const zoom = range === null ? null : zoomIntoRange(this.raw.getZoom(), range);
+    if (zoom !== null) {
+      this.raw.easeTo({ duration: ZOOM_EASE_MS, zoom });
     }
-
-    const { maxzoom: max, minzoom: min } = range;
-    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
-      return;
-    }
-
-    if (zoom >= min && zoom <= max) {
-      return;
-    }
-
-    this.raw.easeTo({ duration: ZOOM_EASE_MS, zoom: zoom < min ? min : max });
   }
 
-  /** Eases the camera one zoom level in, within the zoom window the map holds. */
+  /**
+   * Eases the camera one zoom level in from the zoom it stands at, unrounded and within the zoom
+   * window the map holds. The centre, the bearing and the pitch stay.
+   */
   zoomIn(): void {
-    if (this.destroyed) {
-      return;
-    }
-
-    this.raw.zoomIn();
+    this.controlMove("zoom-in");
   }
 
-  /** Eases the camera one zoom level out, within the zoom window the map holds. */
+  /**
+   * Eases the camera one zoom level out from the zoom it stands at, unrounded and within the zoom
+   * window the map holds. The centre, the bearing and the pitch stay.
+   */
   zoomOut(): void {
-    if (this.destroyed) {
-      return;
-    }
-
-    this.raw.zoomOut();
+    this.controlMove("zoom-out");
   }
 
-  /** Rotates back to north, and levels the pitch: what a compass control means by reset. */
+  /**
+   * Rotates back to north, and levels the pitch: what a compass control means by reset. The centre
+   * and the zoom stay.
+   */
   resetNorth(): void {
-    if (this.destroyed) {
-      return;
-    }
-
-    this.raw.resetNorthPitch();
+    this.controlMove("reset-north");
   }
 
   /**
@@ -2579,21 +2997,17 @@ export class MountayaMap {
     }
 
     // Both halves are read before either is written, so a call refused for one applies nothing.
-    const zoom = readZoomLimits(
-      constraints.zoom,
-      { max: this.raw.getMaxZoom(), min: this.raw.getMinZoom() },
-      "setConstraints",
-    );
+    const held = this.getZoomLimits();
+    const zoom = readZoomLimits(constraints.zoom, held, "setConstraints");
     const lock =
       constraints.maxBounds == null ? constraints.maxBounds : readMaxBounds(constraints.maxBounds);
 
-    const held = this.getZoomLimits();
+    const { moved, window } = zoomWindowAfter(held, zoom);
     this.applyConstraints(zoom, lock);
 
     // Told after the write, and only for a window that moved: a call that restates the window,
     // as a base-map switch does, or that sets the pan lock alone, tells nobody.
-    const window = this.getZoomLimits();
-    if (window.max !== held.max || window.min !== held.min) {
+    if (moved) {
       this.emit("zoomlimitschange", window);
     }
   }
@@ -2621,6 +3035,59 @@ export class MountayaMap {
    */
   getLanguage(): MapLanguage {
     return this.language;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Organization
+  // ---------------------------------------------------------------------------------------
+
+  /**
+   * Reads the organization the map's client's publishable key belongs to, which the map's
+   * watermark, its defaults and its accent are drawn from, as the hosted embed's are.
+   *
+   * The read is made once per key and shared with every map whose client holds that key, for as
+   * long as the process lives: a read in flight is waited on and an answer is kept. It is
+   * `postOrganizationLookup`, the key in its body and no credential sent. A read that fails is
+   * kept by nobody, so the next load reads again, and one that reaches the client's own time
+   * budget fails as any read does, so no load waits past one call's budget.
+   *
+   * @returns The organization.
+   * @throws {MountayaElementsError} Where the client holds no publishable key, as one holding only
+   *   a share token, a secret key or a browser's cookies does, which reads nothing; and where the
+   *   map is closed holding no organization, or closes while the read is waiting.
+   * @throws The read's own failure, where it fails or times out.
+   */
+  async loadOrganization(): Promise<Organization> {
+    if (this.destroyed) {
+      if (this.organization === null) {
+        throw organizationClosedError();
+      }
+
+      return this.organization;
+    }
+
+    const publishableKey = this.client.transport.mapCredential.publishableKey;
+    if (publishableKey === undefined || publishableKey === "") {
+      throw new MountayaElementsError(
+        "loadOrganization: the map's client holds no publishable key, so the map reads no organization; build the client with a publishable key to read one.",
+      );
+    }
+
+    const organization = await OrganizationReadEngine.shared.read(this.client, publishableKey);
+    if (this.destroyed) {
+      throw organizationClosedError();
+    }
+    this.organization = organization;
+
+    return organization;
+  }
+
+  /**
+   * The organization the map's last load answered, or `null` before one did. A closed map keeps
+   * the one it held.
+   */
+  getOrganization(): Organization | null {
+    return this.organization;
   }
 
   // ---------------------------------------------------------------------------------------
@@ -2656,35 +3123,34 @@ export class MountayaMap {
   }
 
   /**
-   * The features this map drew at a screen point.
+   * The features this map drew at a screen point, topmost first.
    *
-   * Scoped to the layers this map added, never the whole style. An unscoped
-   * `queryRenderedFeatures` answers base-map roads and landuse polygons too, which is a
-   * confusing result for "what did I click on".
+   * Scoped to the layers this map added, in every band of {@link LayerRank}, never the whole
+   * style. An unscoped `queryRenderedFeatures` answers base-map roads and landuse polygons too,
+   * which is a confusing result for "what did I click on". Each feature is answered as a
+   * {@link QueriedFeature}: its id, its properties, its geometry and the layer that drew it, once
+   * for each layer that drew it.
    */
-  featuresAt(point: [number, number]): Feature[] {
-    return this.queryLayers([...this.layerRankById.keys()], point);
+  featuresAt(point: [number, number]): QueriedFeature[] {
+    return this.queryAt("features", point);
   }
 
-  /** The POI features rendered at a screen point. */
-  poisAt(point: [number, number]): Feature[] {
-    return this.queryLayers(this.layerIdsAtRank(LayerRank.POI), point);
+  /** The POI features rendered at a screen point, as {@link featuresAt} answers them. */
+  poisAt(point: [number, number]): QueriedFeature[] {
+    return this.queryAt("pois", point);
   }
 
-  /** The zone features rendered at a screen point. */
-  zonesAt(point: [number, number]): Feature[] {
-    return this.queryLayers(this.layerIdsAtRank(LayerRank.ZONE), point);
+  /** The zone features rendered at a screen point, as {@link featuresAt} answers them. */
+  zonesAt(point: [number, number]): QueriedFeature[] {
+    return this.queryAt("zones", point);
   }
 
-  /** The itinerary features (routed lines and waypoints) rendered at a screen point. */
-  itinerariesAt(point: [number, number]): Feature[] {
-    return this.queryLayers(
-      [
-        ...this.layerIdsAtRank(LayerRank.ITINERARY_LINE),
-        ...this.layerIdsAtRank(LayerRank.ITINERARY_POINT),
-      ],
-      point,
-    );
+  /**
+   * The itinerary features (routed lines and waypoints) rendered at a screen point, as
+   * {@link featuresAt} answers them.
+   */
+  itinerariesAt(point: [number, number]): QueriedFeature[] {
+    return this.queryAt("itineraries", point);
   }
 
   /**
@@ -2732,7 +3198,10 @@ export class MountayaMap {
   }
 
   /**
-   * Asks for the device location through the geolocation seam, and eases the camera to it.
+   * Asks for the device location through the geolocation seam, and frames it: the camera fits the
+   * box the fix's accuracy spans ({@link fitBounds}), at zoom 16 at most, so a coarse fix frames
+   * the area it may be anywhere in and a precise one a street. A fix that states no accuracy, or
+   * one that is no finite number from 0 up, is framed as its position alone, at that ceiling.
    *
    * It still THROWS on a refusal, where the seam answers one, and that asymmetry is the API
    * rather than an oversight: this method's contract is "the camera is now on the device", so
@@ -2755,7 +3224,8 @@ export class MountayaMap {
       throw new MountayaElementsError(`Geolocation is unavailable: ${fix.reason}.`);
     }
 
-    this.easeTo({ center: fix.position });
+    const radius = Number.isFinite(fix.accuracyMeters) ? Math.max(fix.accuracyMeters, 0) : 0;
+    this.fitBounds(accuracyBounds(fix.position, radius), { maxZoom: LOCATE_MAX_ZOOM });
 
     return fix.position;
   }
@@ -2818,59 +3288,37 @@ export class MountayaMap {
    * key. A key is listed when ANY of its layers ranks there: a concept drawn as a fill plus
    * its label is one row, not two.
    *
+   * The empty key names no concept, and is never listed: the wire gives it to a layer that
+   * belongs to none, an itinerary's own lines among them.
+   *
    * @returns The keys, as one frozen array per `rank` until the next `displaychange`.
    */
   drawnLayerKeys(rank?: LayerRank): readonly string[] {
-    return this.displayAnswer(`keys:${rank ?? ""}`, () => {
-      const keys: string[] = [];
-
-      for (const desired of this.requests.askedContent()) {
-        if (desired.kind !== "tiles") {
-          continue;
-        }
-
-        for (const source of desired.specification.sources) {
-          for (const layer of source.layers) {
-            if (rank !== undefined && rankForTileLayer(layer, this.paint.layerRanks) !== rank) {
-              continue;
-            }
-
-            if (!keys.includes(layer.key)) {
-              keys.push(layer.key);
-            }
-          }
-        }
-      }
-
-      return keys;
-    });
+    return this.displayAnswer(`keys:${rank ?? ""}`, () =>
+      drawnKeys(this.drawnSpecifications(), this.paint.layerRanks, rank),
+    );
   }
 
   /**
-   * The ids of the drawn layers carrying one manifest key. Empty for a key nothing draws.
+   * The ids of the drawn layers carrying one manifest key. Empty for a key nothing draws, and for
+   * the empty key, which names no concept: a layer carrying it is no key's, and the empty key
+   * reads as shown ({@link isKeyVisible}).
    *
    * @returns The ids, as one frozen array per `key` until the next `displaychange`.
    */
   layerIdsForKey(key: string): readonly string[] {
-    return this.displayAnswer(`ids:${key}`, () => {
-      const ids: string[] = [];
+    return this.displayAnswer(`ids:${key}`, () => keyLayerIds(this.drawnSpecifications(), key));
+  }
 
-      for (const desired of this.requests.askedContent()) {
-        if (desired.kind !== "tiles") {
-          continue;
-        }
-
-        for (const source of desired.specification.sources) {
-          for (const layer of source.layers) {
-            if (layer.key === key && !ids.includes(layer.id)) {
-              ids.push(layer.id);
-            }
-          }
-        }
-      }
-
-      return ids;
-    });
+  /**
+   * drawnSpecifications answers the tile specifications the map's slots ask for, in the order
+   * each slot was first asked for: the content the manifest's keys name. A slot drawn from a
+   * feature collection built here carries no key.
+   */
+  private drawnSpecifications(): TileSpecification[] {
+    return [...this.requests.askedContent()].flatMap((desired) =>
+      desired.kind === "tiles" ? [desired.specification] : [],
+    );
   }
 
   /**
@@ -2904,6 +3352,43 @@ export class MountayaMap {
     return this.layerIdsForKey(key).every((id) => this.isLayerVisible(id));
   }
 
+  /**
+   * Shows or hides the restricted stretches of every itinerary the map draws: the stripes over
+   * each stretch of a route that follows a way restricting who may pass, and the warning icon of
+   * its kind. They are shown until a host hides them.
+   *
+   * The choice stands for every itinerary drawn from here on and across a base-map switch, and a
+   * stretch's layers stay in the style while hidden, so showing them again fetches nothing. A
+   * layer hidden by id ({@link setLayerVisibility}) stays hidden either way. An unchanged value is
+   * a no-op.
+   *
+   * @param visible Whether the stretches are shown.
+   */
+  setAccessRestrictionsVisibility(visible: boolean): void {
+    if (this.destroyed || this.accessRestrictionsVisible === visible) {
+      return;
+    }
+
+    this.accessRestrictionsVisible = visible;
+    const ids = this.drawnSpecifications().flatMap((specification) =>
+      specification.sources.flatMap((source) =>
+        roadAccessLayersOf(source).map(({ layer }) => layer.id),
+      ),
+    );
+    // Written once a style can take it, as a layer's own visibility is: mid-switch the layers
+    // named here belong to the style being replaced, and the replay draws them as asked.
+    this.eventEngine.afterStyleLoad(() => {
+      for (const id of ids) {
+        this.applyVisibility(id, visible && !this.hiddenLayerIds.has(id) ? "visible" : "none");
+      }
+    });
+  }
+
+  /** Whether the map shows the restricted stretches of the itineraries it draws. */
+  isAccessRestrictionsVisible(): boolean {
+    return this.accessRestrictionsVisible;
+  }
+
   // ---------------------------------------------------------------------------------------
   // Lifecycle and metadata
   // ---------------------------------------------------------------------------------------
@@ -2929,8 +3414,25 @@ export class MountayaMap {
    *
    * A read that lands after the scope moved is another scope's catalogue: it is kept by nobody,
    * told to nobody, and every reader waiting on it is answered the current scope's instead.
+   *
+   * A destroyed map reads nothing more: it answers the manifest it holds, and refuses where it
+   * holds none.
+   *
+   * @throws {MountayaElementsError} When the map is destroyed and holds no manifest, as the
+   *   promise's rejection.
    */
   loadLayers(): Promise<Layers> {
+    if (this.destroyed) {
+      return this.resolvedManifest === undefined
+        ? Promise.reject(
+            new MountayaElementsError(
+              "loadLayers: the map is destroyed and holds no layers manifest, and a destroyed " +
+                "map reads none. Read it through the client with client.tiles.getTileLayers.",
+            ),
+          )
+        : Promise.resolve(this.resolvedManifest);
+    }
+
     if (this.manifest !== null) {
       return this.manifest;
     }
@@ -3039,6 +3541,20 @@ export class MountayaMap {
   }
 
   /**
+   * Whether a refusal of access stands now: true from the first refusal `accessrequired` reports
+   * until `accessrestored` reports the last of them over, and false otherwise.
+   *
+   * It is the standing answer the two events report the changes of. The map keeps it from its
+   * construction, listened to or not, since the first refusal can land before a host has attached
+   * a handler: read it once as you start listening, then follow the two events. It is already true
+   * as `accessrequired` is told, and already false as `accessrestored` is. A destroyed map answers
+   * what it ended on.
+   */
+  isAccessRequired(): boolean {
+    return this.refusals.size > 0;
+  }
+
+  /**
    * Resolves once the map is ready to take sources and layers, and at once for a destroyed map,
    * which is waiting on no style.
    */
@@ -3110,11 +3626,12 @@ export class MountayaMap {
    *   {@link project} and {@link unproject} `[NaN, NaN]`.
    * - No event is emitted, and {@link on} attaches nothing.
    *
-   * What stays is what never was the renderer's. {@link elevationAt}, {@link search} and
-   * {@link loadLayers} read through the client as before. A Data API `add` handed an input, and an
-   * `edit` that changes a query, still ask the client, since the result they resolve to is the
-   * query's own, and they draw and record nothing. {@link locate} rejects without asking the
-   * device, having no camera to move.
+   * What stays is what never was the renderer's. {@link elevationAt} and {@link search} read
+   * through the client as before. A Data API `add` handed an input, and an `edit` that changes a
+   * query, still ask the client, since the result they resolve to is the query's own, and they
+   * draw and record nothing. {@link loadLayers} reads no manifest: it answers the one the map
+   * holds, and rejects where it holds none. {@link locate} rejects without asking the device,
+   * having no camera to move.
    */
   destroy(): void {
     if (this.destroyed) {
@@ -3127,6 +3644,7 @@ export class MountayaMap {
     // waits to be drawn, and a terrain switch finds a later base-map request than its own.
     this.requests.abandon();
     this.pendingLayers.clear();
+    this.carriedLayers.clear();
     this.baseMapRequestCount += 1;
     this.cancelFeatureHover();
 
@@ -3175,6 +3693,10 @@ export class MountayaMap {
    * life. An explicit `credential` option is the caller's, and its own function, if it holds
    * one, is what is read per request.
    *
+   * MapLibre is handed the transform through {@link sentCredentials}, which keeps the credential
+   * each request it claims leaves with, so a refusal of a credential the map has replaced since is
+   * told to nobody.
+   *
    * @throws {MountayaElementsError} When the `credential` option holds a key or a token that
    *   cannot be sent, and when the client's Tile API address names no place a request can be
    *   matched against, whose refusal by the transform is the `cause`.
@@ -3192,10 +3714,16 @@ export class MountayaMap {
       sessionToken: () => transport.mapCredential.sessionToken,
     };
 
+    let claim: RequestTransform;
     try {
-      return createTransformRequest({
+      claim = createTransformRequest({
         ...credential,
-        language: transport.requestLanguage,
+        // The client's language, and `*` where it states none, as every request the client makes
+        // itself asks for no language in particular rather than for the browser's: a tile, a
+        // style, a sprite and a glyph come back in the language a REST answer beside them does.
+        // The labels' own language keeps the browser's where the client states none
+        // (`MountayaMapOptions.language`).
+        language: transport.requestLanguage ?? "*",
         origins: [transport.tilesBaseUrl],
       });
     } catch (cause) {
@@ -3217,6 +3745,10 @@ export class MountayaMap {
         { cause },
       );
     }
+
+    this.sentCredentials = new SentCredentialsEngine(claim);
+
+    return this.sentCredentials.transform;
   }
 
   private bindMapEvents(): void {
@@ -3319,7 +3851,19 @@ export class MountayaMap {
       // cover) from a map that broke, which look identical in MapLibre's error channel.
       const status = accessRefusalStatus(error);
       if (status !== null) {
-        this.emit("accessrequired", { status, url: accessRefusalUrl(error) });
+        // Whether the request left under a credential the map has replaced since is the request
+        // side's to work out, from the credential the map's own transform kept for it.
+        const url = accessRefusalUrl(error);
+        const superseded = this.sentCredentials?.isSuperseded(url) ?? false;
+        if (!this.refusalHeard(status, url, accessRefusalSource(event), superseded)) {
+          // Told to nobody: a client over the map reads the same verdict, and a style refused so
+          // is asked for again under the credential the client sends now.
+          tellNobodyOf(error);
+          const asked = this.sentCredentials?.askedFor(url);
+          if (asked !== undefined) {
+            this.baseMap.askAgain(asked);
+          }
+        }
 
         return;
       }
@@ -3330,6 +3874,18 @@ export class MountayaMap {
             ? new Error("The map reported an error.")
             : errorFrom(error, unawaitedFailures.renderer),
       });
+    });
+
+    // A tile that loads answers its source's refusal, and a style that loads the one that names
+    // no source. The stream also carries a source's description and its visibility: a tile is the
+    // one event among them that answers a refusal.
+    this.eventEngine.on("sourcedata", (event: MapSourceDataEvent) => {
+      if (event.tile !== undefined) {
+        this.answerAccess({ kind: "tile", source: event.sourceId });
+      }
+    });
+    this.eventEngine.on("style.load", () => {
+      this.answerAccess({ kind: "style" });
     });
 
     this.baseMap.bindContextEvents();
@@ -3384,6 +3940,54 @@ export class MountayaMap {
     });
   }
 
+  /**
+   * refusalHeard tells a refusal of access one of the map's own requests met, and answers whether
+   * it told it.
+   *
+   * A refusal of a credential the map has replaced since ({@link refusesSupersededCredential}) is
+   * told to nobody and starts no standing refusal, whatever stands already. Every other refusal
+   * stands for its source, or for none, and is told as `accessrequired`.
+   *
+   * @param status The refusal's status.
+   * @param url The address refused, as the refusal is told with it.
+   * @param source The source whose tile was refused, or null for a request that names none.
+   * @param superseded Whether the request left under a credential other than the one the map
+   *   sends now.
+   * @returns Whether the refusal was told.
+   */
+  private refusalHeard(
+    status: number,
+    url: string,
+    source: string | null,
+    superseded: boolean,
+  ): boolean {
+    if (refusesSupersededCredential(status, superseded)) {
+      return false;
+    }
+
+    this.answerAccess({ kind: "refused", source });
+    this.emit("accessrequired", { status, url });
+
+    return true;
+  }
+
+  /**
+   * answerAccess moves the refusals of access that stand by what the map heard, and tells
+   * `accessrestored` where that ended the last of them. The source a tile belongs to is read off the
+   * style as the answer arrives, so a source that left the style takes its refusal with it.
+   */
+  private answerAccess(answer: AccessAnswer): void {
+    const { restored, standing } = accessStandingAfter(
+      this.refusals,
+      answer,
+      (id) => this.raw.getSource(id) !== undefined,
+    );
+    this.refusals = standing;
+    if (restored) {
+      this.emit("accessrestored", undefined);
+    }
+  }
+
   /** cancelFeatureHover drops the hit-test waiting on its frame and the position it would read. */
   private cancelFeatureHover(): void {
     if (this.hoverFrame !== null) {
@@ -3406,11 +4010,15 @@ export class MountayaMap {
   private reportBaseMapFailure(error: unknown): void {
     const status = accessRefusalStatus(error);
     if (status !== null) {
-      this.emit("accessrequired", {
+      // The manifest is read once per base map and names no source, as a style does. It is read
+      // through the client, which reads its credential at the read, not through the map's own
+      // transform, so the map keeps no credential it could have left under.
+      this.refusalHeard(
         status,
-        // The Tile API's address, as the client reaches it, with the manifest's path joined on.
-        url: `${this.client.transport.tilesBaseUrl.replace(/\/+$/u, "")}${LAYERS_MANIFEST_PATH}`,
-      });
+        layersManifestAddress(this.client.transport.tilesBaseUrl),
+        null,
+        false,
+      );
 
       return;
     }
@@ -3489,8 +4097,8 @@ export class MountayaMap {
    * answers whether anything moved. {@link addLayer} is this with the change reported.
    */
   private placeLayer(layer: AddLayerObject, rank: LayerRank): boolean {
-    const placed = this.raw.getLayer(layer.id) !== undefined;
-    if (placed && this.layerRankById.get(layer.id) === rank) {
+    const placement = placeRanked(this.raw.getLayersOrder(), this.layerRankById, layer.id, rank);
+    if (placement === null) {
       // Already where it belongs. The visibility the caller chose is restated all the same.
       if (this.hiddenLayerIds.has(layer.id)) {
         this.applyVisibility(layer.id, "none");
@@ -3499,17 +4107,19 @@ export class MountayaMap {
       return false;
     }
 
-    // Anchor first, rank second, for the reason applyRanked states at length: a layer must
-    // not be able to anchor against itself. A layer moving to another rank is in the style
-    // already, so its own entry leaves the registry before the anchor is resolved.
-    this.layerRankById.delete(layer.id);
-    const anchor = beforeIdForRank(this.raw, this.layerRankById, rank);
+    // The anchor was resolved with the layer's own entry left out, so a layer moving to another
+    // rank never anchors against itself; its rank is recorded once the anchor is known. A layer
+    // placed at another rank than it holds is placed anew, so its entry goes last among the
+    // layers placed, the order a query names them in, where a map keeps a key it sets again where
+    // it stood.
+    if (this.layerRankById.get(layer.id) !== rank) {
+      this.layerRankById.delete(layer.id);
+    }
     this.layerRankById.set(layer.id, rank);
-
-    if (placed) {
-      this.raw.moveLayer(layer.id, anchor);
+    if (this.raw.getLayer(layer.id) === undefined) {
+      this.raw.addLayer(layer, placement.beforeId);
     } else {
-      this.raw.addLayer(layer, anchor);
+      this.raw.moveLayer(layer.id, placement.beforeId);
     }
 
     if (this.hiddenLayerIds.has(layer.id)) {
@@ -3526,7 +4136,8 @@ export class MountayaMap {
    *
    * It runs as a style loads, inside the renderer's own dispatch and with no call of the
    * caller's on the stack. A layer the style refuses is reported on `error`, and the layers
-   * after it are placed all the same.
+   * after it are placed all the same. A layer {@link editLayer} edited while it waited is placed,
+   * then edited.
    */
   private placePendingLayers(): void {
     if (this.pendingLayers.size === 0) {
@@ -3537,9 +4148,12 @@ export class MountayaMap {
     this.pendingLayers.clear();
 
     let moved = false;
-    for (const { layer, rank } of waiting) {
+    for (const { edit, layer, rank } of waiting) {
       try {
         moved = this.placeLayer(layer, rank) || moved;
+        if (edit !== undefined) {
+          this.writeLayerPatch(layer.id, edit);
+        }
       } catch (error) {
         this.emit("error", { error: errorFrom(error, unawaitedFailures.ownLayer) });
       }
@@ -3547,6 +4161,76 @@ export class MountayaMap {
 
     if (moved) {
       this.reportDisplayChange();
+    }
+  }
+
+  /**
+   * ownLayersCarrier answers the `transformStyle` a base-map switch hands MapLibre to carry the
+   * layers of the caller's own over to the style it brings in, or undefined where it has none to
+   * carry: no such layer is on the style as the switch is made, and none an earlier switch carried
+   * waits to be placed again.
+   *
+   * The switch carries the layers it finds as it is made, so one added while it fetches its
+   * document is left to the caller ({@link addLayer}), and one removed meanwhile is not carried.
+   * The hook reads the layers off the style the switch leaves as the style it asked for lands, and
+   * writes the sources they draw from into that style ({@link carryOwnLayers}). The layers
+   * themselves are placed again as the style's content is drawn again ({@link placeCarriedLayers}).
+   */
+  private ownLayersCarrier(): TransformStyleFunction | undefined {
+    const carried = [...this.ownLayers.keys()].filter(
+      (id) => this.raw.getLayer(id) !== undefined || this.carriedLayers.has(id),
+    );
+    if (carried.length === 0) {
+      return undefined;
+    }
+
+    return (previous, next) => {
+      const landed = carryOwnLayers(previous, next, {
+        held: this.carriedLayers,
+        mapSources: this.drawnSources(),
+        own: new Set(carried.filter((id) => this.ownLayers.has(id))),
+      });
+      this.carriedLayers = new Map(landed.layers.map((layer) => [layer.id, layer]));
+
+      return landed.style;
+    };
+  }
+
+  /**
+   * drawnSources answers the sources the map draws itself: every slot's, on the style or held aside
+   * while a switch fetches its document, and the Street View coverage's.
+   */
+  private drawnSources(): ReadonlySet<string> {
+    const slots = [...this.mounted.values(), ...(this.baseMap.heldLive()?.mounted.values() ?? [])];
+
+    return new Set([STREETVIEW_COVERAGE_SOURCE, ...slots.flatMap(({ sourceIds }) => sourceIds)]);
+  }
+
+  /**
+   * placeCarriedLayers places again the layers of the caller's own a base-map switch carried over,
+   * each at the rank it was added at and hidden where it was hidden, once the content they may draw
+   * from is drawn again. A layer whose source the style does not hold is left off, and one the style
+   * refuses is reported on `error`, since no call is there to throw to.
+   */
+  private placeCarriedLayers(): void {
+    const carried = [...this.carriedLayers.values()];
+    this.carriedLayers = new Map();
+
+    for (const layer of carried) {
+      const rank = this.ownLayers.get(layer.id);
+      const source = "source" in layer ? layer.source : undefined;
+      if (
+        rank === undefined ||
+        (source !== undefined && this.raw.getSource(source) === undefined)
+      ) {
+        continue;
+      }
+
+      try {
+        this.placeLayer(layer, rank);
+      } catch (error) {
+        this.emit("error", { error: errorFrom(error, unawaitedFailures.ownLayer) });
+      }
     }
   }
 
@@ -3618,13 +4302,36 @@ export class MountayaMap {
     return changed;
   }
 
+  /**
+   * writeLayerPatch writes an edit onto a layer the style holds: each paint and layout property it
+   * states, as it states it.
+   */
+  private writeLayerPatch(id: string, edit: StatedLayerPatch): void {
+    // The renderer's boundary: MapLibre's setters unset a property handed `null`, which goes back
+    // to its default, as their documentation states, though their types leave `null` out.
+    for (const property of patchedProperties(edit.paint)) {
+      this.raw.setPaintProperty(
+        id,
+        property,
+        edit.paint[property] as AllPaintProperties[typeof property],
+      );
+    }
+    for (const property of patchedProperties(edit.layout)) {
+      this.raw.setLayoutProperty(
+        id,
+        property,
+        edit.layout[property] as AllLayoutProperties[typeof property],
+      );
+    }
+  }
+
   /** dropMarkers takes every marker off the map and forgets what each was built from. */
   private dropMarkers(): void {
     for (const marker of this.markers.values()) {
       marker.remove();
     }
     this.markers.clear();
-    this.markerOptions.clear();
+    this.pinned = [];
   }
 
   /**
@@ -3982,8 +4689,35 @@ export class MountayaMap {
    */
   private draw(desired: Desired, live: Mounted | undefined): Mounted {
     return desired.kind === "tiles"
-      ? { ...this.applyRanked(desired.specification), drawn: desired }
+      ? { ...this.applyRanked(this.stampedSpecification(desired)), drawn: desired }
       : this.applyGeoJson(desired, live);
+  }
+
+  /**
+   * stampedSpecification answers the specification a tile slot is drawn from: its own, with the
+   * addresses of the classic overlay the server stamps carrying the instant pinned, as
+   * `timestampedSources` of `@mountaya/elements/layers` stamps them. With none pinned, and for every
+   * other slot, it is the slot's own specification, the manifest's addresses as written.
+   */
+  private stampedSpecification(desired: Extract<Desired, { kind: "tiles" }>): TileSpecification {
+    if (desired.overlay === undefined || this.instant === null) {
+      return desired.specification;
+    }
+
+    const stamped = new Map(
+      stampedSources(desired.overlay, this.instant).map(({ sourceId, tiles }) => [sourceId, tiles]),
+    );
+    if (stamped.size === 0) {
+      return desired.specification;
+    }
+
+    return {
+      sources: desired.specification.sources.map((source) => {
+        const tiles = stamped.get(source.id);
+
+        return tiles === undefined ? source : { ...source, tiles };
+      }),
+    };
   }
 
   /**
@@ -3997,7 +4731,7 @@ export class MountayaMap {
    * and a layer being added is not yet one of them.
    */
   private applyRanked(specification: TileSpecification): Omit<Mounted, "drawn"> {
-    return applySpecification(this.raw, specification, {
+    const drawn = applySpecification(this.raw, specification, {
       anchorFor: (layer) => {
         const rank = rankForTileLayer(layer, this.paint.layerRanks);
         const anchor = beforeIdForRank(this.raw, this.layerRankById, rank);
@@ -4010,6 +4744,26 @@ export class MountayaMap {
       // set means those layers are born hidden rather than shown and corrected a frame later.
       hidden: this.hiddenLayerIds,
     });
+
+    // An itinerary source's restricted stretches, which no specification declares a layer for:
+    // a pair of the map's own beside its line, listed with the slot's layers so a clear takes them
+    // off before the source they bind, and drawn again by every replay.
+    const layerIds = [...drawn.layerIds];
+    for (const source of specification.sources) {
+      for (const { layer, rank } of roadAccessLayersOf(source, {
+        hidden: this.hiddenLayerIds,
+        visible: this.accessRestrictionsVisible,
+      })) {
+        if (this.raw.getLayer(layer.id) === undefined) {
+          const anchor = beforeIdForRank(this.raw, this.layerRankById, rank);
+          this.raw.addLayer(layer, anchor);
+        }
+        this.layerRankById.set(layer.id, rank);
+        layerIds.push(layer.id);
+      }
+    }
+
+    return { layerIds, sourceIds: drawn.sourceIds };
   }
 
   /**
@@ -4265,7 +5019,7 @@ export class MountayaMap {
     patch: Partial<AnalysisInput<K>>,
     options: SuggestionDrawOptions,
   ): Promise<AnalysisResult<K>> {
-    const held = this.heldAnalysis(kind, id);
+    const held = heldAnalysisOf(this.analyses, kind, id);
     // Read at the call, for the reason {@link addAnalysis} gives.
     if (!this.destroyed) {
       readFit(options.fit, `${analysisMethods[kind].edit}({ fit })`);
@@ -4273,30 +5027,26 @@ export class MountayaMap {
 
     // A member stated as `undefined` names nothing, in the patch and in the options alike: the
     // analysis keeps the one it holds, and a patch that states no other member is a restyle.
-    const stated = statedMembers(patch);
-    const restyle = statedMembers(options);
-    const merged = { ...held.options, ...restyle };
-    const queryChanged = Object.keys(stated).length > 0;
-
-    if (!queryChanged) {
+    const edit = analysisEditOf(held, id, patch, options);
+    const { restyle } = edit;
+    if (edit.input === undefined) {
       if (this.destroyed) {
         return held.result;
       }
 
-      this.analyses.set(id, { ...held, options: merged });
+      this.analyses.set(id, { ...held, options: edit.options });
       // Drawn under the request the slot already has, so a restyle supersedes no query in
       // flight for it.
-      await this.drawAnalysis(kind, id, held.result, held.input, merged, this.requests.tokenOf(id));
+      await this.drawAnalysis(
+        kind,
+        id,
+        held.result,
+        held.input,
+        edit.options,
+        this.requests.tokenOf(id),
+      );
 
       return held.result;
-    }
-
-    if (held.input === undefined) {
-      throw new MountayaElementsError(
-        `The analysis drawn under "${id}" was drawn from a result, so it holds no input to ` +
-          "merge a patch onto. Remove it and add the query with its whole input, or pass an " +
-          "empty patch to restyle it.",
-      );
     }
 
     // Read before the claim, which withdraws a draw of the result held that still waits on the
@@ -4304,7 +5054,7 @@ export class MountayaMap {
     const withdrawsWaitingDraw = this.requests.pending(id) !== undefined;
     // A destroyed map claims no slot: it still answers the query, and draws and records nothing.
     const token = this.destroyed ? undefined : this.requests.claim(id).token;
-    const input: AnalysisInput<K> = { ...held.input, ...stated };
+    const { input } = edit;
     let result: AnalysisResult<K>;
     try {
       result = await this.runAnalysis(kind, id, input);
@@ -4336,32 +5086,6 @@ export class MountayaMap {
     await this.drawAnalysis(kind, id, result, input, restyled, token);
 
     return result;
-  }
-
-  /**
-   * heldAnalysis reads the analysis of one kind held under an id.
-   *
-   * @throws {MountayaElementsNotFoundError} When nothing is held under the id, and when what is
-   *   held is of another kind, whose input a patch of this kind cannot merge onto.
-   */
-  private heldAnalysis<K extends AnalysisKind>(kind: K, id: AnalysisId): HeldAnalysis<K> {
-    const held = this.analyses.get(id);
-    if (held === undefined) {
-      throw new MountayaElementsNotFoundError(
-        `No analysis is drawn under "${id}". It was either never added or already removed.`,
-      );
-    }
-
-    if (held.kind !== kind) {
-      throw new MountayaElementsNotFoundError(
-        `No ${kind} analysis is drawn under "${id}": it holds ${article(held.kind)} ` +
-          `${held.kind} one. Edit it with the method of its own kind.`,
-      );
-    }
-
-    // The kind was compared on the line above, which is the one fact the map's own type cannot
-    // carry from a key to its value.
-    return held as HeldAnalysis<K>;
   }
 
   /**
@@ -4455,11 +5179,9 @@ export class MountayaMap {
    * `analyses` only once its query answers.
    */
   private clearAnalysis(kind: AnalysisKind): void {
-    const prefix = analysisSlotPrefix(kind);
-    for (const slot of new Set([...this.analyses.keys(), ...this.requests.requestedSlots()])) {
-      if (this.analyses.get(slot)?.kind === kind || slot.startsWith(prefix)) {
-        this.removeAnalysis(slot);
-      }
+    const slots = [...this.analyses.keys(), ...this.requests.requestedSlots()];
+    for (const slot of analysisSlotsOfKind(kind, slots, this.analyses)) {
+      this.removeAnalysis(slot);
     }
   }
 
@@ -4492,6 +5214,10 @@ export class MountayaMap {
       drawn.add(slot);
     }
 
+    // The layers of the caller's own a switch carried over, once the content they may draw from
+    // is drawn again: each resolves its own rank anchor, as the slots' layers do.
+    this.placeCarriedLayers();
+
     // Tile layers come back hidden on their own: `applyRanked` bakes the set into the
     // layout. This covers the rest: a GeoJSON slot, whose layers this class assembles
     // itself. It is a write per hidden id against a layer that mostly already agrees, which
@@ -4504,8 +5230,9 @@ export class MountayaMap {
     // The hooks run in a second pass, after every slot is live, rather than inside the loop
     // above. A hook's whole job is to add something against what this package drew (a
     // companion layer anchored by rank, a paint fold on ids the manifest assigned), and
-    // interleaving would run the first one against a style holding only the first slot. This
-    // is the same state `addLayer` documents for a caller re-adding after a swap resolves.
+    // interleaving would run the first one against a style holding only the first slot. A
+    // companion layer a hook adds with `addLayer` was carried over and placed above, and the
+    // hook's add finds it where it belongs.
     for (const [slot, desired] of this.requests.entries()) {
       if (!drawn.has(slot) || desired.kind !== "tiles" || desired.onMounted === undefined) {
         continue;
@@ -4590,10 +5317,11 @@ export class MountayaMap {
    * asks for now, as it draws every slot first asked for while the context was lost. A layer
    * hidden then and shown since is shown again, and the replay hides the ones hidden since.
    *
-   * A layer of the caller's own added while the context was lost is not on the style, as after a
-   * base-map switch, and is the caller's to add again on the `styleload` that follows. One
+   * A layer of the caller's own added while the context was lost is not on the style, and is the
+   * caller's to add again on the `styleload` that follows. One
    * removed meanwhile is on the style, as the Street View coverage is once hidden, and comes
-   * off it: an add of that id on the `styleload` that follows places the layer it is handed.
+   * off it: an add of that id on the `styleload` that follows places the layer it is handed. A
+   * layer edited meanwhile is on the style as it was at the loss, and takes the edit.
    * A coverage first shown meanwhile, and one hidden meanwhile and asked for again, is placed
    * here, under the paint of that request.
    */
@@ -4605,6 +5333,12 @@ export class MountayaMap {
     for (const id of lost.removed) {
       if (this.raw.getLayer(id) !== undefined) {
         this.raw.removeLayer(id);
+      }
+    }
+    // The style holds each layer as it was at the loss, and an edit made since is written onto it.
+    for (const [id, edit] of lost.edited) {
+      if (this.raw.getLayer(id) !== undefined) {
+        this.writeLayerPatch(id, edit);
       }
     }
     // The coverage's source goes with its layer, as it does where the coverage is hidden: a
@@ -4701,6 +5435,16 @@ export class MountayaMap {
   }
 
   /**
+   * writeGeometrySlot records one write of the preview, the highlight or the emphasis, and draws
+   * what the slot holds after it, or takes the slot down where it holds no geometry.
+   */
+  private writeGeometrySlot(write: GeometrySlotWrite): void {
+    this.geometrySlots = geometrySlotsAfter(this.geometrySlots, write);
+    const { color, geometry } = this.geometrySlots[write.slot];
+    this.setGeoJsonSlot(write.slot, geometry, color);
+  }
+
+  /**
    * setGeoJsonSlot draws one geometry into a named slot, through the same path as everything
    * else.
    *
@@ -4719,12 +5463,7 @@ export class MountayaMap {
    * `setData`, its colour through `setPaintProperty`, so a preview that moves with the pointer
    * and a line that changes colour rebuild neither the source nor a layer.
    */
-  private setGeoJsonSlot(
-    slot: string,
-    sourceId: string,
-    geometry: Geometry | null,
-    color: string,
-  ): void {
+  private setGeoJsonSlot(slot: GeometrySlot, geometry: Geometry | null, color: string): void {
     if (this.destroyed) {
       return;
     }
@@ -4743,15 +5482,17 @@ export class MountayaMap {
       held?.kind === "geojson" && held.data.features[0]?.geometry === geometry
         ? held.data
         : { features: [{ geometry, properties: {}, type: "Feature" }], type: "FeatureCollection" };
-    const desired: GeoJsonDesired = {
-      data,
-      kind: "geojson",
-      // The highlight is the slot a search result goes in, and a place is a point.
-      layers: geoJsonLayers(sourceId, color, this.paint, slot === slots.HIGHLIGHT),
-      rank: LayerRank.ITINERARY_LINE,
-      sourceId,
-    };
+    // Each slot's own source, band and layers, the highlight's with a circle for a point.
+    const { layers, rank, sourceId } = geometrySlotLayers(slot, color, this.paint);
+    this.drawGeoJsonSlot(slot, { data, kind: "geojson", layers, rank, sourceId });
+  }
 
+  /**
+   * drawGeoJsonSlot records what a slot drawn from a feature collection built here asks for, and
+   * writes it onto the style, on the terms {@link setGeoJsonSlot} states: at once on a style that
+   * can take it, else once one can.
+   */
+  private drawGeoJsonSlot(slot: string, desired: GeoJsonDesired): void {
     this.requests.ask(slot, desired);
     const write = (): void => {
       // A later write, or a clear, made while this one waited is what the slot asks for, and
@@ -4784,18 +5525,25 @@ export class MountayaMap {
       return custom;
     }
 
+    // The pin is described first: a glyph the provider cannot draw, or none asked for, still
+    // stands a disc with a dot, where an unstyled box would draw nothing at all.
+    const spec = markerPinSpec(marker, this.icons);
     const element = document.createElement("div");
     element.className = "mountaya-marker";
-    element.style.setProperty("--mountaya-marker-color", markerPinColor(marker.color));
+    element.style.setProperty("--mountaya-marker-color", markerPinColor(spec.fill));
 
     let svg: SVGSVGElement | null = null;
-    const glyph = marker.glyph === undefined ? undefined : this.icons.markup(marker.glyph);
+    const glyph = "glyph" in spec.centre ? this.icons.markup(spec.centre.glyph) : undefined;
     if (glyph !== undefined) {
       svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", `0 0 ${this.icons.viewBox} ${this.icons.viewBox}`);
-      svg.setAttribute("fill", this.icons.paint === "fill" ? "currentColor" : "none");
-      svg.setAttribute("stroke", this.icons.paint === "stroke" ? "currentColor" : "none");
-      svg.setAttribute("stroke-width", String(this.icons.strokeWidth));
+      // Painted as the set paints its glyphs, round caps and joins included: a dot drawn as a
+      // stroke a hundredth of a unit long is a dot only with round caps.
+      for (const [name, value] of Object.entries(
+        paintAttributes(glyphPaint(this.icons), "currentColor"),
+      )) {
+        svg.setAttribute(name, value);
+      }
       // Parsed into real elements rather than assigned as innerHTML. The bundled provider's
       // data is this package's own and safe either way, but an application can build a
       // provider from a source it does not control, and an innerHTML write here would hand it
@@ -4805,19 +5553,13 @@ export class MountayaMap {
       element.append(svg);
     }
 
-    // The pin is drawn whole here: a glyph the provider cannot draw, or none asked for, still
-    // stands a disc with a dot, where an unstyled box would draw nothing at all.
-    styleMarkerPin(element, svg, marker.onClick !== undefined);
+    styleMarkerPin(element, spec, svg, marker.onClick !== undefined);
 
     if (marker.onClick !== undefined) {
       element.addEventListener("click", marker.onClick);
     }
 
     return element;
-  }
-
-  private resolveTerrain(terrains: readonly Terrain[], slug: string | null): Terrain | undefined {
-    return slug === null ? terrains[0] : terrains.find((terrain) => terrain.slug === slug);
   }
 
   /**
@@ -4852,47 +5594,71 @@ export class MountayaMap {
     });
   }
 
-  private layerIdsAtRank(rank: LayerRank): string[] {
-    const ids: string[] = [];
-    for (const [id, layerRank] of this.layerRankById) {
-      if (layerRank === rank) {
-        ids.push(id);
-      }
-    }
-
-    return ids;
-  }
-
-  private queryLayers(layerIds: readonly string[], point: [number, number]): Feature[] {
-    // A destroyed map has no renderer to ask, and draws nothing.
-    //
-    // A layer id in the registry that is not in the live style makes MapLibre throw rather
-    // than skip, and that gap is real for a beat during a terrain switch, so the ids are
-    // filtered to the live style below. Filtering costs less than catching the throw.
+  /**
+   * queryAt asks the renderer what a point query reads at a screen point, over the layers
+   * {@link queryLayerIds} names, and answers each feature as a {@link QueriedFeature}.
+   */
+  private queryAt(query: PointQuery, point: [number, number]): QueriedFeature[] {
+    // A destroyed map has no renderer to ask, and draws nothing. A layer id in the registry that
+    // is not in the live style makes MapLibre throw rather than skip, and that gap is real for a
+    // beat during a terrain switch, so the ids are filtered to the live style.
     if (this.destroyed) {
       return [];
     }
 
-    const live = layerIds.filter((id) => this.raw.getLayer(id) !== undefined);
-    if (live.length === 0) {
-      return [];
-    }
+    const layers = queryLayerIds(
+      query,
+      this.layerRankById,
+      (id) => this.raw.getLayer(id) !== undefined,
+    );
 
-    return this.raw.queryRenderedFeatures(point, { layers: live });
+    return layers === null
+      ? []
+      : this.raw.queryRenderedFeatures(point, { layers: [...layers] }).map(queriedFeature);
   }
 
   /**
-   * toLngLatBounds canonicalizes a `BoundingBox` and passes anything else through.
-   *
-   * A `BoundingBox` is `[west, south, east, north]`, which is already one of the shapes
-   * MapLibre accepts, so the work here is not conversion but normalization. A box drawn
-   * from its north-east corner arrives inverted on both axes, and MapLibre does not reject
-   * that: it frames the complement, which looks like the camera flying to the other side of
-   * the world. A box that crosses the antimeridian keeps its east edge past 180, which is how
-   * MapLibre frames and locks a box across the line rather than up to it.
+   * controlMove moves the camera as a control asks, to the target {@link controlMoveTarget}
+   * answers, handing the renderer the members that move so it keeps every other.
    */
-  private toLngLatBounds(bounds: BoundingBox | LngLatBoundsLike): LngLatBoundsLike {
-    return isBoundingBox(bounds) ? normalizeBoundingBox(bounds) : bounds;
+  private controlMove(move: ControlMove): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    const target = controlMoveTarget(this.getCamera(), this.getZoomLimits(), move);
+    this.raw.easeTo(
+      move === "reset-north"
+        ? // A reset levels the roll as MapLibre's own does, and takes as long.
+          { bearing: target.bearing, duration: RESET_NORTH_MS, pitch: target.pitch, roll: 0 }
+        : { zoom: target.zoom },
+    );
+  }
+
+  /**
+   * toBoundingBox reads any box {@link fitBounds} takes into the canonical
+   * `[west, south, east, north]` the contract's fit reads.
+   *
+   * A `BoundingBox` is normalized: one drawn from its north-east corner arrives inverted on both
+   * axes, and read as written it would frame the complement, which looks like the camera flying
+   * to the other side of the world. Any other shape is read by its corners as MapLibre's own fit
+   * reads them, a south-west corner east of the north-east one crossing the antimeridian, and
+   * normalized after. Either way a box across the line keeps its east edge past 180, which is how
+   * it is framed across the line rather than up to it.
+   */
+  private toBoundingBox(bounds: BoundingBox | LngLatBoundsLike): BoundingBox {
+    if (isBoundingBox(bounds)) {
+      return normalizeBoundingBox(bounds);
+    }
+
+    const corners = maplibregl.LngLatBounds.convert(bounds).adjustAntiMeridian();
+
+    return normalizeBoundingBox([
+      corners.getWest(),
+      corners.getSouth(),
+      corners.getEast(),
+      corners.getNorth(),
+    ]);
   }
 }
 

@@ -44,10 +44,11 @@ const read = (css: string): Set<string> =>
  * Each is a value a component hands to CSS on one element. Most are a measurement the studio
  * takes at runtime (a panel's own top inset, the font metrics of the row a rename field
  * replaces, the offset of a finger dragging the profile sheet). The rest are a constant the
- * component states once in TypeScript for a container query in the sheet to apply (the width of
- * a wizard's rail, the gap between a waypoint tab's cards). Either way there is nothing for a
- * consumer to set and no default that could be right. They are read by the sheet and declared by
- * a `style` prop, which is why they are neither in the list nor in the root block.
+ * component states once in TypeScript for a container query in the sheet to apply (the widths
+ * of a wizard's rail and of its open section, the gap between a waypoint tab's cards). Either
+ * way there is nothing for a consumer to set and no default that could be right. They are read
+ * by the sheet and declared by a `style` prop, which is why they are neither in the list nor in
+ * the root block.
  */
 const publishedInline = new Set([
   "--mtya-panel-top",
@@ -55,9 +56,10 @@ const publishedInline = new Set([
   "--mtya-rename-fw",
   "--mtya-rename-fz",
   "--mtya-rename-lh",
+  "--mtya-section-rail-width",
   "--mtya-sheet-drag",
   "--mtya-size",
-  "--mtya-wizard-rail-width",
+  "--mtya-wizard-panel-width",
   "--mtya-x",
   "--mtya-y",
 ]);

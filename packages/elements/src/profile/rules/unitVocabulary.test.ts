@@ -7,6 +7,7 @@ import type {
   UnitTemperature as SpecUnitTemperature,
 } from "@mountaya/client";
 
+import { aspectCardinal } from "../../geo/rules/terrain.js";
 import { convertLength, convertSpeed } from "../../units/rules/conversions.js";
 import type {
   UnitLength,
@@ -22,7 +23,6 @@ import {
   type UnitFormatOptions,
 } from "../index.js";
 import {
-  aspectCardinal,
   displayToKilometersPerHour,
   distanceUnitFor,
   durationForSpeed,
@@ -253,6 +253,22 @@ test("formatAltitudeRange writes the locale's own range, with the unit once", ()
   expect(normalize(formatAltitudeRange(1035, 1850, { language: "ja", length: "metric" }))).toBe(
     "1,035～1,850 m",
   );
+});
+
+test("formatAltitudeRange writes a language outside the table in the English patterns, its own digits", () => {
+  // The contract's table, never the runtime's range data: a runtime writes Russian's own
+  // approximately sign and its own unit, where the table writes English's around Russian digits.
+  const russian = { language: "ru", length: "metric" } as const;
+  const figure = (value: number): string =>
+    new Intl.NumberFormat("ru", { maximumFractionDigits: 0 }).format(value);
+
+  expect(formatAltitudeRange(999.6, 1000.4, russian)).toBe(`~${figure(1000)} m`);
+  expect(formatAltitudeRange(1035, 1850, russian)).toBe(`${figure(1035)}\u2013${figure(1850)} m`);
+});
+
+test("formatAltitudeRange sets the separator apart where the first bound is below zero", () => {
+  expect(formatAltitudeRange(-430, 120, metric)).toBe("-430 \u2013 120 m");
+  expect(formatAltitudeRange(-430, 120, { language: "es", length: "metric" })).toBe("-430 - 120 m");
 });
 
 test("formatAltitudeRange converts both bounds to feet for imperial", () => {

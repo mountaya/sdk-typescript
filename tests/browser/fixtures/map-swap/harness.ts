@@ -34,6 +34,11 @@ interface SwapBuildOptions {
    * no token and no cookie flag, so every request it claims is made as nobody.
    */
   noCredential?: boolean;
+  /**
+   * Whether the map keeps the credit line it builds for itself, which every other case turns off
+   * so the canvas it samples is the map's alone.
+   */
+  ownCredits?: boolean;
   /** A publishable key the client authenticates with, in place of the browser's own session. */
   publishableKey?: string;
   /**
@@ -119,13 +124,14 @@ const failureOf = (error: unknown): SwapFailure => ({
  * are left out, so every case here runs on the camera a map with neither is built with.
  */
 const construct = (options: SwapBuildOptions): MountayaMap => {
-  const { maplibre, noCredential, publishableKey, refreshExpiredTiles, ...view } = options;
+  const { maplibre, noCredential, ownCredits, publishableKey, refreshExpiredTiles, ...view } =
+    options;
   const map = new MountayaMap({
     client: client(publishableKey),
     container: "map",
     ...(noCredential === true ? { credential: {} } : {}),
     maplibre: {
-      attributionControl: false,
+      ...(ownCredits === true ? {} : { attributionControl: false }),
       fadeDuration: 0,
       ...(refreshExpiredTiles === undefined ? {} : { refreshExpiredTiles }),
       ...maplibre,

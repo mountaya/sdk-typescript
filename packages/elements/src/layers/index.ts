@@ -21,12 +21,16 @@
  * a layer paints, stamped with the colours above, and `findOverlay` reads the layers manifest
  * for the overlay a slug names.
  *
+ * The time a map shows is decided here too: the moment a surface shows (`overlayInstant`), the
+ * addresses a stamped overlay asks again for it (`timestampedSources`), and the track, ticks, pin
+ * and readout of a time slider, each over the clock reading it is handed and none it reads.
+ *
  * Resolving a rank into a live map's `beforeId` is the one half that needs a map, and it stays
  * on the root beside the facade that calls it.
  *
- * `LayersSelectionEngine` is the one machine here: the selection a layers picker makes, driving a
- * map through `LayersSelectionTarget` rather than through the map class, so the entry still names
- * no renderer.
+ * `LayersSelectionEngine` is the one machine here: the selection a layers picker makes and the
+ * instant it pins, driving a map through `LayersSelectionTarget` rather than through the map class,
+ * so the entry still names no renderer.
  */
 
 export {
@@ -35,6 +39,11 @@ export {
   type LayersSelectionSnapshot,
   type LayersSelectionTarget,
 } from "./engines/layersSelection.js";
+export {
+  ReadoutEngine,
+  type ReadoutEngineOptions,
+  type ReadoutOpen,
+} from "./engines/readoutEngine.js";
 export {
   DIRECTIONS_LINE_COLOR,
   ISOCHRONE_FILL_OPACITY,
@@ -57,7 +66,11 @@ export {
   SUGGESTION_ALTERNATIVE_OPACITY,
   SUGGESTION_CHOSEN_COLOR,
 } from "./rules/analysis.js";
-export { ENRICHMENT_CATEGORY_SLUG, isEnrichmentCategory } from "./rules/enrichment.js";
+export {
+  ENRICHMENT_CATEGORY_SLUG,
+  isEnrichmentCategory,
+  POIS_OVERLAY_SLUG,
+} from "./rules/enrichment.js";
 export {
   analysisProps,
   directionsToGeoJson,
@@ -67,6 +80,7 @@ export {
   poisToGeoJson,
   suggestionsToGeoJson,
 } from "./rules/geoJson.js";
+export { type HoveredItinerary, hoveredItinerary } from "./rules/hover.js";
 export {
   ITINERARY_CASING_COLOR,
   ITINERARY_CASING_LAYER_SUFFIX,
@@ -84,13 +98,54 @@ export {
   roadAccessIconLayerIdOf,
 } from "./rules/itineraries.js";
 export {
+  type LayersPanelCategory,
+  type LayersPanelChoice,
+  type LayersPanelInput,
+  type LayersPanelPress,
+  type LayersPanelRow,
+  type LayersPanelSection,
+  layersPanelPress,
+  layersPanelSections,
+} from "./rules/layersPanel.js";
+export {
   LayerRank,
   POI_SOURCE_LAYER_NAMES,
   poiSourceLayers,
   rankForTileLayer,
   tileSourceLayerRanks,
 } from "./rules/order.js";
+export { overlayInstant } from "./rules/overlayInstant.js";
 export { findOverlay, type OverlayKind } from "./rules/overlays.js";
+export {
+  type PoiPanelRow,
+  type PoiPanelRows,
+  type PoiPanelRowsInput,
+  poiPanelNoteZoom,
+  poiPanelRows,
+} from "./rules/poiPanel.js";
 export { omtCategoryToPoiEnum, type PoiCategoryStyle, poiCategoryStyles } from "./rules/pois.js";
+export {
+  type ReadoutCategoryLabel,
+  type ReadoutInput,
+  type ReadoutMeasure,
+  type ReadoutReading,
+  type ReadoutRow,
+  readoutRows,
+} from "./rules/readout.js";
+export { STREETVIEW_MIN_ZOOM } from "./rules/streetView.js";
+export { type TimestampedSource, timestampedSources } from "./rules/tileTimestamp.js";
+export {
+  type TimeSliderReadout,
+  type TimeSliderTick,
+  timeSliderReadout,
+  timeSliderRelease,
+  timeSliderTicks,
+} from "./rules/timeSlider.js";
+export {
+  TIME_WINDOW_FUTURE_HOURS,
+  TIME_WINDOW_PAST_HOURS,
+  type TimeSliderWindow,
+  timeSliderWindow,
+} from "./rules/timeWindow.js";
 export { ZONE_DEFAULT_COLOR, ZONE_FILL_SOURCE_LAYER, zoneLevelColors } from "./rules/zones.js";
-export { type PaintedLayers, paintZoomRange } from "./rules/zoom.js";
+export { type PaintedLayers, paintZoomRange, zoomIntoRange } from "./rules/zoom.js";

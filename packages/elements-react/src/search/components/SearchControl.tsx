@@ -22,8 +22,7 @@ import {
   useState,
 } from "react";
 
-import type { DataLanguage, MarkerOptions, MountayaMap } from "@mountaya/elements";
-import { POINT_ZOOM } from "@mountaya/elements/camera";
+import type { DataLanguage, MountayaMap } from "@mountaya/elements";
 import { dataLanguageFor } from "@mountaya/elements/i18n";
 import {
   formatDistance,
@@ -31,17 +30,18 @@ import {
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 import {
+  type FailedSearchSection,
   type MatchedRange,
+  pickTarget,
   SEARCH_FILTERS,
   type SearchFetch,
   type SearchFilter,
+  type SearchListStatus,
   type SearchRow,
-  type SearchRowPayload,
-  type SearchSection,
   type SearchTargetName,
   type SearchViewport,
   type SearchWording,
-  sectionsForFilter,
+  searchListState,
   splitByRanges,
 } from "@mountaya/elements/search";
 
@@ -64,9 +64,6 @@ import { ElementTokenScope } from "../../theme/providers/tokenScope.js";
 import { useSearch } from "../hooks/useSearch.js";
 import { useSearchKeyboard } from "../hooks/useSearchKeyboard.js";
 
-/** The id the picked result's pin is held under, namespaced so an application's own cannot clash. */
-export const SEARCH_RESULT_MARKER_ID = "mtya-search-result";
-
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["profile", "search"] as const;
 
@@ -77,8 +74,9 @@ export type SearchControlStrings = ScopedElementStrings<(typeof SECTIONS)[number
  * The props of {@link SearchControl}.
  *
  * Every prop is optional: with a map in context the control searches through the map's own
- * `search`, scoped to the visible area, and moves the camera onto a pick. Each `on*` handler takes
- * one of those defaults over, and `query` and `viewportScope` hand their state to the application.
+ * `search`, scoped to the visible area, moves the camera onto a pick and draws it in the map's
+ * accent. Each `on*` handler takes one of those defaults over, and `query` and `viewportScope`
+ * hand their state to the application.
  */
 export interface SearchControlProps {
   readonly disabled?: boolean | undefined;
@@ -148,9 +146,10 @@ export interface SearchControlProps {
   /**
    * Overrides what picking a result does.
    *
-   * Unset, the control moves the camera onto the result and drops a pin. Set, it does neither and
-   * the handler decides: the assembled studio routes a pick through its own mutation surface this
-   * way while rendering this exact list.
+   * Unset, the control moves the camera onto the result and draws it with the map's
+   * `setSearchHighlight`, as `pickTarget` of `@mountaya/elements/search` answers. Set, it does
+   * neither and the handler decides: the assembled studio routes a pick through its own mutation
+   * surface this way while rendering this exact list.
    */
   readonly onSelect?: ((row: SearchRow) => void) | undefined;
   /** Overrides how a round reaches the API. Unset, it routes the map's own `search`. */
@@ -163,12 +162,6 @@ export interface SearchControlProps {
    * reports and replaces nothing: the list still shows the branch's error line and its retry.
    */
   readonly onError?: ((error: Error) => void) | undefined;
-  /**
-   * The pin dropped on a picked result. Its id and position are the control's.
-   *
-   * @default The map's own marker.
-   */
-  readonly resultMarker?: Omit<MarkerOptions, "id" | "lngLat"> | undefined;
   readonly className?: string | undefined;
   /**
    * Overrides the words this element renders, for this element only.
@@ -181,57 +174,21 @@ export interface SearchControlProps {
   readonly style?: ElementStyle | undefined;
 }
 
-/** What the camera should do about a picked result, derived from its payload alone. */
-interface SelectTarget {
-  readonly bounds?: readonly [number, number, number, number] | undefined;
-  readonly point?: readonly [number, number] | undefined;
-}
-
-const targetFor = (payload: SearchRowPayload): SelectTarget | null => {
-  switch (payload.kind) {
-    case "place":
-      return { bounds: payload.bounds, point: payload.point };
-    case "poi":
-      return { point: payload.point };
-    case "way":
-      return { bounds: payload.bounds, point: payload.anchor };
-    case "itinerary":
-      return { bounds: payload.bounds, point: payload.start };
-    case "zone":
-      return { bounds: payload.bounds, point: payload.point };
-    case "collection":
-      // A collection is a bag of itineraries with no extent of its own. Moving the camera to one
-      // would mean picking an arbitrary member and framing that, which is a decision the
-      // application makes and this control cannot.
-      return null;
-  }
-};
-
 /**
- * showOnMap is the control's own answer to a pick: the camera moves onto the row and a pin is
- * dropped on it, where the row has a place of its own.
+ * showOnMap is the control's own answer to a pick: the camera moves onto the row, and the map's
+ * search highlight draws what the pick marks, which takes the mark of the pick before down where
+ * this one marks nothing.
  */
-const showOnMap = (
-  map: MountayaMap,
-  row: SearchRow,
-  resultMarker: SearchControlProps["resultMarker"],
-): void => {
-  const target = targetFor(row.payload);
-  if (target === null) {
-    return;
+const showOnMap = (map: MountayaMap, row: SearchRow): void => {
+  const { camera, mark } = pickTarget(row.payload);
+
+  if (camera?.kind === "fit") {
+    map.fitBounds([...camera.bounds]);
+  } else if (camera?.kind === "fly") {
+    map.flyTo({ center: [...camera.center], zoom: camera.zoom });
   }
 
-  // An extent frames the whole thing; a bare point has no extent to frame, so the camera
-  // goes to it at a zoom close enough to see what was picked.
-  if (target.bounds !== undefined) {
-    map.fitBounds([...target.bounds]);
-  } else if (target.point !== undefined) {
-    map.flyTo({ center: [...target.point], zoom: POINT_ZOOM });
-  }
-
-  if (target.point !== undefined) {
-    map.addMarker({ ...resultMarker, id: SEARCH_RESULT_MARKER_ID, lngLat: [...target.point] });
-  }
+  map.setSearchHighlight(mark);
 };
 
 /**
@@ -362,9 +319,6 @@ const useListReveal = (query: string): ListReveal => {
   };
 };
 
-/** A section of the list whose branch failed, with the failure's message. */
-type ErroredSection = SearchSection & { state: { kind: "error"; message: string } };
-
 /**
  * SearchControl is a search box over Mountaya's unified search, with the results under it.
  *
@@ -404,7 +358,6 @@ export const SearchControl = ({
   onSelect,
   onViewportScopeChange,
   query,
-  resultMarker,
   strings,
   style,
   targets,
@@ -458,15 +411,11 @@ export const SearchControl = ({
     wording: rowWording,
   });
 
-  const shown = sectionsForFilter(snapshot.sections, filter);
-  const rows = shown.flatMap((section) => section.results);
-  const errored = shown.filter(
-    (section): section is ErroredSection => section.state.kind === "error",
-  );
+  const { failed, fallbackNote, nothingFound, rows, status } = searchListState(snapshot, filter);
 
-  // The pin is the control's, so it goes when the control does; otherwise a marker for a result the
-  // user has navigated away from is stranded on a map with nothing pointing at it.
-  useEffect(() => () => map?.removeMarker(SEARCH_RESULT_MARKER_ID), [map]);
+  // The highlight is the control's, so it goes when the control does; otherwise the mark of a
+  // result the user has navigated away from is stranded on a map with nothing pointing at it.
+  useEffect(() => () => map?.setSearchHighlight(null), [map]);
 
   // Keeps the keyboard cursor in view as it moves, by the least that shows the row and inside the
   // panel alone: arrowing through a list that already fits scrolls nothing, and a box on a map
@@ -490,7 +439,7 @@ export const SearchControl = ({
     if (onSelect !== undefined) {
       onSelect(row);
     } else if (map !== null) {
-      showOnMap(map, row, resultMarker);
+      showOnMap(map, row);
     }
   };
 
@@ -530,11 +479,6 @@ export const SearchControl = ({
   };
 
   const activeRow = selectedIndex < 0 ? undefined : reachable[selectedIndex];
-  const nothingFound =
-    snapshot.roundsSettled > 0 &&
-    !snapshot.isSearching &&
-    rows.length === 0 &&
-    errored.length === 0;
 
   return (
     <ElementTokenScope>
@@ -562,8 +506,8 @@ export const SearchControl = ({
           {open ? (
             <SearchPanel
               ascent={profile.ascent}
-              errored={errored}
-              fallbackActive={snapshot.fallbackActive}
+              failed={failed}
+              fallbackNote={fallbackNote}
               filter={filter}
               isSearching={snapshot.isSearching}
               listId={listId}
@@ -591,13 +535,7 @@ export const SearchControl = ({
             nothing to a reader who hears it.
           */}
           <p className="mtya-visually-hidden" role="status">
-            {errored.length > 0
-              ? search.error
-              : nothingFound
-                ? search.emptyTitle
-                : rows.length > 0 && !snapshot.isSearching
-                  ? search.resultCount(rows.length)
-                  : ""}
+            {statusLine(status, search)}
           </p>
         </div>
       </div>
@@ -675,9 +613,10 @@ const SearchField = ({
 
 /** SearchPanelProps are what the panel under the box shows, and what a reader does in it. */
 interface SearchPanelProps {
-  readonly errored: readonly ErroredSection[];
+  /** The sections whose branch failed, each given a line with a retry. */
+  readonly failed: readonly FailedSearchSection[];
   /** Whether the round fell back from the visible area to everywhere. */
-  readonly fallbackActive: boolean;
+  readonly fallbackNote: boolean;
   readonly filter: SearchFilter;
   readonly isSearching: boolean;
   readonly listId: string;
@@ -708,8 +647,8 @@ interface SearchPanelProps {
  */
 const SearchPanel = ({
   ascent,
-  errored,
-  fallbackActive,
+  failed,
+  fallbackNote,
   filter,
   isSearching,
   listId,
@@ -752,13 +691,13 @@ const SearchPanel = ({
       </label>
     )}
 
-    {fallbackActive ? (
+    {fallbackNote ? (
       <p className="mtya-panel-note">
         <Glyph name="info" size={14} /> {search.viewportFallback}
       </p>
     ) : null}
 
-    {errored.map((section) => (
+    {failed.map((section) => (
       <p className="mtya-search-error" key={section.id}>
         <span>{search.error}</span>
         <span className="mtya-search-secondary">
@@ -835,6 +774,17 @@ const highlight = (
     return { key, match: part.match, text: part.text };
   });
 };
+
+/**
+ * The words the status line announces: the failure, the emptiness, or the count, as
+ * `searchListState` answers which, and nothing where it answers none.
+ */
+const statusLine = (status: SearchListStatus | null, search: SearchStrings): string =>
+  status === null
+    ? ""
+    : status.key === "resultCount"
+      ? search.resultCount(status.count)
+      : search[status.key];
 
 /**
  * The copy on one filter chip.

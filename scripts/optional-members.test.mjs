@@ -62,7 +62,7 @@ import { beforeAll, describe, expect, it } from "vitest";
  * ## The generated modules
  *
  * A `*.gen.ts` is held like a hand-written module. `packages/client/src` is written by
- * `scripts/generate-sdks.sh` in `mountayaapp/platform` and the agent playbook by its
+ * `scripts/generate-sdks.sh` in `mountaya/platform` and the agent playbook by its
  * `generate-agent.sh`, and both widen every member they print. So a generated member that fails
  * here is repaired in its generator and regenerated, never by hand.
  *
@@ -150,7 +150,7 @@ const EXACT_OPTIONAL_CODES = [2375, 2379];
  * writes, by the name `tests/consumer/exact/` holds them under.
  *
  * The generated half has a probe of its own because its members are written in
- * `mountayaapp/platform`: a regeneration that drops `| undefined` from one fails that probe by
+ * `mountaya/platform`: a regeneration that drops `| undefined` from one fails that probe by
  * name, apart from the members a hand wrote.
  */
 const GENERATED_PROBES = ["client.generated"];
@@ -172,7 +172,7 @@ const modulesUnder = (directory, found = []) => {
 /** Whether a module is a test, which declares nothing a consumer compiles. */
 const isTest = (file) => /\.test\.tsx?$/.test(file);
 
-/** Whether a module is generated: one this walk holds and a generator in `mountayaapp/platform` repairs. */
+/** Whether a module is generated: one this walk holds and a generator in `mountaya/platform` repairs. */
 const isGenerated = (file) => file.endsWith(".gen.ts");
 
 /** The packages, by directory name. */
@@ -399,7 +399,7 @@ describe("optional members", () => {
         "`T | undefined` (`(…) | undefined` around a function, a constructor, a conditional or an " +
         "intersection type). A member reported as `any` is one the program could not resolve, or " +
         "one typed `any` outright. A member of a `*.gen.ts` is repaired in its generator, in " +
-        "mountayaapp/platform, and regenerated",
+        "mountaya/platform, and regenerated",
     ).toEqual([]);
   });
 

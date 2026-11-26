@@ -451,7 +451,7 @@ const deleteDisabledAtRow = async (index: number): Promise<boolean> => {
   const menus = screen.getAllByRole("button", { name: "Segment actions" });
   fireEvent.click(menus[index] as HTMLElement);
   const items = await screen.findAllByRole("menuitem");
-  const item = items.find((entry) => itemNamed(entry, "Delete segment"));
+  const item = items.find((entry) => itemNamed(entry, "Delete"));
   const disabled = (item as HTMLButtonElement).disabled;
 
   cleanup();
@@ -568,7 +568,7 @@ test("a from-scratch draft leaves Delete enabled on the real tail", async () => 
   const triggers = screen.getAllByRole("button", { name: /Segment actions/ });
   fireEvent.click(triggers[1] as HTMLElement);
   const items = await screen.findAllByRole("menuitem");
-  const remove = items.find((item) => itemNamed(item, "Delete segment"));
+  const remove = items.find((item) => itemNamed(item, "Delete"));
 
   expect((remove as HTMLButtonElement).disabled).toBe(false);
 });
@@ -1374,7 +1374,7 @@ test("an activity no engine serves offers no insert in a row's menu", async () =
 
   const menus = screen.getAllByRole("button", { name: "Segment actions" });
   fireEvent.click(menus[0] as HTMLElement);
-  expect(await screen.findByText("Delete segment")).not.toBeNull();
+  expect(await screen.findByText("Delete")).not.toBeNull();
   expect(screen.queryByText("Insert segment after")).toBeNull();
   expect(screen.queryByText("Insert segment before")).toBeNull();
 });
@@ -1573,7 +1573,7 @@ test("a draft anchored on the tail renders as the append it is", async () => {
   expect(triggers[2]?.hasAttribute("disabled")).toBe(true);
   fireEvent.click(triggers[1] as HTMLElement);
   const items = await screen.findAllByRole("menuitem");
-  const remove = items.find((item) => itemNamed(item, "Delete segment"));
+  const remove = items.find((item) => itemNamed(item, "Delete"));
   expect((remove as HTMLButtonElement).disabled).toBe(false);
 
   // The session owns the add control's place for as long as it is open.
@@ -1590,7 +1590,7 @@ test("a viewer holding publish is offered a segment's download, opened scoped to
   renderWith(seed({ segments: [persistedSegment("seg-a", "Approach", "#1971c2")] }), publishingCtx);
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Download segment" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Download" }));
 
   // The export dialog the itinerary menu opens, pre-scoped to the segment.
   expect(dispatch).toHaveBeenCalledWith("studio.itinerary.export.open", {
@@ -1607,6 +1607,6 @@ test("a viewer without publish is offered no segment download", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
   const labels = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
 
-  expect(labels).not.toContain("Download segment");
-  expect(labels).toContain("Rename segment");
+  expect(labels).not.toContain("Download");
+  expect(labels).toContain("Rename");
 });

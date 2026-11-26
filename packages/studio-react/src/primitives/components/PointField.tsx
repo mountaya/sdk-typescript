@@ -66,7 +66,9 @@ export const PointField = ({ armed, disabled, label, onBegin, point }: PointFiel
         onClick={onBegin}
         variant={armed ? "light" : "default"}
       >
-        {armed ? words.suggest.positioning : point ? formatLngLat(point) : words.suggest.setOnMap}
+        {armed
+          ? words.suggest.positioning
+          : ((point ? formatLngLat(point) : null) ?? words.suggest.setOnMap)}
       </Button>
     </Group>
   );

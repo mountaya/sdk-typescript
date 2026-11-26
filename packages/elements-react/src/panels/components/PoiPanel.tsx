@@ -1,6 +1,7 @@
 import { memo, useCallback } from "react";
 
-import { LayerRank, type MountayaMap } from "@mountaya/elements";
+import { LayerRank } from "@mountaya/elements";
+import { poiPanelNoteZoom, poiPanelRows } from "@mountaya/elements/layers";
 
 import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
 import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
@@ -15,6 +16,7 @@ import { OptionRow } from "../../primitives/components/OptionRow.js";
 import { cx } from "../../primitives/rules/cx.js";
 import type { ElementStyle } from "../../rules/elementStyle.js";
 import { ElementTokenScope, useMountayaTokenStyle } from "../../theme/providers/tokenScope.js";
+import { PanelTitle } from "./PanelTitle.js";
 
 /**
  * One curated concept, drawn by however many manifest keys it takes.
@@ -123,79 +125,6 @@ export interface PoiPanelProps {
   readonly onToggle?: ((key: string, visible: boolean) => void) | undefined;
 }
 
-/** One row the panel offers: a manifest key, or a curated group of them. */
-interface PoiPanelRowModel {
-  /** The manifest key, or the group's id. */
-  readonly id: string;
-  readonly label: string;
-  readonly glyph: string | undefined;
-  /** The drawn keys the row's toggle drives. */
-  readonly keys: readonly string[];
-  readonly visible: boolean;
-}
-
-/** What {@link poiPanelRows} reads: the three props that choose the rows, and the map's answers. */
-interface PoiPanelRowsInput {
-  readonly activeGroups: readonly string[] | undefined;
-  /** The keys drawn at the points-of-interest rank, in the order drawn. */
-  readonly drawn: readonly string[];
-  readonly groups: readonly PoiPanelGroup[] | undefined;
-  readonly keys: readonly string[] | undefined;
-  readonly labels: Readonly<Record<string, string>> | undefined;
-  readonly map: MountayaMap | null;
-}
-
-/**
- * poiPanelRows resolves the rows a panel offers and whether each is on.
- *
- * A row is offered only for what is drawn. A curated key whose overlay is not mounted would
- * render a toggle that reports success and changes nothing. A group survives on any of its keys
- * being drawn and then drives the drawn ones alone, where the alternative drops a whole concept
- * because one of the layers behind it is absent, which is the manifest's business and not the
- * user's.
- */
-const poiPanelRows = ({
-  activeGroups,
-  drawn,
-  groups,
-  keys,
-  labels,
-  map,
-}: PoiPanelRowsInput): readonly PoiPanelRowModel[] => {
-  const isKeyVisible = (key: string): boolean => map?.isKeyVisible(key) ?? true;
-
-  if (groups !== undefined) {
-    return groups
-      .map((group) => {
-        const groupKeys = group.keys.filter((key) => drawn.includes(key));
-
-        return {
-          glyph: group.glyph,
-          id: group.id,
-          keys: groupKeys,
-          label: group.label,
-          visible:
-            activeGroups === undefined
-              ? groupKeys.some(isKeyVisible)
-              : activeGroups.includes(group.id),
-        };
-      })
-      .filter((row) => row.keys.length > 0);
-  }
-
-  const shown = keys === undefined ? drawn : keys.filter((key) => drawn.includes(key));
-
-  return shown.map((key) => ({
-    glyph: undefined,
-    id: key,
-    keys: [key],
-    // The key is the manifest's, so the label is read as the record's own entry: a concept
-    // named `constructor` is labelled by its key and not by what every object inherits.
-    label: labels !== undefined && Object.hasOwn(labels, key) ? (labels[key] ?? key) : key,
-    visible: isKeyVisible(key),
-  }));
-};
-
 interface PoiPanelRowProps {
   readonly checked: boolean;
   readonly disabled: boolean;
@@ -280,14 +209,21 @@ export const PoiPanel = ({
   const { pois } = useMountayaScopedStrings(SECTIONS, strings);
   const rootStyle = useMountayaTokenStyle(style);
   // The comparison rather than the zoom: the note below is all the camera decides here, so the
-  // panel re-renders when the zoom crosses the threshold and not on every frame of a pinch. No
-  // threshold is one every zoom has reached, which never flips.
-  const zoomedIn = useZoomAtLeast(minZoom ?? Number.NEGATIVE_INFINITY);
+  // panel re-renders when the zoom crosses the threshold and not on every frame of a pinch. A
+  // floor left out, or one that is no number, is one every zoom has reached, which never flips.
+  const zoomedOut = !useZoomAtLeast(poiPanelNoteZoom(minZoom));
   // The subscription that renders the panel again: the list is a new array after each change of
   // what the map draws or shows, so the visibility read below is as current as the list.
   const drawn = useDrawnLayerKeys(LayerRank.POI);
 
-  const rows = poiPanelRows({ activeGroups, drawn, groups, keys, labels, map });
+  const { anyVisible, rows } = poiPanelRows({
+    activeGroups,
+    drawn,
+    groups,
+    isKeyVisible: (key) => map?.isKeyVisible(key) ?? true,
+    keys,
+    labels,
+  });
   // Read when a press lands and not captured when the handlers are built, so both keep one
   // identity for the panel's life and a row's memo holds across a render of the panel.
   const latest = useLatestRef({
@@ -338,15 +274,10 @@ export const PoiPanel = ({
     return null;
   }
 
-  // The master row reads the rows under it rather than holding a flag of its own, so it can
-  // never claim the overlay is off while a category below it is lit.
-  const anyVisible = rows.some((row) => row.visible);
-  // A threshold that is not a number names no zoom to be below, so it raises no note.
-  const zoomedOut = !zoomedIn && !Number.isNaN(minZoom);
-
   return (
     <ElementTokenScope>
       <div className={cx("mtya-panel", className)} style={rootStyle}>
+        <PanelTitle />
         {showAllToggle ? (
           <div className="mtya-panel-section">
             <PoiPanelRow

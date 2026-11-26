@@ -997,7 +997,7 @@ test("the moment the tiles and the light show is the studio's rule, asked with t
     wrapper: wrap(store, manualClock(HOST_NOW)),
   });
 
-  expect(overlayInstant).toHaveBeenCalledWith(pinned, HOST_NOW);
+  expect(overlayInstant).toHaveBeenCalledWith(new Date(pinned), HOST_NOW);
   expect(recorder.sourceTiles.map((write) => stampOf(write.tiles[0]))).toEqual([stated]);
   expect(sun.instants).toEqual([stated]);
 });

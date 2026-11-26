@@ -296,7 +296,7 @@ describe("the reader", () => {
 
 /**
  * How long the walk may take. It builds two programs an entry over the declarations the packages
- * ship, and `mountayaapp/platform`'s `make test` runs these suites concurrently with its own; the
+ * ship, and `mountaya/platform`'s `make test` runs these suites concurrently with its own; the
  * ceiling catches a walk that never ends.
  */
 const WALK_TIMEOUT_MS = 180_000;

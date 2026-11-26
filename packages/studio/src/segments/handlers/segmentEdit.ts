@@ -506,7 +506,7 @@ const resolveSegmentProposal = (
  * segmentEditPropose is the agent's hand-off reshape of an existing directions-mode segment: rather
  * than persisting (updateGeometry) and closing, it opens a LIVE, draggable edit session seeded with
  * the agent's proposed vias and hands it to the user to adjust and Save/Cancel themselves. It
- * resolves the parameters editBegin needs the same way a human "Edit segment" does: the segment's
+ * resolves the parameters editBegin needs the same way a segment menu's "Edit" does: the segment's
  * color (its explicit color or the neutral default), the pinned start (the head of a later
  * segment's SAVED geometry, so the chain's continuity is preserved rather than moved by the agent;
  * the first segment has no predecessor, so its start is left unpinned and freely reshapeable), and

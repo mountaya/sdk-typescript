@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { metersToRoute } from "@mountaya/elements";
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 
 import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
 import { useZoomAtLeast } from "../../hooks/useCamera.js";
@@ -17,9 +18,6 @@ import { useCorridorBand } from "../hooks/useCorridorBand.js";
 import { ghostTransform, useStreetViewDrag } from "../hooks/useStreetViewDrag.js";
 import type { StreetViewBounds } from "../rules/streetViewCorridor.js";
 import { askStreetViewCoverage, writeMissingPeerOnce } from "../rules/streetViewLoader.js";
-
-/** The lowest zoom a drop can be aimed from. Below it the coverage tiles are too coarse. */
-const STREETVIEW_MIN_ZOOM = 13;
 
 /** How long the miss bounce runs, and how long the notice stays up with it. */
 const BOUNCE_MS = 1_800;
@@ -59,6 +57,9 @@ interface StreetViewControlBaseProps {
   readonly style?: ElementStyle | undefined;
   /**
    * The zoom below which the handle is inert.
+   *
+   * Left out, it is `STREETVIEW_MIN_ZOOM` from `@mountaya/elements/layers`, the zoom below which
+   * the coverage tiles are too coarse to aim a drop at.
    *
    * @default 13
    */

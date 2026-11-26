@@ -291,7 +291,7 @@ const PLACES: readonly Waypoint[] = [
 ];
 
 /** A cut-off formatter, hoisted: a new function is a new way of printing, and redraws the marks. */
-const formatCutoffAt = (iso: string): string => iso.slice(11, 16);
+const formatCutoffAt = (instant: Date): string => instant.toISOString().slice(11, 16);
 
 /** The route as one leg a caller states, for the chain written inline. */
 const STATED_LEGS: readonly ItinerarySegmentInput[] = [

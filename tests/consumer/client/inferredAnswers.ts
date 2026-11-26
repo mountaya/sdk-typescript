@@ -20,6 +20,13 @@
 const TRANSPORT_MEMBER = "transport";
 
 /**
+ * The namespace a path is written through the admin unit for: the organization's half, which the
+ * core's client holds no member for and `new MountayaAdmin(client)` of `@mountaya/client/admin`
+ * holds.
+ */
+const ADMIN_NAMESPACE = "admin";
+
+/**
  * boundMethodPaths walks a client's namespaces and answers the path of every method they hold,
  * such as `["studio", "itineraries", "getItinerary"]`.
  *
@@ -69,20 +76,40 @@ export const boundMethodPaths = (client: object): string[][] => {
  * inferredAnswersModule writes the consumer module: one exported function per bound method, which
  * takes the method's own first argument and returns its answer with no annotation.
  *
+ * A path under the admin namespace, as {@link boundMethodPaths} answers it for
+ * `{ admin: new MountayaAdmin(client) }`, is handed on through `new MountayaAdmin(client)` of the
+ * admin unit, which the module then imports from `adminSpecifier`.
+ *
  * @param specifier The entry point the module imports `Mountaya` from.
  * @param paths The methods to hand on, as {@link boundMethodPaths} answers them.
+ * @param adminSpecifier The admin unit's entry point, where `paths` holds a method of it.
+ * @throws where `paths` holds a method of the admin unit and no `adminSpecifier` is given.
  */
 export const inferredAnswersModule = (
   specifier: string,
   paths: readonly (readonly string[])[],
+  adminSpecifier?: string,
 ): string => {
-  const lines = [`import type { Mountaya } from "${specifier}";`, ""];
+  const ofAdmin = paths.some(([namespace]) => namespace === ADMIN_NAMESPACE);
+  if (ofAdmin && adminSpecifier === undefined) {
+    throw new Error("A method of the admin unit is handed on with no admin entry point to import.");
+  }
+
+  const lines = [
+    `import type { Mountaya } from "${specifier}";`,
+    ...(ofAdmin ? [`import { MountayaAdmin } from "${adminSpecifier}";`] : []),
+    "",
+  ];
 
   for (const path of paths) {
-    const method = `Mountaya${path.map((name) => `["${name}"]`).join("")}`;
+    const [namespace, ...rest] = path;
+    const throughAdmin = namespace === ADMIN_NAMESPACE;
+    const holder = throughAdmin ? "MountayaAdmin" : "Mountaya";
+    const members = throughAdmin ? rest : path;
+    const method = `${holder}${members.map((name) => `["${name}"]`).join("")}`;
     lines.push(
       `export const ${path.join("_")} = (client: Mountaya, args: Parameters<${method}>[0]) =>`,
-      `  client.${path.join(".")}(args);`,
+      `  ${throughAdmin ? "new MountayaAdmin(client)" : "client"}.${members.join(".")}(args);`,
     );
   }
 

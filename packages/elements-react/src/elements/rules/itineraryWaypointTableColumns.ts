@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 
-import type { ItineraryWaypointRow, UnitFormatOptions } from "@mountaya/elements/profile";
+import {
+  DEFAULT_WAYPOINT_TABLE_COLUMNS,
+  type ItineraryWaypointRow,
+  type UnitFormatOptions,
+} from "@mountaya/elements/profile";
 
 /**
  * One column the waypoint table draws for itself.
@@ -74,4 +78,4 @@ export type ItineraryWaypointTableColumnSpec =
  * distance, climb and services. A race publishing cut-offs lists them.
  */
 export const DEFAULT_ITINERARY_WAYPOINT_TABLE_COLUMNS: readonly ItineraryWaypointTableColumnSpec[] =
-  ["waypoint", "profile", "distance", "elevation", "amenities"];
+  DEFAULT_WAYPOINT_TABLE_COLUMNS;

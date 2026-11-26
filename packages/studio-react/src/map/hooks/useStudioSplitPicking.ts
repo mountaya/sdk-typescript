@@ -59,7 +59,7 @@ export interface UseStudioSplitPickingOptions {
 /**
  * useStudioSplitPicking turns a map click into a segment split while a split pick is armed.
  *
- * The row menu's "Split segment" arms it on a segment; the next click anywhere on the map is
+ * The row menu's "Split" arms it on a segment; the next click anywhere on the map is
  * handed to the pick tool, which projects it onto THAT segment's line and converts the
  * projection into a fraction of its length.
  *

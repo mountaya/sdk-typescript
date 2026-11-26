@@ -9,6 +9,7 @@ import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { type Camera, LayerRank, type MountayaMap } from "@mountaya/elements";
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
 import { elementsTokens } from "../../theme/rules/tokens.js";
@@ -324,6 +325,19 @@ describe("StreetViewControl", () => {
     expect(handle().getAttribute("aria-disabled")).toBe("true");
 
     zoomTo(13);
+
+    expect(handle().getAttribute("aria-disabled")).toBe("false");
+  });
+
+  test("with no threshold of its own the handle comes alive at the published Street View zoom", () => {
+    // The default is the constant every surface that names a precise place reads, so a surface
+    // that offers Street View beside the pegman answers at the same zoom.
+    const { map, zoomTo } = fakeMap(STREETVIEW_MIN_ZOOM - 0.1);
+    render(withMap(map, <StreetViewControl onDrop={() => true} />));
+
+    expect(handle().getAttribute("aria-disabled")).toBe("true");
+
+    zoomTo(STREETVIEW_MIN_ZOOM);
 
     expect(handle().getAttribute("aria-disabled")).toBe("false");
   });

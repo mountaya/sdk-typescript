@@ -148,7 +148,9 @@ test("MountayaTransport repeats a non-idempotent write on a 429, because the pla
       write({ name: "Traversée" }),
     );
 
-    expect(result.data).toEqual({ id: "it_1" });
+    // A member the itinerary's type marks required and nullable, which the server's answer leaves
+    // out, reads null as the answer is decoded, so the answer is matched by what it states.
+    expect(result.data).toMatchObject({ id: "it_1" });
     // Both attempts carried the body. A retry that replayed an empty request would create
     // nothing and report the creation that the first attempt was refused.
     expect(server.requests.map((request) => request.body)).toEqual([

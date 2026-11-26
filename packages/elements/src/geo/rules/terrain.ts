@@ -26,6 +26,42 @@ export interface SlopeAspect {
 }
 
 /**
+ * AspectCardinal names one of the eight compass headings the slope-aspect bearing
+ * resolves to. The cardinal is paired with the numeric bearing in the rendered
+ * tooltip so a viewer reads both ("120° (SE)"): the number is precise, the
+ * cardinal is glanceable.
+ */
+export type AspectCardinal = "N" | "NE" | "E" | "SE" | "S" | "SW" | "W" | "NW";
+
+/**
+ * ASPECT_CARDINALS lists the eight compass headings in clockwise order starting
+ * at north, so a bearing wraps cleanly: every 45° window picks the next entry,
+ * and the lookup folds the bearing modulo 360° before sampling the table.
+ */
+const ASPECT_CARDINALS: readonly AspectCardinal[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/**
+ * aspectCardinal maps a 0..360° compass bearing to the 8-point cardinal it falls
+ * in: every 45° window is one cardinal, with the window centered on the
+ * cardinal's heading (north spans 337.5°..22.5°, NE 22.5°..67.5°, …). A null,
+ * undefined, or non-finite bearing yields null so the caller can drop the
+ * cardinal row.
+ */
+export const aspectCardinal = (degrees: number | null | undefined): AspectCardinal | null => {
+  if (typeof degrees !== "number" || !Number.isFinite(degrees)) {
+    return null;
+  }
+
+  // Fold to [0, 360) then offset by half a cardinal window so a value sitting
+  // on a window edge rounds toward the cardinal it is closer to.
+  const sector = DEGREES_PER_TURN / ASPECT_CARDINALS.length;
+  const folded = ((degrees % DEGREES_PER_TURN) + DEGREES_PER_TURN) % DEGREES_PER_TURN;
+  const index = Math.floor(((folded + sector / 2) % DEGREES_PER_TURN) / sector);
+
+  return ASPECT_CARDINALS[index] ?? null;
+};
+
+/**
  * slopeAspectFromNeighbours answers the slope and the aspect of the ground at a point from the
  * elevations one spacing to its north, south, east and west: a central-difference gradient,
  * measured on the ground in the degree of the mean sphere, the east-west span shrunk by the

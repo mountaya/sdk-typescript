@@ -23,3 +23,32 @@ every `@mountaya/*` package at one version.
 
 Initial public release: the package root, and the entry points `./headless`, `./map`,
 `./embed`, `./import`, `./video`, `./copilot`, `./testing`.
+
+`MountayaStudioViewer` takes no watermark node: its map draws the Mountaya watermark itself, as
+every map does.
+
+`StudioTokenName` names the elements' `--mtya-focus-ring`, which colours the ring a control draws
+under keyboard focus.
+
+`MountayaStudio` and `MountayaStudioViewer` mount the dialog `studio.itinerary.directions.open`
+opens: it prints the published itinerary's turn-by-turn directions as a PDF, draws its glyphs from
+the host's icon sets, and hands the file to the host's save-file seam. The PDF renderer,
+`@react-pdf/renderer`, is a dependency, loaded when a sheet is generated.
+
+`MountayaStudio` docks the studio's own elevation profile, `ItineraryProfilePanel`, under the
+itinerary in view where a host states no `MountayaStudioProps.elevationPanel`. A render prop of the
+host's draws another in its place, and one that renders nothing leaves the dock empty.
+
+`mountayaStudioTheme` states `cursorType: "pointer"`, as Mountaya's map studio does, and
+`MountayaStudioHost` writes `--mantine-cursor-type` on the studio's root from the theme it
+resolves. A button, a menu item, a checkbox or a switch shows the pointer under a design system
+the host inherits as under one it provides, and a host's own `theme` still decides it.
+
+`MountayaStudio` mounts the export-as-video wizard `studio.video.open` opens, drawing its preview
+through the studio map's own client. Its preview asks the Tile API for each itinerary's published
+snapshot (`surface=published`) under that client's credential, and `VideoExportWizard` mounted on
+its own does the same where it is handed no `transformRequest`. `behavior.video` on
+`MountayaStudioHost`, typed `StudioVideoConfig`, states the director's remedy for a failed call
+(`behavior.video.recoveryAddendum`) and the preview's transform
+(`behavior.video.transformRequest`); the director shares `behavior.invalidateAiConfig` with the
+co-pilot. The wizard's layout carries the class `mtya-video-wizard`.

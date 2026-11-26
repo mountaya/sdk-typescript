@@ -74,6 +74,40 @@ export const readLngLat = (
 };
 
 /**
+ * readMarkerLngLat reads the position a marker is pinned at: a GeoJSON position, its longitude and
+ * latitude two finite numbers with the latitude from -90 to 90, and an altitude after them where
+ * the caller holds one, which a marker, drawn flat on the map, ignores.
+ *
+ * A camera's centre is read by {@link readLngLat} and takes no third number: a camera has no
+ * altitude to give it.
+ *
+ * @param lngLat The position as the caller wrote it.
+ * @param operation The call it was handed to, which a refusal names first.
+ * @param member The option it was handed as, which a refusal names next.
+ * @returns The longitude and the latitude.
+ * @throws {MountayaElementsError} When the position is not two finite numbers with a latitude
+ *   from -90 to 90, alone or followed by a number.
+ */
+export const readMarkerLngLat = (
+  lngLat: unknown,
+  operation: string,
+  member: string,
+): [number, number] => {
+  if (Array.isArray(lngLat) && lngLat.length === 3 && typeof lngLat[2] === "number") {
+    const [longitude, latitude] = lngLat;
+    if (
+      isFiniteNumber(longitude) &&
+      isFiniteNumber(latitude) &&
+      Math.abs(latitude) <= LATITUDE_LIMIT
+    ) {
+      return [longitude, latitude];
+    }
+  }
+
+  return readLngLat(lngLat, operation, member, ", with its altitude after them if you hold one");
+};
+
+/**
  * readCameraPose reads a camera pose into the members it states.
  *
  * A member left out, or stated as `undefined`, is absent from the answer, so the renderer keeps
@@ -287,6 +321,23 @@ interface ZoomLimits {
 }
 
 /**
+ * RendererZoomLimits is what a renderer holds every zoom window to: the lowest floor it takes, and
+ * the ceiling it builds a map with when it is given none.
+ */
+interface RendererZoomLimits {
+  /** The lowest floor a window may state, and the one a released floor goes back to. */
+  readonly floor: number;
+  /** The ceiling a released ceiling goes back to. */
+  readonly ceiling: number;
+}
+
+/** The limits MapLibre GL JS holds a zoom window to. */
+const maplibreZoomLimits: RendererZoomLimits = {
+  ceiling: MAP_ZOOM_DEFAULT_CEILING,
+  floor: MAP_ZOOM_FLOOR,
+};
+
+/**
  * ZoomLimitsWrite is the zoom limits a call names, as they are to be handed to the renderer.
  *
  * MapLibre refuses a floor above the ceiling it holds and a ceiling under the floor it holds, so
@@ -307,34 +358,44 @@ export interface ZoomLimitsWrite {
  * the limits to write and the order to write them in.
  *
  * A member left out, or stated as `undefined`, keeps the limit the map holds. A member stated as
- * `null` releases its limit: the floor goes back to {@link MAP_ZOOM_FLOOR} and the ceiling to
- * {@link MAP_ZOOM_DEFAULT_CEILING}, each the limit a map is built with when it is given none. A
- * window whose floor is at or under its ceiling is always writable, whatever window is in place.
+ * `null` releases its limit: the floor goes back to the renderer's floor and the ceiling to its
+ * default ceiling, each the limit a map is built with when it is given none, which are
+ * {@link MAP_ZOOM_FLOOR} and {@link MAP_ZOOM_DEFAULT_CEILING} on MapLibre GL JS. A window whose
+ * floor is at or under its ceiling is always writable, whatever window is in place.
  *
  * @param zoom The window as the caller states it, or undefined for none.
  * @param held The window the map holds as the call is made.
  * @param operation The call the window was handed to, which a refusal names first.
+ * @param renderer The renderer's floor and default ceiling, MapLibre GL JS's unless stated.
  * @returns The limits to write, undefined for each one kept, and their order.
  * @throws {MountayaElementsError} When a limit is not a finite number, when the floor is under
- *   {@link MAP_ZOOM_FLOOR}, and when the floor lies above the ceiling: the one stated beside it,
+ *   the renderer's floor, and when the floor lies above the ceiling: the one stated beside it,
  *   or the one the map holds when the call states one limit alone.
  */
 export const readZoomLimits = (
   zoom: CameraConstraints["zoom"],
   held: ZoomLimits,
   operation: string,
+  renderer: RendererZoomLimits = maplibreZoomLimits,
 ): ZoomLimitsWrite => {
   // A limit stated as `null` is released: it goes back to the one a map is built with when it
   // is given none, and is read, checked and written as that number from here on.
-  const min = zoom?.min === null ? MAP_ZOOM_FLOOR : zoom?.min;
-  const max = zoom?.max === null ? MAP_ZOOM_DEFAULT_CEILING : zoom?.max;
+  const min = zoom?.min === null ? renderer.floor : zoom?.min;
+  const max = zoom?.max === null ? renderer.ceiling : zoom?.max;
   const statedMin = zoom?.min === null ? `null, which lifts the floor to ${min}` : `${min}`;
   const statedMax = zoom?.max === null ? `null, which lifts the ceiling to ${max}` : `${max}`;
 
-  if (min !== undefined && !(isFiniteNumber(min) && min >= MAP_ZOOM_FLOOR)) {
+  if (min !== undefined && !isFiniteNumber(min)) {
     throw new MountayaElementsError(
-      `${operation}: zoom.min is ${printValue(min)}; pass a finite number from ${MAP_ZOOM_FLOOR} up, ` +
-        "or leave it out to keep the floor the map has.",
+      `${operation}: zoom.min is ${printValue(min)}; pass a finite number, or leave it out to keep ` +
+        "the floor the map has.",
+    );
+  }
+
+  if (min !== undefined && min < renderer.floor) {
+    throw new MountayaElementsError(
+      `${operation}: zoom.min is ${statedMin}, under the renderer's floor of ${renderer.floor}; ` +
+        `pass a floor from ${renderer.floor} up, or leave it out to keep the floor the map has.`,
     );
   }
 
@@ -367,4 +428,24 @@ export const readZoomLimits = (
   }
 
   return { ceilingFirst: min !== undefined && min > held.max, max, min };
+};
+
+/**
+ * zoomWindowAfter answers the zoom window a write leaves, each limit it states over the one held,
+ * and whether that window moved, which is what decides whether the change is told.
+ *
+ * A write that restates the window held, as a base-map switch does, leaves it where it was, and
+ * so does one that states no limit at all.
+ *
+ * @param held The window the map holds before the write.
+ * @param write The limits a call names, as {@link readZoomLimits} reads them.
+ * @returns The window after the write, and whether either of its limits moved.
+ */
+export const zoomWindowAfter = (
+  held: ZoomLimits,
+  write: ZoomLimitsWrite,
+): { readonly moved: boolean; readonly window: ZoomLimits } => {
+  const window = { max: write.max ?? held.max, min: write.min ?? held.min };
+
+  return { moved: window.max !== held.max || window.min !== held.min, window };
 };

@@ -116,6 +116,7 @@
   --mtya-control-size: 36px;
   --mtya-dimmed: #868e96;
   --mtya-edge-inset: 16px;
+  --mtya-focus-ring: #1c7ed6;
   --mtya-focus-ring-color: #339af0;
   --mtya-focus-ring-offset: 2px;
   --mtya-focus-ring-width: 2px;
@@ -286,18 +287,16 @@
 }
 
 /*
- * A part shown or hidden by the STUDIO's width, the container-query mirror of Mantine's
- * `visibleFrom` and `hiddenFrom`.
+ * A part shown by the STUDIO's width, the container-query mirror of Mantine's `visibleFrom`.
  *
- * Mantine's props ask the window, and a dialog fills the studio, which a page that embeds one
+ * Mantine's prop asks the window, and a dialog fills the studio, which a page that embeds one
  * makes narrower than the window: a surface laid out by the window's width would show the
  * columns of a wide screen in a narrow frame. These ask the `mtya-studio` container at
  * Mantine's own breakpoints, written out because a container condition reads no variable. In a
  * studio that fills the window the two answer the same.
  *
- * `visible-from-<size>` hides the part in a studio narrower than the breakpoint, and
- * `hidden-from-<size>` hides it in one of the breakpoint's width and up. The rules weigh two
- * classes, so a component's own `display` does not bring the part back.
+ * `visible-from-<size>` hides the part in a studio narrower than the breakpoint. The rules
+ * weigh two classes, so a component's own `display` does not bring the part back.
  */
 @container mtya-studio (width < 36em) {
   .mtya-studio .mtya-studio-visible-from-xs {
@@ -319,12 +318,6 @@
 
 @container mtya-studio (width < 75em) {
   .mtya-studio .mtya-studio-visible-from-lg {
-    display: none;
-  }
-}
-
-@container mtya-studio (width >= 48em) {
-  .mtya-studio .mtya-studio-hidden-from-sm {
     display: none;
   }
 }
@@ -1176,6 +1169,17 @@
 }
 
 /*
+ * A header with no second line (a confirm, whose body is that sentence): the title stands at the
+ * middle of the glyph's tile rather than at its top edge, where one line beside a taller tile
+ * reads as fallen out of step with it. The height is the tile's (Mantine's `lg` ThemeIcon), so a
+ * title long enough to wrap outgrows it and starts level with the tile's top again.
+ */
+.mtya-modal-heading-text:where([data-solo]) {
+  justify-content: center;
+  min-height: calc(2.125rem * var(--mantine-scale, 1));
+}
+
+/*
  * The dimmed line under the title, and the element the dialog's aria-describedby points at.
  *
  * The weight is restated because a caller may pass a composed node here (a glyph, a name and its
@@ -1204,6 +1208,30 @@
   flex: 1;
   min-width: 0;
   white-space: normal;
+}
+
+/*
+ * A metric value reserves the width it takes in the emphasized weight: a hidden copy of its text
+ * (its `data-text`), drawn at that weight with no height, sits under it, and the value is as wide
+ * as the wider of the two. Moving the emphasis between rows then reflows nothing, where a line
+ * that only fits in the regular weight would otherwise wrap under the pointer in a narrow column
+ * and push every row below it down. The copy is hidden, so it is neither seen nor read aloud.
+ * The value is centred in that width, so the room the regular weight leaves is shared by the
+ * separators on either side rather than all landing before the next one.
+ */
+.mtya-route-metric-value {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mtya-route-metric-value::after {
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  user-select: none;
+  content: attr(data-text);
 }
 
 /*
@@ -1573,46 +1601,127 @@
 }
 
 /*
- * `.mtya-fullscreen-rail` is the wizard's settings/configuration column. It never shrinks (so
- * the stage takes the slack, not the rail) and scrolls its own content when a panel is
- * taller than the column. The right border separates it from the stage in the row
- * layout; in the stacked layout (a studio narrower than the medium breakpoint) the rail sits
- * beneath the stage and the border reads as a divider above it.
- */
-.mtya-fullscreen-rail {
-  flex-shrink: 0;
-  /* The rail scrolls vertically only: a child grazing the column's edge (a focus
-   * ring, a slider thumb) must never mint a horizontal scrollbar. */
-  overflow-x: hidden;
-  overflow-y: auto;
-  border-right: 1px solid var(--mantine-color-default-border);
-}
-
-/*
- * `.mtya-wizard-row` pairs a wizard's rail with its stage, and `.mtya-wizard-rail` is the rail
- * inside it. In a studio of the medium breakpoint's width and up the two sit side by side, the
- * rail at `--mtya-wizard-rail-width` (the studio sidenav's width, which `WizardLayout` writes on
- * the rail); in a narrower studio the row stacks reversed, the stage above a full-width rail.
+ * `.mtya-wizard-layout` lays out a full-screen wizard under its header: the rail that lists its
+ * sections, the open section, and the stage that shows what the section changes.
+ *
+ * In a studio of the medium breakpoint's width and up the three stand side by side: the rail at
+ * `--mtya-section-rail-width` and the open section at `--mtya-wizard-panel-width`, both of
+ * which `WizardLayout` writes on the layout, and the stage in the room they leave. In a
+ * narrower studio they stack: the stage on top at a share of the dialog's height, the rail
+ * across the page under it with its sections side by side, and the open section in the room
+ * that is left, scrolling on its own.
+ *
+ * A section that is a page of its own (`data-page`) takes the stage's room as well: the stage
+ * is not drawn, and the section reads at a page's width.
  *
  * The breakpoint is a container query on the studio rather than a media query, because a
  * wizard fills the studio and a studio embedded in a page is narrower than the window. The
- * value is Mantine's `md` written out, since a container condition reads no variable.
+ * value is Mantine's `md` written out, since a container condition reads no variable. The
+ * stage's share is `cqh` against the full-screen dialog's size container, so it follows the
+ * dialog in a studio shorter than the window.
  */
-.mtya-wizard-row {
-  flex-direction: column-reverse;
+.mtya-wizard-sections {
+  /* The tabs' own root draws no box: the layout under it is the shell's column child. */
+  display: contents;
+}
+
+.mtya-wizard-layout {
+  display: grid;
+  flex: 1;
+  grid-template-areas: "stage" "rail" "panel";
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.mtya-wizard-layout[data-page] {
+  grid-template-areas: "rail" "panel";
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .mtya-wizard-rail {
+  grid-area: rail;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * The open section. It scrolls on its own, and on the y axis only: a focus ring or a slider
+ * thumb grazing the column's edge must never mint a horizontal scrollbar.
+ */
+.mtya-wizard-panel {
+  grid-area: panel;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--mantine-spacing-md);
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* The room a scrollbar takes is kept whether or not a section scrolls, so the fields of a
+   * short section and of a long one start at the same edge. */
+  scrollbar-gutter: stable;
+}
+
+/*
+ * A section that is a page of its own stands on the canvas a settings page draws its cards on,
+ * held to a reading measure.
+ */
+.mtya-wizard-layout[data-page] .mtya-wizard-panel {
+  background-color: var(--mantine-color-gray-0);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-wizard-layout[data-page] .mtya-wizard-panel {
+  background-color: var(--mantine-color-dark-8);
+}
+
+.mtya-wizard-page {
   width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+}
+
+.mtya-wizard-stage {
+  display: flex;
+  flex-direction: column;
+  grid-area: stage;
+  min-width: 0;
+  height: 40cqh;
+  min-height: 0;
+}
+
+.mtya-wizard-layout[data-page] .mtya-wizard-stage {
+  display: none;
 }
 
 @container mtya-studio (width >= 62em) {
-  .mtya-wizard-row {
-    flex-direction: row;
+  .mtya-wizard-layout {
+    grid-template-areas: "rail panel stage";
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns:
+      var(--mtya-section-rail-width) var(--mtya-wizard-panel-width)
+      minmax(0, 1fr);
+  }
+
+  .mtya-wizard-layout[data-page] {
+    grid-template-areas: "rail panel";
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: var(--mtya-section-rail-width) minmax(0, 1fr);
   }
 
   .mtya-wizard-rail {
-    width: var(--mtya-wizard-rail-width);
+    border-top: 0;
+  }
+
+  .mtya-wizard-panel {
+    border-right: 1px solid var(--mantine-color-default-border);
+  }
+
+  .mtya-wizard-layout[data-page] .mtya-wizard-panel {
+    padding: var(--mantine-spacing-xl);
+    border-right: 0;
+  }
+
+  .mtya-wizard-stage {
+    height: auto;
   }
 }
 
@@ -1625,16 +1734,48 @@
 }
 
 /*
- * `.mtya-fullscreen-header-subject` caps the identity line beside the surface title so a long
- * name cannot push the centred slot (the export wizard's step rail) off centre, and lets the line
- * give up its width to ellipsise inside that cap rather than growing. The cap is a proportion
- * of the bar rather than a fixed width, so it holds on a narrow laptop and a wide
- * desktop alike, and the cap belongs to the CONTAINER, because the centred-slot
- * constraint is this bar's, not the subject's.
+ * `.mtya-fullscreen-header-identity` holds the surface's title and the subject beside it. It
+ * takes the room the bar has left beside its other parts and gives its own up before they do,
+ * so a long name never pushes the close button out of the bar.
+ *
+ * `.mtya-fullscreen-header-subject` is the identity line after the title. It is the part that
+ * yields: the title holds its width, and the subject ellipsises its name inside what is left.
+ * In a studio narrower than Mantine's `sm` the subject stands under the title, at the bar's
+ * full width, and the dot that separates the two on one line is not drawn.
  */
+.mtya-fullscreen-header-identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.mtya-fullscreen-header-title {
+  flex: none;
+  max-width: 100%;
+}
+
 .mtya-fullscreen-header-subject {
   min-width: 0;
-  max-width: 30%;
+  max-width: 100%;
+}
+
+.mtya-fullscreen-header-dot {
+  display: none;
+}
+
+@container mtya-studio (width >= 48em) {
+  .mtya-fullscreen-header-identity {
+    flex-direction: row;
+    gap: var(--mantine-spacing-md);
+    align-items: center;
+  }
+
+  .mtya-fullscreen-header-dot {
+    display: block;
+  }
 }
 
 /*
@@ -1660,23 +1801,13 @@
 }
 
 /*
- * `.mtya-preview-stage` is the video wizard's preview stage. Beside the rail it takes the row's
- * slack at the row's full height. Stacked above the rail, in a studio narrower than the medium
- * breakpoint, it is a fixed share of the dialog's height, which keeps the aspect frame
- * comfortably visible without crowding the rail below it. The share is `cqh` against the
- * full-screen dialog's size container, so it follows the dialog in a studio shorter than the
- * window.
+ * `.mtya-preview-stage` is the video wizard's preview stage. It fills the room the wizard's
+ * layout gives its stage: the row's full height beside the open section, and the stage's share
+ * of the dialog's height where the layout stacks.
  */
 .mtya-preview-stage {
-  flex: 0 0 auto;
-  height: 42cqh;
-}
-
-@container mtya-studio (width >= 62em) {
-  .mtya-preview-stage {
-    flex: 1;
-    height: 100%;
-  }
+  flex: 1;
+  min-height: 0;
 }
 
 /*
@@ -2303,29 +2434,27 @@
 }
 
 /*
- * These two rows undo what a Mantine Button does to multi-line content, because both cards stack
- * a title over a secondary line inside one.
+ * The option row undoes what a Mantine Button does to multi-line content, because the question
+ * card stacks an option's label over its description inside one.
  *
  * The button ROOT sets `text-align: center`, which is inherited, so `justify` (which only moves
  * the flex box holding [section | label]) leaves the text itself centred inside a stack as wide
- * as its widest line, and a card of routes would render its names down the middle. The LABEL
- * sets nowrap plus `overflow: hidden` with no ellipsis, so a metric line one pixel too wide
+ * as its widest line, and a card of options would render its labels down the middle. The LABEL
+ * sets nowrap plus `overflow: hidden` with no ellipsis, so a description one pixel too wide
  * would be cut mid-glyph rather than trailing off.
  */
-.mtya-chat-option-row,
-.mtya-chat-suggestion-row {
+.mtya-chat-option-row {
   text-align: left;
 }
 
 /*
- * The hover paint is withheld from an inert row. Both cards report inertness with
+ * The hover paint is withheld from an inert row. The card reports inertness with
  * `data-disabled` rather than the native attribute (the row the reader just activated has to
  * keep its focus, which a disabled control drops), so the guard has to read that attribute too;
  * `:not(:disabled)` alone would let a settled card light up under the pointer as if it could
  * still be picked.
  */
-.mtya-chat-option-row:not(:disabled):not([data-disabled]):hover,
-.mtya-chat-suggestion-row:not(:disabled):not([data-disabled]):hover {
+.mtya-chat-option-row:not(:disabled):not([data-disabled]):hover {
   background-color: var(--mantine-color-default-hover);
 }
 
@@ -2339,16 +2468,6 @@
   flex: 1;
   min-width: 0;
   white-space: normal;
-}
-
-/*
- * The previewed-candidate highlight: while a row's route is the one drawn on the map, its border
- * takes the primary colour (the chat counterpart of a result row's selected highlight), so the
- * row and the line agree at a glance. Border COLOUR only, never width, so the highlight cannot
- * shift the layout.
- */
-.mtya-chat-suggestion-row[data-previewed] {
-  border-color: var(--mantine-primary-color-filled);
 }
 
 /*
@@ -2859,17 +2978,14 @@
 }
 
 /*
- * `.mtya-suggestion-list-box` is the bordered frame the suggestion result rows sit in. It is the
- * suggest flow's OWN copy of the editor-list frame (deliberately not shared with the
- * segment/waypoint editors' EditorListSection), because the rows it holds answer to a
- * different surface. A suggestion offered in this panel and the same suggestion
- * offered by the co-pilot in the conversation are one action, so this frame paints in
- * the CHAT card's vocabulary rather than the editors': the neutral hover surface and
- * the primary previewed edge below are the tokens ChatTranscript's suggestion rows
- * use. Only the frame itself still reads as one family with the editors (a 1px
- * border and small radius matching the form inputs above the list, each direct child
- * one padded row with a hairline divider between adjacent rows), so the section sits
- * in the panel's rhythm while the rows inside it agree with the chat.
+ * `.mtya-suggestion-list-box` is the bordered frame route candidates sit in, drawn by
+ * SuggestionList for the suggestions panel and for the co-pilot's conversation alike, so a
+ * candidate offered in either reads as the same thing. It is its OWN copy of the editor-list
+ * frame (deliberately not shared with the segment/waypoint editors' EditorListSection), because
+ * the rows it holds answer to a different gesture: hovering previews a route, and nothing is
+ * renamed or recoloured. The frame itself still reads as one family with the editors (a 1px
+ * border and small radius matching the form inputs, each direct child one padded row with a
+ * hairline divider between adjacent rows).
  */
 .mtya-suggestion-list-box {
   border: 1px solid var(--mantine-color-default-border);
@@ -2883,27 +2999,43 @@
 }
 
 /*
- * Each row highlights on hover with the neutral surface the chat card's rows take.
- * The background lives on the padded row element so the highlight and the pointer
- * cursor cover the ENTIRE row including its padding, which is exactly the area that
- * previews the route, so what lights up is what responds.
+ * Each row highlights on hover with the neutral surface. The background lives on the
+ * padded row element so the highlight and the pointer cursor cover the ENTIRE row
+ * including its padding, which is exactly the area that previews the route, so what
+ * lights up is what responds.
  */
 .mtya-suggestion-list-box > *:hover {
   background-color: var(--mantine-color-default-hover);
 }
 
 /*
- * The previewed row (via the data-selected the row sets) is signalled by its EDGE
- * taking the primary color, never by a fill: the chat card's previewed row does the
- * same, and leaving the surface free means the hover paint still reads on the
- * previewed row instead of being swallowed by it. The chat row is a bordered Button,
- * so it simply recolors its own border; a row here has no border of its own (the
- * frame owns the border and the dividers between rows), so it draws the same edge as
- * an inset ring, which costs no layout the way an added border would and leaves the
- * divider system untouched.
+ * The selected row (via the data-selected the row sets: the candidate the map previews,
+ * or the pick a settled conversation card records) is signalled by its EDGE taking the
+ * primary color, never by a fill, so the hover paint still reads on the selected row
+ * instead of being swallowed by it. A row has no border of its own (the frame owns the
+ * border and the dividers between rows), so the edge is an inset ring, which costs no
+ * layout the way an added border would and leaves the divider system untouched.
  */
 .mtya-suggestion-list-box > *[data-selected] {
   box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+}
+
+/*
+ * An inert row (via the data-inert the row sets: a settled conversation card, or every row
+ * while a pick lands) takes no action, so it drops the pointer and the hover paint that
+ * promise one. One it does not single out is dimmed as well, the way a row held elsewhere
+ * is, so a settled card reads as its pick against the candidates passed over.
+ */
+.mtya-suggestion-list-box > [data-inert] {
+  cursor: default;
+}
+
+.mtya-suggestion-list-box > [data-inert]:hover {
+  background-color: transparent;
+}
+
+.mtya-suggestion-list-box > [data-inert]:not([data-selected]) {
+  opacity: 0.55;
 }
 
 /*
@@ -2941,6 +3073,56 @@
 
 .mtya-embed-snippet pre {
   overflow-x: auto;
+}
+
+/*
+ * A table's side of the embed wizard's stage: the element on the canvas a settings page draws
+ * its cards on, since the table paints a card of its own. It scrolls on both axes inside the
+ * stage, so a table of many rows or many columns never widens the wizard, and the frame holds
+ * the table to a reading width in a stage wider than a table needs.
+ */
+.mtya-embed-table-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--mantine-spacing-md);
+  overflow: auto;
+  background-color: var(--mantine-color-gray-0);
+}
+
+[data-mtya-color-scheme="dark"] .mtya-embed-table-stage {
+  background-color: var(--mantine-color-dark-8);
+}
+
+.mtya-embed-table-frame {
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+}
+
+/*
+ * The place of a step of the embed's code in its list: a figure in a disc, at the height of the
+ * step's title, so the steps read in order down the page.
+ */
+.mtya-embed-step-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-primary-color-light-color);
+  background-color: var(--mantine-primary-color-light);
+  border-radius: var(--mantine-radius-xl);
+}
+
+/* The mark beside the wizard's status line keeps its own width while the line gives way. */
+.mtya-embed-status-mark {
+  display: flex;
+  flex: none;
 }
 
 /*
@@ -3082,9 +3264,10 @@
 /* ------------------------------------------------------------------------------------------
  * The place editor
  *
- * The full-screen workbench a waypoint is written in: a places column, a tabbed sheet, and the
- * published card beside it. Everything here is prefixed `mtya-pe-` and sits in one block,
- * because it belongs to that one surface rather than to the chrome it borrows from.
+ * The full-screen workbench a waypoint is written in: its sections' cards and fields, on the
+ * stage, beside the published card. Everything here is prefixed `mtya-pe-` and sits in one
+ * block, because it belongs to that one surface rather than to the chrome it borrows from. The
+ * rail that lists the sections is the block after this one, which the read-only dialog shares.
  *
  * Every rule below restates a treatment Mountaya's own application ALREADY has, in the one place
  * a published package cannot reach it from: the settings list row's hover, the page canvas its
@@ -3122,7 +3305,7 @@
 
 /*
  * The right-hand aside: the live preview beside a stage whose own content is the page. The
- * mirror of `.mtya-fullscreen-rail`, whose divider is on the other edge: a
+ * mirror of `.mtya-section-rail`, whose divider is on the other edge: a
  * border on the wrong side reads as a gap between two panels rather than as the seam between
  * them.
  */
@@ -3151,10 +3334,11 @@
 }
 
 /*
- * The grid of the tabs whose cards are not prose-shaped: two columns in a studio of Mantine's
- * `md` width and up, one in a narrower studio. The gap is `CARD_GAP`, which the component
- * writes as `--mtya-pe-card-gap` so the tabs that stack their cards and the tabs that grid
- * them keep one rhythm.
+ * The grid of the sections whose cards are not prose-shaped: two columns where the stage has
+ * the room for two cards a glyph grid fits in, one where it has not. The stage is what is
+ * measured (`mtya-wp-stage`), since the rail and the summary beside it take their share of the
+ * studio first. The gap is `CARD_GAP`, which the component writes as `--mtya-pe-card-gap` so
+ * the sections that stack their cards and the sections that grid them keep one rhythm.
  */
 .mtya-pe-card-grid {
   display: grid;
@@ -3162,7 +3346,7 @@
   gap: var(--mtya-pe-card-gap);
 }
 
-@container mtya-studio (width >= 62em) {
+@container mtya-wp-stage (width >= 46em) {
   .mtya-pe-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3212,26 +3396,598 @@
 }
 
 /*
- * A settings LIST row: a record in a list inside a card, flat, with no card of its own and a
- * neutral surface under the cursor. It is a click target here (it selects the place being
- * edited), which a settings list row usually is not, so it carries the pointer as well.
+ * A field row of two: two controls side by side in a studio of Mantine's `sm` width and up, one
+ * under the other in a narrower studio, where half a phone's width cuts an email address or a
+ * web address short.
  */
-.mtya-pe-list-row {
-  display: block;
+.mtya-pe-field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+}
+
+@container mtya-studio (width >= 48em) {
+  .mtya-pe-field-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * A row of a list a card edits: a photo, a link, a custom field. Its fields stand on one line
+ * with its delete at the end in a studio of Mantine's `xs` width and up. In a narrower studio
+ * the fields stack and the delete stays level with the first, so no field is cut to a few
+ * characters. A row whose fields weigh the same (`data-even`) splits its width evenly, and one
+ * that pairs an address with a few words gives the address twice the room.
+ */
+.mtya-pe-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  align-items: start;
+}
+
+.mtya-pe-entry-field {
+  grid-column: 1;
+  min-width: 0;
+}
+
+/*
+ * The delete stands level with the control of the first field: under a bare control's top
+ * edge, and on the baseline of a labelled one, whose label takes the room above it.
+ */
+.mtya-pe-entry-remove {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: start;
+  margin-top: var(--mantine-spacing-xxs);
+}
+
+.mtya-pe-entry[data-even] .mtya-pe-entry-remove {
+  align-self: end;
+  margin-top: 0;
+  margin-bottom: var(--mantine-spacing-xxs);
+}
+
+@container mtya-studio (width >= 36em) {
+  .mtya-pe-entry {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    gap: var(--mantine-spacing-md);
+  }
+
+  .mtya-pe-entry[data-even] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .mtya-pe-entry-field {
+    grid-column: auto;
+  }
+
+  .mtya-pe-entry-remove {
+    grid-column: 3;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Sections listed down one side
+ *
+ * A surface laid out in sections lists them down its leading side, the open one beside them:
+ * the arrangement the account and organization pages use for their own navigation. The waypoint
+ * dialogs and the full-screen wizards share the parts below, prefixed `mtya-section-` (the rail,
+ * the list, a section's heading) and `mtya-rail-switcher` (the line a rail opens on).
+ *
+ * The treatments restate that navigation's, which lives in the application's own stylesheet
+ * and is out of this package's reach: a dense row of a dimmed glyph and a name, the quiet fill
+ * under the pointer, and the open row on the primary colour's light fill behind a bar at its
+ * leading edge. Every colour is a scheme-aware Mantine variable, so no rule needs a dark twin.
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The rail: what the surface is open on, then its sections. A column beside the open section
+ * in a wide studio, `--mtya-section-rail-width` wide, where it scrolls on its own; a band
+ * across the surface in a narrow one.
+ */
+.mtya-section-rail {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+@container mtya-studio (width >= 62em) {
+  .mtya-section-rail {
+    gap: var(--mantine-spacing-md);
+    width: var(--mtya-section-rail-width, 17.5rem);
+    padding: var(--mantine-spacing-md);
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-right: 1px solid var(--mantine-color-default-border);
+    border-bottom: 0;
+  }
+}
+
+/*
+ * What the rail is open on, and the way to another: one compact line at an input's height,
+ * hairlined, holding a mark, a name cut with an ellipsis and a chevron. Where there is nothing
+ * else to open, the same line is no button and reacts to nothing.
+ */
+.mtya-rail-switcher {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
   width: 100%;
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: var(--mantine-spacing-xxs) var(--mantine-spacing-xs);
+  font: inherit;
+  color: var(--mantine-color-text);
+  text-align: start;
+  background-color: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color 120ms ease;
+}
+
+button.mtya-rail-switcher {
+  cursor: pointer;
+}
+
+button.mtya-rail-switcher:where(:hover, [aria-expanded="true"]) {
+  background-color: var(--mantine-color-default-hover);
+}
+
+button.mtya-rail-switcher:where(:disabled) {
+  cursor: not-allowed;
+  background-color: var(--mantine-color-body);
+}
+
+.mtya-rail-switcher-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/*
+ * A name that is one of a fixed vocabulary is never cut: it takes a second line where one is
+ * too short for it, and the control grows by that line.
+ */
+.mtya-rail-switcher:where([data-wraps]) .mtya-rail-switcher-name {
+  overflow: visible;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.mtya-rail-switcher-end {
+  display: flex;
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+/*
+ * The mark of an option that is no place on a map: a glyph on the quiet tile a settings row
+ * leads with, at the size the switcher's own line holds.
+ */
+.mtya-rail-switcher-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  color: var(--mantine-primary-color-light-color);
+  background-color: var(--mantine-primary-color-light);
   border-radius: var(--mantine-radius-sm);
 }
 
-.mtya-pe-list-row:where(:hover) {
-  background-color: var(--mantine-color-gray-1);
+/*
+ * The sections, as a list. One under the other wherever it stands in a column; in a rail that
+ * lies across a narrow studio it scrolls sideways, every section one swipe away and none
+ * wrapped onto a second line. It draws no scrollbar there: the row cut at the rail's edge is
+ * what says there is more, and a bar under the rows would underline the open one.
+ */
+.mtya-section-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  min-width: 0;
 }
 
-[data-mtya-color-scheme="dark"] .mtya-pe-list-row:where(:hover) {
-  background-color: var(--mantine-color-dark-6);
+@container mtya-studio (width < 62em) {
+  .mtya-section-rail .mtya-section-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
 }
 
-.mtya-pe-list-row[data-active] {
+/*
+ * One section: its glyph, dimmed until the row is under the pointer or open, its name, and
+ * what stands at its end (how much it records, or the mark of something to attend to).
+ */
+.mtya-section-nav-item {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+  min-width: 0;
+  padding: var(--mantine-spacing-xxs) var(--mantine-spacing-sm);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height);
+  color: var(--mantine-color-text);
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color 120ms ease;
+}
+
+.mtya-section-nav-item:where(:hover) {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.mtya-section-nav-item:where(:focus-visible),
+.mtya-rail-switcher:where(:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.mtya-section-nav-item[data-active] {
+  font-weight: 500;
   color: var(--mantine-primary-color-light-color);
   background-color: var(--mantine-primary-color-light);
+}
+
+.mtya-section-nav-item[data-active]:where(:hover) {
+  background-color: var(--mantine-primary-color-light-hover);
+}
+
+/* A held row is listed and opens nothing: it reads dimmed, and keeps the fill it stands on. */
+.mtya-section-nav-item:where(:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.mtya-section-nav-item:where(:disabled):where(:hover):not([data-active]) {
+  background-color: transparent;
+}
+
+.mtya-section-nav-glyph {
+  display: flex;
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.mtya-section-nav-item:where(:hover, [data-active]) .mtya-section-nav-glyph {
+  color: inherit;
+}
+
+.mtya-section-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mtya-section-nav-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.mtya-section-nav-count {
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-dimmed);
+}
+
+.mtya-section-nav-item[data-active] .mtya-section-nav-count {
+  color: inherit;
+}
+
+/* Something to attend to is said in orange whatever the row's own colour, as a warning is. */
+.mtya-section-nav-attention {
+  display: flex;
+  color: var(--mantine-color-orange-filled);
+}
+
+/*
+ * In a column the open section carries a bar at its leading edge, squared off on that side.
+ * Lying across a narrow studio's rail it is a pill, and every row there is a finger's target.
+ */
+@container mtya-studio (width >= 62em) {
+  .mtya-section-rail .mtya-section-nav-item[data-active] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .mtya-section-rail .mtya-section-nav-item[data-active]::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 2px;
+    content: "";
+    background-color: var(--mantine-primary-color-filled);
+  }
+}
+
+@container mtya-studio (width < 48em) {
+  .mtya-section-rail .mtya-section-nav-item,
+  .mtya-section-rail .mtya-rail-switcher {
+    min-height: 2.75rem;
+  }
+}
+
+/*
+ * The heading a section opens on: the section's name and the sentence saying what it holds. It
+ * is the page title of a settings page, at the size a dialog's own title is drawn in. What
+ * stands at its end (the one act that concerns the section as a whole) keeps its own width
+ * beside the words, level with the name.
+ */
+.mtya-section-head {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+}
+
+.mtya-section-head-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  min-width: 0;
+}
+
+.mtya-section-head-action {
+  flex: none;
+}
+
+.mtya-section-title {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/*
+ * A card's own heading, where a section holds more than one card. A heading element rather
+ * than a paragraph, so the section's outline is its cards.
+ */
+.mtya-section-card-title {
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  line-height: var(--mantine-line-height);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The waypoint dialogs' sections
+ *
+ * The editor and the read-only dialog lay the shared rail and list out their own way.
+ * Everything here is prefixed `mtya-wp-`.
+ * ---------------------------------------------------------------------------------------- */
+
+/*
+ * The editor's row under its header: the rail, the open section and the summary. Stacked in a
+ * studio narrower than Mantine's `md`, where the rail lies across the top.
+ */
+.mtya-wp-layout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+@container mtya-studio (width >= 62em) {
+  .mtya-wp-layout {
+    flex-direction: row;
+  }
+}
+
+/*
+ * The stage: the open section, in the room the rail and the summary leave it. It is a size
+ * container, so what a section lays side by side follows the stage's own width, and it is
+ * padded by the studio's: a phone keeps the gutter every other surface of the studio has.
+ */
+.mtya-wp-stage {
+  flex: 1;
+  padding: var(--mantine-spacing-md);
+  container: mtya-wp-stage / inline-size;
+}
+
+@container mtya-studio (width >= 48em) {
+  .mtya-wp-stage {
+    padding: var(--mantine-spacing-xl);
+  }
+}
+
+/*
+ * The read-only dialog's body. It is its own size container, so the arrangement follows the
+ * dialog's width and not the window's: a dialog is narrow on a phone and in a narrow studio
+ * alike.
+ */
+.mtya-wp-view {
+  container: mtya-wp-view / inline-size;
+}
+
+/*
+ * Narrow, the sections stand one under the other, each under its own heading, and the list of
+ * them is not drawn: every fact is one scroll away, with nothing to open first.
+ */
+.mtya-wp-view-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+}
+
+.mtya-wp-view-nav {
+  display: none;
+}
+
+.mtya-wp-view-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+/*
+ * Wide, the sections are listed beside the open one. The row keeps one height whatever the
+ * open section holds, and the section scrolls inside it: a dialog that grew and shrank with
+ * each section would move the list under the pointer that is choosing from it.
+ */
+@container mtya-wp-view (width >= 34em) {
+  .mtya-wp-view-split {
+    flex-direction: row;
+    height: 22rem;
+  }
+
+  .mtya-wp-view-split .mtya-wp-view-nav {
+    display: block;
+    flex: none;
+    width: 12.5rem;
+    overflow-y: auto;
+  }
+
+  .mtya-wp-view-split .mtya-wp-view-panel {
+    display: none;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .mtya-wp-view-split .mtya-wp-view-panel[data-active] {
+    display: flex;
+  }
+
+  .mtya-wp-view-nav .mtya-section-nav-item[data-active] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .mtya-wp-view-nav .mtya-section-nav-item[data-active]::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 2px;
+    content: "";
+    background-color: var(--mantine-primary-color-filled);
+  }
+}
+
+/*
+ * The facts of one section, as a list of a name and its value: the dimmed name in one column
+ * and the value beside it, starting where every other value starts. A value runs to as many
+ * lines as it needs and breaks inside a long address, so it never meets its name. In a dialog
+ * too narrow for two columns the value stands under its name.
+ */
+.mtya-wp-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.mtya-wp-facts dt {
+  color: var(--mantine-color-dimmed);
+}
+
+.mtya-wp-facts dd {
+  min-width: 0;
+  margin: 0 0 var(--mantine-spacing-xs);
+  overflow-wrap: anywhere;
+}
+
+.mtya-wp-facts dd:last-child {
+  margin-bottom: 0;
+}
+
+@container mtya-wp-view (width >= 24em) {
+  .mtya-wp-facts {
+    grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+    gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  }
+
+  .mtya-wp-facts dd {
+    margin-bottom: 0;
+  }
+}
+
+/* The services a waypoint offers, each a glyph and its name in a hairlined pill. */
+.mtya-wp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mtya-wp-chip {
+  display: inline-flex;
+  gap: var(--mantine-spacing-xxs);
+  align-items: center;
+  padding: 0.125rem var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+}
+
+/*
+ * A waypoint's photos, as many to a row as fit at a width a photo still reads at. Each keeps
+ * one shape whatever the picture's own, with its caption under it.
+ */
+.mtya-wp-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.mtya-wp-photo {
+  min-width: 0;
+  margin: 0;
+}
+
+.mtya-wp-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background-color: var(--mantine-color-default-hover);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.mtya-wp-photo figcaption {
+  margin-top: var(--mantine-spacing-xxs);
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+  overflow-wrap: anywhere;
+}
+
+.mtya-wp-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  padding: 0;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mtya-section-nav-item,
+  .mtya-rail-switcher {
+    transition: none;
+  }
 }

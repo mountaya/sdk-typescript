@@ -10,7 +10,7 @@ const SECTIONS = ["agentLock"] as const;
 
 /**
  * PluginProfileHeader draws a slot's contributions in the elevation panel's header row, beside
- * the segment chooser and the actions menu.
+ * the segment chooser.
  *
  * A compact subtle Button rather than an icon-only `ActionIcon`, and the reason is the contract:
  * an action contribution is REQUIRED to carry a label and its icon is optional, so an icon-only

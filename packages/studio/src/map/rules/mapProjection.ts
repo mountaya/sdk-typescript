@@ -376,122 +376,12 @@ export const poiLayerVisibility = (
   );
 };
 
-/** TimestampedSource is one tile source, and the tile urls that fetch it for an instant. */
-export interface TimestampedSource {
-  /** The tile source's id in the manifest. */
-  readonly sourceId: string;
-  /** The source's tile url templates, each carrying the instant as `timestamp`. */
-  readonly tiles: string[];
-}
-
-/** The query parameter a time-aware tile source reads its instant from. */
-const TIMESTAMP_PARAMETER = "timestamp";
-
-/**
- * isTimestampPair reports whether one `name=value` pair of a query string sets the
- * `timestamp` parameter, however its name is spelled on the wire (`+` for a space, a
- * percent-encoded letter). A name that does not decode names another parameter.
- */
-const isTimestampPair = (pair: string): boolean => {
-  const equalsAt = pair.indexOf("=");
-  const name = (equalsAt === -1 ? pair : pair.slice(0, equalsAt)).replaceAll("+", " ");
-
-  try {
-    return decodeURIComponent(name) === TIMESTAMP_PARAMETER;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * withTimestamp answers a tile url template with its `timestamp` parameter set to `iso`.
- *
- * An existing `timestamp` is replaced where it stands and with none the parameter is appended.
- * Two things are dropped: a repeated `timestamp`, and an empty pair, the stray `&` a server
- * reads as nothing. The path, the fragment and every other parameter are kept as written: the
- * braces of `{z}/{x}/{y}`, which a renderer substitutes by their literal spelling, and each
- * other parameter byte for byte, so a signature computed over a parameter still verifies and
- * an encoded percent or brace stays encoded. That is why the query is edited as text:
- * serializing a parsed URL spells every parameter again. The instant's own colons are encoded,
- * and a server decodes them on read.
- *
- * A template that does not parse as a URL is answered as it is.
- */
-const withTimestamp = (tile: string, iso: string): string => {
-  // The constructor in a `try`, and not `URL.canParse`, which the oldest runtimes a studio
-  // loads in do not have.
-  try {
-    new URL(tile);
-  } catch {
-    return tile;
-  }
-
-  const fragmentAt = tile.indexOf("#");
-  const fragment = fragmentAt === -1 ? "" : tile.slice(fragmentAt);
-  const address = fragmentAt === -1 ? tile : tile.slice(0, fragmentAt);
-  const queryAt = address.indexOf("?");
-  const path = queryAt === -1 ? address : address.slice(0, queryAt);
-  const pairs = queryAt === -1 ? [] : address.slice(queryAt + 1).split("&");
-
-  const stamped = `${TIMESTAMP_PARAMETER}=${encodeURIComponent(iso)}`;
-  const kept: string[] = [];
-  let placed = false;
-  for (const pair of pairs) {
-    if (!isTimestampPair(pair)) {
-      // An empty pair is a stray `&`, which a server reads as nothing.
-      if (pair !== "") {
-        kept.push(pair);
-      }
-    } else if (!placed) {
-      kept.push(stamped);
-      placed = true;
-    }
-  }
-
-  if (!placed) {
-    kept.push(stamped);
-  }
-
-  return `${path}?${kept.join("&")}${fragment}`;
-};
-
-/**
- * timestampedSources answers the tile sources to fetch again for `instant`, each with the tile
- * urls that ask for it: the sources of the active overlay, when the manifest marks that overlay
- * timestamped by the server (`capabilities.server.timestamp`).
- *
- * Empty with no active overlay, with a slug the manifest does not hold, for a viewer who does not
- * hold `map-overlays` (whose map draws no overlay, as {@link permittedClassicOverlay} answers),
- * and for an overlay the server does not timestamp. Empty too for an `instant` that is no date
- * (`new Date("tomorrow")`), which has no spelling to stamp a url with: the sources keep the
- * tiles they have. A caller swaps each source's tiles in place, so the layer refetches with no
- * remove and add.
- *
- * The always-on zones and itineraries slots are never answered. The zones endpoint does take a
- * timestamp, and sending one would have the server return only the zones active at that
- * instant, hiding the ended and upcoming zones a studio draws with their own treatment. A zone
- * is styled by time on the client instead, against {@link zoneTimeReferenceSeconds}.
- *
- * @param overlaysEntitled Whether the viewer holds `map-overlays`.
- */
-export const timestampedSources = (
-  layers: Layers,
-  activeOverlay: string | null,
-  instant: Date,
-  overlaysEntitled: boolean,
-): TimestampedSource[] => {
-  const overlay = permittedClassicOverlay(layers, activeOverlay, overlaysEntitled);
-  if (!overlay?.capabilities.server.timestamp || Number.isNaN(instant.getTime())) {
-    return [];
-  }
-
-  const iso = instant.toISOString();
-
-  return overlay.sources.map((source) => ({
-    sourceId: source.id,
-    tiles: source.tiles.map((tile) => withTimestamp(tile, iso)),
-  }));
-};
+// The tile sources fetched again for an instant are the elements' `timestampedSources`: the
+// classic overlay's, where the server stamps it, and never the zones', which take a timestamp and
+// would then answer only the zones active at that instant, hiding the ended and upcoming zones a
+// studio draws with their own treatment. A zone is styled by time on the client instead, against
+// `zoneTimeReferenceSeconds`. A binding gates it on `permittedClassicOverlay`, as the map draws by.
+export { type TimestampedSource, timestampedSources } from "@mountaya/elements/layers";
 
 /**
  * ZONE_TIME_REFERENCE_INTERVAL_MS is how often the zone layers' live time reference moves, in

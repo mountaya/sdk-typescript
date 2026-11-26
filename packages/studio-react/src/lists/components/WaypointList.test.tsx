@@ -165,7 +165,7 @@ test("the row's source kind reads as words, not as the wire value", () => {
 test("a saved row offers rename, move and delete", async () => {
   mount([waypoint("a", { name: "The spring" })]);
 
-  expect(labels(await openMenu())).toEqual(["Rename waypoint", "Move on map", "Delete waypoint"]);
+  expect(labels(await openMenu())).toEqual(["Rename", "Move on map", "Delete"]);
 });
 
 test("the in-flight create draft is appended, and offers no move", async () => {
@@ -188,7 +188,7 @@ test("the in-flight create draft is appended, and offers no move", async () => {
   // The saved sibling is named, and it still COUNTS: numbering only the nameless ones would
   // make this draft read "#1" beside a water marker that already exists.
   expect(screen.getByText("water #2")).toBeTruthy();
-  expect(labels(await openMenu(1))).toEqual(["Rename waypoint", "Delete waypoint"]);
+  expect(labels(await openMenu(1))).toEqual(["Rename", "Delete"]);
 });
 
 test("an UPDATE session synthesises nothing, since it already has a row", () => {
@@ -308,12 +308,7 @@ test("host menu items sit above Move on map, and Delete stays last", async () =>
     renderMenuItems: () => <Menu.Item>Edit details</Menu.Item>,
   });
 
-  expect(labels(await openMenu())).toEqual([
-    "Rename waypoint",
-    "Edit details",
-    "Move on map",
-    "Delete waypoint",
-  ]);
+  expect(labels(await openMenu())).toEqual(["Rename", "Edit details", "Move on map", "Delete"]);
 });
 
 test("a host item is offered the row, so it can act on the right place", () => {

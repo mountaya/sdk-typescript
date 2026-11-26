@@ -15,6 +15,11 @@
  * staging handlers behind them. This entry renders them.
  */
 
+export {
+  DraftEntityList,
+  type DraftEntityListProps,
+  type DraftEntityListStrings,
+} from "./components/DraftEntityList.js";
 export { ImportItineraryContent } from "./components/ImportItineraryContent.js";
 export { ImportPreviewLegend } from "./components/ImportPreviewLegend.js";
 export { ImportRoutingGuideLink } from "./components/ImportPrimer.js";

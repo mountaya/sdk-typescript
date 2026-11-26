@@ -52,7 +52,7 @@ const CONFIGURATIONS = {
 /**
  * How long one run of the script may take. It starts the compiler twice, each a process of its
  * own with nothing warm, which is a couple of seconds alone and several times that where the
- * whole root suite, or `mountayaapp/platform`'s `make test`, runs beside it. The ceiling catches
+ * whole root suite, or `mountaya/platform`'s `make test`, runs beside it. The ceiling catches
  * a hang, not a slow run under load. The spawn waits synchronously, where the suite's own timer
  * cannot fire, so the spawn is ended at the same ceiling and its test then fails on the exit code.
  */

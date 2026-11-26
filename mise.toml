@@ -23,12 +23,26 @@ node = "26.10.0"
 # it. `packageManager` in package.json quotes this value.
 npm = "11.21.0"
 # Reads CI's runs and runs its gate on local changes (`depot ci run --workflow .depot/workflows/ci.yml`).
-depot = "2.103.5"
+depot = "2.103.29"
 # Moves the git bundles of siblings in CI: publishes each pushed commit of this one for the repositories
 # that read it, and fetches those siblings.lock pins (`sh .agents/siblings publish`, `checkout`).
-oras = "1.3.6"
+oras = "1.4.0"
 
-# The whole gate, which CI runs on every push: `npm run ci` on the floor, then on the pin.
+# What the runs leave behind that nothing uses: the turbo caches' artifacts written over a week
+# ago or past their newest 1 GB, which turbo never evicts, and the directory a failed
+# `npm run test:install` leg keeps for its failure to be read, once nothing has written to it for
+# an hour. The gate runs it first. `mise run clean -- --all` also deletes every build output, as
+# `npm run clean` does, and `mise run clean -- --dry-run` only lists.
+[tasks.clean]
+description = "Delete what the runs left behind that nothing uses; --all deletes every build output too"
+run = "node scripts/clean.mjs"
+
+[tasks."disk:check"]
+description = "Refuse to start the gate where the disk it builds on lacks room for it"
+run = "node scripts/check-disk.mjs"
+
+# The whole gate, which CI runs on every push: it deletes what the runs left behind that nothing
+# uses and checks the disk has room, then `npm run ci` on the floor, then on the pin.
 # Each run's first step is its own `npm ci`, on the Node that run is on, so nothing is installed
 # here. `mise exec node@<floor>` overrides the Node pin for that run and nothing else, so npm
 # stays the version pinned above and the lockfile has one author on either Node. The floor runs
@@ -37,8 +51,10 @@ oras = "1.3.6"
 # on the Node this repository is developed on.
 
 [tasks.ci]
-description = "npm run ci on the Node floor, then on the pinned Node. CI runs it on every push"
+description = "npm run ci on the Node floor, then on the pinned Node, after clean and the disk check. CI runs it on every push"
 run = [
+  { task = "clean" },
+  { task = "disk:check" },
   "mise exec node@22.18.0 -- npm run ci",
   "npm run ci",
 ]

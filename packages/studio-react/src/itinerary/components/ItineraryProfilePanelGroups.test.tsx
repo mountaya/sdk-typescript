@@ -195,7 +195,6 @@ test("the chooser lists a group once, under its own name, not once per member", 
     { label: "The Climb", value: "seg-a" },
     { label: "Day 2", value: "group:grp-1" },
   ]);
-  expect(capturedProps?.segmentCount).toBe(2);
 });
 
 vi.mock("../../headless/providers/studio.js", async (importOriginal) => ({

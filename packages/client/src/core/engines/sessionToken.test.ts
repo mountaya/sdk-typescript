@@ -1,7 +1,10 @@
+import { inspect } from "node:util";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Session } from "../../rest/schema.gen.js";
 import { MountayaConfigurationError, MountayaConnectionError } from "../rules/errors.js";
+import { waitForSessionToken } from "../rules/sessionWait.js";
 import { SessionTokenEngine, type SessionTokenSnapshot } from "./sessionToken.js";
 
 /**
@@ -141,8 +144,9 @@ describe("SessionTokenEngine", () => {
   });
 
   it("reports the user each token names, none where the mint names none, and drops it on disable", async () => {
-    // The user is what a client's refusal of a call acting as a member reads: null names no user,
-    // and an answer that does not say leaves it unknown, so such a call goes out for the API.
+    // The user is what a client's refusal of a call acting as a member reads: null is a token
+    // minted without `user_id`, and an answer that does not say leaves it unknown, so such a call
+    // goes out for the API.
     const expires_at = new Date(start.getTime() + 3_600_000);
     const answers: Session[] = [
       { expires_at, token: "sess_1", user_id: null },
@@ -404,7 +408,7 @@ describe("SessionTokenEngine", () => {
     expect(mint).toHaveBeenCalledTimes(4);
   });
 
-  it("keeps the current token when a refresh fails and retries a margin later", async () => {
+  it("keeps the current token when a refresh fails and retries a floor later", async () => {
     // A mint failing means the application's endpoint blinked, not that the token in hand went
     // bad. Dropping it would sign the user out of a working session; retrying with no delay would
     // hammer an endpoint that is already struggling.
@@ -425,7 +429,7 @@ describe("SessionTokenEngine", () => {
     expect(snapshot().error).toBe(failure);
     expect(snapshot().isLoading).toBe(false);
 
-    await advance(MARGIN_MS - 1);
+    await advance(FLOOR_MS - 1);
     expect(mint).toHaveBeenCalledTimes(2);
 
     await advance(1);
@@ -433,7 +437,7 @@ describe("SessionTokenEngine", () => {
     expect(snapshot().error).toBeUndefined();
   });
 
-  it("retries a margin later when the very first mint fails", async () => {
+  it("retries a floor later when the very first mint fails", async () => {
     const failure = new Error("mint endpoint 503");
     const mint = vi
       .fn(async () => sessionExpiringIn(300_000))
@@ -448,7 +452,7 @@ describe("SessionTokenEngine", () => {
     expect(snapshot().error).toBe(failure);
     expect(snapshot().isLoading).toBe(false);
 
-    await advance(MARGIN_MS - 1);
+    await advance(FLOOR_MS - 1);
     expect(mint).toHaveBeenCalledTimes(1);
 
     await advance(1);
@@ -551,7 +555,7 @@ describe("SessionTokenEngine", () => {
     ["a token with no expiry beside it", { token: "sess_1" }],
     ["an expiry that is neither a string nor a date", { expires_at: {}, token: "sess_1" }],
   ])(
-    "takes a mint that answers %s for a failed mint, and tries again a margin later",
+    "takes a mint that answers %s for a failed mint, and tries again a floor later",
     async (_shape, answer) => {
       // The READMEs' one-line mint reads a 500's JSON body as a session. Committed as a success it
       // leaves `token` and `error` both undefined, and a host waiting for either waits for ever.
@@ -570,7 +574,7 @@ describe("SessionTokenEngine", () => {
         /^mint: the answer .+ \{ token, expires_at, user_id \}/,
       );
 
-      await advance(MARGIN_MS - 1);
+      await advance(FLOOR_MS - 1);
       expect(mint).toHaveBeenCalledTimes(1);
 
       await advance(1);
@@ -838,20 +842,17 @@ describe("SessionTokenEngine", () => {
 
     const { snapshot } = watch(new SessionTokenEngine({ mint }));
 
-    // The first mint never settles: a margin later it is abandoned, and a margin after that the
-    // run that replaces it mints.
+    // The first mint never settles: a margin later it is abandoned, the first of a run, and a
+    // floor after that the run that replaces it mints.
     await advance(MARGIN_MS);
     expect(mint).toHaveBeenCalledTimes(1);
 
-    await advance(MARGIN_MS);
+    await advance(FLOOR_MS);
     expect(mint).toHaveBeenCalledTimes(2);
 
-    // Spent tokens in a row on the live run: the floor, then two floors.
-    await advance(FLOOR_MS);
-    expect(mint).toHaveBeenCalledTimes(3);
-
+    // Spent tokens in a row on the live run, counted on from the abandonment: two floors.
     await advance(2 * FLOOR_MS);
-    expect(mint).toHaveBeenCalledTimes(4);
+    expect(mint).toHaveBeenCalledTimes(3);
 
     // The abandoned mint answers here, three steps into a run it is not part of.
     slow.resolve(sessionExpiringIn(3_600_000, "sess_slow"));
@@ -861,15 +862,15 @@ describe("SessionTokenEngine", () => {
 
     // The four floors the live run armed are still the four floors it armed.
     await advance(4 * FLOOR_MS);
-    expect(mint).toHaveBeenCalledTimes(5);
+    expect(mint).toHaveBeenCalledTimes(4);
 
     // And the step after that is the live run's own, eight floors. One floor here would mean the
-    // abandoned mint cleared the count; sixteen, that it added to it.
+    // abandoned mint cleared the count; the margin, that it added to it.
     await advance(8 * FLOOR_MS - 1);
-    expect(mint).toHaveBeenCalledTimes(5);
+    expect(mint).toHaveBeenCalledTimes(4);
 
     await advance(1);
-    expect(mint).toHaveBeenCalledTimes(6);
+    expect(mint).toHaveBeenCalledTimes(5);
   });
 
   it("stays loading until the newest mint settles, not the first one to answer", async () => {
@@ -895,7 +896,7 @@ describe("SessionTokenEngine", () => {
     expect(snapshot().isLoading).toBe(false);
   });
 
-  it("abandons a mint still unsettled after a minute, and tries again a margin later", async () => {
+  it("abandons a mint still unsettled after a minute, and tries again a floor later", async () => {
     // A mint that never settles would otherwise hold the engine loading forever with nothing
     // scheduled, and a token that expires in the meantime would never be replaced. A minute is
     // the margin a token is refreshed by, so a mint that outlives it has already cost the token
@@ -917,8 +918,8 @@ describe("SessionTokenEngine", () => {
     expect((snapshot().error as Error).message).toMatch(/^mint: no answer within 60000 ms/);
     expect(mint).toHaveBeenCalledTimes(1);
 
-    // Retried on the margin, as a mint that failed outright is.
-    await advance(MARGIN_MS - 1);
+    // Retried as a mint that failed outright is: the first of a run waits the floor.
+    await advance(FLOOR_MS - 1);
     expect(mint).toHaveBeenCalledTimes(1);
 
     await advance(1);
@@ -1339,5 +1340,395 @@ describe("SessionTokenEngine refusing options that cannot work", () => {
     expect(() => Reflect.apply(engine.setEnabled, engine, ["no"])).toThrow(
       'SessionTokenEngine: enabled is "no"',
     );
+  });
+});
+
+/**
+ * abortableCall is a mint call the application holds the `AbortController` of, as it holds the one
+ * of the `fetch` its mint makes: the call rejects with the signal's reason once the application
+ * aborts it, which is what `fetch` rejects with.
+ */
+const abortableCall = (): {
+  readonly abort: (reason?: unknown) => void;
+  readonly answer: Promise<Session>;
+} => {
+  const controller = new AbortController();
+  const answer = new Promise<Session>((_resolve, reject) => {
+    controller.signal.addEventListener("abort", () => reject(controller.signal.reason), {
+      once: true,
+    });
+  });
+
+  return { abort: (reason) => controller.abort(reason), answer };
+};
+
+/** What `fetch` rejects with once the signal the application gave it aborts with no reason. */
+const cancellation = (): DOMException =>
+  new DOMException("This operation was aborted", "AbortError");
+
+describe("SessionTokenEngine after a mint that ends with no token", () => {
+  it("ends the run of minting where the application cancels the mint, and mints again on a refresh", async () => {
+    // The application stopped the call itself. Minted again on the margin, the cancellation would
+    // be undone a minute later by the engine it was meant to stop.
+    const call = abortableCall();
+    const mint = vi
+      .fn<() => Promise<Session>>()
+      .mockImplementationOnce(() => call.answer)
+      .mockImplementation(async () => sessionExpiringIn(300_000, "sess_2"));
+    const engine = new SessionTokenEngine({ mint });
+    const { snapshot } = watch(engine);
+    await settle();
+
+    call.abort();
+    await settle();
+
+    expect(snapshot().error).toMatchObject({ name: "AbortError" });
+    expect(snapshot().isLoading).toBe(false);
+    expect(snapshot().token).toBeUndefined();
+    // Nothing is armed: neither the retry a failure gets nor the bound on the mint.
+    expect(vi.getTimerCount()).toBe(0);
+
+    await advance(10 * MARGIN_MS);
+    expect(mint).toHaveBeenCalledTimes(1);
+
+    engine.refresh();
+    await settle();
+
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(snapshot().token).toBe("sess_2");
+    expect(snapshot().error).toBeUndefined();
+  });
+
+  it("keeps the token in hand and arms nothing where the application cancels a refresh", async () => {
+    const mint = vi
+      .fn<() => Promise<Session>>()
+      .mockImplementationOnce(async () => sessionExpiringIn(300_000, "sess_1"))
+      .mockImplementationOnce(() => Promise.reject(cancellation()))
+      .mockImplementation(async () => sessionExpiringIn(300_000, "sess_3"));
+    const { snapshot } = watch(new SessionTokenEngine({ mint }));
+    await settle();
+
+    await advance(300_000 - MARGIN_MS);
+
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(snapshot().token).toBe("sess_1");
+    expect(snapshot().error).toMatchObject({ name: "AbortError" });
+    expect(vi.getTimerCount()).toBe(0);
+
+    await advance(3_600_000);
+    expect(mint).toHaveBeenCalledTimes(2);
+  });
+
+  it("mints again on a new subscriber once the application cancelled a mint", async () => {
+    const mint = vi
+      .fn<() => Promise<Session>>()
+      .mockImplementationOnce(() => Promise.reject(cancellation()))
+      .mockImplementation(async () => sessionExpiringIn(300_000, "sess_2"));
+    const engine = new SessionTokenEngine({ mint });
+    const { snapshot } = watch(engine);
+    await settle();
+    expect(snapshot().error).toMatchObject({ name: "AbortError" });
+
+    engine.subscribe(() => {});
+    await settle();
+
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(snapshot().token).toBe("sess_2");
+  });
+
+  it("does not mint on checkNow once the application cancelled a mint", async () => {
+    // A page coming back online re-reads a deadline, and a cancelled run left none to re-read.
+    const mint = vi
+      .fn<() => Promise<Session>>()
+      .mockImplementationOnce(() => Promise.reject(cancellation()))
+      .mockImplementation(async () => sessionExpiringIn(300_000));
+    const engine = new SessionTokenEngine({ mint });
+    watch(engine);
+    await settle();
+
+    engine.checkNow();
+    await settle();
+
+    expect(mint).toHaveBeenCalledTimes(1);
+  });
+
+  it("mints again a floor later where a timeout the application set ends the mint", async () => {
+    // A deadline on the application's own call is a failure like any other: the endpoint did not
+    // answer in time, and the next call may. The timer aborts as `AbortSignal.timeout` does.
+    const mint = vi
+      .fn<() => Promise<Session>>()
+      .mockImplementationOnce(() => {
+        const call = abortableCall();
+        setTimeout(
+          () => call.abort(new DOMException("The operation timed out.", "TimeoutError")),
+          5_000,
+        );
+
+        return call.answer;
+      })
+      .mockImplementation(async () => sessionExpiringIn(300_000));
+    const { snapshot } = watch(new SessionTokenEngine({ mint }));
+    await settle();
+
+    await advance(5_000);
+
+    expect(snapshot().error).toMatchObject({ name: "TimeoutError" });
+    expect(snapshot().isLoading).toBe(false);
+
+    await advance(FLOOR_MS - 1);
+    expect(mint).toHaveBeenCalledTimes(1);
+
+    await advance(1);
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(snapshot().token).toBe("sess_1");
+  });
+
+  it("lets a request waiting for its first token go on at once where the application cancels the mint", async () => {
+    // Nothing is minting once a run ends, so a wait for the token the run would have brought
+    // has nothing left to wait for.
+    const call = abortableCall();
+    const engine = new SessionTokenEngine({ mint: () => call.answer });
+    const waiting = waitForSessionToken(engine, { operationId: "getItinerary", timeoutMs: 30_000 });
+    let went = false;
+    void waiting?.then(() => {
+      went = true;
+    });
+    await settle();
+    expect(went).toBe(false);
+
+    call.abort();
+    await settle();
+    await settle();
+
+    expect(went).toBe(true);
+  });
+});
+
+describe("SessionTokenEngine reading an abort of the controller a mint is handed", () => {
+  it("ends the run where the application aborts it, whatever reason it gives", async () => {
+    // The application aborts the call with a reason of its own, which `fetch` then rejects with
+    // as it is: no name marks it, and only the controller it was aborted through tells it from a
+    // failure. A failure first, so the run it ends is one a failed mint would have gone on with.
+    const reason = new Error("the reader signed out");
+    const mint = vi
+      .fn<(call: AbortController) => Promise<Session>>()
+      .mockImplementationOnce(async () => {
+        throw new Error("mint endpoint 503");
+      })
+      .mockImplementationOnce((call) => {
+        queueMicrotask(() => call.abort(reason));
+
+        return new Promise<Session>((_resolve, reject) => {
+          call.signal.addEventListener("abort", () => reject(call.signal.reason), { once: true });
+        });
+      })
+      .mockImplementation(async () => sessionExpiringIn(300_000));
+    const { snapshot } = watch(new SessionTokenEngine({ mint }));
+    await settle();
+
+    await advance(FLOOR_MS);
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(snapshot().error).toBe(reason);
+    expect(snapshot().isLoading).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+
+    await advance(10 * MARGIN_MS);
+    expect(mint).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a timeout the application sets through it as a failed mint, minted again", async () => {
+    const mint = vi
+      .fn<(call: AbortController) => Promise<Session>>()
+      .mockImplementationOnce((call) => {
+        setTimeout(
+          () => call.abort(new DOMException("The operation timed out.", "TimeoutError")),
+          5_000,
+        );
+
+        return new Promise<Session>((_resolve, reject) => {
+          call.signal.addEventListener("abort", () => reject(call.signal.reason), { once: true });
+        });
+      })
+      .mockImplementation(async () => sessionExpiringIn(300_000));
+    const { snapshot } = watch(new SessionTokenEngine({ mint }));
+    await settle();
+
+    await advance(5_000);
+    expect(snapshot().error).toMatchObject({ name: "TimeoutError" });
+
+    await advance(FLOOR_MS);
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(snapshot().token).toBe("sess_1");
+  });
+});
+
+describe("SessionTokenEngine backing off from mints that bring no usable token", () => {
+  /** How a scripted mint ends: it fails, times out, or answers a spent or an hour-long token. */
+  type Ending = "failure" | "healthy" | "spent" | "timeout";
+
+  /**
+   * Plays `endings` through one engine, a mint per ending in order, and answers for each mint but
+   * the last the wait from its end to the next mint's call, as `transport.session.refresh`'s
+   * `waitsMs` reads it. A timeout ends its mint at the application's own deadline, five seconds
+   * after the call; every other ending is the answer itself.
+   */
+  const waitsAfter = async (endings: readonly Ending[]): Promise<readonly number[]> => {
+    const calledAt: number[] = [];
+    const endedAt: number[] = [];
+    const answers: Record<Ending, () => Promise<Session>> = {
+      failure: async () => {
+        throw new Error("mint endpoint 503");
+      },
+      healthy: async () => sessionExpiringIn(3_600_000),
+      spent: async () => sessionExpiringIn(0),
+      timeout: () => {
+        const call = abortableCall();
+        setTimeout(
+          () => call.abort(new DOMException("The operation timed out.", "TimeoutError")),
+          5_000,
+        );
+
+        return call.answer;
+      },
+    };
+    const mint = vi.fn(() => {
+      calledAt.push(Date.now());
+      const answer = answers[endings[calledAt.length - 1] ?? "healthy"]();
+      const ended = (): void => {
+        endedAt.push(Date.now());
+      };
+      answer.then(ended, ended);
+
+      return answer;
+    });
+    const engine = new SessionTokenEngine({ mint });
+    watch(engine);
+    await settle();
+
+    for (let step = 0; calledAt.length < endings.length; step += 1) {
+      expect(step, "the engine minted again").toBeLessThan(100);
+      await vi.advanceTimersToNextTimerAsync();
+    }
+
+    engine.dispose();
+
+    return calledAt.slice(1).map((at, index) => at - (endedAt[index] ?? Number.NaN));
+  };
+
+  it("waits the floor after a failed mint, each one in a row twice as long, up to the margin", async () => {
+    // A failed mint usually means the application's endpoint blinked, and a margin of silence
+    // after the first one leaves a page with no token for a minute it did not need to lose.
+    expect(
+      await waitsAfter([
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "healthy",
+      ]),
+    ).toEqual([FLOOR_MS, 2 * FLOOR_MS, 4 * FLOOR_MS, 8 * FLOOR_MS, MARGIN_MS, MARGIN_MS]);
+  });
+
+  it("counts a timeout the application set in the run as a failure", async () => {
+    expect(await waitsAfter(["failure", "timeout", "failure", "healthy"])).toEqual([
+      FLOOR_MS,
+      2 * FLOOR_MS,
+      4 * FLOOR_MS,
+    ]);
+  });
+
+  it("counts failed mints and spent tokens in one run, whichever comes first", async () => {
+    expect(await waitsAfter(["spent", "failure", "healthy"])).toEqual([FLOOR_MS, 2 * FLOOR_MS]);
+    expect(await waitsAfter(["failure", "spent", "healthy"])).toEqual([FLOOR_MS, 2 * FLOOR_MS]);
+  });
+
+  it("ends the run on a token with headroom, so the next failure waits the floor again", async () => {
+    expect(await waitsAfter(["failure", "failure", "healthy", "failure", "healthy"])).toEqual([
+      FLOOR_MS,
+      2 * FLOOR_MS,
+      3_600_000 - MARGIN_MS,
+      FLOOR_MS,
+    ]);
+  });
+
+  it("counts a mint abandoned for want of an answer in the run, and says how long it waits", async () => {
+    // The abandoned mint is the first of the run, so it waits the floor, and the mint that fails
+    // after it waits twice that.
+    const hung = deferred<Session>();
+    const mint = vi
+      .fn<() => Promise<Session>>()
+      .mockImplementationOnce(() => hung.promise)
+      .mockImplementation(async () => {
+        throw new Error("mint endpoint 503");
+      });
+    const { snapshot } = watch(new SessionTokenEngine({ mint }));
+
+    await advance(MARGIN_MS);
+    expect(String(Reflect.get(Object(snapshot().error), "message"))).toBe(
+      `mint: no answer within ${MARGIN_MS} ms, so the mint is abandoned and tried again in ${FLOOR_MS} ms. Check that the endpoint it calls answers.`,
+    );
+
+    await advance(FLOOR_MS - 1);
+    expect(mint).toHaveBeenCalledTimes(1);
+
+    await advance(1);
+    expect(mint).toHaveBeenCalledTimes(2);
+
+    await advance(2 * FLOOR_MS - 1);
+    expect(mint).toHaveBeenCalledTimes(2);
+
+    await advance(1);
+    expect(mint).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("SessionTokenEngine printing its snapshot", () => {
+  it("prints the token by its prefix alone wherever the snapshot is printed, and reads it whole", async () => {
+    // A plain function rather than a spy: a spy keeps each answer it gave, token included, and
+    // prints it with the engine that holds it.
+    const engine = new SessionTokenEngine({
+      mint: async () => sessionExpiringIn(300_000, "sess_8f14e45fceea167a"),
+    });
+    const { snapshot } = watch(engine);
+    await settle();
+    const held = snapshot();
+
+    expect(held.token).toBe("sess_8f14e45fceea167a");
+    for (const printed of [
+      inspect(held),
+      inspect(engine, { depth: Number.POSITIVE_INFINITY }),
+      JSON.stringify(held),
+      JSON.stringify({ session: held }),
+      String(held),
+      `${held}`,
+    ]) {
+      expect(printed).toContain("sess_…");
+      expect(printed).not.toContain("8f14e45fceea167a");
+    }
+    expect(JSON.parse(JSON.stringify(held))).toEqual({
+      expiresAt: held.expiresAt?.toISOString(),
+      isLoading: false,
+      token: "sess_…",
+      userId: "user-1",
+    });
+  });
+
+  it("reads as the members it holds to a spread, an enumeration and an equality", async () => {
+    const engine = new SessionTokenEngine({ mint: async () => sessionExpiringIn(300_000) });
+    const { snapshot } = watch(engine);
+    await settle();
+    const held = snapshot();
+
+    expect(Object.keys(held)).toEqual(["error", "expiresAt", "isLoading", "token", "userId"]);
+    expect({ ...held }.token).toBe("sess_1");
+    expect(held).toStrictEqual({
+      error: undefined,
+      expiresAt: held.expiresAt,
+      isLoading: false,
+      token: "sess_1",
+      userId: "user-1",
+    });
   });
 });

@@ -1,13 +1,18 @@
 /**
- * The refusal of a call that acts as a member under a session minted for no user, as a table over
- * every generated operation rather than over a chosen few.
+ * The refusal of a call that acts as a member under a session minted without `user_id`, as a table
+ * over every generated operation rather than over a chosen few.
  *
  * The session token names the user a call acts as, and no header does. Every operation declares
  * `x-acting-user`, and the ones that declare `required` (every `studio-embedded` operation, every
- * `management` write, every read under `/v1/me`) are answered with a 401 under a token minted for
- * nobody. A client whose session source reports such a token refuses each of them before a socket
- * opens, and sends every other operation. The rule reads the declaration and never the method: a
- * read under `/v1/me` is refused like a write, and the two writes that act as nobody are sent.
+ * `management` write, every read under `/v1/me`) are answered with a 401 under a token minted
+ * without `user_id`. A client whose session source reports such a token refuses each of them before
+ * a socket opens, and sends every other operation. The rule reads the declaration and never the
+ * method: a read under `/v1/me` is refused like a write, and the two writes that act as nobody are
+ * sent.
+ *
+ * The table is both units': the core's operations, which the package root publishes as `rest`, and
+ * the admin unit's, which `@mountaya/client/admin` publishes under the same name, the reads under
+ * `/v1/me` and minting a session among them.
  *
  * Nothing here needs a socket. The `fetch` a client is handed is the instrument: what it recorded
  * is the evidence, and what it never recorded is the point.
@@ -24,8 +29,12 @@ import {
   type RestSchema,
   rest,
 } from "@mountaya/client";
+import { rest as adminRest } from "@mountaya/client/admin";
 
-/** The reads that act as a member: each is refused like a write under a token naming nobody. */
+/**
+ * The reads that act as a member: each is refused like a write under a token minted without
+ * `user_id`.
+ */
 const memberReadOperations = {
   getAgentRunEvents: true,
   getCollectionShareLink: true,
@@ -137,8 +146,8 @@ const dispatch = async (
   return refusal instanceof MountayaConfigurationError ? "refused locally" : "did neither";
 };
 
-test("every generated REST operation acting as a member is refused under a token naming nobody, and every other one is sent", async () => {
-  const operations = operationsOf(rest);
+test("every generated REST operation acting as a member is refused under a token minted without user_id, and every other one is sent", async () => {
+  const operations = operationsOf({ ...rest, ...adminRest });
   const refusedBeforeTheRule = { ...secretKeyOperations, ...eventStreamOperations };
 
   // Under a token naming a user, everything reaches the wire but what a rule of its own refuses
@@ -186,7 +195,7 @@ test("every generated REST operation acting as a member is refused under a token
   expect(outcomes).toEqual(expected);
 });
 
-test("a Data API operation is sent under a token naming nobody, since it acts as nobody", async () => {
+test("a Data API operation is sent under a token minted without user_id, since it acts as nobody", async () => {
   const sent: string[] = [];
   const transport = new MountayaTransport({
     credential: { publishableKey: "pk_test_guard", sessionToken: minted(null) },

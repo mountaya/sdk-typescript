@@ -93,7 +93,7 @@ test("on an end row, choosing Delete calls back", async () => {
   const { onDelete } = renderMenu({ deleteDisabled: false });
 
   const items = await openMenu();
-  const deleteItem = items.find((item) => itemNamed(item, "Delete segment"));
+  const deleteItem = items.find((item) => itemNamed(item, "Delete"));
 
   // An end row's Delete is live: enabled and dispatching straight to the handler.
   expect((deleteItem as HTMLButtonElement).disabled).toBe(false);
@@ -106,7 +106,7 @@ test("in the middle of the chain, Delete is disabled and a click calls nothing",
   const { onDelete } = renderMenu({ deleteDisabled: true });
 
   const items = await openMenu();
-  const deleteItem = items.find((item) => itemNamed(item, "Delete segment"));
+  const deleteItem = items.find((item) => itemNamed(item, "Delete"));
 
   // The chain shrinks from an END only, so an interior row shows Delete disabled
   // rather than hiding it, and a click leads nowhere.
@@ -120,7 +120,7 @@ test("the disabled Delete explains why on hover", async () => {
   renderMenu({ deleteDisabled: true });
 
   const items = await openMenu();
-  const deleteItem = items.find((item) => itemNamed(item, "Delete segment"));
+  const deleteItem = items.find((item) => itemNamed(item, "Delete"));
 
   // A disabled <button> swallows hover, so the Box wrapper carries the Tooltip: hovering
   // it surfaces the reason the item is disabled (only the two ends are removable).
@@ -258,16 +258,16 @@ test("the top level is the row's own verbs and its two gaps; the rest folds belo
   // as do the group verbs.
   const top = (await openMenu()).map((entry) => entry.textContent);
   expect(top).toEqual([
-    "Rename segment",
-    "Edit segment",
-    "Set segment speed",
+    "Rename",
+    "Edit",
+    "Set speed",
     "Change engine",
     "Insert segment before",
     "Insert segment after",
     "Split & merge",
     "Group",
-    "Download segment",
-    "Delete segment",
+    "Download",
+    "Delete",
   ]);
 });
 
@@ -291,7 +291,7 @@ test("the split and merge verbs stay reachable, one level down", async () => {
   await openMenu();
   const items = await openSub("Split & merge");
   const labels = items.map((entry) => entry.textContent);
-  expect(labels).toContain("Split segment");
+  expect(labels).toContain("Split");
   expect(labels).toContain("Merge with previous segment");
   expect(labels).toContain("Merge with next segment");
 
@@ -384,7 +384,7 @@ test("a disabled verb carries its reason where a screen reader will meet it", as
     "Grouping needs at least two neighboring segments that are not already grouped.",
   );
 
-  const remove = all.find((entry) => itemNamed(entry, "Delete segment"));
+  const remove = all.find((entry) => itemNamed(entry, "Delete"));
   expect(remove?.textContent).toContain("Only the first or last segment can be deleted.");
 });
 
@@ -412,7 +412,7 @@ test("every disabled verb's ACCESSIBLE NAME ends with the sentence its tooltip s
   };
 
   await openSub("Split & merge");
-  await named("Split segment", "Finish or cancel your current edit first.");
+  await named("Split", "Finish or cancel your current edit first.");
   await named("Merge with previous segment", "Someone else is editing one of these two segments.");
   // The bundle's own sentence, read and not quoted: its words are held by the studio's suites,
   // and what is held here is that the menu announces it with the verb.
@@ -424,7 +424,7 @@ test("every disabled verb's ACCESSIBLE NAME ends with the sentence its tooltip s
     "Only the first or last segment of a group can be removed, so the group stays continuous.",
   );
 
-  await named("Delete segment", "Only the first or last segment can be deleted.");
+  await named("Delete", "Only the first or last segment can be deleted.");
 });
 
 test("split refuses with the segment limit and the open edit as two reasons", async () => {
@@ -433,7 +433,7 @@ test("split refuses with the segment limit and the open edit as two reasons", as
 
   await openMenu();
   const items = await openSub("Split & merge");
-  const item = items.find((entry) => itemNamed(entry, "Split segment"));
+  const item = items.find((entry) => itemNamed(entry, "Split"));
   expect((item as HTMLButtonElement).disabled).toBe(true);
 
   // Two conditions refuse this verb, and reading identically as a dimmed item would

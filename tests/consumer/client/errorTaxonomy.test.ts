@@ -87,6 +87,26 @@ const raiseScripted = async (response: ScriptedResponse): Promise<unknown> => {
   }
 };
 
+/**
+ * raiseUnanswered makes one read of a server that is gone, so no answer comes back to it, and
+ * hands back what was thrown.
+ */
+const raiseUnanswered = async (): Promise<unknown> => {
+  const server = await startScriptedServer(always({ status: 200, text: "{}" }));
+  await server.close();
+
+  const client = new Mountaya({
+    baseUrls: { rest: server.baseUrl },
+    credential: { publishableKey: "pk_test_errors" },
+    retry: { maxRetries: 0 },
+  });
+
+  return await client.studio.itineraries.getItineraries().then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+};
+
 /** The class name, which is the property that survives a consumer's minifier. */
 const classOf = (thrown: unknown): string =>
   thrown instanceof Error ? thrown.name : `(not an error: ${typeof thrown})`;
@@ -243,15 +263,20 @@ test("a 409 carries the envelope's metadata, naming the member holding a lock", 
 
 test("the structural predicates classify what a call throws, the failures no answer came with included", async () => {
   const answered = await raise(404, [{ code: "NOT_FOUND", message: "gone" }]);
-  const unanswered = await raiseScripted({
+  const undecodable = await raiseScripted({
     headers: { "Content-Type": "text/html" },
     status: 200,
     text: "<html><body>Sign in to the network</body></html>",
   });
+  const unanswered = await raiseUnanswered();
 
   expect([isMountayaError(answered), isMountayaApiError(answered)]).toEqual([true, true]);
+  // A captive portal's page in place of the API's JSON is an answer all the same: it arrives as
+  // the base API error, with its status, rather than as the runtime's parse error.
+  expect([isMountayaError(undecodable), isMountayaApiError(undecodable)]).toEqual([true, true]);
+  expect(classOf(undecodable)).toBe("MountayaApiError");
+  expect((undecodable as MountayaApiError).status).toBe(200);
+  // A read no answer came back to is the network's failure, and no API error.
   expect([isMountayaError(unanswered), isMountayaApiError(unanswered)]).toEqual([true, false]);
-  // A captive portal's page in place of the API's JSON is the network path's answer, not the
-  // API's, and it arrives in the family rather than as the runtime's parse error.
   expect(unanswered).toBeInstanceOf(MountayaConnectionError);
 });

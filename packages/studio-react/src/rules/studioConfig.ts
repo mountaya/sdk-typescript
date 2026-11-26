@@ -34,6 +34,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import type { MountayaI18n, Translations } from "@mountaya/elements/i18n";
+import type { TileRequestTransform } from "@mountaya/elements/map-client";
 import type { MapLanguage, MapPaintOverrides } from "@mountaya/elements/style";
 import type { ElementStyle, MountayaElementsProviderProps } from "@mountaya/elements-react";
 import type {
@@ -384,7 +385,9 @@ export interface StudioHostBehaviorConfig extends StudioBehaviorConfig {
    * verb replaces its handler and leaves the rest of the studio as shipped.
    *
    * Each entry is read when its verb is dispatched, so a map written inline builds no bus. A verb
-   * stated as `undefined` is taken off the bus.
+   * stated as `undefined` is taken out of the studio: it is off the bus, the co-pilot is not
+   * offered it, and every menu leaves out the item that would dispatch it
+   * (`{ "studio.collection.manage.open": undefined }` for a host that manages collections itself).
    */
   readonly handlers?: StudioHandlers<StudioToolContext> | undefined;
   /**
@@ -452,7 +455,7 @@ export interface StudioHostBehaviorConfig extends StudioBehaviorConfig {
    * The host's own remedy for a co-pilot call that failed, which the model reads after the
    * playbook's recovery for that tool and code: where in this product a reader finds what the
    * failure says is missing. Omitted, the model reads the playbook's recovery alone. The video
-   * wizard's director takes its own, as `VideoExportWizard`'s `recoveryAddendum`.
+   * wizard's director takes its own, as `video.recoveryAddendum`.
    *
    * Read when a call fails, so one written inline builds no conversation.
    */
@@ -481,6 +484,53 @@ export interface StudioHostBehaviorConfig extends StudioBehaviorConfig {
    * there on mount. Omitted, those verbs mirror nothing.
    */
   readonly url?: StudioUrlSeam | undefined;
+  /**
+   * What the export-as-video wizard `MountayaStudio` opens is bound to: its director's remedy for
+   * a failed call, and the transform its preview map's tile requests ride. Omitted, the wizard
+   * runs on the studio's own answers: the director reads the playbook's recovery alone, and the
+   * preview draws each itinerary's published tiles under the studio map's credential.
+   *
+   * The wizard also takes {@link invalidateAiConfig}, which its director shares with the
+   * co-pilot, so a host states that once.
+   *
+   * Held by its members, so it may be written inline over values declared once.
+   */
+  readonly video?: StudioVideoConfig | undefined;
+}
+
+/**
+ * What the export-as-video wizard is bound to, where a studio mounts it for its host.
+ *
+ * `MountayaStudio` opens the wizard itself when a reader exports an itinerary as a video, and
+ * draws its preview through the studio's own map client, so the preview and the editor read
+ * under one credential. What is left are the two answers only a host has, each with a stated
+ * absence.
+ */
+export interface StudioVideoConfig {
+  /**
+   * The host's own remedy for a call of the wizard's director that failed, which the model reads
+   * after the playbook's recovery for that tool and code. Distinct from the co-pilot's
+   * `behavior.recoveryAddendum`, since the director runs the camera verbs alone.
+   *
+   * Omitted, the model reads the playbook's recovery alone. Read when a call fails, so one written
+   * inline builds no conversation.
+   */
+  readonly recoveryAddendum?: RecoveryAddendum | undefined;
+  /**
+   * The transform each request of the wizard's preview map rides, in place of the one the wizard
+   * derives.
+   *
+   * Omitted, the wizard derives one from the studio's map client: its browser-safe credential,
+   * its Tile API origin as the only host that receives it, and its language, as the studio's map
+   * derives its own. To each request it claims, it adds `surface=published`, so the preview, and
+   * the video recorded from it, draw the itinerary's published snapshot rather than the draft the
+   * editor holds.
+   *
+   * Supply one for what that derivation cannot know: a header of your own, an origin the client
+   * does not speak to. A transform of your own replaces the derived one whole, so it carries the
+   * credential and asks for `surface=published` itself.
+   */
+  readonly transformRequest?: TileRequestTransform | undefined;
 }
 
 /**

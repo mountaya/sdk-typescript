@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { type ProfileRange, profileX } from "@mountaya/elements/profile";
+import { type ProfileRange, placeSpans } from "@mountaya/elements/profile";
 
 import {
   type ScopedElementStrings,
@@ -88,31 +88,18 @@ export const ItineraryProfileBands = ({
   // produces. The key folds the position in, because that IS a band's identity: a span is
   // where it sits and what colour it is, it holds no state to preserve across a reorder, and
   // two spans with the same bounds and colour are genuinely the same band drawn twice.
+  //
+  // A band the window does not reach, and one of no length, would each be a sliver of no width
+  // still named to assistive technology, so `placeSpans` leaves both out, as it does a chip.
   const placed = useMemo(
     () =>
-      bands.flatMap((band, position) => {
-        const from = Math.min(band.from, band.to);
-        const to = Math.max(band.from, band.to);
-
-        // A band the window does not reach would be clamped onto its edge as a sliver of no
-        // width, still named to assistive technology. It is left out, as a section chip is.
-        if (range !== undefined && (to <= range.from || from >= range.to)) {
-          return [];
-        }
-
-        const start = profileX(from, totalDistance, range);
-        const end = profileX(to, totalDistance, range);
-
-        return [
-          {
-            color: band.color,
-            inlineSize: `${end - start}%`,
-            insetInlineStart: `${start}%`,
-            key: `${position}:${band.from}-${band.to}`,
-            label: band.label ?? profile.unlabelledBand,
-          },
-        ];
-      }),
+      placeSpans(bands, totalDistance, range).map(({ end, index, span, start }) => ({
+        color: span.color,
+        inlineSize: `${end - start}%`,
+        insetInlineStart: `${start}%`,
+        key: `${index}:${span.from}-${span.to}`,
+        label: span.label ?? profile.unlabelledBand,
+      })),
     [bands, profile, range, totalDistance],
   );
 

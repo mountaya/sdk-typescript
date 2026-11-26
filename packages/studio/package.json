@@ -16,7 +16,7 @@
   "repository": {
     "directory": "packages/studio",
     "type": "git",
-    "url": "https://entire.com/et/mountaya/sdk-typescript"
+    "url": "git+https://github.com/mountaya/sdk-typescript.git"
   },
   "bugs": {
     "email": "support@mountaya.com"

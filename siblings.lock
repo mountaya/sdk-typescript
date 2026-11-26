@@ -1,3 +1,3 @@
 # The sibling commits CI tests this repository against. Written by `sh .agents/siblings pin`.
-ai 21248061aee1b1ff12c18886f511ebc568848f1e
-schemas 83b4df0d858e8665010b30e5fdf1d4a279d6f347
+ai 5d045a48de99a9c88f47d167e57ec0d08b4b9b54
+schemas 3d71633aa05319a0aa6ceac7cba218f3a9d056f3

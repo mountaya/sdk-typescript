@@ -95,8 +95,8 @@ export interface SegmentListProps extends UseSegmentListOptions {
   readonly mode: SegmentEditMode | null;
   readonly onExplainEngines?: (() => void) | undefined;
   /**
-   * Downloads a segment, called with its id, which the published rows offer as Download segment
-   * once the chain carries them. Omitted, no row offers a download. Downloading is a Map
+   * Downloads a segment, called with its id, which the published rows offer as their Download
+   * item once the chain carries them. Omitted, no row offers a download. Downloading is a Map
    * Publishing act, which the viewer's `publish` entitlement answers: a host passes it to a
    * viewer holding `publish`.
    */

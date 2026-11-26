@@ -226,7 +226,7 @@ describe("lint-file-structure", () => {
    *
    * Two of the three match nothing under any package's `src/` today and are RESERVED rather than
    * stale — which is the distinction this test exists to force somebody to state. The twin in
-   * `mountayaapp/platform` carries the same three, and a pattern dropped here would have to be
+   * `mountaya/platform` carries the same three, and a pattern dropped here would have to be
    * dropped there too (`vendoring.test.mjs` records the pairing), so keeping them is cheaper than
    * re-deriving the argument the next time a framework writes a config into a source tree.
    */

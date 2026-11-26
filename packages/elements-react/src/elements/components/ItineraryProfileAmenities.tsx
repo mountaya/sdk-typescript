@@ -1,5 +1,11 @@
 import { amenityGlyph } from "@mountaya/elements/icons";
-import { amenityName, type PlacedWaypointMark } from "@mountaya/elements/profile";
+import {
+  amenityName,
+  amenityStacks,
+  badgeFallback,
+  DEFAULT_AMENITY_STACK_MAX,
+  type PlacedWaypointMark,
+} from "@mountaya/elements/profile";
 
 import { useMountayaMarkerIcons } from "../../headless/providers/MountayaElementsProvider.js";
 import {
@@ -57,7 +63,7 @@ export interface ItineraryProfileAmenitiesProps extends ItineraryProfileAmenitie
  * 40 km course do not touch. A place offering nine services would otherwise draw a row wide enough
  * to reach its neighbours, and two overlapping rows say less than one row and a number.
  */
-export const DEFAULT_PROFILE_AMENITY_MAX = 4;
+export const DEFAULT_PROFILE_AMENITY_MAX = DEFAULT_AMENITY_STACK_MAX;
 
 /**
  * PROFILE_AMENITY_CLAMP is how far down the plot the services row is allowed to start.
@@ -118,15 +124,9 @@ export const ItineraryProfileAmenities = ({
   // and knows nothing about a water point.
   const icons = useMountayaMarkerIcons();
 
-  // A count of badges, whatever was passed: `slice` reads a negative end from the list's tail,
-  // which would drop badges and leave the count beside them short.
-  const shownCount = max >= 0 ? Math.floor(max) : 0;
-
-  const stacks = waypoints.flatMap((waypoint) => {
-    const amenities = waypoint.details?.amenities ?? [];
-
-    return amenities.length === 0 ? [] : [{ amenities, waypoint }];
-  });
+  // The services above each pin that offers any: the first ones up to the maximum shown, the
+  // rest counted, and every one named in the stack's one label.
+  const stacks = amenityStacks(waypoints, max);
 
   if (stacks.length === 0) {
     return null;
@@ -138,38 +138,33 @@ export const ItineraryProfileAmenities = ({
       className={cx("mtya-profile-amenity-layer", className)}
       style={rootStyle}
     >
-      {stacks.map(({ amenities, waypoint }) => {
-        const shown = amenities.slice(0, shownCount);
-        const hidden = amenities.length - shown.length;
-
-        return (
-          <li
-            aria-label={amenities.map((amenity) => amenityName(amenityNames, amenity)).join(", ")}
-            className="mtya-profile-amenity-stack"
-            key={waypoint.key}
-            style={stackPosition(waypoint.x, waypoint.y)}
-          >
-            {shown.map((amenity) => (
-              <span aria-hidden="true" className="mtya-profile-amenity" key={amenity}>
-                {/* The name's first letter when the host has registered no `amenity-*` family.
+      {stacks.map(({ counted, named, place: waypoint, shown }) => (
+        <li
+          aria-label={named.map((amenity) => amenityName(amenityNames, amenity)).join(", ")}
+          className="mtya-profile-amenity-stack"
+          key={waypoint.key}
+          style={stackPosition(waypoint.x, waypoint.y)}
+        >
+          {shown.map((amenity) => (
+            <span aria-hidden="true" className="mtya-profile-amenity" key={amenity}>
+              {/* The name's first letter when the host has registered no `amenity-*` family.
                     A lettered badge is a poor label and an empty circle is none at all, and the
                     stack's own `aria-label` already names every service in full. */}
-                <Glyph
-                  fallback={amenityName(amenityNames, amenity).slice(0, 1).toUpperCase()}
-                  icons={icons}
-                  name={amenityGlyph(amenity)}
-                  size={10}
-                />
-              </span>
-            ))}
-            {hidden > 0 ? (
-              <span aria-hidden="true" className="mtya-profile-amenity-more">
-                {`+${hidden}`}
-              </span>
-            ) : null}
-          </li>
-        );
-      })}
+              <Glyph
+                fallback={badgeFallback(amenityName(amenityNames, amenity), "stack")}
+                icons={icons}
+                name={amenityGlyph(amenity)}
+                size={10}
+              />
+            </span>
+          ))}
+          {counted > 0 ? (
+            <span aria-hidden="true" className="mtya-profile-amenity-more">
+              {`+${counted}`}
+            </span>
+          ) : null}
+        </li>
+      ))}
     </ul>
   );
 };

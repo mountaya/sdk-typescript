@@ -55,7 +55,9 @@ export const Flight = () => {
       // A recording reads the drawing buffer back frame by frame, and MapLibre reads this once.
       maplibre: { canvasContextAttributes: { preserveDrawingBuffer: true } },
     });
-    const client = new MapLibreViewClient(map, { video: new VideoRunEngine(map.raw, map.events) });
+    const client = new MapLibreViewClient(map, {
+      video: new VideoRunEngine(map.raw, map.events, () => map.loadOrganization()),
+    });
     const flight = new VideoFlightEngine({
       map: client,
       plan: overview(route, { targetDurationMs: 20_000 }),

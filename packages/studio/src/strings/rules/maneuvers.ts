@@ -1,4 +1,8 @@
-import { type NavigationInstruction, stepInstruction } from "@mountaya/elements/navigation";
+import {
+  type NavigationInstruction,
+  type ManeuverType as NavigationManeuver,
+  stepInstruction,
+} from "@mountaya/elements/navigation";
 
 import type { ManeuverType } from "../../rules/types.js";
 import type { StudioStrings } from "./en.js";
@@ -60,11 +64,11 @@ export const maneuverIcon: Record<ManeuverType, ManeuverGlyph> = {
 
 /**
  * namesTheWay reports whether an instruction is said with its maneuver's own key, the one that
- * takes the way's name.
+ * takes the way's name: a routing maneuver's, or the waypoint's an itinerary's route says.
  */
 const namesTheWay = (
   instruction: NavigationInstruction,
-): instruction is Extract<NavigationInstruction, { readonly key: ManeuverType }> =>
+): instruction is Extract<NavigationInstruction, { readonly key: NavigationManeuver }> =>
   "name" in instruction.arguments && !("exit" in instruction.arguments);
 
 /**

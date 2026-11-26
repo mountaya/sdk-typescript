@@ -15,7 +15,7 @@ import { GeolocateControl, type GeolocateControlProps } from "./GeolocateControl
 /**
  * What the control tells a reader after a fix, and what it reports to its host.
  *
- * The tooltip has two sentences, and the second one sends the reader to their browser settings.
+ * The tooltip has two sentences, and the second one sends the reader to their settings.
  * So it is shown for one state alone, a permission that stands refused, which the geolocation
  * seam answers without prompting. A fix that timed out, a sensor with no signal and a browser
  * with no API all fail too, and none of them is fixed in the settings.
@@ -28,7 +28,7 @@ const held = <T extends true>(_probe: T): void => {};
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 const ORDINARY = "Centre the map on where you are.";
-const BLOCKED = "Location is blocked. Allow it in your browser settings.";
+const BLOCKED = "Location is blocked. Allow it in your settings.";
 
 /**
  * A map stand-in whose permission and whose next fix a test sets.
@@ -356,6 +356,28 @@ describe("the default request", () => {
     expect(onError).toHaveBeenCalledExactlyOnceWith(thrown);
   });
 
+  test("two presses are busy until both fixes have settled", async () => {
+    // Each press asks for a fix of its own, and the control is busy from a press until its fix
+    // settles: while the second is out, the first one settling ends nothing.
+    const { map, state } = fakeMap("granted");
+    const fixes = [heldFix(), heldFix()];
+    state.fix = () => fixes[state.fixes - 1]?.fix ?? Promise.reject(refusal("unavailable"));
+    await mount(map);
+
+    fireEvent.click(control());
+    fireEvent.click(control());
+    fixes[0]?.pending.land();
+    await act(async () => {});
+
+    expect(state.fixes).toBe(2);
+    expect(control().getAttribute("aria-busy")).toBe("true");
+
+    fixes[1]?.pending.land();
+    await act(async () => {});
+
+    expect(control().getAttribute("aria-busy")).toBe("false");
+  });
+
   test("each press asks the map again", async () => {
     const { map, state } = fakeMap("granted");
     await mount(map);
@@ -465,6 +487,33 @@ describe("the default request", () => {
     await act(async () => {});
 
     expect(description(view.container)).toBe(ORDINARY);
+  });
+
+  test("a map standing in for another says nothing is blocked until its permission is read", async () => {
+    // The sentence is the word of the seam of the map the control stands over. Until the map that
+    // stands now answers, nothing has said its location is refused.
+    const first = fakeMap("denied");
+    const second = fakeMap("denied");
+    let answer: (permission: GeolocationPermission) => void = () => {};
+    second.state.ask = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const view = await mount(first.map);
+    expect(description(view.container)).toBe(BLOCKED);
+
+    view.rerender(
+      <MountayaElementsProvider map={second.map}>
+        <GeolocateControl />
+      </MountayaElementsProvider>,
+    );
+    await act(async () => {});
+    expect(description(view.container)).toBe(ORDINARY);
+
+    answer("denied");
+    await act(async () => {});
+
+    expect(description(view.container)).toBe(BLOCKED);
   });
 
   test("a map that is taken away takes the blocked sentence with it", async () => {

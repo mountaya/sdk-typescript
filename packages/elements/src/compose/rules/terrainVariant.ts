@@ -61,3 +61,28 @@ export const terrainVariantOfStyle = (
 
   return matching.length === 1 ? matching[0] : undefined;
 };
+
+/**
+ * baseMapOf answers the base map a terrain slug names: the manifest's terrain of that slug, or
+ * its first terrain where the slug is null, in the variant asked for.
+ *
+ * The variant is the host's word, asked for last and light until it asks for dark, so a terrain
+ * whose two variants are one document draws that document in either.
+ *
+ * @param terrains The manifest's terrains, in the order it lists them.
+ * @param slug The terrain's slug as the manifest spells it, or null for its first terrain.
+ * @param variant The variant to draw it in.
+ * @returns The terrain's slug and the address of the style it is drawn with, or undefined where
+ *   the manifest holds no terrain of that slug, or none at all.
+ */
+export const baseMapOf = (
+  terrains: readonly RestSchema.Terrain[],
+  slug: string | null,
+  variant: TerrainVariant,
+): { readonly slug: string; readonly style: string } | undefined => {
+  const terrain = slug === null ? terrains[0] : terrains.find((listed) => listed.slug === slug);
+
+  return terrain === undefined
+    ? undefined
+    : { slug: terrain.slug, style: terrain.variants[variant].style.url };
+};

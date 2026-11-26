@@ -245,7 +245,7 @@ const tokenFor = (surface: string): string =>
 // A real client rather than a shape cast to one. The package's never-rule forbids
 // `new Mountaya` in SOURCE, because picking a credential is the host's decision, and a test IS
 // the host. Nothing is fetched through it: the canvas is stubbed, so no map ever holds it. It
-// carries a viewer's session, minted for `studio-embedded` and naming nobody, the one a viewer
+// carries a viewer's session, minted for `studio-embedded` without `user_id`, the one a viewer
 // beneath a host rendering the Embedded Studio draws under.
 const client = new Mountaya({
   credential: { publishableKey: "pk_test_viewer", sessionToken: tokenFor("studio-embedded") },
@@ -302,7 +302,6 @@ interface MountOptions {
   readonly probe?: ReactNode;
   readonly publishedSurface?: boolean;
   readonly surface?: "embedding" | "studio-embedded";
-  readonly watermark?: ReactNode;
 }
 
 const mount = ({
@@ -316,7 +315,6 @@ const mount = ({
   probe,
   publishedSurface,
   surface,
-  watermark,
 }: MountOptions = {}) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -340,7 +338,6 @@ const mount = ({
               onReady={onReady}
               publishedSurface={publishedSurface}
               transformRequest={(url) => ({ url })}
-              watermark={watermark}
               zoomRange={{}}
             />
           </MountayaStudioHost>
@@ -350,7 +347,7 @@ const mount = ({
   );
 
 test("a viewer given only the map answers and its content mounts", async () => {
-  // No watermark, no cover, no tiles overlay, no host modals, no terrain, no Google key: every
+  // No cover, no tiles overlay, no host modals, no terrain, no Google key: every
   // one of those is an absence with a behaviour, and none is a reason the viewer cannot render.
   mount();
 
@@ -364,20 +361,6 @@ test("the viewer draws through the view-only map and mounts no editing surface",
 
   await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
   expect(screen.queryByTestId("editor-canvas")).toBeNull();
-});
-
-test("the watermark slot is drawn over the map, and nothing is drawn without one", async () => {
-  // A node rather than a flag, because whose mark it is and what it says are the host's, and a
-  // package shipping a brand would be shipping the wrong one.
-  mount({ watermark: <div data-testid="mark" /> });
-
-  await waitFor(() => expect(screen.getByTestId("mark")).toBeTruthy());
-
-  cleanup();
-  mount();
-
-  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
-  expect(screen.queryByTestId("mark")).toBeNull();
 });
 
 test("the cover is told whether it should still be showing", async () => {
@@ -923,6 +906,26 @@ test("the export dialog mounts when its target is set, and not before", async ()
   act(() => held.ui?.getState().setExportTarget({ itineraryId: "itin-1", segmentId: null }));
 
   expect(await screen.findByText("Download itinerary")).toBeTruthy();
+});
+
+test("the directions dialog mounts when its target is set, and not before", async () => {
+  // The directions map control opens it through the store slot, so a host that embeds a viewer
+  // prints the directions with nothing of its own mounted.
+  const held: { ui: UiStoreApi | null } = { ui: null };
+  const Reads = () => {
+    held.ui = useStudioContext<StudioToolContext>().context?.ui ?? null;
+
+    return null;
+  };
+
+  mount({ probe: <Reads /> });
+  await waitFor(() => expect(held.ui).not.toBeNull());
+  expect(screen.queryByText("Print directions")).toBeNull();
+
+  act(() => held.ui?.getState().setDirections({ itineraryId: "itin-1", segmentId: null }));
+
+  // Found by its role and title: the button that generates the sheet says the same words.
+  expect(await screen.findByRole("dialog", { name: "Print directions" })).toBeTruthy();
 });
 
 test("a new tool context activates the configured itinerary no second time", async () => {

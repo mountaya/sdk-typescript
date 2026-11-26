@@ -10,6 +10,7 @@
 
 import {
   SECTION_ORDER,
+  type SearchRow,
   type SearchSection,
   type SearchSnapshot,
   type SearchTargetName,
@@ -101,6 +102,86 @@ export const everySectionEmpty = (
   snapshot.sections.every(
     (section) => section.state.kind === "settled" && section.results.length === 0,
   );
+
+/**
+ * FailedSearchSection is a section whose branch failed, with what the failure said: the line a
+ * result list gives it, beside a retry.
+ */
+export type FailedSearchSection = SearchSection & {
+  readonly state: Extract<SearchSection["state"], { readonly kind: "error" }>;
+};
+
+/**
+ * SearchListStatus is what a result list's status line announces, by the key of the words it reads
+ * in the `search` section: that a branch failed, that nothing was found, or how many results it
+ * shows.
+ */
+export type SearchListStatus =
+  | { readonly key: "emptyTitle" | "error" }
+  | { readonly count: number; readonly key: "resultCount" };
+
+/**
+ * SearchListState is what a result list shows of a snapshot under a filter, before any of it is
+ * worded or drawn.
+ */
+export interface SearchListState {
+  /** The sections under the filter whose branch failed, in the order they render, each a line. */
+  readonly failed: readonly FailedSearchSection[];
+  /** Whether the list notes that the round fell back from the visible area to everywhere. */
+  readonly fallbackNote: boolean;
+  /** Whether the list says nothing was found. */
+  readonly nothingFound: boolean;
+  /** The rows under the filter, in the order their sections render. */
+  readonly rows: readonly SearchRow[];
+  /** What the status line announces, or null where it announces nothing. */
+  readonly status: SearchListStatus | null;
+}
+
+/** isFailed narrows a section to one whose branch failed. */
+const isFailed = (section: SearchSection): section is FailedSearchSection =>
+  section.state.kind === "error";
+
+/**
+ * searchListState is what a result list shows of a snapshot under a filter.
+ *
+ * Its rows are those of the sections the filter shows, in the order they render, and each of those
+ * sections whose branch failed has a line of its own, which a list offers a retry beside. It says
+ * nothing was found only once a round has settled with none in flight, no row under the filter and
+ * no failed branch under it: a failure is not an empty answer, and a round broadening from the
+ * visible area is still in flight. It notes a fall back from the visible area whenever the round
+ * fell back. Its status line announces the failure, else the emptiness, else, once no round is in
+ * flight, how many rows it shows, and nothing while a round runs with no failure to announce.
+ *
+ * @param snapshot The search as the list shows it.
+ * @param filter The filter the reader put on the list.
+ * @returns What the list shows.
+ */
+export const searchListState = (
+  snapshot: SearchSnapshot,
+  filter: SearchFilter,
+): SearchListState => {
+  const shown = sectionsForFilter(snapshot.sections, filter);
+  const rows = shown.flatMap((section) => section.results);
+  const failed = shown.filter(isFailed);
+  const nothingFound =
+    snapshot.roundsSettled > 0 && !snapshot.isSearching && rows.length === 0 && failed.length === 0;
+  const counted = rows.length > 0 && !snapshot.isSearching;
+
+  return {
+    failed,
+    fallbackNote: snapshot.fallbackActive,
+    nothingFound,
+    rows,
+    status:
+      failed.length > 0
+        ? { key: "error" }
+        : nothingFound
+          ? { key: "emptyTitle" }
+          : counted
+            ? { count: rows.length, key: "resultCount" }
+            : null,
+  };
+};
 
 /**
  * sectionHasRows is whether a section settled with at least one row: false for a missing

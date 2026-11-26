@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 
+import type { Feature } from "geojson";
 import type { AddLayerObject, Map as MapLibreMap, SourceSpecification } from "maplibre-gl";
 import { describe, expect, test, vi } from "vitest";
 
 import type { MapEventEngine } from "../../compose/engines/events.js";
+import { poiIconImageId } from "../../compose/rules/markerSprite.js";
 import { DEFAULT_ACCENT } from "../../editing/rules/accent.js";
 import type { LayerPlacement } from "../../editing/rules/placement.js";
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
 import type { IconProvider } from "../../icons/rules/provider.js";
 import { poiCategoryStyles } from "../../layers/rules/pois.js";
-import { loadPoiIcon, poiIconImageId } from "../rules/icons.js";
+import { loadPoiIcon } from "../rules/icons.js";
 import { SearchHighlightLayer } from "./searchHighlight.js";
 
 /**
@@ -102,17 +104,22 @@ describe("a glyph set whose numbers no sprite can be drawn with", () => {
   });
 });
 
-/** pointOf reads the point a highlight's source holds. */
-const pointOf = (source: SourceSpecification | undefined): unknown => {
+/** featuresOf reads the features of the collection a highlight's source holds. */
+const featuresOf = (source: SourceSpecification | undefined): Feature[] => {
   if (source?.type !== "geojson" || typeof source.data === "string") {
-    return undefined;
+    return [];
   }
 
   const { data } = source;
 
-  return data.type === "Feature" && data.geometry.type === "Point"
-    ? data.geometry.coordinates
-    : undefined;
+  return data.type === "FeatureCollection" ? data.features : [];
+};
+
+/** pointOf reads the point a highlight's source holds. */
+const pointOf = (source: SourceSpecification | undefined): unknown => {
+  const [feature] = featuresOf(source);
+
+  return feature?.geometry.type === "Point" ? feature.geometry.coordinates : undefined;
 };
 
 /** paintOf reads one paint property of a layer, whatever the layer's type. */
@@ -126,16 +133,9 @@ const paintOf = (layer: AddLayerObject | undefined, name: string): unknown => {
 
 /** ringOf reads the outer ring of the polygon a highlight's source holds. */
 const ringOf = (source: SourceSpecification | undefined): unknown => {
-  if (source?.type !== "geojson" || typeof source.data === "string") {
-    return undefined;
-  }
+  const [feature] = featuresOf(source);
 
-  const { data } = source;
-  if (data.type !== "Feature" || data.geometry.type !== "Polygon") {
-    return undefined;
-  }
-
-  return data.geometry.coordinates[0];
+  return feature?.geometry.type === "Polygon" ? feature.geometry.coordinates[0] : undefined;
 };
 
 describe("a way with no line to trace", () => {
@@ -285,18 +285,12 @@ describe("a way with a line", () => {
     expect(paintOf(layers[2], "line-color")).toBe("#e8590c");
     expect(paintOf(layers[3], "circle-color")).toBe("#e8590c");
 
-    const ends = sources.get("search-highlight-endpoints");
-    expect(
-      ends?.type === "geojson" && typeof ends.data !== "string" && ends.data.type === "Feature"
-        ? ends.data.geometry
-        : undefined,
-    ).toEqual({
-      coordinates: [
-        [6.8, 45.8],
-        [6.9, 45.85],
-      ],
-      type: "MultiPoint",
-    });
+    // One source: the line, then its two ends as points, which the dots alone read.
+    expect(featuresOf(sources.get("search-highlight")).map(({ geometry }) => geometry)).toEqual([
+      { coordinates: line, type: "LineString" },
+      { coordinates: [6.8, 45.8], type: "Point" },
+      { coordinates: [6.9, 45.85], type: "Point" },
+    ]);
   });
 
   test("is no longer orange", () => {

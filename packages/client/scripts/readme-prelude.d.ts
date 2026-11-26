@@ -15,7 +15,7 @@
 type ReadmeClient = import("@mountaya/client").Mountaya;
 type ReadmeOptions = ConstructorParameters<typeof import("@mountaya/client").Mountaya>[0];
 type ReadmeItineraries = ReadmeClient["studio"]["itineraries"];
-type ReadmeOrganizations = ReadmeClient["admin"]["organizations"];
+type ReadmeOrganizations = import("@mountaya/client/admin").MountayaAdmin["organizations"];
 type ReadmePublishable = import("@mountaya/client").PublishableCredential;
 
 /** The client the quickstart constructs, which every later snippet is written as holding. */
@@ -27,6 +27,9 @@ declare const Mountaya: typeof import("@mountaya/client").Mountaya;
 /** The two helpers, each imported in the fence that introduces it and used in the ones after. */
 declare const paginate: typeof import("@mountaya/client").paginate;
 declare const decodeRestSchema: typeof import("@mountaya/client").decodeRestSchema;
+
+/** The admin unit's door into a client, imported in the fence that introduces it. */
+declare const MountayaAdmin: typeof import("@mountaya/client/admin").MountayaAdmin;
 
 /** Path and body fields the reader supplies, typed by the operations that take them. */
 declare const itinerary_id: Parameters<ReadmeItineraries["getItinerary"]>[0]["itinerary_id"];
@@ -66,6 +69,13 @@ declare const storedItineraries: readonly unknown[];
 
 /** The signing secret of the reader's webhook endpoint, in the snippet that receives a delivery. */
 declare const webhookSecret: string;
+
+/**
+ * A delivery the reader recorded, its body and its `Mountaya-Signature` header, in the snippet
+ * that verifies it at a stated instant.
+ */
+declare const recordedBody: string;
+declare const recordedSignature: string;
 
 /** The reader's own fetch, typed by the option that accepts it. */
 declare const myInstrumentedFetch: NonNullable<ReadmeOptions["fetch"]>;

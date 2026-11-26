@@ -22,26 +22,15 @@ import { describe, expect, it } from "vitest";
 const SRC = import.meta.dirname;
 
 /**
- * The names the ROOT publishes that the browser entry deliberately withholds: what takes one of
- * the two secrets a page must never hold.
+ * The names the ROOT publishes that the browser entry deliberately withholds: the secret key a
+ * page must never hold, seen from three angles.
  *
- * The first three are the secret key, seen from three angles. `SecretCredential` is the shape a
- * secret key is passed as; `Credential` is the union that contains it, so exporting the union
- * would hand back what the narrowing just removed; and `ClientOptions` carries `credential:
- * Credential`, which is why the browser entry declares `BrowserClientOptions` instead.
- *
- * The other two are a webhook endpoint's signing secret: `constructWebhookEvent` takes one, so it
- * runs where a delivery arrives, on a server, and its options go with it. The event's type and the
- * error a refused delivery throws hold no secret, and both entries publish them, as they publish
- * every class of the family. Anything else absent here is an omission rather than a decision.
+ * `SecretCredential` is the shape a secret key is passed as; `Credential` is the union that
+ * contains it, so exporting the union would hand back what the narrowing just removed; and
+ * `ClientOptions` carries `credential: Credential`, which is why the browser entry declares
+ * `BrowserClientOptions` instead. Anything else absent here is an omission rather than a decision.
  */
-const WITHHELD_FROM_BROWSER = [
-  "ClientOptions",
-  "ConstructWebhookEventOptions",
-  "Credential",
-  "SecretCredential",
-  "constructWebhookEvent",
-];
+const WITHHELD_FROM_BROWSER = ["ClientOptions", "Credential", "SecretCredential"];
 
 /**
  * The names the BROWSER entry adds, which is exactly the narrowed options type.
@@ -60,6 +49,14 @@ const BROWSER_ONLY = ["BrowserClientOptions"];
  * would be the bug, and the assertion inverts: the root and the browser entry must be free of it.
  */
 const OPT_IN_ENTRY = "./events";
+
+/**
+ * `./admin` is the admin unit, opt-in for the same reason and one more: the contract ships the
+ * client as two units, and an application that draws a map, edits an itinerary or reads the Data
+ * API links the core alone. A name it publishes that a core entry mirrors is the admin surface in
+ * every such application again, so the assertion inverts here too.
+ */
+const ADMIN_ENTRY = "./admin";
 
 /** parse reads a module into a SourceFile: syntax only, which is all an export list needs. */
 const parse = (path: string): ts.SourceFile =>
@@ -156,15 +153,17 @@ const namespaceExports = (path: string): string[] =>
 const root = exportedNames(join(SRC, "index.ts"));
 const browser = exportedNames(join(SRC, "browser.ts"));
 const events = exportedNames(join(SRC, "events", "index.ts"));
+const adminUnit = exportedNames(join(SRC, "admin", "index.ts"));
 
 describe("@mountaya/client barrel parity", () => {
-  it("read three real barrels", () => {
+  it("read four real barrels", () => {
     // The positive control every assertion below rests on. A parser that returned nothing (a
     // renamed file, a syntax shape it does not walk) would make each of them pass over an
     // empty set, which is how a parity gate goes quiet at full strength.
     expect(Object.keys(root).length).toBeGreaterThan(30);
     expect(Object.keys(browser).length).toBeGreaterThan(30);
     expect(Object.keys(events).length).toBeGreaterThan(5);
+    expect(Object.keys(adminUnit).length).toBeGreaterThan(5);
   });
 
   it("withholds exactly the credential names from the browser entry", () => {
@@ -210,17 +209,37 @@ describe("@mountaya/client barrel parity", () => {
     expect(leaked, `${OPT_IN_ENTRY} is opt-in; mirroring it makes it mandatory`).toEqual([]);
   });
 
+  it("keeps the admin unit out of both mirrored entries", () => {
+    // Webhook receiving among it: the verification, its options, the event's type and the error a
+    // refused delivery throws are the admin unit's, and neither core entry publishes one of them.
+    const leaked = Object.keys(adminUnit).filter((name) => name in root || name in browser);
+
+    expect(leaked, `${ADMIN_ENTRY} is the admin unit; mirroring it puts it in the core`).toEqual(
+      [],
+    );
+    // The control: the names the unit is for are there to be found.
+    expect(Object.keys(adminUnit)).toEqual(
+      expect.arrayContaining([
+        "constructWebhookEvent",
+        "MountayaAdmin",
+        "MountayaWebhookSignatureError",
+      ]),
+    );
+  });
+
   it("keeps Biome's star-export exemption pointed at exactly the files that use one", () => {
-    // `performance/noReExportAll` is on for the repository, and off for these two files alone.
+    // `performance/noReExportAll` is on for the repository, and off for the entry points that
+    // publish a unit's generated surface, the core's two and the admin unit's, alone.
     //
     // The rule reads `export * as ns from` as a barrel star export. It is not one here: those
     // namespaces (`data`, `rest`, `tiles`, `DataSelection`) ARE this package's published surface,
     // the shape `namespaces.test.ts` asserts and the thing a caller reaches for as
-    // `mountaya.data.directions`. What they cost a consumer is MEASURED, by
+    // `mountaya.data.directions`, and each unit's types are re-exported whole from the list the
+    // contract prints for it. What they cost a consumer is MEASURED, by
     // `scripts/bundle-size.test.mjs`, rather than guessed at by a lint rule.
     //
     // `biome.json` is strict JSON and cannot carry that reasoning, which is why it is here, and
-    // here it is more than a comment: a third file growing a star export fails this, so the
+    // here it is more than a comment: another file growing a star export fails this, so the
     // exemption cannot quietly become the rule.
     const config = JSON.parse(readFileSync(join(SRC, "..", "..", "..", "biome.json"), "utf8")) as {
       overrides: { includes: string[]; linter?: { rules?: { performance?: unknown } } }[];
@@ -230,7 +249,7 @@ describe("@mountaya/client barrel parity", () => {
       .flatMap((override) => override.includes)
       .sort();
 
-    const starExports = ["index.ts", "browser.ts"]
+    const starExports = ["index.ts", "browser.ts", "admin/index.ts"]
       .filter((barrel) => /^export (type )?\* /m.test(readFileSync(join(SRC, barrel), "utf8")))
       .map((barrel) => `packages/client/src/${barrel}`)
       .sort();
@@ -249,7 +268,7 @@ describe("@mountaya/client barrel parity", () => {
       .filter((subpath) => subpath !== "./package.json")
       .sort();
 
-    expect(entries).toEqual([".", "./browser", OPT_IN_ENTRY]);
+    expect(entries).toEqual([".", ADMIN_ENTRY, "./browser", OPT_IN_ENTRY]);
   });
 });
 

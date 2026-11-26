@@ -22,8 +22,8 @@ const PaceInput = memo(SpeedInput);
  * PACE_INPUT_MAX_WIDTH bounds the rate field so it stays a control in a control row.
  *
  * A NumberInput fills whatever it is given, and the header's right-hand group is sized by
- * what it holds, so unbounded, the field would push the segment chooser and the actions
- * menu toward the figures it is supposed to sit beside. Wide enough for the longest thing
+ * what it holds, so unbounded, the field would push the segment chooser toward the figures it
+ * is supposed to sit beside. Wide enough for the longest thing
  * it shows, which is the placeholder's clock form with its unit ("13:20 min/km").
  */
 const PACE_INPUT_MAX_WIDTH = "11rem";

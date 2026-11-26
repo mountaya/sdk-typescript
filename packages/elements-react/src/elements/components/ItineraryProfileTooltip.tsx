@@ -1,5 +1,6 @@
 import {
   type CumulativeElevation,
+  DEFAULT_READOUT_STATS,
   type ElevationDomain,
   type ElevationPoint,
   type ElevationSeries,
@@ -8,9 +9,9 @@ import {
   formatSlope,
   type ProfileClass,
   type ProfileRange,
+  profileReadout,
   profileX,
   profileY,
-  rangeTotals,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 
@@ -36,12 +37,8 @@ export type ProfileTooltipStatKey = "distance" | "elevation" | "ascent" | "desce
  * DEFAULT_PROFILE_TOOLTIP_STATS is what the hover card states when a caller does not choose: where
  * the cursor is, then what it took to get there.
  */
-export const DEFAULT_PROFILE_TOOLTIP_STATS: readonly ProfileTooltipStatKey[] = [
-  "distance",
-  "elevation",
-  "ascent",
-  "descent",
-];
+export const DEFAULT_PROFILE_TOOLTIP_STATS: readonly ProfileTooltipStatKey[] =
+  DEFAULT_READOUT_STATS;
 
 /**
  * What a caller configures on the hover card, as the element's `tooltip` prop: the figures it
@@ -129,25 +126,17 @@ export const ItineraryProfileTooltip = ({
   const rootStyle = useMountayaTokenStyle(style);
 
   // Cumulative to the cursor, read off the one continuous scan, so this figure and the last row of
-  // a table beside it are the same number rather than two estimates.
-  const reached = rangeTotals(series, cumulative, { from: 0, to: point.distance });
-
-  const value = (key: ProfileTooltipStatKey): string => {
-    switch (key) {
-      case "distance":
-        return formatDistance(point.distance, units);
-      case "elevation":
-        return formatElevation(point.elevation, units);
-      case "ascent":
-        return formatElevation(reached.ascent, units);
-      case "descent":
-        return formatElevation(reached.descent, units);
-      default:
-        return "";
-    }
-  };
-
-  const cells = stats.map((key) => ({ key, text: value(key) })).filter((cell) => cell.text !== "");
+  // a table beside it are the same number rather than two estimates. A figure with no value, and
+  // one the formatters cannot write, takes no cell.
+  const cells = profileReadout(series, cumulative, point, { stats })
+    .cells.map((cell) => ({
+      key: cell.key,
+      text:
+        cell.key === "distance"
+          ? formatDistance(cell.value, units)
+          : formatElevation(cell.value, units),
+    }))
+    .filter((cell) => cell.text !== "");
 
   // The caller's declarations land LAST, so an override wins where the two collide. The two custom
   // properties are the card's position, so a caller replacing them is a caller taking positioning

@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { ENRICHMENT_CATEGORY_SLUG, isEnrichmentCategory } from "./enrichment.js";
+import { ENRICHMENT_CATEGORY_SLUG, isEnrichmentCategory, POIS_OVERLAY_SLUG } from "./enrichment.js";
+
+test("the points-of-interest overlay is the one the catalogue slugs `pois`", () => {
+  expect(POIS_OVERLAY_SLUG).toBe("pois");
+});
 
 test("the enrichment category is the one the catalogue keys as `enrichment`", () => {
   // The slug is the wire's own key for the category whose overlays stack, so the constant is

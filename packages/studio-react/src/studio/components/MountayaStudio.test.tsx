@@ -5,12 +5,13 @@ import { join } from "node:path";
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Mountaya, SessionTokenEngine } from "@mountaya/client/browser";
 import type { Camera, Layers, MountayaMap } from "@mountaya/elements";
-import type { MapClient } from "@mountaya/elements/editor";
+import { cameraPlanGenerators, type RouteGeometry } from "@mountaya/elements/camera";
+import type { MapClient, TileRequestTransform } from "@mountaya/elements/editor";
 import { createIconProvider } from "@mountaya/elements/icons";
 import { createMapClientStub } from "@mountaya/elements/testing";
 import {
@@ -20,6 +21,7 @@ import {
   type StudioUrlSeam,
   type StudioViewer,
   type ToolDispatchEvent,
+  type UiStoreApi,
 } from "@mountaya/studio";
 
 import { moduleAt } from "../../../test/moduleReader.js";
@@ -156,6 +158,30 @@ vi.mock("../../collections/components/ShareCollectionModal.js", () => ({
   ShareCollectionModal: () => <div data-testid="collection-share" />,
 }));
 
+/**
+ * The studio's own elevation profile, standing in as a mark. What the profile draws is its own
+ * suite; what the studio decides is that a host stating no panel gets this one in its dock.
+ */
+vi.mock("../../itinerary/components/ItineraryProfilePanel.js", () => ({
+  ItineraryProfilePanel: () => <div data-testid="studio-profile" />,
+}));
+
+/**
+ * The export-as-video wizard, standing in as a mark that records each render's props. What the
+ * wizard draws is its own suite; what the studio decides is WHEN it mounts one and what it hands
+ * it. The mark also says which itinerary the mounted instance was first rendered for, so a
+ * wizard carried over to another export reads apart from one mounted for it.
+ */
+const wizardSeam = vi.hoisted(() => ({ renders: [] as Array<Record<string, unknown>> }));
+vi.mock("../../video/components/VideoExportWizard.js", () => ({
+  VideoExportWizard: (props: { readonly itineraryId: string }) => {
+    wizardSeam.renders.push(props);
+    const [mountedFor] = useState(props.itineraryId);
+
+    return <div data-mounted-for={mountedFor} data-testid="video-wizard" />;
+  },
+}));
+
 const {
   MountayaElementsProvider,
   useMountayaControlIcons,
@@ -179,6 +205,7 @@ afterEach(() => {
   mapSeam.map = null;
   cacheSeam.current = cacheSeam.emptyCache();
   panelSeam.layersFault = null;
+  wizardSeam.renders.length = 0;
 });
 
 /** The style URL a resolved base terrain carries, and the only thing about it worth asserting. */
@@ -373,6 +400,35 @@ const hostedStudio = (
   </QueryClientProvider>
 );
 
+test("a studio given no elevation panel docks its own profile under the itinerary in view", async () => {
+  // The map studio always shows the profile. A host that never heard of `elevationPanel` gets
+  // the same studio, not one with an empty dock.
+  const store = createUiStore();
+  render(hostedStudio({ data: { store } }));
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+  expect(screen.queryByTestId("studio-profile")).toBeNull();
+
+  act(() => store.getState().setActiveItinerary(makeItineraryFixture()));
+
+  await waitFor(() => expect(screen.getByTestId("studio-profile")).toBeTruthy());
+});
+
+test("a host's elevation panel takes the studio's place, and one that draws nothing leaves the dock empty", async () => {
+  const store = createUiStore();
+  const { rerender } = render(
+    hostedStudio({ data: { store } }, { elevationPanel: () => <div data-testid="host-profile" /> }),
+  );
+  act(() => store.getState().setActiveItinerary(makeItineraryFixture()));
+  await waitFor(() => expect(screen.getByTestId("host-profile")).toBeTruthy());
+  expect(screen.queryByTestId("studio-profile")).toBeNull();
+
+  rerender(hostedStudio({ data: { store } }, { elevationPanel: () => null }));
+  await act(async () => {});
+
+  expect(screen.queryByTestId("host-profile")).toBeNull();
+  expect(screen.queryByTestId("studio-profile")).toBeNull();
+});
+
 test("a map client of its own carrying a publishable key alone is refused before a tile is drawn", () => {
   // Its tiles would ride the key alone and be counted as the organization's own clients' are,
   // while everything else the studio asks rides the studio's own session.
@@ -546,6 +602,25 @@ test("a new tool context frames the open itinerary no second time", async () => 
   expect(fits).toHaveLength(1);
 });
 
+test("an itinerary handed to a new map lands at once, and one switched to later flies", async () => {
+  // A map that has just mounted is still being given its zoom window, and a window applied under
+  // a flight ends the flight wherever it was: the first framing is the one that must not fly.
+  const store = createUiStore();
+  const fitBounds = vi.fn();
+  mapSeam.client = createMapClientStub({ fitBounds });
+
+  render(hostedStudio({ data: { store } }));
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+
+  act(() => store.getState().setActiveItinerary(makeItineraryFixture()));
+  await waitFor(() => expect(fitBounds).toHaveBeenCalledTimes(1));
+  expect(fitBounds.mock.calls[0]?.[3]).toBe(false);
+
+  act(() => store.getState().setActiveItinerary({ ...makeItineraryFixture(), id: "itinerary-2" }));
+  await waitFor(() => expect(fitBounds).toHaveBeenCalledTimes(2));
+  expect(fitBounds.mock.calls[1]?.[3]).toBeUndefined();
+});
+
 test("the studio states the element it marks as its root to the surfaces beneath it", async () => {
   // Another studio's root, ahead of this one in the document.
   const other = document.createElement("div");
@@ -700,4 +775,119 @@ test("the collection dialogs load behind the flags that open them", () => {
       .filter((specifier) => dialogs.includes(specifier)),
   ).toEqual([]);
   expect(dialogs.filter((dialog) => !read.dynamicSpecifiers.includes(dialog))).toEqual([]);
+});
+
+/** A short two-point route, enough for the Smart generator to plan a flight over. */
+const flightRoute: RouteGeometry = {
+  line: [
+    [6.86, 45.83],
+    [6.9, 45.87],
+  ],
+};
+
+/** openVideoExport writes an open export of an itinerary, as `studio.video.open` leaves one. */
+const openVideoExport = (store: UiStoreApi, itineraryId: string): void =>
+  store.getState().setVideoExport({
+    itineraryId,
+    plan: cameraPlanGenerators.smart(flightRoute, { targetDurationMs: 20_000 }),
+    route: flightRoute,
+    segmentId: null,
+    status: { kind: "idle" },
+    step: "format",
+  });
+
+test("the video wizard mounts once an export opens, drawing through the studio map's client", async () => {
+  const store = createUiStore();
+  const mapClient = new Mountaya({ credential: { cookie: true } });
+  render(hostedStudio({ data: { store } }, { mapClient }));
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+
+  // Nothing is mounted, or fetched, while no export is open.
+  expect(screen.queryByTestId("video-wizard")).toBeNull();
+  expect(wizardSeam.renders).toEqual([]);
+
+  act(() => openVideoExport(store, "itin-video"));
+
+  expect(await screen.findByTestId("video-wizard")).toBeTruthy();
+  const handed = wizardSeam.renders.at(-1);
+  expect(handed?.itineraryId).toBe("itin-video");
+  // The preview reads under the credential the editor's map reads under.
+  expect(handed?.mapClient).toBe(mapClient);
+  // A host that states no video bindings leaves each to its absence: the wizard derives its
+  // preview's transform from that client, and its director reads the playbook alone.
+  expect(handed?.transformRequest).toBeUndefined();
+  expect(handed?.recoveryAddendum).toBeUndefined();
+  expect(handed?.invalidateAiConfig).toBeUndefined();
+});
+
+test("the host's video bindings reach the wizard the studio mounts", async () => {
+  const store = createUiStore();
+  const invalidateAiConfig = (_organizationId: string) => {};
+  const recoveryAddendum = () => "Ask an owner of the organization to publish it.";
+  const transformRequest: TileRequestTransform = (url) => ({ url });
+  render(
+    hostedStudio({
+      behavior: { invalidateAiConfig, video: { recoveryAddendum, transformRequest } },
+      data: { store },
+    }),
+  );
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+
+  act(() => openVideoExport(store, "itin-video"));
+  await screen.findByTestId("video-wizard");
+
+  const handed = wizardSeam.renders.at(-1);
+  expect(handed?.transformRequest).toBe(transformRequest);
+  expect(handed?.recoveryAddendum).toBe(recoveryAddendum);
+  // The director shares the co-pilot's answer to a stale AI configuration, stated once.
+  expect(handed?.invalidateAiConfig).toBe(invalidateAiConfig);
+});
+
+test("a flight's progress renders the wizard no second time, and closing the export unmounts it", async () => {
+  const store = createUiStore();
+  render(hostedStudio({ data: { store } }));
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+
+  act(() => openVideoExport(store, "itin-video"));
+  await screen.findByTestId("video-wizard");
+  const rendersAtOpen = wizardSeam.renders.length;
+
+  // A preview writes the export's status at every frame of its flight, each write a new slice.
+  // The mount reads the itinerary id alone, so none of them renders the wizard, its preview map
+  // among it, again.
+  act(() => {
+    for (let frame = 1; frame <= 30; frame += 1) {
+      store.getState().setVideoExportStatus({ fraction: frame / 30, kind: "previewing" });
+    }
+  });
+  expect(wizardSeam.renders.length).toBe(rendersAtOpen);
+
+  act(() => store.getState().setVideoExport(null));
+  await waitFor(() => expect(screen.queryByTestId("video-wizard")).toBeNull());
+  expect(wizardSeam.renders.length).toBe(rendersAtOpen);
+});
+
+test("an export of another itinerary mounts a wizard of its own", async () => {
+  const store = createUiStore();
+  render(hostedStudio({ data: { store } }));
+  await waitFor(() => expect(screen.getByTestId("canvas")).toBeTruthy());
+
+  act(() => openVideoExport(store, "itin-first"));
+  expect((await screen.findByTestId("video-wizard")).dataset.mountedFor).toBe("itin-first");
+
+  // Keyed on the id: the second export's wizard holds none of the first one's map or recording.
+  act(() => openVideoExport(store, "itin-second"));
+  await waitFor(() =>
+    expect(screen.getByTestId("video-wizard").dataset.mountedFor).toBe("itin-second"),
+  );
+});
+
+test("the video wizard loads behind the export that opens it", () => {
+  // The wizard brings a second map and the encoder: one static import puts both in the first
+  // request of every page that mounts the editor.
+  const read = moduleAt(join(import.meta.dirname, "MountayaStudio.tsx"));
+  const wizard = "../../video/components/VideoExportWizard.js";
+
+  expect(read.statements.map(({ specifier }) => specifier)).not.toContain(wizard);
+  expect(read.dynamicSpecifiers).toContain(wizard);
 });

@@ -10,6 +10,8 @@ import { defaultUnits, type UnitFormatOptions } from "@mountaya/elements/profile
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
 import type { OptionRowProps } from "../../primitives/components/OptionRow.js";
 import { LayersPanel } from "./LayersPanel.js";
+import type { LayersPanelCardProps } from "./LayersPanelCard.js";
+import type { LayersPanelSwitchProps } from "./LayersPanelSwitch.js";
 import { PoiPanel } from "./PoiPanel.js";
 import { PreferencesPanel } from "./PreferencesPanel.js";
 
@@ -19,7 +21,8 @@ import { PreferencesPanel } from "./PreferencesPanel.js";
  * `OptionRow` is memoized, and a memo holds only for props that compare equal: a row handed a
  * fresh `onSelect` or fresh children renders again whenever its panel does. The stand-in below
  * sits in `OptionRow`'s place with the same comparison and records each render by the row's
- * label, so a case states which rows a render of the panel reached.
+ * label, so a case states which rows a render of the panel reached. The layers panel's cards and
+ * switches are its rows, and each has a stand-in of the same kind.
  */
 const rendered = vi.hoisted(() => [] as string[]);
 
@@ -31,6 +34,30 @@ vi.mock("../../primitives/components/OptionRow.js", async (importOriginal) => {
       rendered.push(props.label);
 
       return createElement(actual.OptionRow, props);
+    }),
+  };
+});
+
+vi.mock("./LayersPanelCard.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./LayersPanelCard.js")>();
+
+  return {
+    LayersPanelCard: memo(function CountedLayersPanelCard(props: LayersPanelCardProps) {
+      rendered.push(props.label);
+
+      return createElement(actual.LayersPanelCard, props);
+    }),
+  };
+});
+
+vi.mock("./LayersPanelSwitch.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./LayersPanelSwitch.js")>();
+
+  return {
+    LayersPanelSwitch: memo(function CountedLayersPanelSwitch(props: LayersPanelSwitchProps) {
+      rendered.push(props.label);
+
+      return createElement(actual.LayersPanelSwitch, props);
     }),
   };
 });
@@ -229,6 +256,39 @@ describe("LayersPanel renders a row again only when that row changed", () => {
     rerender(withMap(map, <LayersPanel isLocked={(slug) => slug === "slopes"} />));
 
     expect(rendered).toEqual(["Slope"]);
+  });
+
+  test("toggling an enrichment reaches its switch and no card", async () => {
+    await mount(withMap(layersMap(), <LayersPanel />));
+    rendered.length = 0;
+
+    fireEvent.click(screen.getByRole("switch", { name: "Hillshade" }));
+
+    expect(rendered).toEqual(["Hillshade"]);
+  });
+
+  test("a picture function a host writes inline reaches no card whose picture stayed the same", async () => {
+    // The function is a new one at every render of its host, as one written in the JSX is. The
+    // panel reads it and renders again; each card is handed its picture as a string, which
+    // compares equal, so none of them does.
+    const map = layersMap();
+    const panel = (className: string) => (
+      <MountayaElementsProvider map={map}>
+        <LayersPanel
+          className={className}
+          thumbnail={(kind, slug) => `/layers/${kind}/${slug}.webp`}
+        />
+      </MountayaElementsProvider>
+    );
+    const { rerender } = await mount(panel("first"));
+    expect(rendered.length).toBeGreaterThan(0);
+    rendered.length = 0;
+
+    rerender(panel("again"));
+
+    // The class landed, so the panel did render.
+    expect(document.querySelector(".mtya-panel.again")).not.toBeNull();
+    expect(rendered).toEqual([]);
   });
 });
 

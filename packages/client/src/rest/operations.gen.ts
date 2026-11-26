@@ -1,10 +1,10 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // One method per operation on the public 'api' surface, generated from
-// the mountayaapp/schemas contract (openapi/api.yaml).
+// the mountaya/schemas contract (openapi/api.yaml).
 //
 // Method names are the spec's operationIds verbatim.
-// Edit the spec in mountayaapp/schemas, not this file.
+// Edit the spec in mountaya/schemas, not this file.
 
 import type { BinaryBody, RequestOptions, MountayaTransport } from "../core/rules/transport.js";
 import type { operations } from "./schema.gen.js";
@@ -3660,13 +3660,6 @@ export const bind = (transport: MountayaTransport) => ({
        * @see {@link postOrganizationAiProviderConfig}
        */
       postOrganizationAiProviderConfig: (args: Parameters<typeof postOrganizationAiProviderConfig>[1], options?: RequestOptions) => postOrganizationAiProviderConfig(transport, args, options),
-      /**
-       * Resolve the organization a publishable key belongs to.
-       * POST /v1/organizations/lookup
-       * Takes no credential.
-       * @see {@link postOrganizationLookup}
-       */
-      postOrganizationLookup: (args: Parameters<typeof postOrganizationLookup>[1], options?: RequestOptions) => postOrganizationLookup(transport, args, options),
     },
     sessions: {
       /**
@@ -4278,6 +4271,15 @@ export const bind = (transport: MountayaTransport) => ({
        * @see {@link getLayers}
        */
       getLayers: (args?: Parameters<typeof getLayers>[1], options?: RequestOptions) => getLayers(transport, args, options),
+    },
+    organizations: {
+      /**
+       * Resolve the organization a publishable key belongs to.
+       * POST /v1/organizations/lookup
+       * Takes no credential.
+       * @see {@link postOrganizationLookup}
+       */
+      postOrganizationLookup: (args: Parameters<typeof postOrganizationLookup>[1], options?: RequestOptions) => postOrganizationLookup(transport, args, options),
     },
     zones: {
       /**

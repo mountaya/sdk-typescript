@@ -150,7 +150,7 @@ const byName = () => {
 };
 
 /**
- * The scripts this repository shares with `mountayaapp/platform`, keyed by this repository's name
+ * The scripts this repository shares with `mountaya/platform`, keyed by this repository's name
  * for each, from `scripts/`, and valued by the platform's copy, from its `frontend/scripts/`, and
  * the reason the pair is two files rather than one.
  *

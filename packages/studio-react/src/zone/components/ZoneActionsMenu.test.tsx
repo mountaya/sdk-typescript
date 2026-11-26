@@ -153,7 +153,7 @@ test("opens from the three-dots trigger and dispatches studio.zone.delete on the
   // destructive action.
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
 
-  const deleteItem = await screen.findByRole("menuitem", { name: "Delete zone" });
+  const deleteItem = await screen.findByRole("menuitem", { name: "Delete" });
   fireEvent.click(deleteItem);
 
   await waitFor(() =>
@@ -165,10 +165,10 @@ test("a draft zone offers no withdrawal", async () => {
   renderMenu();
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  await screen.findByRole("menuitem", { name: "Delete zone" });
+  await screen.findByRole("menuitem", { name: "Delete" });
 
   // A draft has nothing to withdraw, and an item that answered as much would be worse than none.
-  expect(screen.queryByRole("menuitem", { name: "Unpublish zone" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Unpublish" })).toBeNull();
 });
 
 test("a published zone offers its withdrawal directly above Delete, in a band of its own", async () => {
@@ -179,12 +179,8 @@ test("a published zone offers its withdrawal directly above Delete, in a band of
 
   // The two endings of a zone, the reversible one first, each below a divider: withdrawal is
   // not destructive, so it carries no red and sits apart from Delete.
-  expect(items.map((item) => item.textContent)).toEqual([
-    "Reshape by hand",
-    "Unpublish zone",
-    "Delete zone",
-  ]);
-  const unpublish = screen.getByRole("menuitem", { name: "Unpublish zone" });
+  expect(items.map((item) => item.textContent)).toEqual(["Reshape by hand", "Unpublish", "Delete"]);
+  const unpublish = screen.getByRole("menuitem", { name: "Unpublish" });
   expect(unpublish.previousElementSibling?.getAttribute("class")).toContain("divider");
   expect(unpublish.nextElementSibling?.getAttribute("class")).toContain("divider");
 });
@@ -193,7 +189,7 @@ test("withdrawing dispatches studio.zone.unpublish through the bus", async () =>
   renderMenu(false, undefined, true);
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpublish zone" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpublish" }));
 
   // The prompt is the bus's: the verb declares its confirmation, so the menu builds no dialog.
   await waitFor(() =>
@@ -208,7 +204,7 @@ test("a delete refused with collab-locked shows its sentence on the map alert", 
   renderMenu();
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete zone" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
   await waitFor(() =>
     expect(store.getState().mapAlert).toEqual({
@@ -224,7 +220,7 @@ test("a delete the reader does not confirm says nothing", async () => {
   renderMenu();
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete zone" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
   await waitFor(() =>
     expect(dispatched()).toContainEqual(["studio.zone.delete", { zoneId: "zone-1" }]),
@@ -241,7 +237,7 @@ test("Reshape by hand asks first, and its confirmation arms the edit in the zone
   fireEvent.click(await screen.findByRole("menuitem", { name: "Reshape by hand" }));
 
   // Nothing is armed while the warning is read.
-  await screen.findByText(/replaces that query with the shape you draw/);
+  await screen.findByText(/The shape you draw replaces that query/);
   expect(dispatched().map(([name]) => name)).not.toContain("studio.zone.editBegin");
 
   fireEvent.click(screen.getByRole("button", { name: "Reshape by hand" }));
@@ -259,12 +255,12 @@ test("a cancelled Reshape by hand arms nothing", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Reshape by hand" }));
-  await screen.findByText(/replaces that query with the shape you draw/);
+  await screen.findByText(/The shape you draw replaces that query/);
 
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
   await waitFor(() =>
-    expect(screen.queryByText(/replaces that query with the shape you draw/)).toBeNull(),
+    expect(screen.queryByText(/The shape you draw replaces that query/)).toBeNull(),
   );
   expect(dispatched().map(([name]) => name)).not.toContain("studio.zone.editBegin");
 });
@@ -275,7 +271,7 @@ test("a reshape refused while a collaborator holds the zone shows its sentence",
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Reshape by hand" }));
-  await screen.findByText(/replaces that query with the shape you draw/);
+  await screen.findByText(/The shape you draw replaces that query/);
   fireEvent.click(screen.getByRole("button", { name: "Reshape by hand" }));
 
   await waitFor(() =>
@@ -300,7 +296,7 @@ test("a reshape refused by an edit already armed states the editor's rule, as a 
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Reshape by hand" }));
-  await screen.findByText(/replaces that query with the shape you draw/);
+  await screen.findByText(/The shape you draw replaces that query/);
   fireEvent.click(screen.getByRole("button", { name: "Reshape by hand" }));
 
   await waitFor(() =>
@@ -318,7 +314,7 @@ test("a hand-drawn zone offers only the destructive verb", async () => {
 
   // Delete confirms the dropdown opened; a zone with no reachability query has nothing
   // to reshape away from, so it is the only item.
-  await screen.findByRole("menuitem", { name: "Delete zone" });
+  await screen.findByRole("menuitem", { name: "Delete" });
   expect(screen.queryByRole("menuitem", { name: "Reshape by hand" })).toBeNull();
 });
 
@@ -326,7 +322,7 @@ test("no menu re-runs the stored query: the panel's own fields are the live one"
   renderMenu(true);
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  await screen.findByRole("menuitem", { name: "Delete zone" });
+  await screen.findByRole("menuitem", { name: "Delete" });
 
   // Editing a reachability field and saving already regenerates the polygon, which
   // leaves a Recompute item recomputing parameters the user just approved. The verb
@@ -339,7 +335,7 @@ test("the destructive Delete is set off below a divider, like every other menu",
   renderMenu(true);
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  await screen.findByRole("menuitem", { name: "Delete zone" });
+  await screen.findByRole("menuitem", { name: "Delete" });
 
   // The zone menu is short, which is exactly why the separator matters: two items with
   // nothing between them read as a pair, and one of them deletes the zone.
@@ -351,7 +347,7 @@ test("a hand-drawn zone renders no divider, having nothing to separate", async (
   renderMenu(false);
 
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
-  await screen.findByRole("menuitem", { name: "Delete zone" });
+  await screen.findByRole("menuitem", { name: "Delete" });
 
   // With Reshape absent, Delete is the only item: a divider above it would be a
   // line under nothing.
@@ -407,7 +403,7 @@ test.each([
     expect(dispatched().map(([name]) => name)).not.toContain("studio.zone.editBegin");
 
     // Delete stays open: what a lapsed scope keeps can always be taken down.
-    const deleteItem = screen.getByRole("menuitem", { name: "Delete zone" });
+    const deleteItem = screen.getByRole("menuitem", { name: "Delete" });
     expect(deleteItem.hasAttribute("disabled")).toBe(false);
   },
 );
@@ -487,7 +483,7 @@ test("a member who holds a write role is offered Reshape by hand on a computed z
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   const items = await screen.findAllByRole("menuitem");
 
-  expect(items.map((item) => item.textContent)).toEqual(["Reshape by hand", "Delete zone"]);
+  expect(items.map((item) => item.textContent)).toEqual(["Reshape by hand", "Delete"]);
 });
 
 test("a member who holds a write role in the zone's organization is offered both, whoever created it", async () => {
@@ -504,7 +500,7 @@ test("a member who holds a write role in the zone's organization is offered both
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   const items = await screen.findAllByRole("menuitem");
 
-  expect(items.map((item) => item.textContent)).toEqual(["Unpublish zone", "Delete zone"]);
+  expect(items.map((item) => item.textContent)).toEqual(["Unpublish", "Delete"]);
 });
 
 test("an organization whose agreement lapsed still withdraws and deletes", async () => {
@@ -514,7 +510,7 @@ test("an organization whose agreement lapsed still withdraws and deletes", async
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   const items = await screen.findAllByRole("menuitem");
 
-  expect(items.map((item) => item.textContent)).toEqual(["Unpublish zone", "Delete zone"]);
+  expect(items.map((item) => item.textContent)).toEqual(["Unpublish", "Delete"]);
 });
 
 test("a personal zone offers its verbs to its author alone", () => {
@@ -535,9 +531,5 @@ test("a personal computed zone offers its author every verb", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Zone actions" }));
   const items = await screen.findAllByRole("menuitem");
 
-  expect(items.map((item) => item.textContent)).toEqual([
-    "Reshape by hand",
-    "Unpublish zone",
-    "Delete zone",
-  ]);
+  expect(items.map((item) => item.textContent)).toEqual(["Reshape by hand", "Unpublish", "Delete"]);
 });

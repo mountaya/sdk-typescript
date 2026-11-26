@@ -95,6 +95,18 @@ const LazyExportModal = lazy(() =>
 );
 
 /**
+ * LazyDirectionsModal is the dialog the directions map control opens, code-split behind the flag
+ * that opens it: an embed whose visitor never prints the directions never requests the dialog,
+ * and the PDF renderer behind it loads only when the sheet is generated. Named apart from the
+ * component it loads, as every lazy mount here is.
+ */
+const LazyDirectionsModal = lazy(() =>
+  import("../../directions/components/DirectionsModal.js").then((module) => ({
+    default: module.DirectionsModal,
+  })),
+);
+
+/**
  * LazyContextMenuPopup is the right-click readout, code-split behind the flag that opens it: an
  * embed whose visitor never right-clicks the map never requests the popup. Named apart from the
  * component it loads, as every lazy mount here is.
@@ -243,14 +255,6 @@ export interface MountayaStudioViewerProps {
    * the derivation and when a surface has to state its own.
    */
   readonly transformRequest?: TileRequestTransform | undefined;
-  /**
-   * A mark drawn over the map, for a surface that carries attribution.
-   *
-   * A NODE rather than a flag, because whose mark it is and what it says are the host's, and
-   * a package shipping a brand would be shipping the wrong one. It is not the tile credits:
-   * those are a licence obligation this surface's map draws itself, always.
-   */
-  readonly watermark?: ReactNode;
   /**
    * The cold-load cover, told whether it should still be showing.
    *
@@ -468,7 +472,6 @@ const ViewerSurface = ({
   style,
   tilesRequiredOverlay,
   transformRequest,
-  watermark,
   zoomRange,
 }: ViewerRootProps): ReactElement => {
   const words = useStudioScopedStrings(SECTIONS);
@@ -565,9 +568,6 @@ const ViewerSurface = ({
         transformRequest={transformRequest}
         withUrlHash
       />
-      {/* Whatever mark the host draws over the map. NOT the tile credits: those are a
-        licence obligation the map draws itself, on every surface that shows tiles. */}
-      {watermark}
       <StudioControls
         config={resolvedStudioConfig}
         embedded
@@ -720,6 +720,8 @@ interface ViewerDialogsProps {
  * narrow selector per dialog keeps a dialog opening from re-rendering the surface around it.
  *
  * - The export dialog opens from the download map control, which sets the export target.
+ * - The directions dialog opens from the directions map control, which sets the directions
+ *   target, and prints the published itinerary's turn-by-turn sheet.
  * - The waypoint dialog renders its read-only half: the capability set withholds `editor`, so a
  *   visitor who clicks a marker reads the place's services, hours and links as a card.
  * - The right-click popup is anchored at the click inside the root and shows read-only readouts:
@@ -734,12 +736,18 @@ const ViewerDialogs = ({
   const waypointDetailsOpen = useUiStore((state) => state.waypointDetailsDialog !== null);
   const roadAccessOpen = useUiStore((state) => state.roadAccessDialog !== null);
   const contextMenuOpen = useUiStore((state) => state.contextMenu !== null);
+  const directionsOpen = useUiStore((state) => state.directionsTarget !== null);
 
   return (
     <>
       {exportOpen ? (
         <Suspense fallback={null}>
           <LazyExportModal />
+        </Suspense>
+      ) : null}
+      {directionsOpen ? (
+        <Suspense fallback={null}>
+          <LazyDirectionsModal />
         </Suspense>
       ) : null}
       {waypointDetailsOpen ? (

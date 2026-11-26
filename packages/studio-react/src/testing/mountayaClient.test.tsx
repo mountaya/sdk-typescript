@@ -86,7 +86,9 @@ describe("WithMountayaClient", () => {
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ id: "col-1", name: "Alps" });
+    // A member the collection's type marks required and nullable, which the table leaves out,
+    // reads null as the answer is decoded, so the record is matched by the members it states.
+    expect(result.current.data).toMatchObject({ id: "col-1", name: "Alps" });
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -167,7 +169,7 @@ describe("WithMountayaClient", () => {
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ id: "col-1", name: "Alps" });
+    expect(result.current.data).toMatchObject({ id: "col-1", name: "Alps" });
   });
 
   it("keys an answer by a method in capitals and a path from the root, which the compiler holds", () => {
@@ -198,7 +200,7 @@ describe("WithMountayaClient", () => {
     expect(named.result.current.transport.actsAsMember).toBe(true);
   });
 
-  it("refuses a write locally under a session minted for no user", async () => {
+  it("refuses a write locally under a session minted without user_id", async () => {
     const nobody = renderHook(() => useMountaya(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <WithMountayaClient userId={null}>{children}</WithMountayaClient>

@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -20,7 +19,6 @@ import {
   licenceGapOf,
   refusalsOf,
   siblingsRefusal,
-  tagPushOf,
 } from "./release-preflight.mjs";
 
 /**
@@ -399,50 +397,6 @@ describe("the siblings the gate reads", () => {
   });
 });
 
-describe("the tags a publish creates", () => {
-  it("are pushed by one command naming each package of the fixed group as a whole ref", () => {
-    expect(
-      tagPushOf({
-        config: { fixed: [["@planted/b", "@planted/a"]] },
-        manifests: [
-          { name: "@planted/a", version: "1.2.3" },
-          { name: "@planted/b", version: "1.2.3" },
-          { name: "@planted/outside", version: "9.9.9" },
-        ],
-      }),
-    ).toBe("git push origin refs/tags/@planted/b@1.2.3 refs/tags/@planted/a@1.2.3");
-  });
-
-  it("leave out a name no package carries, and are none where the group names none", () => {
-    const manifests = [{ name: "@planted/a", version: "1.2.3" }];
-
-    expect(tagPushOf({ config: { fixed: [["@planted/a", "@planted/gone"]] }, manifests })).toBe(
-      "git push origin refs/tags/@planted/a@1.2.3",
-    );
-    expect(tagPushOf({ config: { fixed: [] }, manifests })).toBeNull();
-    expect(tagPushOf({ config: {}, manifests })).toBeNull();
-    expect(tagPushOf({ config: undefined, manifests })).toBeNull();
-  });
-
-  it("name every package of this repository, at the train's one version", () => {
-    // The control on the reader: the real group and the real manifests, so a config the reader
-    // misread would print a push that leaves a release's tags behind.
-    const root = join(import.meta.dirname, "..");
-    const manifests = readdirSync(join(root, "packages"))
-      .map((name) => join(root, "packages", name, "package.json"))
-      .map((file) => JSON.parse(readFileSync(file, "utf8")));
-    const command = tagPushOf({
-      config: JSON.parse(readFileSync(join(root, ".changeset", "config.json"), "utf8")),
-      manifests,
-    });
-
-    for (const { name, version } of manifests) {
-      expect(command).toContain(` refs/tags/${name}@${version}`);
-    }
-    expect(command?.split(" ").length).toBe(3 + manifests.length);
-  });
-});
-
 describe("the renderer's install lines", () => {
   /** The first line of each refusal a set of install lines draws from a ready repository. */
   const headsOf = (installLines, overrides = {}) =>
@@ -728,12 +682,13 @@ describe("a run of the script", () => {
     };
   };
 
-  /** What a run that passes prints: the pass line, then the push of the planted group's tags. */
+  /**
+   * What a run that passes prints last: the pass line and nothing after it, since the tags the
+   * publish creates are pushed by `scripts/release-push.mjs`, which runs after the publish.
+   */
   const PASSED =
     "release-preflight: licence stated, tree clean, versions bumped, Node pinned, on main at " +
-    "origin's main, the siblings at their pins, maplibre-gl at the worker's version, the gate passed.\n" +
-    "\n`changeset publish` tags each package it publishes and pushes no tag. Once it has, push them:\n" +
-    "\n  git push origin refs/tags/@planted/a@1.2.3 refs/tags/@planted/b@1.2.3\n";
+    "origin's main, the siblings at their pins, maplibre-gl at the worker's version, the gate passed.\n";
 
   /** What a run prints before it starts the gate, every other check having passed. */
   const GATE_STARTED =
@@ -750,7 +705,7 @@ describe("a run of the script", () => {
       .filter((block) => !block.startsWith(" ") && !block.startsWith("release-preflight:"))
       .map((block) => block.split("\n")[0]);
 
-  it("exits 0 with the pass line and the tag push, nothing on stderr, in a repository that is ready", () => {
+  it("exits 0 with the pass line, nothing on stderr, in a repository that is ready", () => {
     const { gateRuns, run } = repository();
     const passed = run();
 
@@ -759,13 +714,6 @@ describe("a run of the script", () => {
     expect(passed.stdout.endsWith(PASSED)).toBe(true);
     expect(passed.status).toBe(0);
     expect(gateRuns()).toBe(1);
-  });
-
-  it("prints no tag push where the fixed group names no package", () => {
-    const passed = repository({ ".changeset/config.json": "{}\n" }).run();
-
-    expect(passed.status).toBe(0);
-    expect(passed.stdout.endsWith(`${PASSED.split("\n")[0]}\n`)).toBe(true);
   });
 
   it("exits 1 on an example README whose install line names maplibre-gl bare", () => {

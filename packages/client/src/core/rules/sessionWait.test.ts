@@ -332,7 +332,7 @@ describe("MountayaTransport over a session token source", () => {
     expect(headers.get("X-User-Id")).toBeNull();
   });
 
-  it("refuses a call acting as a member once the wait ends with a token naming no user", async () => {
+  it("refuses a call acting as a member once the wait ends with a token minted without user_id", async () => {
     // The user arrives with the token, so the refusal waits for the mint rather than guessing.
     const { calls, mint } = deferredMint();
     const engine = new SessionTokenEngine({ mint });
@@ -603,7 +603,7 @@ describe("MountayaTransport.credentialScopePending", () => {
     failed.dispose();
   });
 
-  it("tells a subscriber when it settles under a source that names no user, though the scope stays", () => {
+  it("tells a subscriber when it settles under a source that does not tell the client whom its token names, though the scope stays", () => {
     // A source of the caller's own may report a token and no user: the scope names the session's
     // presence before and after, and a cache holding its reads is still told it may read now.
     const { set, source } = settable({ error: undefined, isLoading: true, token: undefined });

@@ -38,5 +38,6 @@
     ]
   },
   "siblings": ["ai", "schemas"],
-  "setup": ["npm ci"]
+  "setup": ["npm ci"],
+  "mirror": { "tags": ["@mountaya/*"] }
 }

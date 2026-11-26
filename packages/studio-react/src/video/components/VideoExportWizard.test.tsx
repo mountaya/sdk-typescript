@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -152,15 +152,23 @@ vi.mock("../../headless/hooks/useStudioDispatch.js", async (importOriginal) => (
   useStudioDispatch: () => ({ dispatch, pending: false }),
 }));
 
-vi.mock("../../headless/providers/copilot.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../headless/providers/copilot.js")>()),
-  useCopilotAvailability: () => ({
+/**
+ * copilot is what the host answers about the co-pilot in the itinerary's organization, as a
+ * case states it: settled, writable and configured unless a case says otherwise.
+ */
+const copilot = vi.hoisted(() => ({
+  availability: {
     canConfigure: true,
     configured: true,
     loading: false,
     notConfigured: false,
     writable: true,
-  }),
+  },
+}));
+
+vi.mock("../../headless/providers/copilot.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../headless/providers/copilot.js")>()),
+  useCopilotAvailability: () => copilot.availability,
 }));
 
 vi.mock("@mountaya/client-react", async (importOriginal) => ({
@@ -212,6 +220,28 @@ vi.mock("@mountaya/studio/agent", async (importOriginal) => {
   }
 
   return { ...original, DirectorChatEngine: CountedDirectorChatEngine };
+});
+
+/**
+ * director is whether the director drives the camera, as a case states it. Null reads the
+ * session's own answer, which is that it does not until a run starts.
+ */
+const director = vi.hoisted(() => ({ directing: null as boolean | null }));
+
+vi.mock("../providers/DirectorChatProvider.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../providers/DirectorChatProvider.js")>();
+
+  return {
+    ...original,
+    useDirectorChatSurface: () => {
+      // Called either way, as a hook is. A wizard with no session has none to state over.
+      const own = original.useDirectorChatSurface();
+
+      return own === null || director.directing === null
+        ? own
+        : { ...own, directing: director.directing };
+    },
+  };
 });
 
 const { VideoExportWizard } = await import("./VideoExportWizard.js");
@@ -305,9 +335,20 @@ beforeEach(() => {
   mapMounts.state.count = 0;
   directorEngines.built = 0;
   directorEngines.recoveryAddenda = [];
+  director.directing = null;
   itineraryData.value = undefined;
   routeReady.stated = "ready";
+  copilot.availability = {
+    canConfigure: true,
+    configured: true,
+    loading: false,
+    notConfigured: false,
+    writable: true,
+  };
 });
+
+/** The row of a step in the wizard's list, by the name a reader finds it under. */
+const stepRow = (name: string): HTMLButtonElement => screen.getByRole("tab", { name });
 
 test("renders the wizard title and closing it dispatches studio.video.close", () => {
   renderWizard();
@@ -337,15 +378,262 @@ test("the profile step renders the overlay enable control", () => {
   expect(screen.getByLabelText("Show the data overlay")).toBeTruthy();
 });
 
-test("a rail click on a reached step dispatches studio.video.step.set", () => {
-  // On the review step the earlier steps are reachable; clicking the Format rail
-  // step dispatches a step change back to it. The exact name targets the header
-  // Stepper step, not the review summary's "Edit Format" affordance.
+test("the steps are one list down the rail, in the order the wizard walks them", () => {
+  renderWizard("camera");
+
+  // The layout of the account and organization pages: the steps listed down one side, as the
+  // tabs of one list named for what they are steps of.
+  const list = screen.getByRole("tablist", { name: "Video export steps" });
+
+  expect(list.getAttribute("aria-orientation")).toBe("vertical");
+  expect(
+    within(list)
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent),
+  ).toEqual(["Format", "Camera", "Overlay", "Review"]);
+  expect(list.closest(".mtya-wizard-rail")).not.toBeNull();
+  // The heading over them says what the rows are, where the list stands in a column.
+  expect(screen.getByText("Steps")).toBeTruthy();
+});
+
+test.each([
+  ["format", "Format"],
+  ["camera", "Camera"],
+  ["profile", "Overlay"],
+  ["review", "Review"],
+] as const)("on the %s step, its row is the selected one and the others are not", (step, name) => {
+  renderWizard(step);
+
+  expect(
+    screen
+      .getAllByRole("tab")
+      .filter((tab) => tab.getAttribute("aria-selected") === "true")
+      .map((tab) => tab.textContent),
+  ).toEqual([name]);
+});
+
+test("a row of the list opens a step behind the open one", () => {
+  // The exact role targets the list's row, not the review summary's "Edit Format" affordance.
   renderWizard("review");
 
-  fireEvent.click(screen.getByRole("button", { name: "Format" }));
+  fireEvent.click(stepRow("Format"));
 
   expect(dispatch).toHaveBeenCalledWith("studio.video.step.set", { step: "format" });
+});
+
+test("a row of the list opens a step ahead of the open one: every step is one press away", () => {
+  // Every step holds a working default, so nothing a later step needs waits on an earlier one:
+  // a reader who came to change the frame goes straight from Format to Review.
+  renderWizard("format");
+
+  for (const name of ["Camera", "Overlay", "Review"]) {
+    expect(stepRow(name).disabled).toBe(false);
+  }
+
+  fireEvent.click(stepRow("Review"));
+
+  expect(dispatch).toHaveBeenCalledWith("studio.video.step.set", { step: "review" });
+});
+
+test("the store's step is the open one: the shell holds no step of its own", () => {
+  const store = renderWizard("format");
+
+  // A press dispatches and changes nothing by itself: the spy bus writes no store.
+  fireEvent.click(stepRow("Camera"));
+  expect(stepRow("Format").getAttribute("aria-selected")).toBe("true");
+
+  // The step the verb writes is the one the list and the panel follow.
+  act(() => {
+    store.getState().setVideoExportStep("camera");
+  });
+
+  expect(stepRow("Camera").getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tabpanel", { name: "Camera" })).toBeTruthy();
+});
+
+test("Back walks to the step before, and is held on the first", () => {
+  const store = renderWizard("format");
+
+  expect(screen.getByRole("button", { name: "Back" })).toHaveProperty("disabled", true);
+
+  act(() => {
+    store.getState().setVideoExportStep("profile");
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+
+  expect(dispatch).toHaveBeenCalledWith("studio.video.step.set", { step: "camera" });
+});
+
+test.each([
+  ["en", "format"],
+  ["en", "camera"],
+  ["en", "profile"],
+  ["en", "review"],
+  ["fr", "format"],
+  ["fr", "camera"],
+  ["fr", "profile"],
+  ["fr", "review"],
+] as const)("in %s, the %s step opens on its name and one sentence", (language, step) => {
+  renderWizard(step, viewerWith(), language);
+
+  const words = studioCopy[language].video.steps[step];
+  // The open step's panel, named by the row that opens it.
+  const panel = screen.getByRole("tabpanel", { name: words.label });
+
+  expect(within(panel).getByRole("heading", { level: 3, name: words.label })).toBeTruthy();
+  expect(within(panel).getByText(words.description)).toBeTruthy();
+});
+
+test("the list and its heading are worded in the reader's language", () => {
+  renderWizard("format", viewerWith(), "fr");
+
+  const words = studioCopy.fr.video;
+  const list = screen.getByRole("tablist", { name: words.stepsLabel });
+
+  expect(
+    within(list)
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent),
+  ).toEqual([
+    words.steps.format.label,
+    words.steps.camera.label,
+    words.steps.profile.label,
+    words.steps.review.label,
+  ]);
+  expect(screen.getByText(words.stepsHeading)).toBeTruthy();
+  expect(screen.getByRole("region", { name: words.preview.label })).toBeTruthy();
+});
+
+test("every step stays mounted, and only the open one is shown", () => {
+  const { container } = (() => {
+    const uiStore = createUiStore();
+    uiStore.getState().setVideoExport(seededVideo("camera"));
+
+    return render(wizardTree(uiStore, viewerWith()));
+  })();
+
+  // Hidden rather than unmounted, so a step keeps its own state across a look at another.
+  const panels = [...container.ownerDocument.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+
+  expect(panels).toHaveLength(4);
+  expect(panels.filter((panel) => panel.style.display === "none")).toHaveLength(3);
+  expect(
+    screen.getAllByRole("tabpanel").map((panel) => panel.getAttribute("aria-labelledby")),
+  ).toEqual([stepRow("Camera").id]);
+});
+
+test("the preview is a landmark beside the steps, whichever step is open", () => {
+  const store = renderWizard("format");
+
+  const stage = screen.getByRole("region", { name: "Preview" });
+
+  expect(stage.classList.contains("mtya-wizard-stage")).toBe(true);
+  expect(within(stage).getByTestId("preview-map")).toBeTruthy();
+
+  act(() => {
+    store.getState().setVideoExportStep("review");
+  });
+
+  // The same element: the stage is no part of a step.
+  expect(screen.getByRole("region", { name: "Preview" })).toBe(stage);
+});
+
+test("no step is a page of its own: the preview stands beside every one", () => {
+  const store = renderWizard("format");
+  const layout = document.querySelector(".mtya-wizard-layout");
+
+  for (const step of ["format", "camera", "profile", "review"] as const) {
+    act(() => {
+      store.getState().setVideoExportStep(step);
+    });
+
+    expect(layout?.hasAttribute("data-page")).toBe(false);
+  }
+});
+
+test("while a recording runs the list holds every step but the open one, and the step is inert", () => {
+  const uiStore = createUiStore();
+  uiStore.getState().setVideoExport({
+    ...seededVideo("review"),
+    status: { fraction: 0.4, kind: "recording", phase: "recording" },
+  });
+  render(wizardTree(uiStore, viewerWith()));
+
+  // A move then would walk away from the capture's progress. The open row stays the list's
+  // one stop.
+  expect(stepRow("Review").disabled).toBe(false);
+  expect(stepRow("Review").getAttribute("aria-selected")).toBe("true");
+  for (const name of ["Format", "Camera", "Overlay"]) {
+    expect(stepRow(name).disabled).toBe(true);
+  }
+
+  fireEvent.click(stepRow("Format"));
+  expect(dispatch).not.toHaveBeenCalledWith("studio.video.step.set", expect.anything());
+
+  // A mid-capture edit would desync the file being encoded from the wizard, so the open
+  // step's own controls are blocked for the capture's duration.
+  const panel = screen.getByRole("tabpanel", { name: "Review" });
+  expect(panel.querySelector("[inert]")).not.toBeNull();
+});
+
+test("a recording that ends frees the list again", () => {
+  const uiStore = createUiStore();
+  uiStore.getState().setVideoExport({
+    ...seededVideo("review"),
+    status: { fraction: 0.4, kind: "recording", phase: "recording" },
+  });
+  render(wizardTree(uiStore, viewerWith()));
+  expect(stepRow("Format").disabled).toBe(true);
+
+  act(() => {
+    uiStore.getState().setVideoExportStatus({ kind: "idle" });
+  });
+
+  expect(stepRow("Format").disabled).toBe(false);
+  expect(screen.getByRole("tabpanel", { name: "Review" }).querySelector("[inert]")).toBeNull();
+});
+
+test("while the director drives the camera the list holds every step but the open one", () => {
+  // A move then would fight the director for the step it is working on.
+  itineraryData.value = loadedDetail({ organizationId: "org-1" });
+  director.directing = true;
+  renderWizard("camera", orgViewer());
+
+  expect(stepRow("Camera").disabled).toBe(false);
+  for (const name of ["Format", "Overlay", "Review"]) {
+    expect(stepRow(name).disabled).toBe(true);
+  }
+});
+
+test("a director at rest holds no step", () => {
+  itineraryData.value = loadedDetail({ organizationId: "org-1" });
+  director.directing = false;
+  renderWizard("camera", orgViewer());
+
+  for (const name of ["Format", "Camera", "Overlay", "Review"]) {
+    expect(stepRow(name).disabled).toBe(false);
+  }
+});
+
+test("the arrow keys move through the steps, on either axis", () => {
+  renderWizard("format");
+
+  // Up and down where the list is a column, left and right where it lies across a narrow
+  // studio: the row answers both.
+  // The spy bus writes no store, so the open step stays Format and each press is read from it.
+  const pressed = (key: string): unknown[][] => {
+    dispatch.mockClear();
+    stepRow("Format").focus();
+    fireEvent.keyDown(stepRow("Format"), { key });
+
+    return dispatch.mock.calls;
+  };
+
+  expect(pressed("ArrowRight")).toEqual([["studio.video.step.set", { step: "camera" }]]);
+  expect(pressed("ArrowDown")).toEqual([["studio.video.step.set", { step: "camera" }]]);
+  // From the first step the arrows that go back wrap to the last.
+  expect(pressed("ArrowLeft")).toEqual([["studio.video.step.set", { step: "review" }]]);
+  expect(pressed("ArrowUp")).toEqual([["studio.video.step.set", { step: "review" }]]);
 });
 
 test("picking a camera mode dispatches studio.video.mode.set", () => {
@@ -460,6 +748,52 @@ test("the director's slot holds its loader until the exported itinerary has load
   const slot = document.getElementById("video-director-slot");
   expect(slot?.querySelector(".mantine-Loader-root")).not.toBeNull();
   expect(slot?.textContent).not.toContain(studioStrings.en.copilot.personalResource.headline);
+});
+
+test("the assistant under the camera styles is headed by its name", () => {
+  // The hint under the styles sends the reader to "the assistant below", and what stands below
+  // is found by its heading, as the styles are by theirs.
+  itineraryData.value = loadedDetail({ organizationId: "org-1" });
+  renderWizard("camera", orgViewer());
+
+  const slot = document.getElementById("video-director-slot");
+  expect(within(slot as HTMLElement).getByText(studioStrings.en.director.heading)).toBeTruthy();
+  expect(
+    within(slot as HTMLElement).getByPlaceholderText(studioStrings.en.director.placeholder),
+  ).toBeTruthy();
+});
+
+test("an organization with no AI provider is told so in a notice, under the assistant's heading", () => {
+  // A notice, as every part of a wizard's section says a thing is withheld in. The co-pilot
+  // panel's centred card opens on a glyph in a tile, and under a list of choices that tile was
+  // the one thing in view: a control-sized mark with nothing beside it saying what it was.
+  itineraryData.value = loadedDetail({ organizationId: "org-1" });
+  copilot.availability = { ...copilot.availability, configured: false, notConfigured: true };
+  renderWizard("camera", orgViewer());
+
+  const slot = document.getElementById("video-director-slot") as HTMLElement;
+  expect(within(slot).getByText(studioStrings.en.director.heading)).toBeTruthy();
+  const notice = within(slot).getByRole("alert");
+  expect(within(notice).getByText(studioStrings.en.copilot.setup.headline)).toBeTruthy();
+  expect(within(notice).getByText(studioStrings.en.copilot.setup.body)).toBeTruthy();
+  // No host control in this harness: the notice asks for an administrator, as the card does.
+  expect(within(notice).getByText(studioStrings.en.copilot.setup.askAdmin)).toBeTruthy();
+  expect(slot.querySelector(".mantine-ThemeIcon-root")).toBeNull();
+  expect(slot.querySelector("h4")).toBeNull();
+  // And no composer: there is nothing to send a message to.
+  expect(within(slot).queryByPlaceholderText(studioStrings.en.director.placeholder)).toBeNull();
+});
+
+test("a reader who may not write in the organization is told so in a notice too", () => {
+  itineraryData.value = loadedDetail({ organizationId: "org-1" });
+  copilot.availability = { ...copilot.availability, writable: false };
+  renderWizard("camera", orgViewer());
+
+  const slot = document.getElementById("video-director-slot") as HTMLElement;
+  const notice = within(slot).getByRole("alert");
+  expect(within(notice).getByText(studioStrings.en.copilot.noAccess.headline)).toBeTruthy();
+  expect(within(notice).getByText(studioStrings.en.copilot.noAccess.body)).toBeTruthy();
+  expect(slot.querySelector(".mantine-ThemeIcon-root")).toBeNull();
 });
 
 test("typing a length in the NumberInput dispatches studio.video.duration.set", () => {

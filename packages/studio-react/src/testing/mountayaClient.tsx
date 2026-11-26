@@ -50,7 +50,7 @@ export interface WithMountayaClientProps {
   readonly children: ReactNode;
   /**
    * The user the suite's session token was minted for, whom every write beneath the wrapper acts
-   * as. `null` is a token minted for no user, under which the client refuses every write that
+   * as. `null` is a token minted without `user_id`, under which the client refuses every write that
    * acts as a member before it is sent. Omitted, the client is not told whom the token names, and
    * sends each write for the API to decide.
    */

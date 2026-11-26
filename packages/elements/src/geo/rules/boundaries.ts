@@ -66,7 +66,8 @@ export const boundingBoxToBoundary = (bounds: BoundingBox): Boundaries["bbox"] =
  * @param boundaries The boundaries to choose from, in the order the organization lists them.
  * @param center The `[lng, lat]` center, in degrees.
  * @returns The first boundary that contains the center, else the first boundary, else null. A
- * center that names no point (a `NaN` or an infinite coordinate) is contained by none.
+ * center that names no point (a `NaN` or an infinite coordinate) is contained by none, and a box
+ * that is not four numbers holds nothing.
  */
 export const selectBoundary = (
   boundaries: readonly Boundaries[],
@@ -78,6 +79,12 @@ export const selectBoundary = (
 
   const [lng, lat] = center;
   const containing = boundaries.find((boundary) => {
+    // Typed as four numbers, and still whatever the wire held: the first four of five would read
+    // as a box.
+    if (boundary.bbox.length !== 4) {
+      return false;
+    }
+
     const [minLng, minLat, maxLng, maxLat] = boundary.bbox;
     if (!(lat >= minLat && lat <= maxLat)) {
       return false;

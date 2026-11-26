@@ -4,10 +4,11 @@ import {
   formatSlope,
   type ItinerarySegmentRow,
   type ProfileRange,
-  profileX,
+  placeSpans,
+  type SectionChipCell,
+  sectionChipCells,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
-import { convertSlope } from "@mountaya/elements/units";
 
 import {
   type ScopedElementStrings,
@@ -58,7 +59,8 @@ export type ItineraryProfileSectionsStrings = ScopedElementStrings<(typeof SECTI
 
 /**
  * The props of `ItineraryProfile.Sections`, for a caller composing their own layout: the legs, the
- * figures each chip states, the window drawn and the units the figures are written in.
+ * figures each chip states, the window drawn, the units the figures are written in, and the
+ * handler a pressed chip reports its leg's id to.
  */
 export interface ItineraryProfileSectionsProps {
   readonly rows: readonly ItinerarySegmentRow[];
@@ -66,6 +68,19 @@ export interface ItineraryProfileSectionsProps {
   readonly range: ProfileRange;
   readonly totalDistance: number;
   readonly units: UnitFormatOptions;
+  /**
+   * Renders the chips inert: drawn, and pressed by nobody.
+   *
+   * @default false
+   */
+  readonly disabled?: boolean | undefined;
+  /**
+   * Called with a leg's id when its chip is pressed. Unset leaves the chips as text.
+   *
+   * The row's own id, which for a collapsed group is the group's synthetic id rather than any one
+   * member's: the chip stands for the run, so pressing it means the run.
+   */
+  readonly onSegmentClick?: ((id: string) => void) | undefined;
   readonly className?: string | undefined;
   /**
    * Overrides the words this element renders, for this element only.
@@ -99,6 +114,11 @@ export interface ItineraryProfileSectionsProps {
  * readable its contents drop out (figures first, then the name), so a chip either reads or is a
  * blank stretch under the curve. Every chip carries its full text as a `title`, so the ones that
  * gave up their words still answer a pointer.
+ *
+ * **A chip is pressed where its host listens.** Handed `onSegmentClick`, each chip is a button
+ * that reports its leg's id, the id a segment table's row reports for the same leg, and does
+ * nothing else: what a press means is the host's, and nothing is written to a map. With no
+ * handler, or `disabled`, a chip is text, as a table's leg name is.
  */
 export const ItineraryProfileSections = ({
   rows,
@@ -106,37 +126,36 @@ export const ItineraryProfileSections = ({
   range,
   totalDistance,
   units,
+  disabled = false,
+  onSegmentClick,
   className,
   strings,
   style,
 }: ItineraryProfileSectionsProps) => {
   const rootStyle = useMountayaTokenStyle(style);
   const { profile } = useMountayaScopedStrings(SECTIONS, strings);
+  // A disabled part presses nothing, a handler handed to it included.
+  const press = disabled ? undefined : onSegmentClick;
 
-  const chips = rows
-    .filter((row) => row.to > range.from && row.from < range.to)
-    .map((row) => {
-      const start = profileX(row.from, totalDistance, range);
-      const end = profileX(row.to, totalDistance, range);
-
-      return { end, row, start };
-    })
-    .filter((chip) => chip.end > chip.start);
+  // The legs the window holds, each cut at its ends: a leg the window does not reach, and one of
+  // no length, are left out, as a band is.
+  const chips = placeSpans(rows, totalDistance, range);
 
   if (chips.length === 0) {
     return null;
   }
 
-  const value = (row: ItinerarySegmentRow, key: ProfileSectionStatKey): string => {
-    switch (key) {
+  // Each figure written in the reader's units. A figure the formatters cannot write takes no
+  // cell either, as one with no value does.
+  const written = (cell: SectionChipCell): string => {
+    switch (cell.key) {
       case "distance":
-        return formatDistance(row.metrics.sectionDistance, units);
+        return formatDistance(cell.value, units);
       case "ascent":
-        return formatElevation(row.metrics.sectionAscent, units);
       case "descent":
-        return formatElevation(row.metrics.sectionDescent, units);
+        return formatElevation(cell.value, units);
       case "grade":
-        return formatSlope(gradeOf(row), units);
+        return formatSlope(cell.value, units);
       default:
         return "";
     }
@@ -150,21 +169,12 @@ export const ItineraryProfileSections = ({
       dir="ltr"
       style={rootStyle}
     >
-      {chips.map(({ row, start, end }) => {
-        const cells = stats
-          .map((key) => ({ key, text: value(row, key) }))
+      {chips.map(({ end, span: row, start }) => {
+        const cells = sectionChipCells(row.metrics, stats)
+          .map((cell) => ({ key: cell.key, text: written(cell) }))
           .filter((cell) => cell.text !== "");
-
-        return (
-          <li
-            className="mtya-profile-section"
-            key={row.key}
-            style={elementStyle({
-              "--mtya-size": String(end - start),
-              "--mtya-x": String(start),
-            })}
-            title={[row.name, ...cells.map((cell) => cell.text)].filter(Boolean).join(" · ")}
-          >
+        const said = (
+          <>
             <span className="mtya-profile-section-name" dir="auto">
               {row.name}
             </span>
@@ -184,27 +194,34 @@ export const ItineraryProfileSections = ({
                 ))}
               </span>
             )}
+          </>
+        );
+
+        return (
+          <li
+            className="mtya-profile-section"
+            key={row.key}
+            style={elementStyle({
+              "--mtya-size": String(end - start),
+              "--mtya-x": String(start),
+            })}
+            title={[row.name, ...cells.map((cell) => cell.text)].filter(Boolean).join(" · ")}
+          >
+            {press === undefined ? (
+              said
+            ) : (
+              // The row's own id, as a table's row reports it: a collapsed group's is the group's.
+              <button
+                className="mtya-profile-section-button"
+                onClick={() => press(row.id)}
+                type="button"
+              >
+                {said}
+              </button>
+            )}
           </li>
         );
       })}
     </ul>
   );
-};
-
-/**
- * gradeOf states a section's average slope, in degrees.
- *
- * The average over the leg rather than its steepest meter: a chip a few characters wide is read
- * as "how hard is this leg", and a maximum stated in that space reads as an average anyway. The
- * itinerary's true maximum is a stat-strip figure, where there is room to name it.
- */
-const gradeOf = (row: ItinerarySegmentRow): number | null => {
-  const run = row.metrics.sectionDistance;
-  const rise = row.metrics.sectionAscent;
-  const fall = row.metrics.sectionDescent;
-  if (run === null || run <= 0 || rise === null || fall === null) {
-    return null;
-  }
-
-  return convertSlope((rise - fall) / run, "ratio", "degrees");
 };

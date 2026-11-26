@@ -282,7 +282,8 @@ export const shouldRetry = (args: {
 const RETRY_AFTER_JITTER_MS = 1000;
 
 /**
- * jitteredDelay draws the next delay from the exponential schedule, in whole milliseconds.
+ * jitteredDelay draws the next delay from the exponential schedule, in milliseconds, kept as the
+ * draw computes it, a fraction of a millisecond included.
  *
  * The draw is uniform over `[0, exponential]`, which is **full jitter**, rather than the
  * exponential itself. Fixed exponential backoff synchronises every client that failed at the
@@ -300,11 +301,12 @@ export const jitteredDelay = (args: {
   const exponential =
     args.baseDelayMs === 0 ? 0 : Math.min(args.maxDelayMs, args.baseDelayMs * 2 ** args.attempt);
 
-  return Math.round((args.random ?? Math.random)() * exponential);
+  return (args.random ?? Math.random)() * exponential;
 };
 
 /**
- * backoffDelay returns how long to wait before the next attempt, in whole milliseconds.
+ * backoffDelay returns how long to wait before the next attempt, in milliseconds, the draw kept
+ * as computed: no wait is rounded to whole milliseconds.
  *
  * `Retry-After` wins outright when the response carries one: the server is the only party that
  * knows when the window actually resets, and a client that backs off for less is simply
@@ -323,10 +325,7 @@ export const backoffDelay = (args: {
   readonly random?: (() => number) | undefined;
 }): number => {
   if (args.retryAfterSeconds !== undefined) {
-    return (
-      args.retryAfterSeconds * 1000 +
-      Math.round((args.random ?? Math.random)() * RETRY_AFTER_JITTER_MS)
-    );
+    return args.retryAfterSeconds * 1000 + (args.random ?? Math.random)() * RETRY_AFTER_JITTER_MS;
   }
 
   return jitteredDelay(args);

@@ -1,11 +1,13 @@
 import { expect, test, vi } from "vitest";
 
+import { MountayaElementsError } from "../../errors/rules/errors.js";
 import type { TileLayer, TileSource, TileSpecification } from "../../rules/types.js";
 import {
   applySpecification,
   removeSpecification,
   type StyleTarget,
   tileLayerSpec,
+  tileSourceSpec,
 } from "./apply.js";
 
 /**
@@ -437,16 +439,22 @@ test("a source is stated as MapLibre's specification for its kind, member by mem
   expect(Object.keys(sources.get("sized-vector") ?? {})).not.toContain("tileSize");
 });
 
-test("a source of a kind the contract does not declare keeps the kind the wire wrote", () => {
-  // A kind a newer version of the Tile API adds is MapLibre's to refuse, by its name. Written as
-  // a kind this package knows, its tiles are fetched and decoded as what they are not, with
-  // nothing reported.
-  const { sources, target } = styleTarget();
+test("a source of a kind the contract does not declare is refused, and nothing is drawn", () => {
+  // A kind a newer version of the Tile API adds is refused by its name. Written as a kind this
+  // package knows, its tiles would be fetched and decoded as what they are not, with nothing
+  // reported; and refused only as the renderer reached it, the sources listed before it would
+  // stay drawn.
+  const { layers, sources, target } = styleTarget();
   const newer: TileSource = Object.assign(source({ id: "contours" }), { type: "geojson" });
+  const drawn = source({ id: "slopes", layers: [layer({ id: "slopes-fill", type: "fill" })] });
 
-  applySpecification(target, specification([newer]));
-
-  expect(sources.get("contours")).toMatchObject({ type: "geojson" });
+  expect(() => applySpecification(target, specification([drawn, newer]))).toThrow(
+    MountayaElementsError,
+  );
+  expect(() => tileSourceSpec(newer)).toThrow(
+    'tileSourceSpec: type is "geojson" for the source "contours"',
+  );
+  expect([...sources.keys(), ...layers.keys()]).toEqual([]);
 });
 
 test("attribution rides along when the source declares one", () => {

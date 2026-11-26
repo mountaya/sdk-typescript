@@ -1,4 +1,5 @@
 import { isMountayaApiError, Mountaya } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 
 const publishableKey = process.env.MOUNTAYA_PUBLISHABLE_KEY;
 const secretKey = process.env.MOUNTAYA_SECRET_KEY;
@@ -8,9 +9,10 @@ if (publishableKey === undefined || secretKey === undefined) {
 
 try {
   // A server holds the secret key, and mints with it the session token the Data API requires
-  // beside the publishable key on every request. The token lives minutes, not days.
+  // beside the publishable key on every request. The token lives minutes, not days. Minting is
+  // the admin unit's, which the server imports beside the client.
   const server = new Mountaya({ credential: { secretKey } });
-  const { data: session } = await server.admin.sessions.postSession({
+  const { data: session } = await new MountayaAdmin(server).sessions.postSession({
     body: { publishable_key: publishableKey },
   });
 

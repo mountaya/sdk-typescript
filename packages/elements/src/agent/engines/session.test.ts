@@ -1834,6 +1834,33 @@ describe("a stream that fails", () => {
       expect(await outcome).toBe("resolved");
     });
 
+    test("a 429 naming a wait of no seconds replaces the backoff too, leaving the draw above it alone", async () => {
+      // SPEC §2: the wait is the seconds named plus a draw below a second, so `Retry-After: 0` is
+      // a draw alone, pinned at half, and never the backoff's: three failed opens raised its
+      // ceiling to four seconds, whose draw at half would be two.
+      const opened: number[] = [];
+      const { opens, transport } = controllableTransport({
+        onOpen: (open, index) => {
+          opened.push(Date.now());
+          if (index < 3) {
+            open.handlers.onError(new TypeError("network error"));
+          } else if (index === 3) {
+            open.handlers.onError(Object.assign(refusal(429), { retryAfter: 0 }));
+          }
+        },
+      });
+      const outcome = settlement(engineOver(transport).start("go", "org-1"));
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(opens).toHaveLength(5);
+
+      const waits = opened.slice(1).map((at, index) => at - (opened[index] ?? at));
+      expect(waits).toEqual([250, 500, 1_000, 500]);
+
+      await deliver(opens[4], { event: { reason: "completed", type: "done" }, id: "1" });
+      expect(await outcome).toBe("resolved");
+    });
+
     test("a 429 naming a wait past the longest timer delay waits that delay, rather than none", async () => {
       // A runtime fires a longer timer at once, so an absurd Retry-After from a proxy would
       // otherwise reopen at once, into the same refusal, as fast as the loop can turn.
@@ -1950,6 +1977,44 @@ describe("a stream that fails", () => {
       expect(opens[2]?.lastEventId).toBe("5");
 
       await deliver(opens[2], { event: { reason: "completed", type: "done" }, id: "6" });
+      expect(await outcome).toBe("resolved");
+    });
+
+    test("a stream that says one thing and one frame the transport skips made progress, and is opened again at once", async () => {
+      // A frame naming an event this build does not know hands the run nothing and moves no
+      // position, and it is still a frame the stream delivered: two frames are a stream that stayed
+      // up, never the gateway that says one thing and hangs up on every try.
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      const { opens, transport } = controllableTransport();
+      const outcome = settlement(engineOver(transport).start("go", "org-1"));
+
+      await vi.advanceTimersByTimeAsync(0);
+      await deliver(opens[0], { event: { text: "x", type: "message-delta" } });
+      opens[0]?.handlers.onSkippedFrame?.();
+      opens[0]?.handlers.onClose("ended");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(opens).toHaveLength(2);
+
+      await deliver(opens[1], { event: { reason: "completed", type: "done" }, id: "1" });
+      expect(await outcome).toBe("resolved");
+    });
+
+    test("a stream that says one thing and nothing more waits on the schedule", async () => {
+      // The control: the one frame alone is no progress.
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      const { opens, transport } = controllableTransport();
+      const outcome = settlement(engineOver(transport).start("go", "org-1"));
+
+      await vi.advanceTimersByTimeAsync(0);
+      await deliver(opens[0], { event: { text: "x", type: "message-delta" } });
+      opens[0]?.handlers.onClose("ended");
+      await vi.advanceTimersByTimeAsync(249);
+      expect(opens).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(opens).toHaveLength(2);
+
+      await deliver(opens[1], { event: { reason: "completed", type: "done" }, id: "1" });
       expect(await outcome).toBe("resolved");
     });
 

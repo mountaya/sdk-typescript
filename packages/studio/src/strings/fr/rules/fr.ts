@@ -139,8 +139,8 @@ Réessayez une fois la modification terminée.`,
       ariaLabel: "Collaborateurs",
       overflow: (count: number, names: string): string =>
         count <= 1
-          ? `${count} autre collaborateur : ${names}`
-          : `${count} autres collaborateurs : ${names}`,
+          ? `${count} autre collaborateur\u00a0: ${names}`
+          : `${count} autres collaborateurs\u00a0: ${names}`,
       unknownPeer: "Coéquipier",
     },
   },
@@ -148,61 +148,61 @@ Réessayez une fois la modification terminée.`,
     confirm: "Confirmer",
     delete: "Supprimer",
     deleteCollection: {
-      body: "Vous êtes sur le point de supprimer définitivement cette collection. Seule la collection est supprimée : les itinéraires et les zones qu'elle contient ne sont pas supprimés et restent dans toutes les autres collections auxquelles ils appartiennent.",
+      body: "Supprimer cette collection\u00a0? Seule la collection est supprimée\u00a0: les itinéraires et les zones qu'elle contient ne sont pas supprimés et restent dans toutes les autres collections auxquelles ils appartiennent. Cette action est irréversible.",
       title: "Supprimer la collection",
     },
     deleteCollectionAcknowledge:
       "Je comprends que cette action supprime définitivement la collection et rend inopérant tout lien de partage ou toute intégration qui pointe vers elle.",
     deleteItinerary: {
-      body: "Vous êtes sur le point de supprimer définitivement cet itinéraire.",
+      body: "Supprimer cet itinéraire\u00a0? Ses segments et ses emplacements sont supprimés avec lui, et tous les liens de partage et toutes les intégrations qui pointent vers lui cessent de l'afficher. Cette action est irréversible.",
       title: "Supprimer l'itinéraire",
     },
     deleteItineraryAcknowledge:
       "Je comprends que cette action supprime définitivement l'itinéraire ainsi que tous ses segments et emplacements.",
     deleteZone: {
-      body: "Vous êtes sur le point de supprimer définitivement cette zone.",
+      body: "Supprimer cette zone\u00a0? Toutes les intégrations de collection et tous les liens de partage de collection qui l'affichent cessent de l'afficher. Cette action est irréversible.",
       title: "Supprimer la zone",
     },
     deleteZoneAcknowledge: "Je comprends que cette action supprime définitivement la zone.",
     merge: "Fusionner",
     mergeSegments: {
       body: (first: string, second: string): string =>
-        `« ${first} » et « ${second} » ne formeront plus qu'un seul segment nommé « ${first} ». Leurs points de passage sont regroupés et l'itinéraire est recalculé de bout en bout. Contrairement au groupement, qui se contente de les présenter ensemble, la fusion supprime définitivement la limite entre eux. Cette action est irréversible.`,
-      title: "Fusionner ces deux segments",
+        `Fusionner « ${first} » et « ${second} »\u00a0? Ils ne formeront plus qu'un seul segment nommé « ${first} ». Leurs points de passage sont regroupés et l'itinéraire est recalculé de bout en bout. Contrairement au groupement, qui se contente de les présenter ensemble, la fusion supprime définitivement la limite entre eux. Cette action est irréversible.`,
+      title: "Fusionner les segments",
     },
     removeSegment: {
-      body: "Vous êtes sur le point de supprimer ce segment de l'itinéraire.",
+      body: "Supprimer ce segment\u00a0? Il est retiré de l'itinéraire, avec la portion de tracé qu'il dessine. Cette action est irréversible.",
       title: "Supprimer le segment",
     },
     removeSegmentAcknowledge: "Je comprends que cette action retire le segment de l'itinéraire.",
     removeWaypoint: {
-      body: "Vous êtes sur le point de supprimer cet emplacement de l'itinéraire.",
+      body: "Supprimer cet emplacement\u00a0? Il est retiré de l'itinéraire, avec tout ce qu'il indique. Cette action est irréversible.",
       title: "Supprimer l'emplacement",
     },
     removeWaypointAcknowledge:
       "Je comprends que cette action retire l'emplacement de l'itinéraire.",
-    serverToolFallback: (name: string): string => `Exécuter l'action « ${name} » ?`,
+    serverToolFallback: (name: string): string => `Exécuter l'action « ${name} »\u00a0?`,
     setSegmentMode: {
-      body: "Changer le moteur de calcul recalcule le tracé de ce segment. Sa forme actuelle et ses points de passage peuvent changer. Cette action est irréversible.",
+      body: "Changer le moteur de calcul de ce segment\u00a0? Son tracé est recalculé\u00a0: sa forme actuelle et ses points de passage peuvent changer. Cette action est irréversible.",
       confirm: "Changer de moteur",
       title: "Changer le moteur de calcul",
     },
     split: "Scinder",
     splitSegment: {
       body: (name: string, distance: string): string =>
-        `« ${name} » est coupé à ${distance} de son départ et devient deux segments. Les deux conservent la couleur, la vitesse et le groupe de l'original. Cette action est irréversible.`,
-      title: "Scinder ce segment",
+        `Scinder « ${name} » à ${distance} de son départ\u00a0? Il devient deux segments, qui conservent tous deux la couleur, la vitesse et le groupe de l'original. Cette action est irréversible.`,
+      title: "Scinder le segment",
     },
     title: "Confirmer l'action",
     unpublish: "Dépublier",
     unpublishItinerary: {
-      body: "Vous êtes sur le point de retirer la publication de cet itinéraire. Tous les liens de partage et toutes les intégrations qui pointent vers lui cessent de l'afficher. Votre brouillon conserve ses segments, ses emplacements et ses groupes, et vous pourrez le publier à nouveau à tout moment.",
+      body: "Dépublier cet itinéraire\u00a0? Tous les liens de partage et toutes les intégrations qui pointent vers lui cessent de l'afficher. Votre brouillon conserve ses segments, ses emplacements et ses groupes, et vous pourrez le publier à nouveau à tout moment.",
       title: "Dépublier l'itinéraire",
     },
     unpublishItineraryAcknowledge:
       "Je comprends que cette action empêche tous les liens de partage et toutes les intégrations d'afficher cet itinéraire.",
     unpublishZone: {
-      body: "Vous êtes sur le point de retirer la publication de cette zone. Toutes les intégrations de collection et tous les liens de partage de collection qui l'affichent cessent de l'afficher. Votre brouillon conserve sa forme et ses détails, et vous pourrez la publier à nouveau à tout moment.",
+      body: "Dépublier cette zone\u00a0? Toutes les intégrations de collection et tous les liens de partage de collection qui l'affichent cessent de l'afficher. Votre brouillon conserve sa forme et ses détails, et vous pourrez la publier à nouveau à tout moment.",
       title: "Dépublier la zone",
     },
     unpublishZoneAcknowledge:
@@ -230,12 +230,14 @@ Réessayez une fois la modification terminée.`,
     googleMaps: "Ouvrir dans Google Maps",
     overlayRange: (min: string, max: string): string => `Entre ${min} et ${max}`,
     overlayTime: "Au",
-    reachability: "Accessibilité depuis ce point…",
+    reachability: "Accessibilité depuis ce point",
+    reachabilityFailed: "L'éditeur de zone n'a pas pu être ouvert.",
     streetview: "Ouvrir dans Street View",
     zoneLabel: "Zone",
     zoneWindowFrom: (start: string): string => `Active à partir du ${start}`,
     zoneWindowRange: (start: string, end: string): string => `Active du ${start} au ${end}`,
     zoneWindowUntil: (end: string): string => `Active jusqu’au ${end}`,
+    zoomInForDetails: "Zoomez pour voir plus de détails.",
   },
   controls: {
     layers: "Calques",
@@ -278,7 +280,7 @@ Réessayez une fois la modification terminée.`,
       placeholder: "Ajoutez 300 m de dénivelé, affichez l'ombrage",
     },
     noAccess: {
-      body: "Le copilote modifie la carte pour vous : il est réservé aux membres ayant un rôle d'éditeur (propriétaire, administrateur ou contributeur) dans cette organisation.",
+      body: "Le copilote modifie la carte pour vous\u00a0: il est réservé aux membres ayant un rôle d'éditeur (propriétaire, administrateur ou contributeur) dans cette organisation.",
       headline: "Le copilote requiert un accès en édition",
     },
     noResource: {
@@ -306,11 +308,31 @@ Réessayez une fois la modification terminée.`,
     activity: "Réalisation du plan de caméra…",
     directing: "Réalisation du plan de caméra…",
     emptyHint:
-      "Décrivez les plans que vous voulez et je les mets en scène dans l'aperçu : orbites, révélations, pauses et rythme.",
+      "Décrivez les plans que vous voulez et je les mets en scène dans l'aperçu\u00a0: orbites, révélations, pauses et rythme.",
     errorNoOrganization:
       "L'itinéraire est encore en cours de chargement. Réessayez dans un instant.",
+    heading: "Assistant",
     placeholder: "Décrivez les mouvements de caméra souhaités…",
     stop: "Arrêter",
+  },
+  directions: {
+    body: "Chaque manœuvre est indiquée avec sa distance et son temps cumulés, et les emplacements rencontrés sont signalés le long de l'itinéraire.",
+    description: "Générez une feuille d'indications détaillées imprimable pour cet itinéraire.",
+    descriptionSegment: "Générez une feuille d'indications détaillées imprimable pour ce segment.",
+    empty:
+      "Cet itinéraire n'a pas encore d'indications détaillées. Ajoutez un segment calculé pour les générer.",
+    error: "Les indications n'ont pas pu être générées. Veuillez réessayer.",
+    errorTitle: "Échec des indications",
+    generate: "Imprimer les indications",
+    legTo: (distance: string): string => `puis ${distance}`,
+    loadError: "Cet itinéraire n'a pas pu être chargé. Veuillez réessayer.",
+    scope: {
+      label: "À inclure",
+      whole: "Itinéraire complet",
+    },
+    subtitle: "Indications détaillées",
+    title: "Imprimer les indications",
+    titleSegment: "Imprimer les indications du segment",
   },
   draftProvenance: {
     import: {
@@ -420,7 +442,7 @@ Réessayez une fois la modification terminée.`,
     },
     splitPickAt: (distance: string): string => `Coupe à ${distance} du départ`,
     splitPickHint: "Cliquez sur l'itinéraire à l'endroit où le scinder",
-    splitPickOnEnd: "Trop près de l'extrémité : visez plus loin",
+    splitPickOnEnd: "Trop près de l'extrémité\u00a0: visez plus loin",
     splitPickTooFar: "Rapprochez-vous du tracé",
     suggestPickEnd: "Cliquez sur la carte pour définir le point d'arrivée",
     suggestPickStart: "Cliquez sur la carte pour définir le point de départ",
@@ -455,9 +477,30 @@ Réessayez une fois la modification terminée.`,
       terrainsPlaceholder: "Sélectionner des terrains…",
     },
     code: {
+      component: {
+        description:
+          "Un module React à part entière\u00a0: il importe la feuille de styles, crée un client avec votre clé publiable et affiche le tableau.",
+        title: "Ajouter le composant",
+      },
       copied: "Copié",
       copy: "Copier le code",
+      copyCommand: "Copier la commande",
+      domainsTitle: "Vérifier vos domaines autorisés",
+      iframe: {
+        description:
+          "Collez-la dans le HTML de votre page, là où la carte doit apparaître. La largeur et la hauteur sont à vous de régler.",
+        title: "Coller l'iframe",
+      },
       iframeTitle: (name: string): string => `${name} - Mountaya`,
+      install: {
+        description:
+          "Les tableaux sont des composants React et demandent React 19. Gardez tous les paquets @mountaya à la même version\u00a0: ils sont publiés ensemble.",
+        title: "Installer les paquets",
+      },
+      keyTitle: "Choisir une clé publiable",
+      otherFrameworks:
+        "Vous n'utilisez pas React\u00a0? @mountaya/elements/profile calcule les mêmes lignes, pour votre propre balisage.",
+      step: (position: number): string => `Étape ${position}\u00a0:`,
     },
     collection: {
       pickerDescription:
@@ -465,8 +508,34 @@ Réessayez une fois la modification terminée.`,
       pickerEmpty: "Cet itinéraire n'appartient encore à aucune collection.",
       pickerLabel: "Collection",
       pickerPlaceholder: "Aucune collection",
-      privateNotice:
-        "Cette collection est privée : l'intégration s'affichera vide pour les visiteurs. Ouvrez le menu de la collection dans la barre latérale et choisissez « Modifier la collection » pour la rendre publique.",
+    },
+    columns: {
+      filter: {
+        description:
+          "Laisser les visiteurs réduire le tableau aux emplacements qui proposent tous les services choisis.",
+        heading: "Filtre",
+        label: "Filtrer par service",
+      },
+      locked: "Toujours affichée\u00a0: elle nomme chaque ligne.",
+      segment: {
+        altitude: "L'altitude la plus basse et la plus haute du segment.",
+        difficulty: "La difficulté du segment, telle que l'itinéraire l'indique.",
+        distance: "La longueur du segment, puis la distance parcourue jusque-là.",
+        duration: "Le temps que prend le segment.",
+        elevation:
+          "Le dénivelé positif et négatif du segment, puis le dénivelé positif cumulé jusque-là.",
+        profile: "Le profil de l'itinéraire, avec le segment mis en évidence.",
+      },
+      waypoint: {
+        altitude: "L'altitude à l'emplacement.",
+        amenities: "Les services que propose l'emplacement.",
+        cutoff: "L'heure limite pour quitter l'emplacement.",
+        distance: "La distance depuis le départ.",
+        elevation: "Le dénivelé positif et négatif depuis l'emplacement précédent.",
+        profile:
+          "Le profil de l'itinéraire, avec le tronçon qui mène à l'emplacement mis en évidence.",
+        properties: "Les champs personnalisés de l'emplacement.",
+      },
     },
     defaultView: {
       bearingLabel: "Orientation",
@@ -475,6 +544,55 @@ Réessayez une fois la modification terminée.`,
       help: "Cadrez l'aperçu comme vous voulez qu'il s'ouvre, puis capturez-le. Les visiteurs arrivent exactement sur cette vue.",
       pitchLabel: "Inclinaison",
       zoomLabel: "Zoom",
+    },
+    domains: {
+      embedListed: (domains: string): string =>
+        `Cette carte intégrée ne se charge que sur un site listé\u00a0: ${domains}. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous tout autre site qui l'affiche. Pendant le développement, ajoutez vous-même localhost avec son port à vos domaines autorisés\u00a0: il ne compte pas dans votre limite.`,
+      embedLocalOnly: {
+        body: (domains: string): string =>
+          `Seules des adresses locales sont listées\u00a0: ${domains}. Cette carte intégrée s'y charge pendant le développement, mais encore sur aucun site en ligne. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous chaque site sur lequel vous l'intégrez.`,
+        title: "Cette carte intégrée ne se charge encore sur aucun site en ligne",
+      },
+      embedNone: {
+        body: "Une carte intégrée ne se charge que sur un site listé. Sans domaine listé, elle ne se charge sur aucun site hormis celui de Mountaya. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous chaque site sur lequel vous l'intégrez. Pendant le développement, ajoutez vous-même localhost avec son port à vos domaines autorisés, par exemple localhost:5173\u00a0: il ne compte pas dans votre limite.",
+        title: "Cette carte intégrée ne se charge encore sur aucun de vos sites",
+      },
+      embedUnknown:
+        "Une carte intégrée ne se charge que sur un site listé dans les domaines autorisés de votre organisation. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous chaque site sur lequel vous l'intégrez. Pendant le développement, ajoutez vous-même localhost avec son port à vos domaines autorisés\u00a0: il ne compte pas dans votre limite.",
+      manage: "Gérer les domaines autorisés",
+      separator: ", ",
+      tableListed: (domains: string): string =>
+        `L'API n'accepte votre clé publiable que depuis un site listé\u00a0: ${domains}. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous tout autre site qui affiche le tableau. Pendant le développement, ajoutez vous-même localhost avec son port à vos domaines autorisés\u00a0: il ne compte pas dans votre limite.`,
+      tableLocalOnly: {
+        body: (domains: string): string =>
+          `Seules des adresses locales sont listées\u00a0: ${domains}. Le tableau y fonctionne pendant le développement, mais encore sur aucun site en ligne, car l'API n'accepte votre clé publiable que depuis un site listé. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous chaque site qui affiche le tableau.`,
+        title: "Aucun site en ligne ne peut encore utiliser votre clé publiable",
+      },
+      tableNone: {
+        body: "L'API n'accepte votre clé publiable que depuis un site listé\u00a0: sans domaine listé, le tableau ne fonctionne sur aucun de vos sites. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous chaque site qui affiche le tableau. Pendant le développement, ajoutez vous-même localhost avec son port à vos domaines autorisés, par exemple localhost:5173\u00a0: il ne compte pas dans votre limite.",
+        title: "Aucun site ne peut encore utiliser votre clé publiable",
+      },
+      tableUnknown:
+        "L'API n'accepte votre clé publiable que depuis un site listé dans les domaines autorisés de votre organisation. Mountaya tient vos sites dans le cadre de votre contrat\u00a0: indiquez-nous chaque site qui affiche le tableau. Pendant le développement, ajoutez vous-même localhost avec son port à vos domaines autorisés\u00a0: il ne compte pas dans votre limite.",
+    },
+    elements: {
+      label: "Élément",
+      map: {
+        caption: "Une iframe, pour tout site web.",
+        description: "La carte interactive et son profil altimétrique, dans une iframe.",
+        name: "Carte intégrée",
+      },
+      "segment-table": {
+        caption: "Un composant React.",
+        description: "Les segments de l'itinéraire, un par ligne, en composant React.",
+        name: "Tableau des segments",
+      },
+      switcherLabel: "Changer d'élément",
+      "waypoint-table": {
+        caption: "Un composant React.",
+        description: "Les emplacements de l'itinéraire et leurs services, en composant React.",
+        name: "Tableau des emplacements",
+      },
     },
     fields: {
       preferred_language: "Langue",
@@ -489,7 +607,7 @@ Réessayez une fois la modification terminée.`,
       terrain: "Terrain",
       terrain_variant: "Teinte de la carte",
       with_access_restrictions: "Restrictions d'accès",
-      with_directions_control: "Bouton de directions",
+      with_directions_control: "Bouton des indications",
       with_download_control: "Bouton de téléchargement",
       with_navigation_control: "Boutons de zoom",
       with_overlays: "Calques",
@@ -505,7 +623,7 @@ Réessayez une fois la modification terminée.`,
     fieldsDesc: {
       with_access_restrictions:
         "Afficher les tronçons d'un itinéraire fermés ou réglementés, avec leur icône d'avertissement.",
-      with_directions_control: "Laisser imprimer les directions du parcours.",
+      with_directions_control: "Laisser imprimer les indications du parcours.",
       with_download_control: "Laisser télécharger l'itinéraire.",
       with_navigation_control: "Afficher les boutons de zoom et la boussole.",
       with_overlays_control:
@@ -521,20 +639,29 @@ Réessayez une fois la modification terminée.`,
     },
     gated: {
       noKey: {
-        description: "Sélectionnez ou créez une clé publique pour copier le code d'intégration.",
-        title: "Sélectionnez une clé publique",
+        description: "Sélectionnez ou créez une clé publiable pour copier le code d'intégration.",
+        title: "Sélectionnez une clé publiable",
       },
     },
+    itinerary: {
+      pickerDescription:
+        "Un tableau présente un seul itinéraire. Choisissez lequel des itinéraires de cette collection il affiche.",
+      pickerEmpty: "Cette collection ne contient encore aucun itinéraire.",
+      pickerLabel: "Itinéraire",
+      pickerPlaceholder: "Choisir un itinéraire",
+    },
     key: {
-      createCta: "Créer une clé publique",
+      createCta: "Créer une clé publiable",
       description: "La clé qui autorise la Publication de cartes sur votre site.",
       empty:
-        "Aucune clé publique disponible. Demandez à un administrateur de l'organisation d'en créer une avec la portée Publication de cartes.",
-      label: "Clé publique",
+        "Aucune clé publiable disponible. Demandez à un administrateur de l'organisation d'en créer une avec la portée Publication de cartes.",
+      label: "Clé publiable",
       placeholder: "Choisir une clé",
       sessionToken:
-        "Cette organisation exige un jeton de session pour la Publication de cartes. Le script du code d'intégration en demande un à votre page chaque fois que l'intégration en a besoin : indiquez-y l'adresse de votre serveur qui génère un jeton avec une clé secrète. Ou assouplissez l'exigence dans les paramètres de sécurité.",
+        "Cette organisation exige un jeton de session pour la Publication de cartes. Le script du code d'intégration en demande un à votre page chaque fois que l'intégration en a besoin\u00a0: indiquez-y l'adresse de votre serveur qui génère un jeton avec une clé secrète. Ou assouplissez l'exigence dans les paramètres de sécurité.",
       sessionTokenLink: "Paramètres de sécurité",
+      sessionTokenTable:
+        "Cette organisation exige un jeton de session pour la Publication de cartes. Le code en demande un à votre propre serveur et le renouvelle\u00a0: indiquez-y l'adresse de votre serveur qui génère un jeton avec une clé secrète. Ou assouplissez l'exigence dans les paramètres de sécurité.",
     },
     notEmbeddable:
       "Cet itinéraire ne peut pas être intégré. Seuls les itinéraires appartenant à une organisation peuvent être intégrés dans un site.",
@@ -554,9 +681,14 @@ Réessayez une fois la modification terminée.`,
     },
     overlaysOther: "Autres",
     preview: {
+      loadFailed: "L'itinéraire publié n'a pas pu être chargé. Rechargez la page et réessayez.",
       title: (name: string): string => `Aperçu de ${name}`,
     },
     reset: {
+      columns: {
+        description: "Afficher de nouveau les colonnes par défaut du tableau.",
+        title: "Rétablir les colonnes",
+      },
       defaultView: {
         description: "Effacer la vue par défaut et ouvrir sur l'itinéraire.",
         title: "Rétablir la vue par défaut",
@@ -575,17 +707,50 @@ Réessayez une fois la modification terminée.`,
     requiresFieldSeparator: " et ",
     safetyRestricted:
       "Votre organisation a désactivé cette fonctionnalité pour la Publication de cartes. Modifiez-la dans vos paramètres de sécurité.",
+    // French counts zero and one as singular.
+    sectionChanges: (count: number): string =>
+      count <= 1
+        ? `${count} changement par rapport aux valeurs par défaut`
+        : `${count} changements par rapport aux valeurs par défaut`,
+    sectionHelp: {
+      appearance: "La langue, les unités et l'aspect avec lesquels la carte s'ouvre.",
+      appearanceTable: "La langue et les unités dans lesquelles le tableau est rédigé.",
+      code: "Ce dont un site a besoin pour afficher cette carte.",
+      codeTable: "Ce dont une application React a besoin pour afficher ce tableau.",
+      columns: "Ce que le tableau indique pour chaque ligne.",
+      controls: "Les boutons proposés aux visiteurs sur la carte.",
+      general: "Qui peut intégrer cet itinéraire, et avec quoi il s'affiche.",
+      generalCollection: "Lequel des itinéraires de cette collection le tableau présente.",
+      layers: "Les terrains et les calques entre lesquels les visiteurs peuvent basculer.",
+      profile: "Ce qu'affiche le panneau sous la carte.",
+    },
     sections: {
       appearance: "Apparence",
+      code: "Code",
       collection: "Collection",
+      columns: "Colonnes",
       controls: "Contrôles de la carte",
       defaultView: "Vue par défaut",
+      general: "Général",
       layers: "Calques",
       profile: "Panneau de profil",
     },
+    sectionsLabel: "Sections de l'intégration",
+    stageLabel: "Aperçu",
+    status: {
+      map: "Une iframe\u00a0: collez-la là où la carte doit apparaître.",
+      noLiveSite:
+        "Cette carte intégrée ne se charge encore sur aucun site en ligne\u00a0: voir Code.",
+      noSite: "Cette carte intégrée ne se charge sur aucun de vos sites\u00a0: voir Code.",
+      table: "Un composant React\u00a0: les étapes d'installation sont sous Code.",
+      tableNoLiveSite:
+        "Aucun site en ligne ne peut encore utiliser votre clé publiable\u00a0: voir Code.",
+      tableNoSite: "Aucun site ne peut encore utiliser votre clé publiable\u00a0: voir Code.",
+      unpublished: "Publiez cet itinéraire pour l'intégrer.",
+    },
     targetLoadFailed:
       "Le chargement a échoué, l'intégration n'est donc pas encore possible. Rechargez la page et réessayez.",
-    title: "Intégrer dans votre site",
+    title: "Intégrer sur mon site",
   },
   export: {
     description: "Choisissez un format pour télécharger cet itinéraire.",
@@ -713,7 +878,7 @@ Réessayez une fois la modification terminée.`,
   geolocate: {
     deniedNote:
       "Votre navigateur bloque l'accès à la position. Ouvrez les paramètres du site pour l'activer.",
-    enable: "Activer",
+    enable: "Partager la position",
     modalDescription: "Votre position centre la carte et affiche les itinéraires proches.",
     modalTitle: "Partager votre position",
   },
@@ -732,7 +897,7 @@ Réessayez une fois la modification terminée.`,
       editTitle:
         "La distance et le dénivelé sont mesurés sur le sentier, et chaque segment reste modifiable",
       matchTitle:
-        "Nous l'alignons sur le vrai réseau de sentiers : une trace qui dérive retrouve le chemin",
+        "Nous l'alignons sur le vrai réseau de sentiers\u00a0: une trace qui dérive retrouve le chemin",
       readTitle: "Nous lisons votre trace et son dénivelé",
       title: "Ce qui va se passer",
     },
@@ -741,10 +906,10 @@ Réessayez une fois la modification terminée.`,
       comparison: {
         fewPointsAlt:
           "La même montée alignée sur les sentiers, avec deux gros points déplaçables aux extrémités du tronçon.",
-        fewPointsCaption: "Aligné : quelques points à déplacer",
+        fewPointsCaption: "Aligné\u00a0: quelques points à déplacer",
         manyPointsAlt:
           "La même montée enregistrée, dessinée comme une chaîne ininterrompue de centaines de points minuscules, assez dense pour masquer la ligne en dessous.",
-        manyPointsCaption: "Enregistré : des milliers de points",
+        manyPointsCaption: "Enregistré\u00a0: des milliers de points",
         matchedAlt:
           "Le même versant, avec un itinéraire aligné sur le chemin cartographié qui suit proprement la montée.",
         matchedCaption: "Aligné sur les sentiers",
@@ -755,13 +920,13 @@ Réessayez une fois la modification terminée.`,
       description:
         "Ce que l'alignement d'une trace enregistrée sur le réseau de sentiers vous apporte, et quand garder l'enregistrement.",
       editableBody:
-        "Un segment aligné ne porte que quelques points. Déplacez-en un et l'itinéraire suit à nouveau les sentiers jusqu'à lui : des dizaines de kilomètres remodelés en deux minutes. Le même tronçon en trace brute en compte des milliers, une ligne que l'on peut conserver, mais que personne ne modifie à la main.",
+        "Un segment aligné ne porte que quelques points. Déplacez-en un et l'itinéraire suit à nouveau les sentiers jusqu'à lui\u00a0: des dizaines de kilomètres remodelés en deux minutes. Le même tronçon en trace brute en compte des milliers, une ligne que l'on peut conserver, mais que personne ne modifie à la main.",
       editableTitle: "Un itinéraire réellement modifiable",
       exactBody:
         "Hors sentier, sur un terrain que le réseau ne couvre pas, ou pour un enregistrement à préserver tel quel. Ces parties restent sur votre ligne automatiquement lorsque le routage ne peut pas la suivre.",
       exactTitle: "Quand garder votre enregistrement",
       precisionBody:
-        "Une trace GPS dérive et coupe les virages. L'aligner sur le réseau de sentiers remet l'itinéraire sur le chemin qui existe : un lacet redevient un lacet.",
+        "Une trace GPS dérive et coupe les virages. L'aligner sur le réseau de sentiers remet l'itinéraire sur le chemin qui existe\u00a0: un lacet redevient un lacet.",
       precisionTitle: "Un tracé plus précis",
       title: "Tracé de l'itinéraire",
       trigger: "Ce que fait l'alignement",
@@ -772,8 +937,8 @@ Réessayez une fois la modification terminée.`,
           : `${count} segments sur ${total} ont pu être alignés sur le réseau de sentiers.`,
     },
     legend: {
-      chosen: "Trait plein : ce qui sera créé",
-      other: "Tirets : l'option non retenue",
+      chosen: "Trait plein\u00a0: ce qui sera créé",
+      other: "Tirets\u00a0: l'option non retenue",
       title: "Légende",
     },
     providers: {
@@ -790,6 +955,17 @@ Réessayez une fois la modification terminée.`,
       routeDeviates: "Le routage diffère de votre trace ici.",
       routeFailed: "Non routable pour cette activité.",
     },
+    review: {
+      unroutableDetail: (count: number): string =>
+        count <= 1
+          ? "Aucun réseau de sentiers ne le couvre, il conserve donc votre enregistrement."
+          : "Aucun réseau de sentiers ne les couvre, ils conservent donc votre enregistrement.",
+      unroutableTitle: (count: number): string =>
+        count <= 1
+          ? `${count} segment ne peut pas être routé`
+          : `${count} segments ne peuvent pas être routés`,
+      warningsTitle: "À noter",
+    },
     segmentMode: {
       exactTooltip: "Garder la trace exacte",
       snapTooltip: "Aligner sur les sentiers",
@@ -802,11 +978,11 @@ Réessayez une fois la modification terminée.`,
   },
   itineraryActions: {
     collections: "Gérer les collections",
-    delete: "Supprimer l'itinéraire",
-    directions: "Imprimer l'itinéraire",
-    duplicate: "Dupliquer l'itinéraire",
+    delete: "Supprimer",
+    directions: "Imprimer les indications",
+    duplicate: "Dupliquer",
     embedInWebsite: "Intégrer sur mon site",
-    export: "Télécharger l'itinéraire",
+    export: "Télécharger",
     exportAsVideo: "Exporter en vidéo",
     exportAsVideoPersonalHint:
       "Cet itinéraire est personnel. Seuls les itinéraires d'une organisation peuvent être exportés en vidéo.",
@@ -814,8 +990,8 @@ Réessayez une fois la modification terminée.`,
     menu: "Actions de l'itinéraire",
     personalScopeHint:
       "Cet itinéraire est personnel. Seuls les itinéraires d'une organisation peuvent être publiés, téléchargés ou partagés.",
-    rename: "Renommer l'itinéraire",
-    share: "Partager l'itinéraire",
+    rename: "Renommer",
+    share: "Partager",
   },
   itineraryForm: {
     activityGuide: {
@@ -840,7 +1016,7 @@ Réessayez une fois la modification terminée.`,
         "hiking-and-trail":
           "Sentiers balisés et cartographiés. Placez vos points, l'itinéraire suit les chemins.",
         "professional-trail":
-          "Aucun sentier à suivre ? Placez vos points où vous voulez, vous obtenez quand même un itinéraire. Pensé pour les guides, les traceurs et les organisateurs de course.",
+          "Aucun sentier à suivre\u00a0? Placez vos points où vous voulez, vous obtenez quand même un itinéraire. Pensé pour les guides, les traceurs et les organisateurs de course.",
         running:
           "Route et parcs, au plus direct entre vos points. Pour le trail, choisissez Randonnée et trail.",
         "ski-touring":
@@ -860,19 +1036,20 @@ Réessayez une fois la modification terminée.`,
         gloss: "vous tracez la ligne",
         label: "Tracé libre",
         supported: "Vous pouvez tracer ses segments à la main.",
-        unsupported: "Pas de tracé à la main ici : ses itinéraires suivent toujours les chemins.",
+        unsupported:
+          "Pas de tracé à la main ici\u00a0: ses itinéraires suivent toujours les chemins.",
       },
       routing: {
         gloss: "nous trouvons les sentiers",
         label: "Routage auto",
         supported: "Les itinéraires suivent les chemins que cette activité peut emprunter.",
-        unsupported: "Pas de calcul automatique ici : tracez ses segments à la main.",
+        unsupported: "Pas de calcul automatique ici\u00a0: tracez ses segments à la main.",
       },
       zone: {
         gloss: "jusqu'où vous pouvez aller",
         label: "Accessibilité",
         supported: "Vous pouvez voir jusqu'où vous iriez depuis un point.",
-        unsupported: "Pas ici : il faut une activité que nous savons calculer.",
+        unsupported: "Pas ici\u00a0: il faut une activité que nous savons calculer.",
       },
     },
     collectionAttachWarning: (count: number): string =>
@@ -890,6 +1067,7 @@ Réessayez une fois la modification terminée.`,
     },
     create: "Créer et tracer sur la carte",
     createDraft: "Créer l'itinéraire",
+    createFailed: "Cet itinéraire n'a pas pu être créé.",
     createFromSuggestion: "Créer l'itinéraire",
     /**
      * A generated name, the noun first and the adjective after it, agreed with the noun: "Crête
@@ -914,11 +1092,8 @@ Réessayez une fois la modification terminée.`,
   },
   layers: {
     baseMapLocked: "Terminez l'édition du segment pour changer de terrain.",
-    hillshade: "Ombrage du relief",
-    none: "Aucun",
     overlaysWithheld:
       "Les surcouches, les enrichissements et l'heure font partie de Map Studio. Passez à une organisation dont le contrat l'inclut pour les utiliser.",
-    pois: "Points d'intérêt",
     sections: {
       enrichment: "Enrichissement",
       overlays: "Surcouches",
@@ -951,7 +1126,7 @@ Réessayez une fois la modification terminée.`,
       nameLabel: "Nom",
       nameLength: "Le nom doit comporter entre 2 et 30 caractères.",
       scopeError:
-        "Impossible de déterminer à quelle organisation cet élément appartient : il n'y a donc nulle part où créer une collection. Rechargez la page et réessayez.",
+        "Impossible de déterminer à quelle organisation cet élément appartient\u00a0: il n'y a donc nulle part où créer une collection. Rechargez la page et réessayez.",
       scopePending: "Chargement de l'organisation à laquelle cet élément appartient.",
       submit: (resource: string): string => `Créer la collection et ajouter ${resource}`,
     },
@@ -1006,6 +1181,8 @@ Réessayez une fois la modification terminée.`,
     unknownPlain: "Continuez",
     uturn: (name: string): string => `Faites demi-tour sur ${name}`,
     uturnPlain: "Faites demi-tour",
+    waypoint: (name: string): string => `Passez par ${name}`,
+    waypointPlain: "Passez par l'emplacement",
   },
   map: {
     ariaLabel: "Carte interactive",
@@ -1018,7 +1195,7 @@ Réessayez une fois la modification terminée.`,
     namePlaceholder: "Ma collection",
     subtitle:
       "Une collection regroupe les itinéraires et les zones d'une même organisation, et chaque membre de cette organisation la voit. Une collection dans votre espace personnel n'appartient qu'à vous.",
-    title: "Nouvelle collection",
+    title: "Créer une collection",
   },
   placeEditor: {
     moveBlocked: "Enregistrez ou annulez pour passer à un autre emplacement.",
@@ -1090,32 +1267,32 @@ Réessayez une fois la modification terminée.`,
   privacy: {
     collection: {
       privateHint:
-        "Seuls les membres de votre organisation peuvent voir ou modifier cette collection. Son adresse seule n'ouvre rien pour les autres : pour qu'une personne extérieure à votre organisation puisse la consulter, partagez un lien depuis le menu de la collection. Une collection personnelle n'appartient qu'à vous et n'a pas de lien de partage : les liens de partage appartiennent aux organisations. Dans la Publication de cartes et les Tile et Data API, une clé publique ne peut jamais la découvrir : elle reste absente de toute liste et de toute recherche. La clé de votre propre organisation l'affiche en revanche par son identifiant, ce qui vous permet de l'intégrer sur votre site, et aucune clé d'une autre organisation n'y accède.",
+        "Seuls les membres de votre organisation peuvent voir ou modifier cette collection. Son adresse seule n'ouvre rien pour les autres\u00a0: pour qu'une personne extérieure à votre organisation puisse la consulter, partagez un lien depuis le menu de la collection. Une collection personnelle n'appartient qu'à vous et n'a pas de lien de partage\u00a0: les liens de partage appartiennent aux organisations. Dans la Publication de cartes et les Tile et Data API, une clé publiable ne peut jamais la découvrir\u00a0: elle reste absente de toute liste et de toute recherche. La clé de votre propre organisation l'affiche en revanche par son identifiant, ce qui vous permet de l'intégrer sur votre site, et aucune clé d'une autre organisation n'y accède.",
       publicHint:
-        "Une collection publique peut être servie par une clé publique : la Publication de cartes et les Tile et Data API peuvent donc l'afficher à des visiteurs anonymes sur votre site. Elle n'est pas repérable : elle n'apparaît jamais dans la bibliothèque ou la recherche d'une autre organisation, et la modification nécessite toujours un rôle d'écriture dans votre organisation. Pour l'envoyer à une seule personne, partagez plutôt un lien. Cela fonctionne que la collection soit privée ou publique. Les liens de partage appartiennent aux organisations : une collection personnelle n'en a pas.",
+        "Une collection publique peut être servie par une clé publiable\u00a0: la Publication de cartes et les Tile et Data API peuvent donc l'afficher à des visiteurs anonymes sur votre site. Elle n'est pas repérable\u00a0: elle n'apparaît jamais dans la bibliothèque ou la recherche d'une autre organisation, et la modification nécessite toujours un rôle d'écriture dans votre organisation. Pour l'envoyer à une seule personne, partagez plutôt un lien. Cela fonctionne que la collection soit privée ou publique. Les liens de partage appartiennent aux organisations\u00a0: une collection personnelle n'en a pas.",
     },
     confirm: {
       toPrivate: {
         acknowledge:
           "Je comprends que les autres organisations perdront l'accès à la Publication de cartes.",
-        body: "Rendre cet itinéraire privé signifie que seule votre organisation pourra l'intégrer. Toute autre organisation qui l'intègre aujourd'hui, avec une clé publique, perdra l'accès, et ses intégrations cesseront de le charger.",
+        body: "Rendre cet itinéraire privé\u00a0? Seule votre organisation pourra l'intégrer. Toute autre organisation qui l'intègre aujourd'hui, avec une clé publiable, perdra l'accès, et ses intégrations cesseront de le charger.",
         confirm: "Rendre privé",
-        title: "Rendre cet itinéraire privé",
+        title: "Rendre l'itinéraire privé",
       },
       toPublic: {
         acknowledge: "Je comprends que toute organisation disposant d'une clé pourra l'intégrer.",
-        body: "Rendre cet itinéraire public signifie que toute organisation disposant d'une clé publique peut l'intégrer dans son propre site, et que n'importe qui disposant du lien peut le voir. Il reste hors des bibliothèques et de la recherche des autres organisations.",
+        body: "Rendre cet itinéraire public\u00a0? Toute organisation disposant d'une clé publiable pourra l'intégrer dans son propre site, et n'importe qui disposant du lien pourra le voir. Il reste hors des bibliothèques et de la recherche des autres organisations.",
         confirm: "Rendre public",
-        title: "Rendre cet itinéraire public",
+        title: "Rendre l'itinéraire public",
       },
     },
     embedScope: "Enregistré sur l'itinéraire et appliqué à toutes ses intégrations",
     helpLabel: "À propos de la visibilité",
     itinerary: {
       privateHint:
-        "Seuls les membres de votre organisation peuvent voir ou modifier cet itinéraire. Un itinéraire personnel n'appartient qu'à vous. Aucune autre organisation ne peut l'ouvrir, même avec le lien. Dans la Publication de cartes et les Tile et Data API, une clé publique ne peut jamais le découvrir : il reste absent de toute liste et de toute recherche. La clé de votre propre organisation l'affiche en revanche par son identifiant, ce qui vous permet de l'intégrer sur votre site, et aucune clé d'une autre organisation n'y accède.",
+        "Seuls les membres de votre organisation peuvent voir ou modifier cet itinéraire. Un itinéraire personnel n'appartient qu'à vous. Aucune autre organisation ne peut l'ouvrir, même avec le lien. Dans la Publication de cartes et les Tile et Data API, une clé publiable ne peut jamais le découvrir\u00a0: il reste absent de toute liste et de toute recherche. La clé de votre propre organisation l'affiche en revanche par son identifiant, ce qui vous permet de l'intégrer sur votre site, et aucune clé d'une autre organisation n'y accède.",
       publicHint:
-        "Un itinéraire public peut être servi par une clé publique : la Publication de cartes et les Tile et Data API peuvent donc l'afficher à des visiteurs anonymes sur votre site. Toute personne disposant de son adresse peut l'ouvrir en lecture seule, depuis n'importe quelle organisation. Il n'est pas repérable : il n'apparaît jamais dans la bibliothèque ou la recherche d'une autre organisation, et la modification nécessite toujours un rôle d'écriture dans votre organisation. Pour l'envoyer à une seule personne, partagez plutôt un lien. Cela fonctionne que l'itinéraire soit privé ou public.",
+        "Un itinéraire public peut être servi par une clé publiable\u00a0: la Publication de cartes et les Tile et Data API peuvent donc l'afficher à des visiteurs anonymes sur votre site. Toute personne disposant de son adresse peut l'ouvrir en lecture seule, depuis n'importe quelle organisation. Il n'est pas repérable\u00a0: il n'apparaît jamais dans la bibliothèque ou la recherche d'une autre organisation, et la modification nécessite toujours un rôle d'écriture dans votre organisation. Pour l'envoyer à une seule personne, partagez plutôt un lien. Cela fonctionne que l'itinéraire soit privé ou public.",
     },
     label: "Visibilité",
     private: "Privé",
@@ -1125,22 +1302,22 @@ Réessayez une fois la modification terminée.`,
         toPrivate: {
           acknowledge:
             "Je comprends que les intégrations de collection cesseront d'afficher cette zone.",
-          body: "Rendre cette zone privée la retire immédiatement de toute intégration de collection, de toute liste et de toute recherche qu'une clé publique consulte, qu'elle soit publiée ou non. Un lien de partage vers une collection qui la contient affiche toujours sa version publiée.",
+          body: "Rendre cette zone privée\u00a0? Elle est retirée immédiatement de toute intégration de collection, de toute liste et de toute recherche qu'une clé publiable consulte, qu'elle soit publiée ou non. Un lien de partage vers une collection qui la contient affiche toujours sa version publiée.",
           confirm: "Rendre privée",
-          title: "Rendre cette zone privée",
+          title: "Rendre la zone privée",
         },
         toPublic: {
           acknowledge:
             "Je comprends que des visiteurs anonymes verront cette zone une fois qu'elle sera publiée.",
-          body: "Rendre cette zone publique permet à une clé publique de servir sa version publiée : une intégration de collection qui la contient l'affiche, et les Tile et Data API l'affichent à des visiteurs anonymes. Toute personne disposant de son adresse peut l'ouvrir en lecture seule. Elle reste absente de la bibliothèque et de la recherche des autres organisations.",
+          body: "Rendre cette zone publique\u00a0? Une clé publiable pourra servir sa version publiée\u00a0: une intégration de collection qui la contient l'affiche, et les Tile et Data API l'affichent à des visiteurs anonymes. Toute personne disposant de son adresse peut l'ouvrir en lecture seule. Elle reste absente de la bibliothèque et de la recherche des autres organisations.",
           confirm: "Rendre publique",
-          title: "Rendre cette zone publique",
+          title: "Rendre la zone publique",
         },
       },
       privateHint:
-        "Seuls les membres de votre organisation peuvent voir ou modifier cette zone. Une zone personnelle n'appartient qu'à vous. Une clé publique ne la découvre jamais : les intégrations de collection, les listes et la recherche la laissent de côté, qu'elle soit publiée ou non. La clé de votre propre organisation lit toutefois sa version publiée par son identifiant, et un lien de partage vers une collection qui la contient affiche cette version. Aucune clé d'une autre organisation n'y accède.",
+        "Seuls les membres de votre organisation peuvent voir ou modifier cette zone. Une zone personnelle n'appartient qu'à vous. Une clé publiable ne la découvre jamais\u00a0: les intégrations de collection, les listes et la recherche la laissent de côté, qu'elle soit publiée ou non. La clé de votre propre organisation lit toutefois sa version publiée par son identifiant, et un lien de partage vers une collection qui la contient affiche cette version. Aucune clé d'une autre organisation n'y accède.",
       publicHint:
-        "Une fois publiée, une zone publique peut être servie par une clé publique : une intégration de collection qui la contient l'affiche, lorsque votre organisation affiche les zones des collections, et les Tile et Data API l'affichent à des visiteurs anonymes sur votre site. Toute personne disposant de son adresse peut l'ouvrir en lecture seule, depuis n'importe quelle organisation. Elle n'est pas repérable : elle n'apparaît jamais dans la bibliothèque ou la recherche d'une autre organisation, et la modification nécessite toujours un rôle d'écriture dans votre organisation. Une zone n'a pas de lien propre. Pour la montrer à quelqu'un hors de votre organisation, partagez le lien d'une collection qui la contient.",
+        "Une fois publiée, une zone publique peut être servie par une clé publiable\u00a0: une intégration de collection qui la contient l'affiche, lorsque votre organisation affiche les zones des collections, et les Tile et Data API l'affichent à des visiteurs anonymes sur votre site. Toute personne disposant de son adresse peut l'ouvrir en lecture seule, depuis n'importe quelle organisation. Elle n'est pas repérable\u00a0: elle n'apparaît jamais dans la bibliothèque ou la recherche d'une autre organisation, et la modification nécessite toujours un rôle d'écriture dans votre organisation. Une zone n'a pas de lien propre. Pour la montrer à quelqu'un hors de votre organisation, partagez le lien d'une collection qui la contient.",
       scope: "Enregistré sur la zone dès que vous confirmez, indépendamment du bouton Enregistrer.",
     },
   },
@@ -1159,7 +1336,7 @@ Réessayez une fois la modification terminée.`,
       W: "Ouest",
     },
     /** A profile band's tooltip: its label, then its share of the itinerary. */
-    bandShare: (label: string, percent: string): string => `${label} : ${percent}`,
+    bandShare: (label: string, percent: string): string => `${label}\u00a0: ${percent}`,
     descent: "Dénivelé -",
     distance: "Distance",
     duration: "Durée",
@@ -1258,14 +1435,14 @@ Réessayez une fois la modification terminée.`,
       "Cette conversation a atteint sa limite de longueur. Démarrez une nouvelle discussion pour reprendre là où vous en étiez.",
     checksUnmetTitle: "L'espace de travail ne confirme pas une partie de cette réponse",
     composerAria: "Écrire à l'assistant",
-    composerHint: "Entrée pour envoyer · Maj+Entrée : saut de ligne",
+    composerHint: "Entrée pour envoyer · Maj+Entrée\u00a0: saut de ligne",
     confirmApprove: "Approuver",
     confirmDeny: "Refuser",
     confirmTitle: (name: string): string => `Approuver « ${name} »`,
     emptyHint:
       "Décrivez un changement et je l'applique sur l'itinéraire, segments, et emplacements.",
     errorAccessRevoked:
-      "L'assistant s'est arrêté : vous n'y avez plus accès dans cette organisation.",
+      "L'assistant s'est arrêté\u00a0: vous n'y avez plus accès dans cette organisation.",
     errorGeneric: "L'assistant a rencontré un problème. Veuillez réessayer.",
     errorLooping:
       "L'assistant répétait la même action sans progresser, il s'est donc arrêté. Essayez de reformuler votre demande.",
@@ -1279,11 +1456,13 @@ Réessayez une fois la modification terminée.`,
     questionCaption: "Choisissez une option, ou répondez librement.",
     send: "Envoyer",
     suggestionsCaption: "Survolez pour prévisualiser sur la carte. Choisissez-en un pour l'éditer.",
+    suggestionsHint: "Épinglez-en trois max pour la série suivante.",
     suggestionsMore: "Voir d'autres options",
     suggestionsMoreMessage: "Montre-moi d'autres options d'itinéraires.",
     suggestionsPickMessage: (index: number, metrics: string): string =>
       `J'ai choisi l'itinéraire ${index} (${metrics}).`,
     suggestionsPickMessageBare: (index: number): string => `J'ai choisi l'itinéraire ${index}.`,
+    suggestionsPinAria: "Épingler cet itinéraire",
     suggestionsRowAria: (index: number): string => `Itinéraire ${index}`,
     suggestionsStageError:
       "Cet itinéraire n'a pas pu être préparé pour l'édition. Choisissez-en un autre ou réessayez.",
@@ -1298,7 +1477,7 @@ Réessayez une fois la modification terminée.`,
     blockedByEdit: "Terminez ou annulez votre édition en cours.",
     blockedByPeer: (name: string): string => `${name} modifie encore une partie de cet itinéraire.`,
     blockedByUnpublished:
-      "Publiez d'abord cet itinéraire : l'enregistrement capture la version publiée.",
+      "Publiez d'abord cet itinéraire\u00a0: l'enregistrement capture la version publiée.",
     dirty: "Modifié",
     dirtyHint: "Modifié depuis votre dernière publication.",
     draft: "Brouillon",
@@ -1326,7 +1505,7 @@ Réessayez une fois la modification terminée.`,
     published: "Publié",
     publishedAt: (when: string): string => `Publié pour la dernière fois ${when}.`,
     unavailable: "Indisponible",
-    unpublish: "Dépublier l'itinéraire",
+    unpublish: "Dépublier",
     upToDate: "À jour",
     zone: {
       blockedByAgent: "Le co-pilote travaille sur cette zone.",
@@ -1336,7 +1515,7 @@ Réessayez une fois la modification terminée.`,
         "Absente de toute intégration de collection et de tout lien de partage de collection.",
       failed: "Cette zone n'a pas pu être publiée.",
       personalHint: "Seules les zones d'une organisation peuvent être publiées.",
-      unpublish: "Dépublier la zone",
+      unpublish: "Dépublier",
     },
   },
   roadAccess: {
@@ -1493,7 +1672,7 @@ Réessayez une fois la modification terminée.`,
       body: "Repassez par ce point pour fermer une boucle, ou retirez-le du tracé.",
       remove: "Retirer ce point",
       removeRefused:
-        "Ce point ne peut pas être retiré : un segment a besoin d'au moins deux points, et ceux qui rejoignent les segments voisins sont fixes.",
+        "Ce point ne peut pas être retiré\u00a0: un segment a besoin d'au moins deux points, et ceux qui rejoignent les segments voisins sont fixes.",
       repeat: "Repasser par ce point",
       repeatRefused:
         "Ce segment contient déjà le nombre maximal de points qu'un tracé peut porter.",
@@ -1520,28 +1699,28 @@ Réessayez une fois la modification terminée.`,
   segmentGroup: {
     alreadyGrouped: (name: string): string => `Déjà dans « ${name} »`,
     colorLabel: "Couleur",
-    create: "Créer le groupe",
+    create: "Grouper les segments",
     createFailed: "Ce groupe n'a pas pu être créé.",
     explainerBody:
-      "Le groupement donne un nom et une couleur communs à une suite de segments voisins. Chaque segment reste intact : ce n’est pas une fusion.",
+      "Le groupement donne un nom et une couleur communs à une suite de segments voisins. Chaque segment reste intact\u00a0: ce n’est pas une fusion.",
     extendDown: "Ajouter le segment du dessous",
     extendUp: "Ajouter le segment du dessus",
     minMembers: "Un groupe nécessite au moins deux segments.",
-    modalTitleCreate: "Grouper les segments sous un même nom",
+    modalTitleCreate: "Grouper les segments",
     modalTitleEdit: "Modifier le groupe",
     nameError: "Le nom doit comporter entre 2 et 30 caractères.",
     nameLabel: "Nom du groupe",
     openFailed: "Ce groupe n'a pas pu être ouvert.",
     rangeAnnouncement: (count: number, first: string, last: string): string =>
       count <= 1
-        ? `${count} segment dans ce groupe : « ${first} ».`
+        ? `${count} segment dans ce groupe\u00a0: « ${first} ».`
         : `${count} segments dans ce groupe, de « ${first} » à « ${last} ».`,
     rangeFailed:
       "Les segments de ce groupe n'ont pas pu être modifiés, aucune modification n'a été enregistrée.",
     rangeLabel: "Segments de ce groupe",
     rangeSummary: (count: number): string =>
       count <= 1 ? `${count} segment` : `${count} segments`,
-    save: "Enregistrer le groupe",
+    save: "Enregistrer",
     saveFailed: "Ce groupe n'a pas pu être enregistré.",
     shrinkDown: "Retirer le dernier segment",
     shrinkUp: "Retirer le premier segment",
@@ -1555,10 +1734,10 @@ Réessayez une fois la modification terminée.`,
     groupDisabledHint:
       "Le groupement nécessite au moins deux segments voisins qui ne sont pas déjà groupés.",
     menuChangeEngine: "Changer de moteur",
-    menuDelete: "Supprimer le segment",
-    menuEdit: "Modifier le segment",
+    menuDelete: "Supprimer",
+    menuEdit: "Modifier",
     menuEditGroup: "Modifier le groupe",
-    menuExport: "Télécharger le segment",
+    menuExport: "Télécharger",
     menuGroup: "Grouper les segments",
     menuGroupSection: "Groupe",
     menuInsertAfter: "Insérer un segment après",
@@ -1567,9 +1746,9 @@ Réessayez une fois la modification terminée.`,
     menuMergeNext: "Fusionner avec le segment suivant",
     menuMergePrevious: "Fusionner avec le segment précédent",
     menuRemoveFromGroup: "Retirer du groupe",
-    menuRename: "Renommer le segment",
-    menuSetSpeed: "Vitesse du segment",
-    menuSplit: "Scinder le segment",
+    menuRename: "Renommer",
+    menuSetSpeed: "Définir la vitesse",
+    menuSplit: "Scinder",
     menuSplitMerge: "Scinder et fusionner",
     mergeDisabledEngineHint:
       "Seuls des segments voisins utilisant le même moteur peuvent être fusionnés.",
@@ -1584,7 +1763,7 @@ Réessayez une fois la modification terminée.`,
       "Seul le premier ou le dernier segment d'un groupe peut être retiré, afin que le groupe reste continu.",
     ungroup: "Dégrouper",
     ungroupHint:
-      "Un groupe compte au moins deux segments : retirer celui-ci dissout le groupe et supprime son nom, sa couleur et sa vitesse.",
+      "Un groupe compte au moins deux segments\u00a0: retirer celui-ci dissout le groupe et supprime son nom, sa couleur et sa vitesse.",
   },
   segmentSeam: {
     editGroup: "Modifier ce groupe",
@@ -1597,7 +1776,7 @@ Réessayez une fois la modification terminée.`,
   },
   segments: {
     add: "Ajouter un segment",
-    addEngineGuide: "Quelle différence ?",
+    addEngineGuide: "Quelle différence\u00a0?",
     addUnavailable: "Aucun segment ne peut être tracé pour cette activité.",
     addFreehand: "Tracé libre",
     addFreehandSub: "Suit les points que vous placez.",
@@ -1630,7 +1809,7 @@ Réessayez une fois la modification terminée.`,
   },
   share: {
     collectionNote:
-      "Ce lien est actif : toute personne qui le possède peut consulter chaque itinéraire et chaque zone de la collection, en lecture seule, sans compte Mountaya.",
+      "Ce lien est actif\u00a0: toute personne qui le possède peut consulter chaque itinéraire et chaque zone de la collection, en lecture seule, sans compte Mountaya.",
     collectionTitle: "Partager la collection",
     collectionViewNote:
       "Vous consultez une collection partagée, en lecture seule. Chaque itinéraire et chaque zone qu'elle contient vous est accessible, et rien ici ne peut être modifié. Transmettez ce lien pour montrer la même chose à quelqu'un d'autre.",
@@ -1642,8 +1821,8 @@ Réessayez une fois la modification terminée.`,
       "Un lien en lecture seule vers cet itinéraire, toujours le même à chaque ouverture.",
     disable: "Désactiver le lien",
     disableConfirm: {
-      body: "Désactiver ce lien de partage ? Tous les liens existants cesseront de fonctionner et les personnes qui les utilisent perdront l'accès.",
-      confirm: "Désactiver le lien",
+      body: "Désactiver ce lien de partage\u00a0? Tous les liens existants cesseront de fonctionner et les personnes qui les utilisent perdront l'accès.",
+      confirm: "Désactiver",
       title: "Désactiver le lien de partage",
     },
     disableError: "Impossible de désactiver ce lien de partage. Veuillez réessayer.",
@@ -1657,17 +1836,17 @@ Réessayez une fois la modification terminée.`,
       "Partager, réinitialiser ou désactiver ce lien nécessite un rôle d'écriture dans l'organisation propriétaire.",
     manageDeniedPersonal: "Seule la personne qui a créé cet élément peut désactiver son lien.",
     manageUnknown:
-      "Impossible de charger l'élément partagé : nous ne pouvons pas savoir si vous pouvez le partager. Rechargez la page pour réessayer.",
-    noActiveLink: "Aucun lien de partage n'était actif : il n'y avait rien à désactiver.",
+      "Impossible de charger l'élément partagé\u00a0: nous ne pouvons pas savoir si vous pouvez le partager. Rechargez la page pour réessayer.",
+    noActiveLink: "Aucun lien de partage n'était actif\u00a0: il n'y avait rien à désactiver.",
     note: "Toute personne disposant de ce lien peut consulter la version publiée de l'itinéraire, même s'il est privé. Les modifications non publiées restent masquées.",
     personalNote:
-      "Les liens de partage appartiennent aux organisations : un itinéraire ou une collection personnels ne peuvent pas en avoir. Tout lien créé auparavant ne s'ouvre plus.",
+      "Les liens de partage appartiennent aux organisations\u00a0: un itinéraire ou une collection personnels ne peuvent pas en avoir. Tout lien créé auparavant ne s'ouvre plus.",
     readError: "Impossible de charger ce lien de partage. Veuillez réessayer.",
     retry: "Réessayer",
     rotate: "Réinitialiser le lien",
     rotateConfirm: {
-      body: "Réinitialiser ce lien de partage ? Le lien actuel cessera de fonctionner et les personnes qui l'utilisent perdront l'accès.",
-      confirm: "Réinitialiser le lien",
+      body: "Réinitialiser ce lien de partage\u00a0? Le lien actuel cessera de fonctionner et les personnes qui l'utilisent perdront l'accès.",
+      confirm: "Réinitialiser",
       title: "Réinitialiser le lien de partage",
     },
     rotateError: "Impossible de réinitialiser ce lien de partage. Veuillez réessayer.",
@@ -1780,7 +1959,7 @@ Réessayez une fois la modification terminée.`,
           description: "Définissez conteneur, résolution, fréquence, qualité et format vous-même.",
           title: "Personnalisé",
         },
-        groupLabel: "Format de la vidéo",
+        groupLabel: "Préréglage",
         specs: (resolution: string, aspect: string, fps: number, bitrate: number): string =>
           `${resolution} · ${aspect} · ${fps} ips · ${bitrate} Mbps`,
         square: {
@@ -1824,7 +2003,7 @@ Réessayez une fois la modification terminée.`,
       },
       overview: {
         description:
-          "Une révélation cartographique : tout l'itinéraire vu du ciel, puis une plongée le long du tracé.",
+          "Une révélation cartographique\u00a0: tout l'itinéraire vu du ciel, puis une plongée le long du tracé.",
         title: "Vue d'ensemble",
       },
       smart: {
@@ -1835,6 +2014,7 @@ Réessayez une fois la modification terminée.`,
     preview: {
       empty: "Cet itinéraire n'a pas de tracé à survoler.",
       error: "Cet itinéraire n'a pas pu être chargé.",
+      label: "Aperçu",
       loading: "Préparation du vol…",
       loop: "Aperçu en boucle",
       pause: "Mettre en pause",
@@ -1925,46 +2105,55 @@ Réessayez une fois la modification terminée.`,
     },
     steps: {
       camera: {
+        description: "La façon dont la caméra suit l'itinéraire.",
         label: "Caméra",
       },
       format: {
+        description: "La forme de l'image et la durée de la vidéo.",
         label: "Format",
       },
       profile: {
+        description: "Les données affichées en direct sur la vidéo pendant sa lecture.",
         label: "Incrustation",
       },
-      progress: (current: number, total: number): string => `Étape ${current} sur ${total}`,
       review: {
+        description: "Vérifiez chaque réglage, puis enregistrez.",
         label: "Vérification",
       },
     },
+    stepsHeading: "Étapes",
+    stepsLabel: "Étapes de l'export vidéo",
     title: "Exporter en vidéo",
   },
   waypointDetails: {
+    addLink: "Ajouter un lien",
+    addPhoto: "Ajouter une photo",
+    addProperty: "Ajouter un champ",
     addressLabel: "Adresse",
     addressPlaceholder: "Rue, code postal, ville",
-    addRow: "Ajouter",
-    addRowFull: "Limite atteinte",
     amenitiesHelp: "Tout ce qu’un visiteur trouve sur place. Cochez chaque service proposé.",
     amenitiesSection: "Services",
-    appearanceSection: "Apparence",
-    arrivalCard: "Sur place",
-    arrivalHelp: "Le temps à prévoir sur place, en plus du temps nécessaire pour y arriver.",
+    appearanceHelp: "Comment cet emplacement s’appelle et comment il est repéré sur la carte.",
+    appearanceSection: "Général",
     bookingUrlLabel: "Page de réservation",
     contactHelp:
       "Comment joindre cet emplacement avant de partir. Chaque ligne est affichée telle quelle.",
     contactSection: "Contact",
     cutoffAtLabel: "Heure de barrière",
-    cutoffCard: "Barrière",
     cutoffHelp:
-      "L’heure à laquelle l’emplacement doit être quitté. Laissez vide s’il n’y a pas de barrière.",
+      "L’heure limite pour quitter l’emplacement. Laissez vide s’il n’y a pas de barrière.",
     descriptionInvalid: "Une description ne peut pas dépasser 100 caractères.",
     descriptionLabel: "Description",
     descriptionPlaceholder: "Ce qu’on trouve ici, en une ligne.",
     emailInvalid: "Adresse e-mail invalide.",
     emailLabel: "E-mail",
+    emailPlaceholder: "nom@exemple.com",
     emptyDescription: "Services, horaires, photos et vos propres champs s’affichent ici.",
     emptyTitle: "Rien d’enregistré pour l’instant",
+    fieldFormat: "Format",
+    fieldKey: "Clé",
+    fieldLabel: "Libellé",
+    fieldValue: "Valeur",
     formats: {
       date: "Date",
       distance: "Distance",
@@ -1976,14 +2165,19 @@ Réessayez une fois la modification terminée.`,
     identityCard: "Identité",
     identityHelp: "Comment cet emplacement s’appelle, et la ligne affichée sous ce nom.",
     keyInvalid: "Minuscules, chiffres et tirets.",
+    limitReached: (limit: number): string =>
+      `Limite de ${limit} atteinte. Supprimez un élément pour en ajouter un autre.`,
     linkLabel: (position: number): string => `Libellé du lien ${position}`,
     linkLabelPlaceholder: "Libellé",
-    linksEmpty: "Aucun lien pour l’instant.",
-    linksHelp: "Tout ce qu’un lecteur doit pouvoir ouvrir : réservation, suivi en direct, plan.",
+    linksEmpty: "Aucun lien pour l’instant",
+    linksHelp:
+      "Tout ce qu’un lecteur doit pouvoir ouvrir\u00a0: réservation, suivi en direct, plan. Un lien a besoin d’une adresse et d’un libellé.",
     linksLabel: "Liens",
     linkUrl: (position: number): string => `Adresse du lien ${position}`,
-    markCard: "Marque",
-    markHelp: "La pastille que cet emplacement porte sur la carte, dans la liste et sur sa fiche.",
+    markCard: "Repère",
+    markHelp:
+      "Le repère de cet emplacement sur la carte, dans la liste des emplacements et sur le profil altimétrique.",
+    mediaHelp: "Les photos et les pages web affichées avec cet emplacement.",
     mediaSection: "Photos et liens",
     menuItem: "Modifier les détails",
     metersSuffix: " m",
@@ -1993,40 +2187,53 @@ Réessayez une fois la modification terminée.`,
     nameLabel: "Nom",
     openingHoursLabel: "Horaires d’ouverture",
     openingHoursPlaceholder: "Lun–ven 8h00–18h00",
+    opensInNewTab: "s’ouvre dans un nouvel onglet",
     phoneInvalid: "Utilisez des chiffres, des espaces et + - . ( ) /",
     phoneLabel: "Téléphone",
+    phonePlaceholder: "+33 4 50 12 34 56",
     photoCaption: (position: number): string => `Légende de la photo ${position}`,
     photoCaptionPlaceholder: "Légende",
-    photosEmpty: "Aucune photo pour l’instant.",
-    photosHelp: "Affichées avec l’emplacement, dans l’ordre où elles sont ajoutées.",
+    photoOpen: (position: number): string => `Ouvrir la photo ${position}`,
+    photosEmpty: "Aucune photo pour l’instant",
+    photosHelp: "Ajoutez chaque photo par son adresse web. Les photos s’affichent dans cet ordre.",
     photosLabel: "Photos",
     photoUrl: (position: number): string => `Adresse de la photo ${position}`,
-    propertiesEmpty: "Aucun champ pour l’instant.",
-    propertiesHelp: "Vos propres champs, conservés avec cet emplacement partout où il est lu.",
-    propertiesLabel: "Champs",
-    propertiesSection: "Personnalisé",
+    position: (index: number, total: number): string => `Emplacement ${index} sur ${total}`,
+    propertiesEmpty: "Aucun champ personnalisé pour l’instant",
+    propertiesHelp:
+      "Vos propres valeurs libellées, comme un contrôle des dossards ou un nombre de lits. La clé permet de retrouver un champ d’un emplacement à l’autre, dans les tableaux et dans l’API.",
+    propertiesSection: "Champs personnalisés",
     propertyDatePlaceholder: "Choisir une date et une heure",
     propertyDistancePlaceholder: "Mètres",
     propertyFormat: (position: number): string => `Format du champ ${position}`,
     propertyKey: (position: number): string => `Clé du champ ${position}`,
-    propertyKeyPlaceholder: "cle-du-champ",
+    propertyKeyPlaceholder: "controle-dossards",
     propertyLabel: (position: number): string => `Libellé du champ ${position}`,
-    propertyLabelPlaceholder: "Libellé",
+    propertyLabelPlaceholder: "Contrôle des dossards",
     propertyNumberPlaceholder: "Nombre",
     propertyValue: (position: number): string => `Valeur du champ ${position}`,
-    propertyValuePlaceholder: "Valeur",
+    propertyValuePlaceholder: "Obligatoire",
     removeLink: (position: number): string => `Supprimer le lien ${position}`,
     removePhoto: (position: number): string => `Supprimer la photo ${position}`,
     removeProperty: (position: number): string => `Supprimer le champ ${position}`,
     save: "Enregistrer",
     saveFailed: "Impossible d’enregistrer les détails de cet emplacement.",
+    sectionAttention: "Un champ est à corriger",
+    sectionItems: (count: number): string =>
+      count <= 1 ? `${count} élément` : `${count} éléments`,
+    sectionsLabel: "Sections de l’emplacement",
     stopHelp: "Temps passé sur place, en plus du temps nécessaire pour y arriver.",
     stopLabel: "Arrêt prévu",
+    switcherLabel: "Changer d’emplacement",
+    timingHelp: "Quand l’emplacement est accessible, et combien de temps y prévoir.",
     timingSection: "Horaires",
     title: "Modifier les détails de l’emplacement",
     urlInvalid: "Doit être une adresse http:// ou https:// complète.",
     urlPlaceholder: "https://…",
     valueFormatInvalid: "Ne correspond pas au format choisi à côté.",
+    viewEmptyDescription:
+      "Cet emplacement n’a pas encore de services, d’horaires, de coordonnées, de photos ni de champs personnalisés.",
+    viewEmptyTitle: "Aucun détail pour l’instant",
     websiteLabel: "Site web",
   },
   waypointEditor: {
@@ -2104,7 +2311,7 @@ Réessayez une fois la modification terminée.`,
     inheritedFrom: (name: string): string => `Depuis « ${name} »`,
     levelLabel: "Gravité",
     deleteFailed: "Cette zone n'a pas pu être supprimée.",
-    menuDelete: "Supprimer la zone",
+    menuDelete: "Supprimer",
     menuLabel: "Actions de la zone",
     levels: {
       danger: "Danger",
@@ -2144,14 +2351,14 @@ Réessayez une fois la modification terminée.`,
     reshapeByHand: "Redessiner à la main",
     reshapeConfirmAction: "Redessiner à la main",
     reshapeConfirmBody:
-      "La forme de cette zone est calculée à partir de sa requête d'accessibilité. La redessiner à la main remplace cette requête par la forme que vous tracez, et elle ne pourra plus être actualisée.",
-    reshapeConfirmTitle: "Redessiner cette zone à la main",
+      "Redessiner cette zone à la main\u00a0? Sa forme est calculée à partir de sa requête d'accessibilité. La forme que vous tracez remplace cette requête, et elle ne pourra plus être actualisée.",
+    reshapeConfirmTitle: "Redessiner la zone à la main",
     save: "Enregistrer",
     scopeRefused: {
       agreement:
-        "Le contrat de cette organisation n’inclut pas Map Studio : ses zones peuvent être consultées et supprimées, mais ni créées ni modifiées.",
+        "Le contrat de cette organisation n’inclut pas Map Studio\u00a0: ses zones peuvent être consultées et supprimées, mais ni créées ni modifiées.",
       personal:
-        "Les zones sont conservées dans une organisation dont le contrat inclut Map Studio. Votre espace personnel n’en contient aucune : une zone qui s’y trouve peut être consultée et supprimée, mais ni créée ni modifiée.",
+        "Les zones sont conservées dans une organisation dont le contrat inclut Map Studio. Votre espace personnel n’en contient aucune\u00a0: une zone qui s’y trouve peut être consultée et supprimée, mais ni créée ni modifiée.",
     },
     sectionAvailability: "Disponibilité",
     startLabel: "Début",

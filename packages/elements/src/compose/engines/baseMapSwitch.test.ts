@@ -98,9 +98,12 @@ class Renderer {
 const hostOver = (renderer: Renderer, events: MapEventEngine) => {
   const calls: string[] = [];
   let destroyed = false;
+  // The hook the map carries the caller's layers over with, none until a case hands one.
+  let carry: TransformStyleFunction | undefined;
   const live = { drawn: ["held"] };
   const host: BaseMapSwitchHost<typeof live> = {
     applyLanguage: () => calls.push("applyLanguage"),
+    carryOwnLayers: () => carry,
     emptyLive: () => calls.push("emptyLive"),
     events,
     forgetLive: () => calls.push("forgetLive"),
@@ -123,6 +126,9 @@ const hostOver = (renderer: Renderer, events: MapEventEngine) => {
 
   return {
     calls,
+    carryWith: (hook: TransformStyleFunction) => {
+      carry = hook;
+    },
     destroy: () => {
       destroyed = true;
     },
@@ -134,12 +140,12 @@ const hostOver = (renderer: Renderer, events: MapEventEngine) => {
 const engineOver = () => {
   const renderer = new Renderer();
   const events = new MapEventEngine(renderer as unknown as MapLibreMap);
-  const { calls, destroy, host } = hostOver(renderer, events);
+  const { calls, carryWith, destroy, host } = hostOver(renderer, events);
   const engine = new BaseMapSwitchEngine(host, null);
   engine.bindStyleEvents();
   engine.bindContextEvents();
 
-  return { calls, destroy, engine, events, renderer };
+  return { calls, carryWith, destroy, engine, events, renderer };
 };
 
 const flush = async (): Promise<void> => {
@@ -297,6 +303,72 @@ describe("BaseMapSwitchEngine", () => {
     await switching;
 
     expect(previous).toEqual([["own"]]);
+  });
+
+  test("hands MapLibre the map's hook that carries the caller's layers, after the caller's own", async () => {
+    // The map's hook reads what the caller's answered as the style that lands, so a source the
+    // caller writes into the document is the document's.
+    const { carryWith, engine, renderer } = engineOver();
+    const read: string[] = [];
+    carryWith((_previous, next) => {
+      read.push(`carry ${Object.keys(next.sources).join(",")}`);
+
+      return next;
+    });
+
+    const switching = engine.swap(
+      "own.json",
+      (_before, next) => {
+        read.push("caller");
+
+        return { ...next, sources: { dem: { type: "raster-dem" } } };
+      },
+      null,
+    );
+    renderer.deliver();
+    await switching;
+
+    expect(read).toEqual(["caller", "carry dem"]);
+  });
+
+  test("hands MapLibre the map's hook alone where the caller hands none", async () => {
+    const { carryWith, engine, renderer } = engineOver();
+    let carried = 0;
+    carryWith((_previous, next) => {
+      carried += 1;
+
+      return next;
+    });
+
+    const switching = engine.swap("a.json", undefined, "outdoors");
+    renderer.deliver();
+    await switching;
+
+    expect(carried).toBe(1);
+  });
+
+  test("carries nothing over a style the caller's hook hands back", async () => {
+    // The caller's hook throws, so the style before is handed back as it stands: the caller's
+    // layers are on it still.
+    const { carryWith, engine, renderer } = engineOver();
+    let carried = 0;
+    carryWith((_previous, next) => {
+      carried += 1;
+
+      return next;
+    });
+
+    const switching = engine.swap(
+      "own.json",
+      () => {
+        throw new Error("not this style");
+      },
+      null,
+    );
+    renderer.deliver();
+
+    await expect(switching).rejects.toThrow("not this style");
+    expect(carried).toBe(0);
   });
 
   test("waits for the style the map was built with, then makes the latest switch asked for meanwhile", async () => {

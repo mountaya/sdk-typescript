@@ -75,12 +75,12 @@ const GLOBAL_OBJECTS = new Set(["global", "globalThis", "self", "window"]);
 /**
  * The modules that implement the `Clock` seam over the runtime's timer, keyed by path and valued
  * by what each one is.
+ *
+ * Empty: the studio's clock seam is the elements' (`systemClock` of `@mountaya/elements/seams`,
+ * declared in `packages/elements/src/seams/rules/clock.ts`), so the one module that meets the
+ * runtime's timer for product time is outside this walk, and no studio module implements `Clock`.
  */
-const CLOCK_SEAM = {
-  "packages/studio/src/seams/rules/clock.ts":
-    "systemClock is the Clock seam's own implementation: every product-time delay a host leaves " +
-    "unanswered reaches the runtime's timer through it, and through nothing else.",
-};
+const CLOCK_SEAM = {};
 
 /**
  * The modules that keep a rate on the runtime's timer, keyed by path and valued by the rate each

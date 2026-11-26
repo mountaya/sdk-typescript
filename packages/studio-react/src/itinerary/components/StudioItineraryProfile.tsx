@@ -101,17 +101,10 @@ export interface StudioItineraryProfileProps {
    */
   compact?: boolean | undefined;
   /**
-   * The id of the user who created the itinerary, handed to the actions menu with
-   * `organizationId` so it offers the items that change the itinerary only to a reader who may,
-   * or undefined in a preview.
-   */
-  createdById?: string | undefined;
-  /**
-   * Whether the profile is drawn in a public embed. The in-app studio renders the actions menu
-   * beside the segment chooser; an embed renders none, since its download lives in a map
-   * control. In the studio the analysis bars need both `showAnalysis` and `withInsights`; in an
-   * embed `showAnalysis`, the publisher's choice, decides alone, since an anonymous visitor
-   * holds no entitlement.
+   * Whether the profile is drawn in a public embed. The in-app studio renders a host's own
+   * header chrome beside the segment chooser; an embed renders none. In the studio the analysis
+   * bars need both `showAnalysis` and `withInsights`; in an embed `showAnalysis`, the publisher's
+   * choice, decides alone, since an anonymous visitor holds no entitlement.
    *
    * @default false
    */
@@ -127,8 +120,8 @@ export interface StudioItineraryProfileProps {
    */
   emptyAction?: ReactNode;
   /**
-   * The itinerary the header's actions menu acts on, or null in a preview, where no saved
-   * itinerary stands and no menu is mounted.
+   * The itinerary a host's header chrome and the pace act on, or null in a preview, where no
+   * saved itinerary stands.
    */
   itineraryId: string | null;
   /**
@@ -155,13 +148,6 @@ export interface StudioItineraryProfileProps {
   onSegmentSelect: (segmentId: string | null) => void;
   /** Told the id of a waypoint mark the reader clicks, so the owner can frame it on the map. */
   onWaypointSelect: (waypointId: string) => void;
-  /**
-   * The id of the organization that owns the itinerary, handed to the actions menu so its
-   * output gates run against the real owner, or null in a preview. It travels beside
-   * {@link published} because the two fail alike: the menu renders no item it cannot answer
-   * for, so a host that leaves one out loses an action with nothing to say it went.
-   */
-  organizationId: string | null;
   /**
    * The reader's OWN travel rate for this itinerary, in km/h on level ground, or null when they
    * are reading the author's. Controlled: the persisted adapter owns it, because setting it is
@@ -193,11 +179,6 @@ export interface StudioItineraryProfileProps {
    */
   pending?: boolean | undefined;
   /**
-   * Whether the itinerary has a publication, handed to the actions menu so its Unpublish item
-   * appears here as it does on the sidenav row and the detail header.
-   */
-  published: boolean;
-  /**
    * The live elevation reader the header readout enriches the hovered point from. Omitted, the
    * readout states what the segments carry, and the chart renders without a map.
    */
@@ -208,8 +189,6 @@ export interface StudioItineraryProfileProps {
    * own segment's colour.
    */
   segmentColor?: string | undefined;
-  /** How many segments the itinerary holds, which gates the actions menu's outputs. */
-  segmentCount: number;
   /** The segments the chooser offers. */
   segmentOptions: SegmentOption[];
   /**
@@ -228,7 +207,7 @@ export interface StudioItineraryProfileProps {
   showAnalysis?: boolean | undefined;
   /**
    * Whether the first row renders: the activity badge, the key-figures strip (and the cursor
-   * readout that swaps in on hover), the segment chooser and, in the studio, the actions menu.
+   * readout that swaps in on hover), the pace and the segment chooser.
    *
    * @default true
    */
@@ -368,8 +347,8 @@ const useProfileReveal = (
  * `<ItineraryProfile>` element of `@mountaya/elements-react/elements`. The first row is one
  * non-wrapping line: the activity badge plus either the route's characteristics summary or,
  * while the chart is hovered, the hovered point's readout (CursorReadout swaps in for the
- * summary in place) on the left, the compact segment chooser plus the itinerary actions menu
- * on the right; picking a segment calls onSegmentSelect.
+ * summary in place) on the left, the pace and the compact segment chooser on the right;
+ * picking a segment calls onSegmentSelect.
  *
  * The element owns the curve, the scrub and the cursor; everything the studio adds to it
  * (the header readout, the waypoint marks, the analysis bars) hangs off the one hover
@@ -391,7 +370,6 @@ export const StudioItineraryProfile = ({
   activitySlug,
   collapsed = false,
   compact = false,
-  createdById,
   emptyAction,
   embedded = false,
   itineraryId,
@@ -400,14 +378,11 @@ export const StudioItineraryProfile = ({
   onPaceKmhChange,
   onSegmentSelect,
   onWaypointSelect,
-  organizationId,
   paceKmh = null,
   paceSegments = null,
   pending = false,
-  published,
   sampleAt = inertSample,
   segmentColor,
-  segmentCount,
   segmentOptions,
   segments,
   selectedSegmentId,
@@ -538,8 +513,8 @@ export const StudioItineraryProfile = ({
         {showCharacteristics ? (
           // The first row IS the characteristics: the activity badge plus the
           // key-figures summary (hover-swapped to the cursor readout) on the left, the
-          // segment chooser plus (in the in-app studio only) the actions menu on the
-          // right. With characteristics off the whole row drops so the panel never
+          // pace and the segment chooser on the right. With characteristics off the
+          // whole row drops so the panel never
           // carries an empty header band.
           <Group align="center" justify="space-between" wrap="nowrap">
             {/* flex + miw={0} let the stat strip shrink to whatever the row has left
@@ -564,17 +539,13 @@ export const StudioItineraryProfile = ({
             </Group>
             <ProfileHeaderControls
               committedPaceKmh={committedPaceKmh}
-              createdById={createdById}
               embedded={embedded}
               itineraryId={itineraryId}
               locked={locked}
               onPaceKmhChange={onPaceKmhChange}
               onSegmentSelect={onSegmentSelect}
-              organizationId={organizationId}
               paceKmh={paceKmh}
               paceShown={paceShown}
-              published={published}
-              segmentCount={segmentCount}
               segmentOptions={segmentOptions}
               selectedSegmentId={selectedSegmentId}
               unitFormat={unitFormat}

@@ -71,14 +71,15 @@ test("a dialog's parts carry the names the stylesheet bounds to the studio", () 
 test("the published base states only what the studio cannot work without", () => {
   // A design system is the consumer's. What is here is a portal target they cannot be expected
   // to know about, the modal chrome every dialog in this package assumes and the names of its
-  // parts, the tooltip's portal, and the one spacing step and the one font-size step Mantine's
-  // scale does not carry: nothing about colour, radius or typeface, all of which a consumer
-  // states and this must not pre-empt.
+  // parts, the tooltip's portal, the pointer over an action as the map studio shows it, and the
+  // one spacing step and the one font-size step Mantine's scale does not carry: nothing about
+  // colour, radius or typeface, all of which a consumer states and this must not pre-empt.
   expect(Object.keys(mountayaStudioTheme.components ?? {}).sort()).toEqual([
     "Modal",
     "Portal",
     "Tooltip",
   ]);
+  expect(mountayaStudioTheme.cursorType).toBe("pointer");
   expect(mountayaStudioTheme.spacing).toEqual({ xxs: "0.25rem" });
   expect(mountayaStudioTheme.fontSizes).toEqual({ xxs: "0.625rem" });
   expect(mountayaStudioTheme.colors).toBeUndefined();

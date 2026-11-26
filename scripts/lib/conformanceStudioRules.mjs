@@ -45,7 +45,7 @@ const storedSegment = ({ engine, group, id, vias }) => ({
 const setterOf = (field) => `set${field.charAt(0).toUpperCase()}${field.slice(1)}`;
 
 /**
- * One runner per capability id, keyed as `sdk/registry.yaml` in `mountayaapp/schemas` spells it.
+ * One runner per capability id, keyed as `sdk/registry.yaml` in `mountaya/schemas` spells it.
  */
 export const studioRuleRunners = {
   "studio.segments.naming": async ({ input }) => {

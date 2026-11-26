@@ -34,7 +34,9 @@ const WAIT_NAMING_STATUSES: readonly number[] = [429, 503];
 
 /**
  * retryAfterMsOf reads the wait a 429 or a 503 names, in milliseconds, off an error the client
- * raised for it, or undefined for any other error and for one that names no wait.
+ * raised for it, or undefined for any other error and for one that names no wait. A wait of zero
+ * seconds is a wait it names, answered as 0, since SPEC §2 has a `Retry-After` replace the schedule
+ * whatever seconds it names: the one waited is then the draw above it alone.
  *
  * The client carries `Retry-After` as the seconds of `retryAfter` on the error it raises for an
  * answer, a stream's refused open among them. Read structurally, as {@link statusOf} reads the
@@ -57,7 +59,7 @@ export const retryAfterMsOf = (error: unknown): number | undefined => {
 
   const seconds: unknown = "retryAfter" in error ? error.retryAfter : undefined;
 
-  return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0
+  return typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0
     ? seconds * 1_000
     : undefined;
 };

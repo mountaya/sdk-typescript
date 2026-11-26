@@ -4,7 +4,7 @@
  *
  *   node scripts/lint-file-structure.mjs
  *
- * A deliberate TWIN of `frontend/scripts/lint-file-structure.mjs` in `mountayaapp/platform`:
+ * A deliberate TWIN of `frontend/scripts/lint-file-structure.mjs` in `mountaya/platform`:
  * the same case rules, the same carve-outs, the same one-violation-per-line output. Both repos
  * record it as a twin in their duplication gates — `scripts/vendoring.test.mjs` here — because
  * two copies that drift are worse than one copy in the wrong place, and this rule cannot live in

@@ -12,6 +12,7 @@ import { frElementsStrings } from "@mountaya/elements/i18n/fr";
 import { defaultUnits } from "@mountaya/elements/profile";
 
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
+import { PreferencesPanel } from "../../panels/components/PreferencesPanel.js";
 import { ControlGroup, ControlTooltip } from "../../primitives/components/ControlTooltip.js";
 import { CompassControl } from "./CompassControl.js";
 import { GeolocateControl } from "./GeolocateControl.js";
@@ -36,6 +37,8 @@ const fakeMap = () => {
   let bearing = 0;
   let zoom = 12;
   let limits = { max: 22, min: -2 };
+  // The element the map draws into, which a panel measures the room it leaves against.
+  const container = document.createElement("div");
 
   const map = {
     geolocation: { permission: async () => "prompt" as const },
@@ -53,6 +56,7 @@ const fakeMap = () => {
 
       return () => listeners.delete(handler);
     },
+    raw: { getContainer: () => container },
     resetNorth: () => calls.push("resetNorth"),
     zoomIn: () => calls.push("zoomIn"),
     zoomOut: () => calls.push("zoomOut"),
@@ -76,7 +80,7 @@ const fakeMap = () => {
     tell();
   };
 
-  return { calls, limitTo, map: map as unknown as MountayaMap, moveTo, zoomTo };
+  return { calls, container, limitTo, map: map as unknown as MountayaMap, moveTo, zoomTo };
 };
 
 const withMap = (map: MountayaMap | null, children: ReactNode) => (
@@ -222,11 +226,41 @@ describe("a handler makes its control live with no map at all", () => {
   });
 });
 
+describe("the stack's own controls", () => {
+  /** The names of the controls the stack shows. */
+  const shown = () =>
+    screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? "");
+
+  test("are the zoom, the layers, the preferences and the compass, with no flag stated", () => {
+    // A new organization's embed: the locate and the points-of-interest controls are offered only
+    // where the host turns them on.
+    const { map } = fakeMap();
+    render(withMap(map, <MapControls />));
+
+    expect(shown()).toEqual([
+      "Zoom in",
+      "Zoom out",
+      "Layers",
+      "Preferences",
+      "Reset bearing to north",
+    ]);
+  });
+
+  test("follow the flags the host states", () => {
+    const { map } = fakeMap();
+    render(withMap(map, <MapControls compass={false} layers={false} zoom={false} />));
+
+    expect(shown()).toEqual(["Preferences"]);
+  });
+});
+
 describe("readiness and the run lock", () => {
   test("every control is inert until the map exists", () => {
     // The other half of the rule above: what a control waits for is something to drive, and
     // a stack with no handlers of its own has nothing else to fall back on.
-    render(withMap(null, <MapControls compass geolocate zoom />));
+    render(
+      withMap(null, <MapControls compass geolocate layers={false} preferences={false} zoom />),
+    );
 
     for (const button of screen.getAllByRole("button")) {
       expect(button).toHaveProperty("disabled", true);
@@ -348,6 +382,36 @@ describe("the compass tracks the camera", () => {
 });
 
 describe("panels", () => {
+  test("a panel a control opens is titled with the control's label", () => {
+    // As the map studio's floating panels are. The title is for the eye: the group the control
+    // opens is already named by the same label, so it is hidden from assistive technology.
+    const { map } = fakeMap();
+    const { container } = render(withMap(map, <MapControls layers preferences />));
+
+    fireEvent.click(screen.getByRole("button", { name: "Layers" }));
+    const layersTitle = container.querySelector(".mtya-panel .mtya-panel-title");
+    expect(layersTitle?.textContent).toBe("Layers");
+    expect(layersTitle?.getAttribute("aria-hidden")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Preferences" }));
+    expect(container.querySelector(".mtya-panel .mtya-panel-title")?.textContent).toBe(
+      "Preferences",
+    );
+  });
+
+  test("a panel mounted on its own draws no title", () => {
+    const { map } = fakeMap();
+    const { container } = render(
+      withMap(
+        map,
+        <PreferencesPanel onPreferencesChange={() => undefined} preferences={defaultUnits} />,
+      ),
+    );
+
+    expect(container.querySelector(".mtya-panel")).not.toBeNull();
+    expect(container.querySelector(".mtya-panel-title")).toBeNull();
+  });
+
   test("a panel toggle reads as expanded while its panel is open", () => {
     const { map } = fakeMap();
     render(withMap(map, <MapControls layers />));
@@ -642,7 +706,7 @@ describe("a controlled stack reads the panel state and never writes it", () => {
     render(
       withMap(
         map,
-        <MapControls onClosePanel={onClosePanel} openPanel="layers">
+        <MapControls layers={false} onClosePanel={onClosePanel} openPanel="layers">
           <PanelControl
             glyph="layers"
             kind="layers"
@@ -1037,6 +1101,78 @@ describe("what a stack opens, it opens over the map", () => {
     fireEvent.mouseEnter(container.querySelector(".mtya-tooltip-anchor") as Element);
 
     expect(container.querySelector(".mtya-tooltip")?.getAttribute("data-side")).toBe("right");
+  });
+
+  test("a panel is laid out over the map as the embed lays out its own", () => {
+    // `geo.panels.layout`: on a wide map the panel grows to the map's bottom edge from its own
+    // top, and on a map no wider than 576 it fills the width its corner leaves, keeps 16 more
+    // under it and draws its layer pictures 40 tall.
+    const { container, map } = fakeMap();
+    const frame = { bottom: 520, left: 0, right: 1024, top: 0 };
+    const box = (edges: { bottom: number; left: number; right: number; top: number }) =>
+      edges as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === container) {
+        return box(frame);
+      }
+
+      return this.dataset.mtyaPanel === "layers"
+        ? box({
+            bottom: frame.top + 140,
+            left: frame.right - 52,
+            right: frame.right - 16,
+            top: 104,
+          })
+        : box({ bottom: 0, left: 0, right: 0, top: 0 });
+    });
+    const panelStyle = () => screen.getByRole("group", { name: "Layers" }).style;
+
+    render(withMap(map, <MapControls layers />));
+    fireEvent.click(screen.getByRole("button", { name: "Layers" }));
+    // 520px of map, less the 104px above the panel.
+    expect(panelStyle().getPropertyValue("--mtya-panel-room")).toBe("416px");
+    expect(panelStyle().getPropertyValue("--mtya-panel-picture-height")).toBe("52px");
+    expect(panelStyle().getPropertyValue("--mtya-panel-fill")).toBe("");
+
+    cleanup();
+    frame.right = 390;
+    render(withMap(map, <MapControls layers />));
+    fireEvent.click(screen.getByRole("button", { name: "Layers" }));
+    // 520 less 104, less the 16 a narrow map keeps under its panel; and the 338px left of the
+    // control less the 8px gap and the 16px inset.
+    expect(panelStyle().getPropertyValue("--mtya-panel-room")).toBe("400px");
+    expect(panelStyle().getPropertyValue("--mtya-panel-picture-height")).toBe("40px");
+    expect(panelStyle().getPropertyValue("--mtya-panel-fill")).toBe("314px");
+
+    // From a bottom corner the panel opens upward: the room above the control's bottom edge.
+    cleanup();
+    frame.right = 1024;
+    render(withMap(map, <MapControls layers position="bottom-right" />));
+    fireEvent.click(screen.getByRole("button", { name: "Layers" }));
+    expect(panelStyle().getPropertyValue("--mtya-panel-room")).toBe("124px");
+
+    cleanup();
+    render(
+      <PanelControl
+        glyph="layers"
+        kind="mine"
+        label="Mine"
+        onToggle={() => undefined}
+        open
+        tooltipDescription="Mine."
+        tooltipTitle="Mine"
+      >
+        <div />
+      </PanelControl>,
+    );
+    expect(
+      screen.getByRole("group", { name: "Mine" }).style.getPropertyValue("--mtya-panel-room"),
+    ).toBe("");
+    expect(sheet).toMatch(
+      /\.mtya-panel\s*\{[^}]*max-block-size:\s*var\(--mtya-panel-room,\s*70vh\)/,
+    );
   });
 
   test("the stack states its corner where the sheet reads it", () => {

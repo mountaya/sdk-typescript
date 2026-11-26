@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import { fc, test } from "@fast-check/vitest";
 import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 
+import * as adminUnit from "../../admin/index.js";
 import type * as DataSchema from "../../data/schema.gen.js";
 import * as events from "../../events/index.js";
 import * as sdk from "../../index.js";
@@ -790,6 +791,19 @@ describe("errorForStatus", () => {
     expect("etag" in errorForStatus("op: 409", 409, [], { etag: '"d1"' })).toBe(false);
     expect(new MountayaApiError("op: 409", 409, []).metadata).toBeUndefined();
   });
+
+  it("carries what kept the answer from being read as its cause, and no cause where nothing did", () => {
+    // The standard `Error.cause`, which every tool that unwraps a chained error reads, set only
+    // where there is one: an own `cause` of `undefined` would print as one in a log.
+    const failure = new SyntaxError("Unexpected token '<'");
+    const unread = new MountayaApiError("op: 200", 200, [], { cause: failure, requestId: "r1" });
+
+    expect(unread.cause).toBe(failure);
+    expect(unread.requestId).toBe("r1");
+    expect(errorForStatus("op: 503", 503, [], { cause: failure }).cause).toBe(failure);
+    expect("cause" in new MountayaApiError("op: 409", 409, [])).toBe(false);
+    expect("cause" in errorForStatus("op: 409", 409, [], { requestId: "r1" })).toBe(false);
+  });
 });
 
 /** Compiles only where `T` is `true`, so a probe that stopped holding fails the type check. */
@@ -864,6 +878,16 @@ describe("parseRetryAfter", () => {
   it("clamps a past date to zero rather than going negative", () => {
     // A negative delay would be treated as an error by a backoff that expects a duration.
     expect(parseRetryAfter("Thu, 15 Jan 2026 07:59:00 GMT", now)).toBe(0);
+    // A date less than a second past is in the past all the same.
+    expect(parseRetryAfter("Thu, 15 Jan 2026 08:00:00 GMT", () => now() + 400)).toBe(0);
+  });
+
+  it("rounds a date's distance up to whole seconds, so a caller waiting it out never comes back early", () => {
+    // A date names a second, and the clock reading it stands somewhere inside one: 59.4 seconds
+    // ahead is waited as 60, and 0.4 seconds as 1, never as the 59 and 0 that come back early.
+    expect(parseRetryAfter("Thu, 15 Jan 2026 08:01:00 GMT", () => now() + 600)).toBe(60);
+    expect(parseRetryAfter("Thu, 15 Jan 2026 08:01:00 GMT", () => now() + 59_600)).toBe(1);
+    expect(parseRetryAfter("Thu, 15 Jan 2026 08:01:00 GMT", () => now() + 100)).toBe(60);
   });
 
   it("returns undefined for an absent or unparseable value", () => {
@@ -885,6 +909,16 @@ describe("parseRetryAfter", () => {
   it("reads whole seconds whatever their leading zeros or surrounding whitespace", () => {
     expect(parseRetryAfter("030", now)).toBe(30);
     expect(parseRetryAfter(" 30\t", now)).toBe(30);
+  });
+
+  it("ignores a count of seconds past 64 bits, and reads one within them as at most the greatest safe delay", () => {
+    // Past the largest signed 64-bit integer a count is neither form the header defines, which is
+    // where the natives' own integer parse ends. Within it, a count past what a double holds
+    // exactly is still a wait no retry sits out.
+    expect(parseRetryAfter("100000000000000000000", now)).toBeUndefined();
+    expect(parseRetryAfter("9223372036854775808", now)).toBeUndefined();
+    expect(parseRetryAfter("9223372036854775807", now)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseRetryAfter("0009223372036854775807", now)).toBe(Number.MAX_SAFE_INTEGER);
   });
 
   it("reads the two obsolete date forms the header also allows", () => {
@@ -941,7 +975,7 @@ describe("parseRetryAfter", () => {
       const instant = Math.floor(date.getTime() / 1000) * 1000;
 
       expect(parseRetryAfter(date.toUTCString(), now)).toBe(
-        Math.max(0, Math.round((instant - now()) / 1000)),
+        Math.max(0, Math.ceil((instant - now()) / 1000)),
       );
     },
   );
@@ -949,13 +983,14 @@ describe("parseRetryAfter", () => {
 
 describe("the structural predicates", () => {
   /**
-   * Every class of the family, read off the barrels that publish one: the root, and the
-   * event-stream entry whose parser throws `SseBufferOverflowError`.
+   * Every class of the family, read off the barrels that publish one: the root, the
+   * event-stream entry whose parser throws `SseBufferOverflowError`, and the admin unit, whose
+   * webhook verification throws `MountayaWebhookSignatureError`.
    *
    * Derived rather than listed, so a class added to the family without joining the predicates'
    * name list fails here rather than in a consumer holding a second copy of the package.
    */
-  const family = Object.entries({ ...sdk, ...events }).flatMap(([name, value]) => {
+  const family = Object.entries({ ...sdk, ...events, ...adminUnit }).flatMap(([name, value]) => {
     const inFamily =
       typeof value === "function" &&
       (value === MountayaError || Object.prototype.isPrototypeOf.call(MountayaError, value));
@@ -973,11 +1008,12 @@ describe("the structural predicates", () => {
 
   beforeAll(async () => {
     vi.resetModules();
-    const [root, stream] = await Promise.all([
+    const [root, stream, unit] = await Promise.all([
       import("../../index.js"),
       import("../../events/index.js"),
+      import("../../admin/index.js"),
     ]);
-    const published: Record<string, unknown> = { ...root, ...stream };
+    const published: Record<string, unknown> = { ...root, ...stream, ...unit };
 
     secondCopy = new Map(
       family.map(([name]) => [name, published[name] as new (...args: unknown[]) => Error]),

@@ -25,7 +25,7 @@
  *      files what a machine is made of and is named for what it is (`MountayaMap`, a layer, a
  *      marker, a throttle). A null-object seam leads with `inert` and with no other word for
  *      it; a type never ends in Helper or Util. These read every name a module exports,
- *      published or not, as `sdk/SPEC.md` §9 in `mountayaapp/schemas` states for every SDK.
+ *      published or not, as `sdk/SPEC.md` §9 in `mountaya/schemas` states for every SDK.
  *   5. A CONSTANT_CASE name is bound to a primitive or an array, judged by the value it holds: a
  *      string, a number, a bigint, a boolean, a symbol, `null` or `undefined`, a union of
  *      those, or an array or a tuple of anything. An object, a `Set`, a `Map`, a regular
@@ -87,7 +87,7 @@
  * At the generated boundary. `packages/client/src/{rest,tiles,data}/*.gen.ts` reproduce the
  * contract's `operationId`s, `components/schemas` keys and SDL type names without a rename
  * table, and four more generated files carry names their generators chose. A defect in one of
- * those is fixed in `mountayaapp/schemas`, never renamed here — so every walk below skips
+ * those is fixed in `mountaya/schemas`, never renamed here — so every walk below skips
  * `*.gen.ts`, and `lint-naming.test.mjs` asserts the skip found something rather than trusting
  * that it did.
  *
@@ -229,7 +229,7 @@ const SEAM_SYNONYMS = new Set(["null", "noop", "nop", "dummy", "never", "silent"
 
 /**
  * The last words that name what a type's author could not say. `sdk/SPEC.md` §9 in
- * `mountayaapp/schemas` refuses them in every SDK, so a type here says what it is.
+ * `mountaya/schemas` refuses them in every SDK, so a type here says what it is.
  */
 const VAGUE_SUFFIXES = ["Helper", "Helpers", "Util", "Utils", "Utility", "Utilities"];
 
@@ -308,15 +308,15 @@ export const EXCEPTIONS = {
  *
  * `@mountaya/client`'s root publishes its generated surfaces through star declarations, and
  * exactly one of them is the shape that blinds a syntax walk: `export type * from
- * "./rest/resources.gen.js"`, which re-exports every named schema on the REST surface under no
- * name this file can see. The rest are `export * as ns` forms, and a namespace contributes one
- * name — its own — which a walk CAN see.
+ * "./rest/coreResources.gen.js"`, which re-exports every named schema of the core's REST surface
+ * under no name this file can see, as the admin unit's entry does its own. The rest are
+ * `export * as ns` forms, and a namespace contributes one name — its own — which a walk CAN see.
  *
  * That one is enough. A star export publishes names this gate cannot read, so a rule run over
  * that barrel would report a clean package by reading nothing, which is the failure this
  * repository keeps finding. It is listed out of scope WITH a reason rather than contributing a
  * silent zero, and the header's "Where the law stops" says the same thing from the other side:
- * the names behind it are the contract's, and a defect in one is fixed in `mountayaapp/schemas`.
+ * the names behind it are the contract's, and a defect in one is fixed in `mountaya/schemas`.
  *
  * `@mountaya/client`'s `./events` barrel is in scope and hand-written, so the package is not
  * absent from the gate — only the generated half of it is.
@@ -328,6 +328,12 @@ const OUT_OF_SCOPE = {
     "names are `operationId`s and `components/schemas` keys reproduced without a rename table " +
     "(the law stops at the generated boundary), so this barrel would report green by seeing " +
     "nothing.",
+  "@mountaya/client ./admin":
+    "The admin unit, over a star declaration of the same shape: a bare `export type *` publishing " +
+    "every REST schema only the admin unit reaches, beside its operations as a namespace. The " +
+    "generated names are the contract's, and a syntax walk reads none of them. Its hand-written " +
+    "names, `MountayaAdmin` and webhook receiving, are declared in modules rule 4 reads whether or " +
+    "not a barrel publishes them.",
   "@mountaya/client ./browser":
     "The browser-safe variant of the root, over the same star declarations and the same bare " +
     "`export type *`: the generated names it publishes are the contract's, and a syntax walk " +
@@ -486,9 +492,9 @@ const hasStarExport = (source) =>
  * an entity is not.
  *
  * The generated modules are read DIRECTLY rather than through the star exports that publish
- * them, because a star is invisible to `reExports` — and the names behind
- * `export type * from "./rest/resources.gen.js"` are exactly the contract vocabulary an entity
- * has to be found in.
+ * them, because a star is invisible to `reExports` — and the names behind each unit's
+ * `export type * from "./rest/coreResources.gen.js"` are exactly the contract vocabulary an
+ * entity has to be found in.
  */
 export const publishedEntityTypes = (root = ROOT) => {
   const found = new Set();

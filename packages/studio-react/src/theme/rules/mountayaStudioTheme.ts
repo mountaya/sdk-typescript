@@ -22,8 +22,8 @@ export const STUDIO_PORTAL_CLASS = "mtya-studio-portal";
  * It is deliberately SMALL. A design system is the consumer's, and everything here is either a
  * fact about the studio's own layout or a default without which a published surface is visibly
  * wrong: the portal target above, the modal chrome every dialog in this package assumes, the
- * names of a dialog's parts, and the `xxs` spacing step and the `xxs` font size the panels rely
- * on, which Mantine's own scales do not carry.
+ * names of a dialog's parts, the pointer every action shows, and the `xxs` spacing step and the
+ * `xxs` font size the panels rely on, which Mantine's own scales do not carry.
  *
  * A dialog fills the studio, not the window. A studio is often one region of a page, and a
  * dialog it opens belongs to that region: its overlay dims the studio, and a full-screen surface
@@ -65,6 +65,16 @@ export const mountayaStudioTheme: MantineThemeOverride = createTheme({
     Portal: { defaultProps: { target: `.${STUDIO_PORTAL_CLASS}` } },
     Tooltip: { defaultProps: { withinPortal: true } },
   },
+  /**
+   * The cursor over a button, a menu item, a checkbox or a switch: the pointer, as Mountaya's map
+   * studio shows it, so an action reads as one.
+   *
+   * Mantine draws every interactive part with `var(--mantine-cursor-type)`, which is the default
+   * arrow unless a theme says otherwise. The host writes the variable on the studio's root from
+   * the theme it resolves, so a host that inherits its own design system gets the pointer inside
+   * the studio too.
+   */
+  cursorType: "pointer",
   /**
    * `xxs` is the size below `xs`, and the studio's smallest labels are set in it.
    *

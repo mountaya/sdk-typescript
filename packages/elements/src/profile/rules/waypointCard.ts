@@ -1,3 +1,4 @@
+import { formattedInstant } from "./instant.js";
 import type {
   WaypointDetails,
   WaypointLinkDetail,
@@ -104,7 +105,7 @@ const waypointSummaryTiming = (
   details: WaypointDetails,
   words: WaypointCardStringsLike["waypointCard"]["summary"],
   units: Pick<UnitFormatOptions, "language">,
-  formatCutoffAt?: (iso: string) => string,
+  formatCutoffAt?: (instant: Date) => string,
 ): string | null => {
   const openingHours = details.contact?.openingHours;
   if (openingHours !== undefined && openingHours !== "") {
@@ -113,7 +114,7 @@ const waypointSummaryTiming = (
 
   const cutoffAt = details.timing?.cutoffAt;
   if (cutoffAt !== undefined && formatCutoffAt !== undefined) {
-    return words.cutoffAt(formatCutoffAt(cutoffAt));
+    return words.cutoffAt(formattedInstant(cutoffAt, formatCutoffAt));
   }
 
   // A stop that rounds to no minute has no spelling, and a clause around none is a bare word.
@@ -145,7 +146,7 @@ export const waypointSummary = (
   details: WaypointDetails | undefined,
   copy: WaypointCardStringsLike,
   units: Pick<UnitFormatOptions, "language">,
-  formatCutoffAt?: (iso: string) => string,
+  formatCutoffAt?: (instant: Date) => string,
 ): string | null => {
   if (details === undefined) {
     return null;
@@ -180,7 +181,7 @@ export const waypointHeadline = (
   details: WaypointDetails | undefined,
   copy: WaypointCardStringsLike,
   units: Pick<UnitFormatOptions, "language">,
-  formatCutoffAt?: (iso: string) => string,
+  formatCutoffAt?: (instant: Date) => string,
 ): string | null => {
   const description = details?.description?.trim() ?? "";
 
@@ -207,7 +208,7 @@ export const waypointTimingRows = (
   details: WaypointDetails | undefined,
   copy: WaypointCardStringsLike,
   units: Pick<UnitFormatOptions, "language">,
-  formatCutoffAt?: (iso: string) => string,
+  formatCutoffAt?: (instant: Date) => string,
 ): readonly WaypointCardRow[] => {
   const words = copy.waypointCard;
   const timing = details?.timing;
@@ -218,7 +219,7 @@ export const waypointTimingRows = (
   }
 
   if (timing.cutoffAt !== undefined && formatCutoffAt !== undefined) {
-    rows.push({ label: words.cutoff, value: formatCutoffAt(timing.cutoffAt) });
+    rows.push({ label: words.cutoff, value: formattedInstant(timing.cutoffAt, formatCutoffAt) });
   }
   // A stop that rounds to no minute has no value to state, so it takes no row.
   const stop = formatDuration(timing.stopDuration, units);
@@ -313,14 +314,14 @@ export const waypointContactRows = (
  *
  * @param property The field, with the format its author declared.
  * @param units The reader's language and units.
- * @param formatInstant Spells a `date` field's RFC 3339 instant. Omitted, the string is shown as
- *   written.
+ * @param formatInstant Spells a `date` field's instant, handed the instant its RFC 3339 value
+ *   names. Omitted, or for a value that names none, the string is shown as written.
  * @returns The text to print: the value as written where the format cannot interpret it.
  */
 export const waypointPropertyValue = (
   property: WaypointPropertyDetail,
   units: Pick<UnitFormatOptions, "language" | "length">,
-  formatInstant?: (iso: string) => string,
+  formatInstant?: (instant: Date) => string,
 ): string => {
   const numeric = Number(property.value);
 
@@ -336,9 +337,11 @@ export const waypointPropertyValue = (
     case "date":
       // A `date` carries a TIME as well as a day, so it is an instant and this element cannot
       // spell one: that needs a time zone the caller holds. The same seam a cut-off is printed
-      // through, and with no formatter the raw RFC 3339 string is shown rather than a wrong
-      // local reading of it.
-      return formatInstant === undefined ? property.value : formatInstant(property.value);
+      // through, handed the instant the value names, and with no formatter, or a value that names
+      // no instant, the raw string is shown rather than a wrong local reading of it.
+      return formatInstant === undefined
+        ? property.value
+        : formattedInstant(property.value, formatInstant);
     default:
       // `text` and `url` print what they carry. A URL is NOT turned into a link here: the value
       // is author-supplied and this layer does not decide a consumer's link policy (target,
@@ -499,3 +502,92 @@ export const waypointDeclaresNothing = (details: WaypointDetails | undefined): b
   (details?.media?.photos ?? []).length === 0 &&
   (details?.media?.links ?? []).length === 0 &&
   (details?.properties ?? []).length === 0;
+
+/** One service a place offers, keyed for its glyph and named for a reader. */
+export interface WaypointCardService {
+  /** The wire's own value, which `amenityGlyph` turns into the glyph a set draws. */
+  readonly amenity: string;
+  /** The reader's name for it, or the value itself where the names hold none. */
+  readonly name: string;
+}
+
+/** One custom field of a place, written by the format its author declared. */
+export interface WaypointCardField extends WaypointCardRow {
+  /**
+   * The address a renderer anchors: the field's value, read past the white space around it.
+   *
+   * Set only where {@link waypointPropertyIsLink} calls the field a link. Any other field states
+   * no `href`, and a renderer prints its `value` as the text it is.
+   */
+  readonly href?: string | undefined;
+  readonly key: string;
+}
+
+/** Everything a card about one place states, before any of it is drawn. */
+export interface WaypointCardFacts {
+  /** The services, in the order the place states them, each named. */
+  readonly amenities: readonly WaypointCardService[];
+  /** How to reach the place, as {@link waypointContactRows} states it. */
+  readonly contact: readonly WaypointContactRow[];
+  /** Whether the place states no fact at all, as {@link waypointDeclaresNothing} reads it. */
+  readonly empty: boolean;
+  /** The author's description, or the summary {@link waypointHeadline} assembles. */
+  readonly headline: string | null;
+  /** The media links, as {@link waypointMediaLinks} states them. */
+  readonly links: readonly WaypointMediaLink[];
+  /** The photos a renderer may load, as {@link waypointMediaPhotos} states them. */
+  readonly photos: readonly WaypointPhotoDetail[];
+  /** The custom fields, in their order, each written by its declared format. */
+  readonly properties: readonly WaypointCardField[];
+  /** When the place can be used, as {@link waypointTimingRows} states it. */
+  readonly timing: readonly WaypointCardRow[];
+}
+
+/**
+ * waypointCard states everything a card about one place says, in the order a card says it.
+ *
+ * Its services by name, a service the names hold none for named by its own value. Its timing: the
+ * cut-off only through the caller's formatter, since an instant needs a time zone only the caller
+ * holds, then the planned stop. Its contact lines as opening hours, address, phone, email, website
+ * and booking page, a phone and an email carrying their scheme. Its custom fields by their
+ * declared format, a `url` field anchored only where its value is a web address. A section with no
+ * line states nothing, and a place with no fact says so.
+ *
+ * It is the derivation behind every binding's card, stated once so each states the same facts in
+ * the same order with the same fallbacks.
+ *
+ * @param details What the place records, or `undefined` for a place that records nothing.
+ * @param copy The words the card is written in.
+ * @param units The reader's language and units, which a duration, a distance and a number are
+ *   written in.
+ * @param formatCutoffAt Writes a cut-off's instant, and a `date` field's. Omitted, no cut-off is
+ *   stated and a `date` field reads as written.
+ * @returns The card's facts.
+ */
+export const waypointCard = (
+  details: WaypointDetails | undefined,
+  copy: WaypointCardStringsLike,
+  units: Pick<UnitFormatOptions, "language" | "length">,
+  formatCutoffAt?: (instant: Date) => string,
+): WaypointCardFacts => ({
+  amenities: (details?.amenities ?? []).map((amenity) => ({
+    amenity,
+    name: amenityName(copy.amenities, amenity),
+  })),
+  contact: waypointContactRows(details, copy),
+  empty: waypointDeclaresNothing(details),
+  headline: waypointHeadline(details, copy, units, formatCutoffAt),
+  // An address reaches an `href` or an image source only where it is a web address, and then as
+  // it reads past the white space around it.
+  links: waypointMediaLinks(details),
+  photos: waypointMediaPhotos(details),
+  properties: (details?.properties ?? []).map(
+    (property): WaypointCardField => ({
+      ...(waypointPropertyIsLink(property) ? { href: property.value.trim() } : {}),
+      key: property.key,
+      label: property.label,
+      value: waypointPropertyValue(property, units, formatCutoffAt),
+    }),
+  ),
+  timing: waypointTimingRows(details, copy, units, formatCutoffAt),
+});

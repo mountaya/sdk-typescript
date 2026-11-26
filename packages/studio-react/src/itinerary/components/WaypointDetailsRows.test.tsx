@@ -311,15 +311,25 @@ test("a stored decimal is shown as it is stored", () => {
   expect(valueField().value).toBe("3.5");
 });
 
-test("a date field fills its row, as the other formats' fields do", () => {
-  // The format chooser beside it has a fixed width, and every other format's field takes the
-  // rest of the row. A date field sized to its content is a few pixels wider or narrower with
-  // each spelling of the instant it holds.
+test("a date field fills its cell, as the other formats' fields do", () => {
+  // Every control of a custom field is a cell of one grid, whatever its format: the grid sizes
+  // the cell, and no control sizes itself. A date field sized to its content would be a few
+  // pixels wider or narrower with each spelling of the instant it holds.
   mount(field("date", "2026-07-14T08:30:00.000Z"));
 
-  const row = valueField().closest(".mantine-Group-root");
-  const item = Array.from(row?.children ?? []).find((child) => child.contains(valueField()));
+  const cell = valueField().closest(".mtya-pe-entry-field");
 
-  expect(item).toBeDefined();
-  expect((item as HTMLElement).style.flex).toMatch(/^1\b/);
+  expect(cell).not.toBeNull();
+  expect(cell?.parentElement?.classList.contains("mtya-pe-entry")).toBe(true);
+});
+
+test("each control of a custom field wears its word, and the label comes before the key", () => {
+  // A placeholder says what goes in a control only until something does. The label leads,
+  // since it is the half an author thinks in, and the key it is looked up by follows.
+  mount(field("text", "Mandatory"));
+
+  const card = valueField().closest(".mtya-pe-entry") as HTMLElement;
+  const words = [...card.querySelectorAll("label")].map((label) => label.textContent);
+
+  expect(words).toEqual(["Label", "Key", "Value", "Format"]);
 });

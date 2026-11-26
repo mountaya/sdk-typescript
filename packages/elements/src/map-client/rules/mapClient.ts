@@ -15,7 +15,7 @@
 
 import type { Geometry, Polygon, Position } from "geojson";
 
-import type { DataSchema, TileSchema } from "@mountaya/client";
+import type { TileSchema } from "@mountaya/client";
 
 import type { CameraPose, Overlay } from "../../compose/rules/types.js";
 import type {
@@ -39,6 +39,7 @@ import type {
   VideoRecordingResult,
 } from "../../editor/rules/camera.js";
 import type { BoundingBox, FitBoundsPadding, MapViewport } from "../../geo/rules/types.js";
+import type { SearchHighlight } from "../../search/rules/types.js";
 
 /**
  * The layers manifest's overlay and the partial camera a view applies, declared with the
@@ -161,6 +162,13 @@ export interface MapPointerMove {
  * tool to dispatch (select a segment, or a waypoint).
  */
 export interface FeatureHit {
+  /**
+   * How many clicks in a row the click that made this hit closes, as the browser counts them on
+   * one spot: 1 for a click, 2 for the second click of a double-click, and so on. It tells a
+   * click that starts a gesture from one that ends a double-click the first click already
+   * answered. Absent for a hit no click made (a hover), and for a click that counts none.
+   */
+  clickCount?: number | undefined;
   id: string | number | null;
   properties: Record<string, string | number | boolean | null>;
   /**
@@ -335,30 +343,10 @@ export type ItineraryEmphasis =
   | { id: string; mode: "waypoint" };
 
 /**
- * SearchHighlight is the transient render the search seam paints when a user picks a result, so
- * the answer stays anchored on the map while the result list is read. The variants:
- * - `place`: an organization-themed pin at the result's coordinate. Places are not POI-typed, so
- *   they have no category icon, and the generic pin is the only sanctioned point marker for this
- *   kind.
- * - `poi`: the POI category's icon at the result's coordinate, with the same icon and color
- *   contract the tile-overlay POI layer paints, so the search result overlaps the tile-rendered POI
- *   pixel for pixel at the zoom levels where both are visible.
- * - `way`: an orange polyline tracing the way's geometry when a polyline is present
- *   (`coordinates`); otherwise a dashed rectangle tracing the way's bbox (`bounds`) as an
- *   approximate-extent cue; otherwise the organization-themed pin at the anchor as a last resort.
- *
- * Render-only and transient: at most one highlight is on screen at any moment, and a `null`
- * payload tears the current one down (the seam the result-list close uses).
+ * The result a search picked, as the map draws it, declared with the search's row model and
+ * re-exported here because {@link MapClient.setSearchHighlight} takes it whole.
  */
-export type SearchHighlight =
-  | { kind: "place"; point: [number, number] }
-  | { kind: "poi"; category: DataSchema.PoiCategory; point: [number, number] }
-  | {
-      anchor: [number, number];
-      bounds?: BoundingBox | undefined;
-      coordinates?: Position[] | undefined;
-      kind: "way";
-    };
+export type { SearchHighlight } from "../../search/rules/types.js";
 
 /**
  * ProfileMarkerIcon fills the follow-marker pin's head, in one of two ways.
@@ -585,7 +573,6 @@ export interface VideoSeam {
        * @default false
        */
       warmed?: boolean | undefined;
-      watermark?: boolean | undefined;
     },
   ) => Promise<VideoRecordingResult>;
   /** setVideoFocusMarker drops, or with null clears, the moving "you are here" dot. */
@@ -1012,7 +999,12 @@ export interface MapClient {
    * level. `animate` defaults to the renderer's animated ease; the embed's cold-load framing passes
    * false, so the FIRST painted frame jumps straight to the route (no visible pan) under its loading
    * cover and the reveal costs no latency. Any of them may be omitted; with all omitted the camera
-   * eases to the bare box at the renderer's default framing.
+   * eases to the bare box under the zoom window's ceiling.
+   *
+   * The camera lands where the contract's fit computes it, as `cameraForBounds` of
+   * `@mountaya/elements/camera` answers it for the canvas and the zoom window the map holds, and
+   * as a map's own `fitBounds` lands it. A box whose west edge lies east of its east edge is read
+   * across the antimeridian, and a padding that leaves the canvas no room moves nothing.
    */
   fitBounds: (
     bounds: BoundingBox,
@@ -1026,10 +1018,12 @@ export interface MapClient {
    * ceiling) WITHOUT moving the map. It mirrors `fitBounds`' arguments, and either the padding or
    * the ceiling may be omitted.
    *
-   * The embed reads the resolved zoom to relax its pan floor, so the initial framing is never
-   * clamped above the route's fit zoom in a short viewport (a 480 px preview with a heavy bottom
-   * inset). Returns null when the renderer cannot resolve a camera for the box (a degenerate or
-   * off-projection extent), so the caller falls back to its unrelaxed default.
+   * The camera is held under the zoom window's ceiling and not by its floor: a box past the floor
+   * answers the zoom it fits at, and a `fitBounds` of it lands on this camera once the floor stands
+   * at or under that zoom. The embed reads the resolved zoom to lower its pan floor to it, so the
+   * initial framing is never clamped above the route's fit zoom in a short viewport (a 480 px
+   * preview with a heavy bottom inset). Returns null when the padding leaves the canvas no room to
+   * frame the box in, so the caller falls back to its unrelaxed default.
    */
   cameraForBounds: (
     bounds: BoundingBox,
@@ -1201,10 +1195,10 @@ export interface MapClient {
    * frame. Absent, no overlay is composited and the run is byte for byte the run without one.
    * `options.focusGlyphUrl`, when set, is the activity silhouette the recorder tints and stamps on
    * the moving dot each frame, so the recorded marker matches the preview's; absent, the dot is a
-   * plain disc. `options.watermark` defaults to true and is the one way the brand mark comes off
-   * the exported frames: a white-label host passes false. It governs the MARK only: tile
-   * attribution is a licence obligation of the sources the map draws, the renderer composites it,
-   * and no value here removes it.
+   * plain disc. Whether the frames carry the Mountaya watermark is the map's organization's to
+   * answer, as `MountayaMap.loadOrganization` reads it: no option takes the mark off. It governs
+   * the MARK only: tile attribution is a licence obligation of the sources the map draws, the
+   * renderer composites it, and no organization removes it.
    */
   recordPoses: (
     poses: readonly RecordingCamera[],
@@ -1222,7 +1216,6 @@ export interface MapClient {
        * @default false
        */
       warmed?: boolean | undefined;
-      watermark?: boolean | undefined;
     },
   ) => Promise<VideoRecordingResult>;
   /**
@@ -1397,10 +1390,12 @@ export interface MapClient {
    * construction), so no response status is observed there. The client reads it off the renderer's
    * error stream and calls back for those three statuses, the ones `MountayaMap` reports as
    * `accessrequired`, and never for a transient tile error (a dropped connection, a 404, a 5xx),
-   * which is normal and recoverable. The callback carries no status: an application that words
-   * an expired credential apart from an entitlement the agreement does not include listens to
-   * `accessrequired` on the map, which carries it. The application raises an access notice from
-   * it, and lowers it from {@link MapClient.onTilesAccessRestored}.
+   * which is normal and recoverable. Nor does it call back for a refusal the map tells nobody of:
+   * a 401 or a 403 of a request that left with a session token the client has replaced since, or
+   * under the key alone before its first token arrived. The callback carries no status: an
+   * application that words an expired credential apart from an entitlement the agreement does not
+   * include listens to `accessrequired` on the map, which carries it. The application raises an
+   * access notice from it, and lowers it from {@link MapClient.onTilesAccessRestored}.
    *
    * @returns An unsubscribe that removes the listener.
    */

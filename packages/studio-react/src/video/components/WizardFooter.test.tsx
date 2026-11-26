@@ -91,7 +91,7 @@ test("on the review step while recording, the progress bar sits between Back and
   const status = screen.getByRole("status");
   expect(screen.getByRole("progressbar")).toBeTruthy();
 
-  // Back and Record are the only buttons (the counter is gated, the bar has none); the
+  // Back and Record are the only buttons (the bar has none); the
   // status region sits between them in document order.
   const buttons = screen.getAllByRole("button");
   expect(buttons).toHaveLength(2);
@@ -102,21 +102,25 @@ test("on the review step while recording, the progress bar sits between Back and
   );
 });
 
-test("the mobile step counter yields to the bar while recording", () => {
-  renderFooter({ activeIndex: 3, recording: true, status: recording });
-
-  // The counter is gated out while recording so it never fights the bar for the middle.
-  expect(screen.queryByText("Step 4 of 4")).toBeNull();
-});
-
-test("on the review step while idle, no bar is shown and the step counter stays", () => {
+test("on the review step while idle, no bar is shown", () => {
   renderFooter({ activeIndex: 3, recording: false, status: { kind: "idle" } });
 
-  // No record in flight: the self-subscribing bar renders nothing, and the counter is
-  // present (gated only while recording).
+  // No record in flight: the self-subscribing bar renders nothing.
   expect(screen.queryByRole("status")).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();
-  expect(screen.getByText("Step 4 of 4")).toBeTruthy();
+});
+
+test("the bar restates no place in the steps, on any step and at any width", () => {
+  // Where the wizard stands is said by the list of its steps, which every width of the studio
+  // draws. A counter here would say it a second time, and fight the progress bar for the
+  // bar's narrow middle while a recording runs.
+  for (const activeIndex of [0, 1, 2, 3]) {
+    renderFooter({ activeIndex, status: { kind: "idle" } });
+
+    expect(document.body.textContent).not.toMatch(/\d\s*(?:of|\/)\s*\d/);
+    expect(document.body.textContent).not.toContain("Step");
+    cleanup();
+  }
 });
 
 test("Record stands down with nothing published, and Back still works", () => {

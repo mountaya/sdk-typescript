@@ -82,12 +82,41 @@ export type MapControlsStrings = ScopedElementStrings<(typeof SECTIONS)[number]>
 
 /** The props of {@link MapControls}. */
 export interface MapControlsProps {
-  /** Which controls to render. Each defaults to off, so a stack is opt-in per control. */
+  /**
+   * Whether the zoom pair shows.
+   *
+   * @default true
+   */
   readonly zoom?: boolean | undefined;
+  /**
+   * Whether the compass shows.
+   *
+   * @default true
+   */
   readonly compass?: boolean | undefined;
+  /**
+   * Whether the locate control shows.
+   *
+   * @default false
+   */
   readonly geolocate?: boolean | undefined;
+  /**
+   * Whether the layers control shows.
+   *
+   * @default true
+   */
   readonly layers?: boolean | undefined;
+  /**
+   * Whether the preferences control shows.
+   *
+   * @default true
+   */
   readonly preferences?: boolean | undefined;
+  /**
+   * Whether the points-of-interest control shows.
+   *
+   * @default false
+   */
   readonly pois?: boolean | undefined;
   readonly position?: "top-right" | "top-left" | "bottom-left" | "bottom-right" | undefined;
   readonly className?: string | undefined;
@@ -111,6 +140,10 @@ export interface MapControlsProps {
    * @default false
    */
   readonly disabled?: boolean | undefined;
+  /**
+   * The props of the layers panel the stack opens, handed to it as they stand: its cards'
+   * pictures (`thumbnail`), whether it offers the time (`offersTime`), its words and its locks.
+   */
   readonly layersPanel?: LayersPanelProps | undefined;
   readonly poiPanel?: PoiPanelProps | undefined;
   /**
@@ -166,11 +199,11 @@ export interface MapControlsProps {
 
 /** The stack's body, which {@link MapControls} publishes with its controls attached as parts. */
 const MapControlsRoot = ({
-  zoom = false,
-  compass = false,
+  zoom = true,
+  compass = true,
   geolocate = false,
-  layers = false,
-  preferences = false,
+  layers = true,
+  preferences = true,
   pois = false,
   position = "top-right",
   className,

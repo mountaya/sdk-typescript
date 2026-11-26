@@ -10,6 +10,7 @@
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import type { AddLayerObject } from "maplibre-gl";
 
+import { MountayaElementsError, MountayaElementsNotFoundError } from "../../errors/rules/errors.js";
 import {
   directionsToGeoJson,
   isochronesToGeoJson,
@@ -28,6 +29,7 @@ import {
   suggestionLayers,
 } from "./analysisLayers.js";
 import type { MountayaMapOptions } from "./mapOptions.js";
+import { statedMembers } from "./patch.js";
 import type {
   DirectionsInput,
   DirectionsResult,
@@ -228,3 +230,102 @@ export const isAnalysisResult = <K extends AnalysisKind>(
 
 /** article answers the indefinite article an analysis kind takes in a sentence. */
 export const article = (kind: AnalysisKind): "a" | "an" => (kind === "isochrones" ? "an" : "a");
+
+/**
+ * heldAnalysisOf reads the analysis of one kind a map holds under an id, which an edit merges its
+ * patch onto.
+ *
+ * @param analyses What the map holds, by the id each analysis is drawn under.
+ * @param kind The kind the edit is for.
+ * @param id The id the analysis is drawn under.
+ * @returns The analysis held.
+ * @throws {MountayaElementsNotFoundError} When nothing is held under the id, and when what is held
+ *   is of another kind, whose input a patch of this kind cannot merge onto.
+ */
+export const heldAnalysisOf = <K extends AnalysisKind>(
+  analyses: ReadonlyMap<string, HeldAnalysis>,
+  kind: K,
+  id: string,
+): HeldAnalysis<K> => {
+  const held = analyses.get(id);
+  if (held === undefined) {
+    throw new MountayaElementsNotFoundError(
+      `No analysis is drawn under "${id}". It was either never added or already removed.`,
+    );
+  }
+
+  if (held.kind !== kind) {
+    throw new MountayaElementsNotFoundError(
+      `No ${kind} analysis is drawn under "${id}": it holds ${article(held.kind)} ` +
+        `${held.kind} one. Edit it with the method of its own kind.`,
+    );
+  }
+
+  // The kind was compared on the line above, which is the one fact the map's own type cannot
+  // carry from a key to its value.
+  return held as HeldAnalysis<K>;
+};
+
+/**
+ * analysisEditOf answers what an edit of a held analysis does: a patch that states a member asks
+ * again with that member merged onto the input the analysis was drawn from, and one that states
+ * none restyles the result held under its options merged onto the held ones, asking nothing. A
+ * member stated as `undefined` names nothing, in the patch and in the options alike.
+ *
+ * @param held The analysis held ({@link heldAnalysisOf}).
+ * @param id The id it is drawn under, which a refusal names.
+ * @param patch The members of its input to change.
+ * @param options The draw options the edit states.
+ * @returns `input`, the input to ask again with, or undefined for a restyle; `options`, the draw
+ *   options merged onto the held ones; and `restyle`, the options the edit itself states.
+ * @throws {MountayaElementsError} When the patch states a member and the analysis was drawn from a
+ *   result, which holds no input to merge it onto.
+ */
+export const analysisEditOf = <K extends AnalysisKind>(
+  held: HeldAnalysis<K>,
+  id: string,
+  patch: Partial<AnalysisInput<K>>,
+  options: SuggestionDrawOptions,
+): {
+  readonly input: AnalysisInput<K> | undefined;
+  readonly options: SuggestionDrawOptions;
+  readonly restyle: SuggestionDrawOptions;
+} => {
+  const stated = statedMembers(patch);
+  const restyle = statedMembers(options);
+  const merged = { ...held.options, ...restyle };
+  if (Object.keys(stated).length === 0) {
+    return { input: undefined, options: merged, restyle };
+  }
+
+  if (held.input === undefined) {
+    throw new MountayaElementsError(
+      `The analysis drawn under "${id}" was drawn from a result, so it holds no input to ` +
+        "merge a patch onto. Remove it and add the query with its whole input, or pass an " +
+        "empty patch to restyle it.",
+    );
+  }
+
+  return { input: { ...held.input, ...stated }, options: merged, restyle };
+};
+
+/**
+ * analysisSlotsOfKind answers the slots a clear of one kind removes: every slot holding a result
+ * of that kind, and every slot of that kind an add still waits on its query for.
+ *
+ * @param kind The kind cleared.
+ * @param slots The slots held or asked for.
+ * @param analyses What the map holds, by slot.
+ * @returns The slots to remove.
+ */
+export const analysisSlotsOfKind = (
+  kind: AnalysisKind,
+  slots: Iterable<string>,
+  analyses: ReadonlyMap<string, HeldAnalysis>,
+): string[] => {
+  const prefix = analysisSlotPrefix(kind);
+
+  return [...new Set(slots)].filter(
+    (slot) => analyses.get(slot)?.kind === kind || slot.startsWith(prefix),
+  );
+};

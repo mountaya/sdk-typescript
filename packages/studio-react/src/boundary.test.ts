@@ -552,6 +552,13 @@ describe("@mountaya/studio-react never-rules", () => {
     // plus the JavaScript engine is the same highlighter with only the grammar this wizard can
     // produce, and it needs no WASM fetch.
     //
+    // `@react-pdf/renderer` is the printed directions sheet, on the same terms once more: a
+    // consumer of an assembled studio does not install the library its directions dialog prints
+    // with, and the one module that imports it sits behind a dynamic import, so a studio whose
+    // reader never prints downloads none of it. It is PINNED rather than ranged: it renders
+    // through a reconciler of its own and reads no context of the consumer's, so a second copy
+    // beside theirs costs bytes and breaks nothing.
+    //
     // `@googlemaps/js-api-loader` is a DEPENDENCY here where `@mountaya/elements-react` has it
     // as an optional peer, and it stays one although no module in this package names it. That
     // reads backwards until you ask who INSTALLS it.
@@ -597,6 +604,7 @@ describe("@mountaya/studio-react never-rules", () => {
       "@mantine/dropzone",
       "@mantine/hooks",
       "@maplibre/maplibre-gl-directions",
+      "@react-pdf/renderer",
       "@shikijs/engine-javascript",
       "@shikijs/langs",
       "@types/geojson",
@@ -1395,7 +1403,7 @@ describe("@mountaya/studio-react never-rules", () => {
     "/host/hooks/useEmbeddedStudio.ts":
       "whether a mounted studio is an Embedded Studio, read off its client: the studio's own rule that only Mountaya's web application offers the embed wizard",
     "/host/hooks/useMemberGrants.ts":
-      "the grants a mounted studio holds under its client's session: the studio's own rule that a session naming no user is read-only",
+      "the grants a mounted studio holds under its client's session: the studio's own rule that a session minted without user_id is read-only",
     "/headless/providers/navigationBlocker.tsx": "the navigation-hold seam a host's router answers",
     "/headless/providers/notify.tsx": "the notification seam a host answers",
     "/internal/components/Glyph.tsx":
@@ -1413,6 +1421,8 @@ describe("@mountaya/studio-react never-rules", () => {
     "/map/hooks/useSpecificationLayers.ts":
       "the itinerary or collection specification a studio viewer is configured to draw",
     "/map/hooks/useTileLayers.ts": "the viewer's itineraries and zones the in-app studio overlays",
+    "/video/hooks/useVideoTileTransform.ts":
+      "the transform the studio's video preview rides: its map's own credential, asking for the published snapshot a recording draws",
     "/internal/components/MountayaMark.tsx":
       "the Mountaya brand artwork the default studio header draws: this package's own identity, which is why it is not a Glyph role a host's icon table could replace",
   };

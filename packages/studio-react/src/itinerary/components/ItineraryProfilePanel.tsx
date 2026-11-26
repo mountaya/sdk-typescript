@@ -68,10 +68,9 @@ export interface ItineraryProfilePanelProps {
    */
   collapsed?: boolean | undefined;
   /**
-   * Whether the panel is drawn in an embed. The in-app studio renders the actions menu beside
-   * the segment chooser; an embed renders none, since its download lives in a map control. It
-   * also moves the analysis gate from the viewer's `profile-insights` entitlement to the
-   * publisher's `showAnalysis`.
+   * Whether the panel is drawn in an embed. The in-app studio renders a host's own header chrome
+   * beside the segment chooser; an embed renders none. It also moves the analysis gate from the
+   * viewer's `profile-insights` entitlement to the publisher's `showAnalysis`.
    *
    * @default false
    */
@@ -449,31 +448,13 @@ export const ItineraryProfilePanel = ({
 
   const selectedSegmentId = isPersisted && selection?.kind === "segment" ? selection.id : null;
 
-  // The active itinerary's true owning org backs the actions menu's embed gate. The
-  // render-model source carries no org id (it is a narrow subset shared with import
-  // previews), so read it straight off the active itinerary in the store: in a
-  // persisted view the source IS that itinerary, so its org is the right owner. A
-  // preview view has no persisted itinerary, so the menu is not mounted and this is
-  // unused.
-  const organizationId = useUiStore((state) => state.activeItinerary?.organization_id ?? null);
-  // Its author completes the owner the menu asks whether the reader may change the itinerary.
-  const createdById = useUiStore((state) => state.activeItinerary?.created_by.id);
-
   // Whether the reader may edit the open itinerary, which is what the empty profile's add
   // affordance offers: a reader who may not gets the empty frame without it.
   const editable = useOpenItineraryEditable();
 
-  // Whether the active itinerary currently has a publication, which is what puts Unpublish
-  // in the actions menu. Read here for the same reason the org id above is: the render-model
-  // source is the narrow subset shared with import previews and carries no status, so a menu
-  // mounted from it alone would offer every other itinerary-level verb and silently drop the
-  // one that withdraws the published copy, on the surface a reader is most likely to be
-  // looking at.
-  const published = useUiStore((state) => state.activeItinerary?.status === "published");
-
-  // Segment groups are a persisted-itinerary concern, and (like the org id above)
-  // the render-model source is the narrow subset an import preview shares, so they
-  // are read straight off the active itinerary. A preview view has none, so the
+  // Segment groups are a persisted-itinerary concern, and the render-model source is
+  // the narrow subset an import preview shares, so they are read straight off the
+  // active itinerary. A preview view has none, so the
   // projection below short-circuits and every consumer sees the raw chain.
   const groups = useUiStore((state) => state.activeItinerary?.groups ?? NO_GROUPS);
 
@@ -595,7 +576,6 @@ export const ItineraryProfilePanel = ({
       activitySlug={activitySlug}
       collapsed={compact ? snap === "peek" : collapsed}
       compact={compact}
-      createdById={isPersisted ? createdById : undefined}
       embedded={embedded}
       // The add affordance the empty profile offers, and it is THE one from the segment list
       // rather than a lookalike: same menu, same engine choice, same ceiling and agent-run
@@ -612,7 +592,6 @@ export const ItineraryProfilePanel = ({
       onPaceKmhChange={showPaceControl ? onPaceKmhChange : undefined}
       onSegmentSelect={onSegmentSelect}
       onWaypointSelect={onWaypointSelect}
-      organizationId={isPersisted ? organizationId : null}
       paceKmh={paceKmh}
       paceSegments={pace?.bySegmentId ?? null}
       // An open geometry edit is the "not yet" case: the draft segment is seeded with a null
@@ -620,10 +599,8 @@ export const ItineraryProfilePanel = ({
       // the panel would mount and then immediately render nothing until the route landed:
       // the same disappearance, one guard further down.
       pending={liveSegment !== null || editedSegmentId !== null || noSegmentsYet}
-      published={isPersisted && published}
       sampleAt={sampleAt}
       segmentColor={segmentColor}
-      segmentCount={projected.length}
       segmentOptions={segmentOptions}
       segments={segments}
       selectedSegmentId={selectedOptionId}

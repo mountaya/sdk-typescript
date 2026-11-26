@@ -1,10 +1,10 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // The event each public webhook event type is delivered as, generated from the
-// mountayaapp/schemas contract (sdk/model.json, `rest.webhooks`) by
+// mountaya/schemas contract (sdk/model.json, `rest.webhooks`) by
 // scripts/generate-webhook-events.mjs.
 //
-// Edit the contract in mountayaapp/schemas, not this file.
+// Edit the contract in mountaya/schemas, not this file.
 
 import type { components } from "../../rest/schema.gen.js";
 

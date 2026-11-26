@@ -12,7 +12,7 @@
  * the server's own figures; a place is a coordinate that has to be projected onto the curve.
  *
  * This is the edge where the wire's vocabulary stops. Below it the elements know
- * `ItinerarySegmentInput`, `Waypoint` and `ItineraryCharacteristics`; above it the API knows
+ * `ItinerarySegmentInput`, `Waypoint` and `ProfileCharacteristics`; above it the API knows
  * `ItinerarySegment`, `ItineraryWaypoint` and per-segment columns. Mapping in one place is what
  * keeps `snake_case`, a nullable name and an ordinal `position` from leaking into a chart.
  */
@@ -20,10 +20,13 @@
 import type { GeometryCollection } from "geojson";
 
 import { flattenGeometries } from "../../geo/rules/geometry.js";
+import { namesPlace } from "../../geo/rules/lineWalk.js";
 import type { ProfileInput } from "../../profile/rules/elevation.js";
-import { profileCharacteristics } from "../../profile/rules/routeProfile.js";
+import {
+  type ProfileCharacteristics,
+  profileCharacteristics,
+} from "../../profile/rules/routeProfile.js";
 import type {
-  ItineraryCharacteristics,
   ItinerarySegmentInput,
   Waypoint,
   WaypointDetails,
@@ -57,26 +60,25 @@ export const itineraryGeometry = (
 
 /**
  * itineraryCharacteristics answers an itinerary's figures, as the summary an element draws
- * states them: the distance, the duration, the ascent and the descent, and the altitude and
- * slope bands.
+ * states them: the distance, the duration and whether it is a sum over some legs alone, the
+ * ascent and the descent, the altitude and slope bands, the stops its waypoints plan and the
+ * range of its graded terrain.
  *
  * The server computed these, and the geometry only implies them. Handing them to an element as
  * `characteristics` is what makes a chart agree with the rest of a product rather than with its
  * own DEM-sampled estimate.
  *
- * They are the figures {@link profileCharacteristics} folds from the chain, by the same folds:
- * absent is `null` and never zero, so a chain whose segments carry no ascent has no ascent. The
- * difficulty range and the partial duration are `profileCharacteristics`' of
- * `@mountaya/elements/profile`, for a caller that states them.
+ * They are the whole summary {@link profileCharacteristics} folds from the chain and the
+ * waypoints, by the same folds: absent is `null` and never zero, so a chain whose segments carry
+ * no ascent has no ascent, and an itinerary whose waypoints plan no stop has no stop duration.
+ *
+ * @param itinerary The itinerary's chain, and its waypoints where it states them.
  */
 export const itineraryCharacteristics = (
-  itinerary: Pick<ItineraryWithDetails, "segments">,
-): ItineraryCharacteristics => {
-  const { altitudeMax, altitudeMin, ascent, descent, distance, duration, slopeMax, slopeMin } =
-    profileCharacteristics(itinerary.segments);
-
-  return { altitudeMax, altitudeMin, ascent, descent, distance, duration, slopeMax, slopeMin };
-};
+  itinerary: Pick<ItineraryWithDetails, "segments"> & {
+    readonly waypoints?: ItineraryWithDetails["waypoints"] | undefined;
+  },
+): ProfileCharacteristics => profileCharacteristics(itinerary.segments, itinerary.waypoints ?? []);
 
 /**
  * itinerarySegments maps an itinerary's authored chain onto the rows a table draws.
@@ -444,9 +446,10 @@ const pointOf = (waypoint: ItineraryWaypoint): readonly [number, number] | null 
       continue;
     }
 
-    const [longitude, latitude] = leaf.coordinates;
-    if (typeof longitude === "number" && typeof latitude === "number") {
-      return [longitude, latitude];
+    // A point names its place where it states a longitude and a latitude, both finite: one
+    // written short, or at no finite number, is passed over for the next.
+    if (namesPlace(leaf.coordinates)) {
+      return [leaf.coordinates[0], leaf.coordinates[1]];
     }
   }
 

@@ -4,10 +4,13 @@ import { dirname, join } from "node:path";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
 
+import * as adminEntry from "./admin/index.js";
+import { rest as adminRest, MountayaAdmin } from "./admin/index.js";
 import * as browserEntry from "./browser.js";
-import { Mountaya as BrowserMountaya } from "./browser.js";
+import { Mountaya as BrowserMountaya, rest as browserRest } from "./browser.js";
 import * as rootEntry from "./index.js";
 import { Mountaya, rest } from "./index.js";
+import * as operations from "./rest/operations.gen.js";
 import { bind as bindRest } from "./rest/operations.gen.js";
 
 /**
@@ -32,18 +35,36 @@ describe("client namespaces", () => {
     expect(Object.keys(bindRest(client.transport)).sort()).toEqual(["admin", "agent", "studio"]);
   });
 
+  it("holds no organization half of its own, on either entry", () => {
+    // The contract ships the client as two units, and the organization's operations are the admin
+    // unit's: `new MountayaAdmin(client)` of `@mountaya/client/admin` answers them. A class that
+    // kept the member would put the admin table in the core's surface again, for every application
+    // that only draws a map.
+    const browser = new BrowserMountaya({ credential: { publishableKey: "pk_test_shape" } });
+
+    expect(client).not.toHaveProperty("admin");
+    expect(browser).not.toHaveProperty("admin");
+    // The control: the members the core does hold are there to be found.
+    expect(client).toHaveProperty("studio");
+    expect(browser).toHaveProperty("agent");
+  });
+
   it("groups the map under studio", () => {
+    // `organizations` holds the one organization operation of the core: resolving the
+    // organization a publishable key belongs to, which an embed and a map read with the key alone.
     expect(Object.keys(client.studio).sort()).toEqual([
       "activities",
       "collab",
       "collections",
       "itineraries",
       "layers",
+      "organizations",
       "zones",
     ]);
+    expect(Object.keys(client.studio.organizations)).toEqual(["postOrganizationLookup"]);
   });
 
-  it("groups the organization and the acting user under admin", () => {
+  it("groups the organization and the acting user under the admin unit's admin", () => {
     // The contract draws this line as a rule rather than an intention: a resource an API key
     // reaches is published. A key reaches an organization's keys, members, usage, billing and
     // webhooks, each taking `management` plus a session token, which is a narrowing of the
@@ -54,7 +75,7 @@ describe("client namespaces", () => {
     // `organizations`, and the acting user's memberships, invitations, preferences and
     // notification preferences under `users`. Each is the contract's own grouping
     // (`x-sdk-namespace`), not a decision made here.
-    expect(Object.keys(client.admin).sort()).toEqual([
+    expect(Object.keys(new MountayaAdmin(client)).sort()).toEqual([
       "billing",
       "invitations",
       "keys",
@@ -73,14 +94,22 @@ describe("client namespaces", () => {
     expect(client.studio.collections.getCollection).toBeTypeOf("function");
     expect(client.studio.zones.getZone).toBeTypeOf("function");
     expect(client.studio.layers.getLayers).toBeTypeOf("function");
-    expect(client.admin.organizations.patchOrganizationSettings).toBeTypeOf("function");
-    expect(client.admin.organizations.getOrganizationAiProviderConfig).toBeTypeOf("function");
-    expect(client.admin.members.patchOrganizationMember).toBeTypeOf("function");
-    expect(client.admin.invitations.postOrganizationInvitation).toBeTypeOf("function");
-    expect(client.admin.users.getMyOrganizations).toBeTypeOf("function");
-    expect(client.admin.sessions.postSession).toBeTypeOf("function");
-    expect(client.admin.webhooks.postOrganizationWebhookEndpoint).toBeTypeOf("function");
-    expect(client.admin.users.patchMyOrganizationNotificationPreferences).toBeTypeOf("function");
+    expect(new MountayaAdmin(client).organizations.patchOrganizationSettings).toBeTypeOf(
+      "function",
+    );
+    expect(new MountayaAdmin(client).organizations.getOrganizationAiProviderConfig).toBeTypeOf(
+      "function",
+    );
+    expect(new MountayaAdmin(client).members.patchOrganizationMember).toBeTypeOf("function");
+    expect(new MountayaAdmin(client).invitations.postOrganizationInvitation).toBeTypeOf("function");
+    expect(new MountayaAdmin(client).users.getMyOrganizations).toBeTypeOf("function");
+    expect(new MountayaAdmin(client).sessions.postSession).toBeTypeOf("function");
+    expect(new MountayaAdmin(client).webhooks.postOrganizationWebhookEndpoint).toBeTypeOf(
+      "function",
+    );
+    expect(new MountayaAdmin(client).users.patchMyOrganizationNotificationPreferences).toBeTypeOf(
+      "function",
+    );
     expect(client.agent.runs.postAgentRun).toBeTypeOf("function");
     expect(client.studio.collab.postItineraryCollab).toBeTypeOf("function");
   });
@@ -151,7 +180,9 @@ describe("client namespaces", () => {
     const browser = new BrowserMountaya({ credential: { publishableKey: "pk_test_shape" } });
 
     expect(Object.keys(browser.studio).sort()).toEqual(Object.keys(client.studio).sort());
-    expect(Object.keys(browser.admin).sort()).toEqual(Object.keys(client.admin).sort());
+    expect(Object.keys(new MountayaAdmin(browser)).sort()).toEqual(
+      Object.keys(new MountayaAdmin(client)).sort(),
+    );
     expect(Object.keys(browser.agent).sort()).toEqual(Object.keys(client.agent).sort());
   });
 
@@ -159,14 +190,17 @@ describe("client namespaces", () => {
     // The generated table is the whole REST surface; the class assigns it field by field, and
     // a field is the one thing here that codegen does not write. A namespace the contract
     // grows therefore lands in `bindRest` and nowhere a caller can see it: every generated file
-    // has it, and `mountaya.<namespace>` reads `undefined`.
+    // has it, and `mountaya.<namespace>` reads `undefined`. The one namespace the class does not
+    // hold is the admin unit's, which `new MountayaAdmin(client)` answers whole.
     //
     // Derived from the bind result rather than listed, so the next one fails here instead of
     // in a consumer's editor.
     const browser = new BrowserMountaya({ credential: { publishableKey: "pk_test_shape" } });
-    const declared = Object.keys(bindRest(client.transport));
+    const table = bindRest(client.transport);
+    const declared = Object.keys(table).filter((namespace) => namespace !== "admin");
 
-    expect(declared.length).toBeGreaterThan(2);
+    expect(declared.length).toBeGreaterThan(1);
+    expect(Object.keys(new MountayaAdmin(client)).sort()).toEqual(Object.keys(table.admin).sort());
 
     for (const namespace of declared) {
       expect(client, `Mountaya.${namespace}`).toHaveProperty(namespace);
@@ -200,7 +234,6 @@ describe("client namespaces", () => {
       "MountayaRateLimitError",
       "MountayaSelectionError",
       "MountayaServerError",
-      "MountayaWebhookSignatureError",
     ];
 
     // Classes only: a class is spelled in PascalCase, so the predicates that end in `Error`
@@ -212,6 +245,9 @@ describe("client namespaces", () => {
 
     expect(errorNames(rootEntry), "index.ts").toEqual(taxonomy);
     expect(errorNames(browserEntry), "browser.ts").toEqual(taxonomy);
+    // A refused webhook delivery is the admin unit's, which publishes its error and nothing of
+    // the taxonomy above: a caller catches the rest on the default entry's classes.
+    expect(errorNames(adminEntry), "admin/index.ts").toEqual(["MountayaWebhookSignatureError"]);
   });
 
   it("publishes the structural predicates and every 402 code, identical on both entry points", () => {
@@ -234,30 +270,48 @@ describe("client namespaces", () => {
     }
   });
 
-  it("offers every Map Studio type at the package root", () => {
-    // The root type surface is generated (resources.gen.ts) rather than curated, because a
-    // curated list drifts both ways: it names a type no operation returns, and omits one that
-    // several do. This asserts the two files agree: a hand-written list creeping back in shows
-    // up as a root that names fewer types than the surface has.
-    const root = readFileSync(join(import.meta.dirname, "index.ts"), "utf8");
-    const browser = readFileSync(join(import.meta.dirname, "browser.ts"), "utf8");
+  it("offers every Map Studio type of its unit at its entry point, and each type at one", () => {
+    // The type surface of each unit is generated (coreResources.gen.ts and adminResources.gen.ts,
+    // from the unit the contract states of each schema) rather than curated, because a curated
+    // list drifts both ways: it names a type no operation returns, and omits one that several do.
+    // This asserts the files agree: a hand-written list creeping back in shows up as an entry that
+    // names fewer types than its unit has, and a type left out of both units as one no entry names.
+    const listed = (module: string): string[] =>
+      [
+        ...readFileSync(join(import.meta.dirname, "rest", module), "utf8").matchAll(
+          /^ {2}(\w+),$/gm,
+        ),
+      ]
+        .map((m) => m[1] ?? "")
+        .sort();
+    const core = listed("coreResources.gen.ts");
+    const adminUnit = listed("adminResources.gen.ts");
 
-    for (const [entry, source] of [
-      ["index.ts", root],
-      ["browser.ts", browser],
+    for (const [entry, list] of [
+      ["index.ts", "./rest/coreResources.gen.js"],
+      ["browser.ts", "./rest/coreResources.gen.js"],
+      [join("admin", "index.ts"), "../rest/adminResources.gen.js"],
     ] as const) {
-      expect(source, entry).toContain('export type * from "./rest/resources.gen.js";');
-      expect(source, entry).not.toMatch(/export type \{[^}]*\} from "\.\/rest\/schema\.gen\.js"/);
+      const source = readFileSync(join(import.meta.dirname, entry), "utf8");
+
+      expect(source, entry).toContain(`export type * from "${list}";`);
+      expect(source, entry).not.toMatch(
+        /export type \{[^}]*\} from "[./]+\/rest\/schema\.gen\.js"/,
+      );
+      expect(source, entry).not.toContain("rest/resources.gen.js");
     }
 
-    const resources = readFileSync(join(import.meta.dirname, "rest", "resources.gen.ts"), "utf8");
     const schema = readFileSync(join(import.meta.dirname, "rest", "schema.gen.ts"), "utf8");
-
-    const reExported = [...resources.matchAll(/^ {2}(\w+),$/gm)].map((m) => m[1]);
     const declared = [...schema.matchAll(/^export type (\w+) = _schemas\[/gm)].map((m) => m[1]);
 
-    expect(reExported.length).toBeGreaterThan(100);
-    expect(reExported.slice().sort()).toEqual(declared.slice().sort());
+    // The controls: each unit holds names, and the two hold every name the contract declares, once.
+    expect(core.length).toBeGreaterThan(100);
+    expect(adminUnit.length).toBeGreaterThan(50);
+    expect(core.filter((name) => adminUnit.includes(name))).toEqual([]);
+    expect([...core, ...adminUnit].sort()).toEqual(declared.slice().sort());
+    // One of each, by name: an itinerary is the map's, a membership the organization's.
+    expect(core).toContain("ItineraryWithDetails");
+    expect(adminUnit).toContain("Membership");
   });
 
   it("publishes the GeoJSON geometry a Map Studio answer holds, under a name of its own", () => {
@@ -274,33 +328,49 @@ describe("client namespaces", () => {
     }
   });
 
-  it("names the types its own operations answer with", () => {
-    // The failure the generated list exists to prevent: a caller receives a value it cannot
+  it("names the types its own operations answer with, a core operation's at the core's entry", () => {
+    // The failure the generated lists exist to prevent: a caller receives a value it cannot
     // name. The subjects are DERIVED from the operations rather than listed, because a list is
     // right on the day it is written and silently wrong afterwards: it goes stale in both
     // directions, missing a type a new operation answers with, and asserting one that no
-    // operation answers with any more.
+    // operation answers with any more. A core operation's answer is named by the core, which an
+    // application that never imports the admin unit holds alone.
     const schema = readFileSync(join(import.meta.dirname, "rest", "schema.gen.ts"), "utf8");
-    const resources = readFileSync(join(import.meta.dirname, "rest", "resources.gen.ts"), "utf8");
+    const read = (module: string): string =>
+      readFileSync(join(import.meta.dirname, "rest", module), "utf8");
+    const core = read("coreResources.gen.ts");
+    const adminUnit = read("adminResources.gen.ts");
+    const coreOperations = new Set(Object.keys(rest));
 
-    // Every schema an operation names as its success `data`, whether one or an array of them.
-    // The lookbehind is load-bearing: without it `metadata:` matches too, and the paging and
-    // conflict envelopes join a list that is supposed to be what a caller RECEIVES.
-    const operations = schema.slice(schema.indexOf("export interface operations {"));
-    const answered = [
-      ...new Set(
-        [
-          ...operations.matchAll(/(?<![\w.])data:\s*components\["schemas"\]\["(\w+)"\](?:\[\])?;/g),
-        ].map((match) => match[1]),
-      ),
-    ].sort();
+    // Every schema an operation names as its success `data`, whether one or an array of them,
+    // by the operation that answers it. The lookbehind is load-bearing: without it `metadata:`
+    // matches too, and the paging and conflict envelopes join a list that is supposed to be what
+    // a caller RECEIVES.
+    const table = schema.slice(schema.indexOf("export interface operations {"));
+    const starts = [...table.matchAll(/^ {4}(\w+): \{$/gm)];
+    const answered = starts.flatMap((start, index) => {
+      const body = table.slice(start.index, starts[index + 1]?.index ?? table.length);
+
+      return [
+        ...body.matchAll(/(?<![\w.])data:\s*components\["schemas"\]\["(\w+)"\](?:\[\])?;/g),
+      ].map((match) => ({ name: match[1] ?? "", operation: start[1] ?? "" }));
+    });
 
     // The parse's own control. A regex that matched nothing would report the rule as holding
     // while checking none of it.
-    expect(answered.length).toBeGreaterThan(10);
-    expect(answered).toContain("ItineraryWithDetails");
+    expect(new Set(answered.map(({ name }) => name)).size).toBeGreaterThan(10);
+    expect(answered).toContainEqual({ name: "ItineraryWithDetails", operation: "getItinerary" });
+    expect(answered).toContainEqual({ name: "Membership", operation: "getMyOrganizations" });
 
-    expect(answered.filter((name) => !resources.includes(`\n  ${name},\n`))).toEqual([]);
+    const named = (list: string, name: string): boolean => list.includes(`\n  ${name},\n`);
+    expect(
+      answered.filter(({ name }) => !named(core, name) && !named(adminUnit, name)),
+      "answered under no name",
+    ).toEqual([]);
+    expect(
+      answered.filter(({ name, operation }) => coreOperations.has(operation) && !named(core, name)),
+      "a core operation's answer named by the admin unit alone",
+    ).toEqual([]);
   });
 
   it("names the answer of every Data API operation, on both entry points", () => {
@@ -339,12 +409,24 @@ describe("client namespaces", () => {
     }
   });
 
-  it("still exports every operation as a flat free function", () => {
+  it("still exports every operation as a flat free function, from its unit's entry point", () => {
     // The tree-shakeable half. Grouping is a convenience on top of it, not a replacement:
-    // a caller importing one operation should not pull in a hundred.
+    // a caller importing one operation should not pull in a hundred. The core's are `rest` of the
+    // default and the browser entry, the admin unit's are `rest` of `@mountaya/client/admin`, and
+    // between them they are every operation the generated module holds, each once.
     expect(rest.getItineraries).toBeTypeOf("function");
-    expect(rest.patchOrganizationSettings).toBeTypeOf("function");
-    expect(Object.keys(rest)).toContain("postSession");
+    expect(adminRest.patchOrganizationSettings).toBeTypeOf("function");
+    expect(Object.keys(adminRest)).toContain("postSession");
+    expect(Object.keys(rest)).not.toContain("postSession");
+    expect(Object.keys(rest)).not.toContain("patchOrganizationSettings");
+    expect(Object.keys(browserRest).sort()).toEqual(Object.keys(rest).sort());
+
+    const generated = Object.keys(operations).filter((name) => name !== "bind");
+    expect(Object.keys(rest).filter((name) => name in adminRest)).toEqual([]);
+    expect([...Object.keys(rest), ...Object.keys(adminRest)].sort()).toEqual(generated.sort());
+    // The free function is the generated one, re-exported, never a second implementation.
+    expect(adminRest.postSession).toBe(operations.postSession);
+    expect(rest.getItineraries).toBe(operations.getItineraries);
   });
 });
 
@@ -362,23 +444,54 @@ interface BoundMethod {
   readonly sees: ReadonlyArray<{ readonly resolved: boolean; readonly text: string }>;
 }
 
-/** The surfaces the client binds, each with the depth its methods sit at under the member. */
-const BOUND_SURFACES = [
-  ["admin", 2, "rest"],
-  ["agent", 2, "rest"],
-  ["studio", 2, "rest"],
-  ["tiles", 1, "tiles"],
-  ["data", 1, "data"],
-] as const;
+/**
+ * A surface an entry point binds: its name, the depth its methods sit at under it, and the
+ * directory of the generated module whose free functions it binds.
+ */
+type BoundSurface = readonly [name: string, depth: number, directory: string];
 
 /**
- * boundMethodsOf answers every method an entry point's `Mountaya` binds, read through the type
- * checker from the class down: the comment and the tags are the ones an editor shows on
- * `mountaya.studio.itineraries.getItinerary`, wherever the generator wrote them.
+ * What each entry point binds, and what holds it: the members of its `Mountaya` class, or, in the
+ * admin unit, the members of its `MountayaAdmin` class, which are the admin namespace's resources.
+ */
+const boundEntries: Readonly<
+  Record<
+    string,
+    { readonly holder: "Mountaya" | "MountayaAdmin"; readonly surfaces: readonly BoundSurface[] }
+  >
+> = {
+  [join("admin", "index.ts")]: { holder: "MountayaAdmin", surfaces: [["admin", 2, "rest"]] },
+  "browser.ts": {
+    holder: "Mountaya",
+    surfaces: [
+      ["agent", 2, "rest"],
+      ["studio", 2, "rest"],
+      ["tiles", 1, "tiles"],
+      ["data", 1, "data"],
+    ],
+  },
+  "index.ts": {
+    holder: "Mountaya",
+    surfaces: [
+      ["agent", 2, "rest"],
+      ["studio", 2, "rest"],
+      ["tiles", 1, "tiles"],
+      ["data", 1, "data"],
+    ],
+  },
+};
+
+/**
+ * boundMethodsOf answers every method an entry point binds, read through the type checker from
+ * what holds it down: the comment and the tags are the ones an editor shows on
+ * `mountaya.studio.itineraries.getItinerary` or
+ * `new MountayaAdmin(mountaya).keys.getOrganizationPublishableKeys`,
+ * wherever the generator wrote them.
  *
- * @param entry The entry point's module, relative to this directory.
- * @throws For a configuration that cannot be read, and for a class or a generated module the
- *   program does not hold.
+ * @param entry The entry point's module, relative to this directory, a key of
+ *   {@link boundEntries}.
+ * @throws For a configuration that cannot be read, and for a class, a function or a generated
+ *   module the program does not hold.
  */
 const boundMethodsOf = (entry: string): readonly BoundMethod[] => {
   const configPath = join(import.meta.dirname, "../tsconfig.test.json");
@@ -408,10 +521,15 @@ const boundMethodsOf = (entry: string): readonly BoundMethod[] => {
       .split("\n")
       .filter((line) => line !== "");
 
-  const client = exportsOf(path).find((symbol) => symbol.name === "Mountaya");
-  if (client === undefined) {
-    throw new Error(`${entry} exports no Mountaya`);
+  const bound = boundEntries[entry];
+  const exported = exportsOf(path).find((symbol) => symbol.name === bound?.holder);
+  if (bound === undefined || exported === undefined) {
+    throw new Error(`${entry} exports no ${bound?.holder ?? "holder this suite knows"}`);
   }
+
+  // A name an entry re-exports is an alias of the declaration a module beside it makes.
+  const holder =
+    (exported.flags & ts.SymbolFlags.Alias) === 0 ? exported : checker.getAliasedSymbol(exported);
 
   const methods: BoundMethod[] = [];
   const walk = (
@@ -444,20 +562,22 @@ const boundMethodsOf = (entry: string): readonly BoundMethod[] => {
     }
   };
 
-  const instance = checker.getDeclaredTypeOfSymbol(client);
-  for (const [surface, depth, directory] of BOUND_SURFACES) {
-    const member = checker.getPropertyOfType(instance, surface);
+  for (const [surface, depth, directory] of bound.surfaces) {
+    const operations = exportsOf(join(import.meta.dirname, directory, "operations.gen.ts"));
+    const free = new Map(operations.map((symbol) => [symbol.name, symbol]));
+
+    if (bound.holder === "MountayaAdmin") {
+      // The admin unit's class holds the admin namespace's resources as its own members.
+      walk(checker.getDeclaredTypeOfSymbol(holder), depth, surface, free);
+      continue;
+    }
+
+    const member = checker.getPropertyOfType(checker.getDeclaredTypeOfSymbol(holder), surface);
     if (member === undefined) {
       throw new Error(`${entry}: Mountaya declares no ${surface}`);
     }
 
-    const operations = exportsOf(join(import.meta.dirname, directory, "operations.gen.ts"));
-    walk(
-      checker.getTypeOfSymbol(member),
-      depth,
-      surface,
-      new Map(operations.map((symbol) => [symbol.name, symbol])),
-    );
+    walk(checker.getTypeOfSymbol(member), depth, surface, free);
   }
 
   return methods;
@@ -468,21 +588,27 @@ describe("the bound methods, as an editor shows them", () => {
   // a caller hovers. The comment is written by the generator onto each member of `bind`, apart
   // from the free function's, and a generator that stops writing it changes no type and no
   // behaviour: every other suite passes over a client whose methods say nothing.
-  for (const entry of ["index.ts", "browser.ts"]) {
+  for (const [entry, { holder, surfaces }] of Object.entries(boundEntries)) {
     describe(entry, () => {
       const methods = boundMethodsOf(entry);
 
       it("reaches the methods of every surface", () => {
-        // The walk's own control: a class whose members resolved to nothing would hold every
+        // The walk's own control: a holder whose members resolved to nothing would hold every
         // assertion below over an empty list.
-        for (const [surface] of BOUND_SURFACES) {
+        for (const [surface] of surfaces) {
           expect(
             methods.filter((method) => method.path.startsWith(`${surface}.`)).length,
             surface,
           ).toBeGreaterThan(0);
         }
-        expect(methods.map((method) => method.path)).toContain("studio.itineraries.getItinerary");
-        expect(methods.map((method) => method.path)).toContain("data.directions");
+        const paths = methods.map((method) => method.path);
+        if (holder === "MountayaAdmin") {
+          expect(paths).toContain("admin.sessions.postSession");
+          expect(paths).toContain("admin.keys.getOrganizationPublishableKeys");
+        } else {
+          expect(paths).toContain("studio.itineraries.getItinerary");
+          expect(paths).toContain("data.directions");
+        }
       });
 
       it("documents each one with its operation's summary and credential", () => {

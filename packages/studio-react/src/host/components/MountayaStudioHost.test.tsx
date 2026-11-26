@@ -17,6 +17,7 @@ import { type ReactNode, useEffect } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 
+import type { TileRequestTransform } from "@mountaya/elements/map-client";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
 import {
   createMemoryViewer,
@@ -46,6 +47,7 @@ import {
 } from "../../headless/providers/studio.js";
 import { useImportRoutingGuide } from "../../import/providers/ImportRoutingGuideProvider.js";
 import type { StudioHeaderOverride } from "../../panels/rules/studioHeader.js";
+import { useStudioHostVideo } from "../providers/hostVideo.js";
 
 /**
  * MountayaStudioHost is the one component a consumer mounts to get a working studio, so what
@@ -236,6 +238,52 @@ test("the host's recovery addendum reaches the co-pilot, and none is stated wher
 
   mount(<span />);
   expect(agentThreadsProps.last?.recoveryAddendum).toBeUndefined();
+});
+
+test("the host's video bindings reach the wizard's mount, one object while their members stand", () => {
+  const seen: ReturnType<typeof useStudioHostVideo>[] = [];
+  const VideoProbe = () => {
+    seen.push(useStudioHostVideo());
+
+    return null;
+  };
+  const invalidateAiConfig = (_organizationId: string) => {};
+  const recoveryAddendum = () => "Ask an owner of the organization to publish it.";
+  const transformRequest: TileRequestTransform = (url) => ({ url });
+  const queryClient = new QueryClient();
+
+  // Written inline, as a host writes a group: each render states a new `video` object over the
+  // same members.
+  const host = () => (
+    <QueryClientProvider client={queryClient}>
+      <MountayaElementsProvider>
+        <MantineProvider env="test">
+          <MountayaStudioHost
+            behavior={{ invalidateAiConfig, video: { recoveryAddendum, transformRequest } }}
+          >
+            <VideoProbe />
+          </MountayaStudioHost>
+        </MantineProvider>
+      </MountayaElementsProvider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(host());
+
+  expect(seen.at(-1)).toEqual({ invalidateAiConfig, recoveryAddendum, transformRequest });
+
+  rerender(host());
+  expect(new Set(seen).size).toBe(1);
+  cleanup();
+
+  // A host stating none binds none: the wizard derives its own transform and its director reads
+  // the playbook alone.
+  seen.length = 0;
+  mount(<VideoProbe />);
+  expect(seen.at(-1)).toEqual({
+    invalidateAiConfig: undefined,
+    recoveryAddendum: undefined,
+    transformRequest: undefined,
+  });
 });
 
 test("the host's server-tool routing reaches the co-pilot as stated, and none is stated where it states none", () => {

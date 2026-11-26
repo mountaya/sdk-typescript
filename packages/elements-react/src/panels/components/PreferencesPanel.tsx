@@ -1,8 +1,7 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 
-import { languageEndonym } from "@mountaya/elements/i18n";
 import type { UnitFormatOptions } from "@mountaya/elements/profile";
-import { MAP_LANGUAGES } from "@mountaya/elements/style";
+import { type PreferenceField, preferenceChoices, preferencePress } from "@mountaya/elements/units";
 
 import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
 import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
@@ -15,6 +14,7 @@ import { OptionRow } from "../../primitives/components/OptionRow.js";
 import { cx } from "../../primitives/rules/cx.js";
 import type { ElementStyle } from "../../rules/elementStyle.js";
 import { ElementTokenScope, useMountayaTokenStyle } from "../../theme/providers/tokenScope.js";
+import { PanelTitle } from "./PanelTitle.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["preferences"] as const;
@@ -60,10 +60,10 @@ export interface PreferencesPanelProps {
 /** PreferencesPanelRowProps are one option of one preference, and the press that takes it. */
 interface PreferencesPanelRowProps {
   readonly checked: boolean;
-  readonly field: keyof UnitFormatOptions;
+  readonly field: PreferenceField;
   readonly label: string;
   /** One function for every row of the panel, so a row's memo holds across a panel render. */
-  readonly onSelect: (field: keyof UnitFormatOptions, option: string) => void;
+  readonly onSelect: (field: PreferenceField, option: string) => void;
   /** The value the preference takes when this row is pressed. */
   readonly option: string;
 }
@@ -104,6 +104,10 @@ const PreferencesPanelRow = memo(function PreferencesPanelRow({
  * printed page, none of which this package can see), so a panel that owned the set would make the
  * map disagree with everything around it. Language is the exception: it is also a map concern, so
  * selecting one drives `setLanguage` as well as reporting it.
+ *
+ * What it offers is `preferenceChoices` of `@mountaya/elements/units`, and what a press asks for
+ * `preferencePress`: each preference in one order, each option in the order the contract lists
+ * it, a language ticked as the map reads the held tag, so a set holding `fr-CA` ticks French.
  */
 export const PreferencesPanel = ({
   preferences,
@@ -115,81 +119,56 @@ export const PreferencesPanel = ({
   const map = useMountayaMap();
   const { preferences: words } = useMountayaScopedStrings(SECTIONS, strings);
   const rootStyle = useMountayaTokenStyle(style);
+  const choices = useMemo(() => preferenceChoices(preferences), [preferences]);
 
   // Read when a press lands and not captured when the handler is built: a host writes
   // `onPreferencesChange` inline, and the set a press extends is the one of the render that
   // stands. So the handler keeps one identity and a row's memo holds across a panel render.
   const latest = useLatestRef({ map, onPreferencesChange, preferences });
   const select = useCallback(
-    (field: keyof UnitFormatOptions, option: string) => {
+    (field: PreferenceField, option: string) => {
       const standing = latest.current;
-      standing.onPreferencesChange({ ...standing.preferences, [field]: option });
+      const { next, relabel } = preferencePress(standing.preferences, field, option);
 
-      if (field === "language") {
-        standing.map?.setLanguage(option);
+      standing.onPreferencesChange(next);
+
+      if (relabel !== null) {
+        standing.map?.setLanguage(relabel);
       }
     },
     [latest],
   );
 
-  // Typed at the call, so a row names an option its own preference takes.
-  const choice = <K extends keyof UnitFormatOptions>(
-    field: K,
-    option: UnitFormatOptions[K],
-    label: string,
-  ) => (
-    <PreferencesPanelRow
-      checked={preferences[field] === option}
-      field={field}
-      key={option}
-      label={label}
-      onSelect={select}
-      option={option}
-    />
-  );
-
   return (
     <ElementTokenScope>
       <div className={cx("mtya-panel", className)} style={rootStyle}>
+        <PanelTitle />
         {/*
          * A fieldset per group, not a div with role="radiogroup". The legend names the group to
          * assistive technology, and the native grouping is what makes arrow keys move between
          * the options rather than out of the panel: behaviour the ARIA form would have to
          * reimplement by hand, and would get subtly wrong.
          */}
-        <fieldset className="mtya-panel-section">
-          <legend className="mtya-panel-heading">{words.length}</legend>
-          {choice("length", "metric", words.metric)}
-          {choice("length", "imperial", words.imperial)}
-        </fieldset>
-
-        <fieldset className="mtya-panel-section">
-          <legend className="mtya-panel-heading">{words.pace}</legend>
-          {choice("pace", "per-time", words.perTime)}
-          {choice("pace", "per-distance", words.perDistance)}
-        </fieldset>
-
-        <fieldset className="mtya-panel-section">
-          <legend className="mtya-panel-heading">{words.slope}</legend>
-          {choice("slope", "degrees", words.degrees)}
-          {choice("slope", "percentage", words.percentage)}
-        </fieldset>
-
-        <fieldset className="mtya-panel-section">
-          <legend className="mtya-panel-heading">{words.temperature}</legend>
-          {choice("temperature", "celsius", words.celsius)}
-          {choice("temperature", "fahrenheit", words.fahrenheit)}
-        </fieldset>
-
-        <fieldset className="mtya-panel-section">
-          <legend className="mtya-panel-heading">{words.language}</legend>
-          {MAP_LANGUAGES.map((language) =>
-            // Labelled in the language itself rather than translated into the current one: a
-            // reader looking for their own language finds it faster written the way they
-            // write it. The endonym is the one every picker in the family offers.
-            choice("language", language, languageEndonym[language]),
-          )}
-        </fieldset>
+        {choices.map(({ field, options }) => (
+          <fieldset className="mtya-panel-section" key={field}>
+            <legend className="mtya-panel-heading">{words[field]}</legend>
+            <div className="mtya-preference-grid">
+              {options.map(({ checked, label, value }) => (
+                <PreferencesPanelRow
+                  checked={checked}
+                  field={field}
+                  key={value}
+                  // A unit is labelled by its word; a language in itself rather than translated
+                  // into the current one: a reader looking for their own language finds it faster
+                  // written the way they write it.
+                  label={"word" in label ? words[label.word] : label.name}
+                  onSelect={select}
+                  option={value}
+                />
+              ))}
+            </div>
+          </fieldset>
+        ))}
       </div>
     </ElementTokenScope>
   );

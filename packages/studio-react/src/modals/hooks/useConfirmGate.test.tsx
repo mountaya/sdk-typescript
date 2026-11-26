@@ -353,7 +353,9 @@ test("resolves a mapped tool's title, body, and confirm label from its locale ke
   // resource-specific copy (not the generic prompt) and the body resolves from the
   // key rather than the raw description fallback.
   await waitFor(() => expect(screen.getByText("Delete itinerary")).toBeTruthy());
-  expect(screen.getByText("You are about to permanently delete this itinerary.")).toBeTruthy();
+  expect(
+    screen.getByText(/^Delete this itinerary\? Its segments and waypoints are deleted with it/),
+  ).toBeTruthy();
   expect(screen.queryByText("raw fallback for itin-1")).toBeNull();
   expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
 });
@@ -443,7 +445,7 @@ test("resolves a request's locale keys with its interpolation values", async () 
   // The body names the entity the tool is about to act on and the measurement it acts
   // at, rather than describing them generically, which is only possible because the values
   // reach t() alongside the key.
-  await waitFor(() => expect(screen.getByText("Split this segment")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("Split segment")).toBeTruthy());
   const body = screen.getByText(/The Climb/);
   expect(body.textContent).toContain("2.4 km");
 });

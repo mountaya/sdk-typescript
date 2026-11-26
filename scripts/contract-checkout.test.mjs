@@ -8,9 +8,10 @@ import { parse } from "yaml";
 import { defaultBaseUrls } from "@mountaya/client";
 
 import { SCHEMA_VERSION } from "../packages/client/src/core/rules/version.gen.js";
+import { schemasCheckout } from "./lib/schemasCheckout.mjs";
 
 /**
- * Every assertion this repository makes about the `mountayaapp/schemas` checkout beside it,
+ * Every assertion this repository makes about the `mountaya/schemas` checkout beside it,
  * except the fixtures, which `conformance.test.mjs` owns: the tag, the hosts, what each generated
  * operation declares against the bundles and against the contract's model, and the bounds the
  * studio restates.
@@ -59,7 +60,8 @@ const repositoryRoot = () => {
 };
 
 const REPOSITORY_ROOT = repositoryRoot();
-const SCHEMAS = join(REPOSITORY_ROOT, "..", "schemas");
+/** The contract checkout: `../schemas`, or the one `MOUNTAYA_SCHEMAS_DIR` names. */
+const SCHEMAS = schemasCheckout(REPOSITORY_ROOT).directory;
 
 /**
  * Reports an absent checkout the one way that cannot pass silently.
@@ -299,7 +301,7 @@ describe("x-idempotent", () => {
  * `security`:
  *
  * - `actsAsMember` where its `x-acting-user` is `required`. Present, the transport refuses the
- *   call under a session source that reports a token minted for no user.
+ *   call under a session source that reports a token minted without `user_id`.
  * - `serverBudgetMs`, its `x-timeout-ms`, which widens each attempt's own budget.
  * - `takesIdempotencyKey` where it declares the `Idempotency-Key` header, which every write but
  *   four does (`postSession`, `postOrganizationLookup` and the two collaboration signals), and
@@ -1531,7 +1533,7 @@ describe("the webhook events", () => {
     if (!existsSync(path)) return void withoutCheckout("the webhook signature vectors");
 
     const vectors = JSON.parse(readFileSync(path, "utf8"));
-    const { verifiedWebhookEvent } = await import(
+    const { constructWebhookEvent } = await import(
       "../packages/client/src/webhooks/rules/constructWebhookEvent.ts"
     );
 
@@ -1542,7 +1544,7 @@ describe("the webhook events", () => {
 
     const outcomes = await Promise.all(
       vectors.cases.map(({ body, header, name, now, secret }) =>
-        verifiedWebhookEvent(body, header, secret, undefined, () => now * 1000).then(
+        constructWebhookEvent(body, header, secret, { now: new Date(now * 1000) }).then(
           () => ({ name, valid: true }),
           (error) => ({ name, reason: error.reason, valid: false }),
         ),
@@ -1555,27 +1557,167 @@ describe("the webhook events", () => {
 
     const [first] = vectors.cases;
     const signedAt = Number(/t=(\d+)/.exec(first.header)[1]);
-    const at = (seconds) => () => (signedAt + seconds) * 1000;
+    const at = (seconds) => new Date((signedAt + seconds) * 1000);
 
     // The default the vectors state, at its edge: the distance it names is accepted, one second
     // past it refused.
     await expect(
-      verifiedWebhookEvent(
-        first.signed_body ?? first.body,
-        first.header,
-        first.secret,
-        undefined,
-        at(vectors.tolerance_seconds),
-      ),
+      constructWebhookEvent(first.signed_body ?? first.body, first.header, first.secret, {
+        now: at(vectors.tolerance_seconds),
+      }),
     ).resolves.toBeTypeOf("object");
     await expect(
-      verifiedWebhookEvent(
-        first.signed_body ?? first.body,
-        first.header,
-        first.secret,
-        undefined,
-        at(vectors.tolerance_seconds + 1),
-      ),
+      constructWebhookEvent(first.signed_body ?? first.body, first.header, first.secret, {
+        now: at(vectors.tolerance_seconds + 1),
+      }),
     ).rejects.toMatchObject({ reason: "timestamp" });
+  });
+});
+
+/**
+ * The web addresses a caller builds are the contract's to name: every member of a request body the
+ * model types `format: uri`, which the client holds to a scheme before any request leaves.
+ *
+ * `webAddresses.gen.ts` is printed here, from the model, by `scripts/generate-web-addresses.mjs`,
+ * for the reason the webhook events are: nothing else regenerates it when the contract types a new
+ * member a web address, so rendering it from the checkout and comparing it with the file is what
+ * holds the two together.
+ */
+describe("the web addresses a caller builds", () => {
+  it("are the module the model prints", async () => {
+    const model = readModel();
+    if (model === null) return void withoutCheckout("the web addresses of the request bodies");
+
+    const { renderWebAddresses, TARGET_PATH } = await import("./generate-web-addresses.mjs");
+
+    expect(
+      readFileSync(TARGET_PATH, "utf8"),
+      "webAddresses.gen.ts has drifted from the model: run `npm run generate:web-addresses`",
+    ).toBe(renderWebAddresses(model));
+  });
+});
+
+/**
+ * The members an answer reads null where it leaves them out are the contract's to name: every
+ * member a REST schema types required whose value may be null, which the client writes null at
+ * where an answer, a value decoded by its schema's name or a collaboration frame leaves it out.
+ *
+ * `nullMasks.gen.ts` and `collabNulls.gen.ts` are printed here, from the model, by
+ * `scripts/generate-null-masks.mjs`, for the reason the web addresses are: nothing else regenerates
+ * them when the contract types a new member required and nullable, so rendering them from the
+ * checkout and comparing each with its file is what holds them together.
+ */
+describe("the members an answer reads null where it leaves them out", () => {
+  it("are the modules the model prints", async () => {
+    const model = readModel();
+    if (model === null) return void withoutCheckout("the members an answer reads null");
+
+    const { COLLAB_TARGET_PATH, renderCollabNulls, renderNullMasks, TARGET_PATH } = await import(
+      "./generate-null-masks.mjs"
+    );
+
+    expect(
+      readFileSync(TARGET_PATH, "utf8"),
+      "nullMasks.gen.ts has drifted from the model: run `npm run generate:null-masks`",
+    ).toBe(renderNullMasks(model));
+    expect(
+      readFileSync(COLLAB_TARGET_PATH, "utf8"),
+      "collabNulls.gen.ts has drifted from the model: run `npm run generate:null-masks`",
+    ).toBe(renderCollabNulls(model));
+  });
+});
+
+/**
+ * Which unit each operation and each schema of the Map Studio surface belongs to is the contract's
+ * to say: the model states it as `unit`, and the entry points publish each unit by the lists
+ * `scripts/generate-units.mjs` prints from it, the core's at the package root and the admin
+ * unit's at `@mountaya/client/admin`.
+ *
+ * Nothing else regenerates them when the contract moves a name between the units or adds one, so
+ * rendering them from the checkout and comparing each with its file is what holds them together,
+ * for the reason the web addresses are.
+ */
+describe("the units the client is divided into", () => {
+  it("are the lists the model prints", async () => {
+    const model = readModel();
+    if (model === null) return void withoutCheckout("the units of the Map Studio surface");
+
+    const { OPERATIONS_PATH, renderUnits, SCHEMA_PATH, TARGET_PATHS } = await import(
+      "./generate-units.mjs"
+    );
+    const modules = renderUnits(model, {
+      operations: readFileSync(OPERATIONS_PATH, "utf8"),
+      schema: readFileSync(SCHEMA_PATH, "utf8"),
+    });
+
+    for (const [key, path] of Object.entries(TARGET_PATHS)) {
+      expect(
+        readFileSync(path, "utf8"),
+        `${key}.gen.ts has drifted from the model: run \`npm run generate:units\``,
+      ).toBe(modules[key]);
+    }
+  });
+});
+
+/**
+ * The elements' words and tokens are the contract's own, printed from `sdk/elements/` by
+ * `scripts/generate-elements-data.mjs`.
+ *
+ * Nothing else regenerates them when a word or a colour moves in the contract, and every Mountaya
+ * SDK prints the same tables: rendering the modules from the checkout and comparing them with the
+ * files is what holds this one to them. The glyph sets are printed beside them by the elements
+ * package's own generator, whose check `elements-scripts.test.mjs` runs under several locales.
+ */
+describe("the elements' words and tokens", () => {
+  it("draw the compass rose, the profile marker and the watermark with the contract's artwork", () => {
+    // Mountaya's own drawings are no glyph set: the compass control and the profile's marker draw
+    // them by hand, and the watermark from the module the glyph generator prints, so each path the
+    // contract's glyph table holds for one has to stand in the source that draws it, where a
+    // redrawn rose would otherwise differ from the natives' in silence.
+    const table = join(SCHEMAS, "sdk", "elements", "glyphs.json");
+    if (!existsSync(table)) {
+      return void withoutCheckout("the elements' artwork");
+    }
+
+    const drawers = {
+      "compass-rose": "packages/elements-react/src/controls/components/CompassRose.tsx",
+      "profile-marker": "packages/elements/src/editor/rules/markerElements.ts",
+      watermark: "packages/elements/src/icons/rules/artwork.gen.ts",
+    };
+    const { artwork } = JSON.parse(readFileSync(table, "utf8"));
+
+    expect(artwork.map(({ name }) => name).sort()).toEqual(Object.keys(drawers).sort());
+    for (const { name, shapes } of artwork) {
+      const source = readFileSync(join(REPOSITORY_ROOT, drawers[name]), "utf8");
+      const paths = shapes.flatMap(({ markup }) =>
+        [...markup.matchAll(/\sd="([^"]+)"/g)].map(([, d]) => d),
+      );
+
+      expect(paths.length, name).toBeGreaterThan(0);
+      for (const path of paths) {
+        expect(
+          source.includes(path),
+          `${drawers[name]} draws no path ${path.slice(0, 24)}… of ${name}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("are the modules the contract's tables print", async () => {
+    if (!existsSync(join(SCHEMAS, "sdk", "elements", "words.json"))) {
+      return void withoutCheckout("the elements' words and tokens");
+    }
+
+    const { readElementsData, renderElementsData } = await import("./generate-elements-data.mjs");
+    const files = renderElementsData(...readElementsData());
+
+    // The walk's control: a renderer that printed nothing would agree with any tree.
+    expect(files.size).toBe(5);
+    for (const [path, content] of files) {
+      expect(
+        readFileSync(path, "utf8"),
+        `${path} has drifted from the contract's tables: run \`npm run generate:elements\``,
+      ).toBe(content);
+    }
   });
 });

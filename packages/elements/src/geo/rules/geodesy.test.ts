@@ -84,11 +84,6 @@ test("a point is no distance from itself", () => {
   expect(haversineMeters([6.8652, 45.9237], [6.8652, 45.9237])).toBe(0);
 });
 
-test("a position missing a coordinate reads it as zero", () => {
-  expect(haversineMeters([], [0, 1])).toBeCloseTo(METERS_PER_DEGREE_MEAN_SPHERE, 6);
-  expect(haversineMeters([1], [])).toBeCloseTo(METERS_PER_DEGREE_MEAN_SPHERE, 6);
-});
-
 test("the elevation of a position is ignored", () => {
   expect(haversineMeters([6.86, 45.85, 1000], [6.9, 45.86, 2500])).toBe(
     haversineMeters([6.86, 45.85], [6.9, 45.86]),
@@ -176,4 +171,11 @@ test("a vertex that names no place is measured across, standing where the last o
       [7, 46],
     ]),
   ).toBe(across);
+});
+
+test("measures no number to or from a position short of a coordinate", () => {
+  // A missing latitude is no zero: read as one, [6.8652] would be a place on the equator.
+  expect(haversineMeters([6.8652], [6.9271, 45.9682])).toBeNaN();
+  expect(haversineMeters([6.8652, 45.9237], [])).toBeNaN();
+  expect(haversineMeters([6.8652, 45.9237], [Number.POSITIVE_INFINITY, 45.9682])).toBeNaN();
 });

@@ -19,18 +19,18 @@ présente licence avant toute installation.
 
 1. DÉFINITIONS
 
-« Logiciel » : le SDK Mountaya avec lequel la présente licence est distribuée :
+« Logiciel » : le SDK Mountaya avec lequel la présente licence est distribuée :
 pour TypeScript, les paquets @mountaya/client, @mountaya/client-react,
 @mountaya/elements, @mountaya/elements-react, @mountaya/studio et
 @mountaya/studio-react ; pour Swift et Kotlin, les bibliothèques du SDK Mountaya
 pour ce langage. Il comprend leur code source, leurs artefacts de compilation et
 leur documentation, à l'exclusion des Composants Tiers.
 
-« Services Mountaya » : les services hébergés et interfaces de programmation
+« Services Mountaya » : les services hébergés et interfaces de programmation
 exploités par Mountaya SAS, notamment Map Studio, la Publication de cartes, le
 Studio Embarqué, la Data API, le Serveur MCP et la Tile API.
 
-« Contrat » : soit (i) la convention de services signée en vigueur entre vous
+« Contrat » : soit (i) la convention de services signée en vigueur entre vous
 et Mountaya SAS, avec ses bons de commande et les conditions générales de
 service de Mountaya qu'elle incorpore, soit (ii) les conditions générales de
 service de Mountaya que vous avez acceptées en ligne en ouvrant un compte en
@@ -39,11 +39,11 @@ ouvert. L'existence d'un Contrat en vigueur conditionne l'effet de la présente
 licence. L'usage du Studio Embarqué suppose en outre que votre Contrat
 l'accorde.
 
-« Votre Application » : l'application, le site ou le produit que vous
+« Votre Application » : l'application, le site ou le produit que vous
 développez et exploitez, identifié au Contrat ou, pour un compte en
 libre-service, déclaré dans votre organisation.
 
-« Composants Tiers » : les composants énumérés dans THIRD-PARTY-NOTICES.txt,
+« Composants Tiers » : les composants énumérés dans THIRD-PARTY-NOTICES.txt,
 régis par leurs propres licences.
 
 
@@ -61,7 +61,7 @@ de développement, de test et d'intégration continue.
 
 LES CALQUES TIERS SONT AUTORISÉS. Le Logiciel est conçu pour afficher des
 données, calques, fonds cartographiques, surcouches et points d'intérêt
-provenant de sources autres que les Services Mountaya : sources publiques,
+provenant de sources autres que les Services Mountaya : sources publiques,
 vos propres données, celles de vos partenaires ou de vos utilisateurs finaux.
 Cet usage est autorisé et ne constitue pas un manquement à la présente
 licence. Vous faites votre affaire personnelle des droits, licences,
@@ -75,7 +75,7 @@ réservé.
 
 3. RESTRICTIONS
 
-Il vous est interdit :
+Il vous est interdit :
 
   (a) d'utiliser le Logiciel autrement qu'en conjonction avec les Services
       Mountaya, ou de le configurer de manière à substituer aux Services
@@ -183,7 +183,7 @@ manquement au Contrat, et Mountaya ne peut résilier pour ce motif que dans les
 conditions que le Contrat prévoit pour la résiliation pour manquement, y compris
 la mise en demeure et le délai pour y remédier qu'il fixe.
 
-À l'extinction, vous devez, dans un délai de trente (30) jours : (i) cesser
+À l'extinction, vous devez, dans un délai de trente (30) jours : (i) cesser
 d'utiliser le Logiciel dans vos environnements de développement et de
 production ; (ii) cesser de publier, de distribuer ou de mettre à disposition
 toute nouvelle version de Votre Application l'incorporant ; et (iii) le retirer

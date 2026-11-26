@@ -270,8 +270,8 @@ const wayWithPolyline: SearchHighlight = {
 };
 
 /**
- * A way with no usable polyline and a usable bbox: one vertex, which `isUsableLineString`
- * rejects, and a rectangle that is not degenerate.
+ * A way with no usable polyline and a usable bbox: one vertex, which traces no line, and a
+ * rectangle that is not degenerate.
  *
  * One vertex rather than none, because the two are different inputs and only one of them is
  * the interesting case: an empty list is obviously nothing to draw, and a SINGLE point is a

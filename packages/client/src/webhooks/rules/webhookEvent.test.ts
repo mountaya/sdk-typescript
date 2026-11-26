@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type * as Browser from "../../browser.js";
+import type * as Admin from "../../admin/index.js";
 import type * as Root from "../../index.js";
 import type { components } from "../../rest/schema.gen.js";
 import type { WebhookEvent } from "./webhookEvent.js";
@@ -70,9 +70,9 @@ describe("WebhookEvent", () => {
     refuted<Schemas["WebhookEvent"] extends WebhookEvent ? true : false>(false);
   });
 
-  it("is the type both entries publish under the name, in place of the envelope", () => {
-    held<Same<Root.WebhookEvent, WebhookEvent>>(true);
-    held<Same<Browser.WebhookEvent, WebhookEvent>>(true);
+  it("is the type the admin unit publishes under the name, in place of the envelope", () => {
+    held<Same<Admin.WebhookEvent, WebhookEvent>>(true);
+    // The whole document of the default entry keeps the contract's envelope.
     held<Same<Root.RestSchema.components["schemas"]["WebhookEvent"], Schemas["WebhookEvent"]>>(
       true,
     );

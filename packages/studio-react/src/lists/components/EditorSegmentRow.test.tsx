@@ -24,6 +24,7 @@ import { type SegmentSplitDisabledReason, studioStrings } from "@mountaya/studio
 import { studioCopy, studioTranslations } from "../../../test/studioLanguages.js";
 import type { SegmentRowVerb } from "../../headless/hooks/useSegmentRowActions.js";
 import { StudioProvider } from "../../headless/providers/studio.js";
+import { StudioStringsScope } from "../../headless/providers/studioStrings.js";
 import { makeItineraryFixture } from "../../testing/itinerary.js";
 import {
   DraftSegmentRow,
@@ -518,7 +519,7 @@ test("persisted: the menu items read at the xs font", async () => {
 
   // fz="xs" on each Menu.Item surfaces as an inline font-size var; assert the
   // shared Edit item carries it.
-  const edit = (await screen.findByText("Edit segment")).closest("button");
+  const edit = (await screen.findByText("Edit")).closest("button");
   expect(edit?.getAttribute("style")).toContain("--mantine-font-size-xs");
 });
 
@@ -547,15 +548,15 @@ test("persisted: the menu keeps the segment's own attributes flat and folds the 
   // delete last below its divider (a separator the menuitem query skips).
   const labels = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
   expect(labels).toEqual([
-    "Rename segment",
-    "Edit segment",
-    "Set segment speed",
+    "Rename",
+    "Edit",
+    "Set speed",
     "Change engine",
     "Insert segment before",
     "Insert segment after",
     "Split & merge",
-    "Download segment",
-    "Delete segment",
+    "Download",
+    "Delete",
   ]);
 });
 
@@ -574,7 +575,7 @@ test("the menu trigger rests hidden (opacity 0) and opening the menu holds the r
   expect(trigger.closest("[data-menu-open]")).toBeNull();
 
   fireEvent.click(trigger);
-  await screen.findByText("Edit segment");
+  await screen.findByText("Edit");
 
   expect(screen.getByText("Day 1").closest("[data-menu-open]")).not.toBeNull();
 });
@@ -586,13 +587,13 @@ test("persisted: Delete is present-but-disabled on a non-last segment, enabled o
 
   // The item is shown (parity with the tail) but disabled off-tail: Mantine's
   // Menu.Item renders data-disabled when disabled.
-  const offTail = (await screen.findByText("Delete segment")).closest("button");
+  const offTail = (await screen.findByText("Delete")).closest("button");
   expect(offTail?.hasAttribute("data-disabled")).toBe(true);
 
   cleanup();
   renderPersisted(true);
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  const tail = (await screen.findByText("Delete segment")).closest("button");
+  const tail = (await screen.findByText("Delete")).closest("button");
   expect(tail?.hasAttribute("data-disabled")).toBe(false);
 });
 
@@ -793,12 +794,12 @@ test("persisted: double-click renames and Enter dispatches studio.itinerary.segm
   });
 });
 
-test("persisted: Download segment calls the download it was handed with this segment's id", async () => {
+test("persisted: Download calls the download it was handed with this segment's id", async () => {
   const onExport = vi.fn((_segmentId: string) => {});
   renderPersisted(true, false, null, onExport);
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  fireEvent.click(await screen.findByText("Download segment"));
+  fireEvent.click(await screen.findByText("Download"));
 
   // The list that holds the viewer opens the shared export dialog with it, pre-scoped to this
   // segment id. The draft row omits the item, so this entry point is persisted-only.
@@ -813,28 +814,23 @@ test("persisted: a row handed no download offers none", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
   const labels = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
 
-  expect(labels).not.toContain("Download segment");
-  expect(labels).toContain("Delete segment");
+  expect(labels).not.toContain("Download");
+  expect(labels).toContain("Delete");
 });
 
-test("draft: the menu carries Rename / Edit / Set speed / Delete and omits Download segment", async () => {
+test("draft: the menu carries Rename / Edit / Set speed / Delete and omits Download", async () => {
   renderDraft();
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
 
-  // The draft variant omits the persisted-only Download segment item (a draft has no
+  // The draft variant omits the persisted-only Download item (a draft has no
   // persisted geometry to export); the four remaining items read in the canonical
   // order in one findAllByRole, the divider a separator the menuitem query skips.
   const items = await screen.findAllByRole("menuitem");
-  expect(items.map((item) => item.textContent)).toEqual([
-    "Rename segment",
-    "Edit segment",
-    "Set segment speed",
-    "Delete segment",
-  ]);
+  expect(items.map((item) => item.textContent)).toEqual(["Rename", "Edit", "Set speed", "Delete"]);
 
   // Delete is last-only in both variants; the tail draft segment enables it.
-  const del = items.find((item) => itemNamed(item, "Delete segment"));
+  const del = items.find((item) => itemNamed(item, "Delete"));
   expect(del?.hasAttribute("data-disabled")).toBe(false);
 });
 
@@ -845,13 +841,13 @@ test("draft: Delete is present-but-disabled on a non-last segment, enabled on th
 
   // The draft chain is kept continuous for the confirm snap, so delete is last-only
   // (shown-but-disabled off-tail), the same rule the persisted chain enforces.
-  const offTail = (await screen.findByText("Delete segment")).closest("button");
+  const offTail = (await screen.findByText("Delete")).closest("button");
   expect(offTail?.hasAttribute("data-disabled")).toBe(true);
 
   cleanup();
   renderDraft(draftSegment, true);
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  const tail = (await screen.findByText("Delete segment")).closest("button");
+  const tail = (await screen.findByText("Delete")).closest("button");
   expect(tail?.hasAttribute("data-disabled")).toBe(false);
 });
 
@@ -862,7 +858,7 @@ test("draft: Delete is disabled for the sole draft segment even though it is the
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
 
-  const del = (await screen.findByText("Delete segment")).closest("button");
+  const del = (await screen.findByText("Delete")).closest("button");
   expect(del?.hasAttribute("data-disabled")).toBe(true);
 });
 
@@ -1001,7 +997,7 @@ test("draft: Delete routes the shared segment.remove tool with an empty scope", 
   renderDraft();
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  fireEvent.click(await screen.findByText("Delete segment"));
+  fireEvent.click(await screen.findByText("Delete"));
 
   // The draft variant routes the SAME segment.remove tool (with an empty scope, the
   // DraftSink keys on the client id), so the confirm modal is shared with persisted.
@@ -1015,7 +1011,7 @@ test("draft: Set speed routes the shared segment.setSpeed tool with an empty sco
   renderDraft();
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  fireEvent.click(await screen.findByText("Set segment speed"));
+  fireEvent.click(await screen.findByText("Set speed"));
 
   // Clearing to the activity default reports null through the speed control, routed
   // through the shared segment.setSpeed tool (empty scope → DraftSink).
@@ -1511,7 +1507,7 @@ test("persisted: the menu's chain verbs dispatch merge and the split pick", asyn
 
   // Splitting starts as a map gesture: the menu arms the pick, and the click on the
   // route is what becomes a fraction.
-  fireEvent.click(items.find((item) => itemNamed(item, "Split segment")) as HTMLElement);
+  fireEvent.click(items.find((item) => itemNamed(item, "Split")) as HTMLElement);
   expect(dispatch).toHaveBeenLastCalledWith(ctx, "studio.itinerary.segment.splitPickBegin", {
     itineraryId: "itin-1",
     segmentId: "seg-1",
@@ -1559,7 +1555,7 @@ test("persisted: split is shown but disabled with its reason while an edit owns 
 
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
   const items = await openSplitMergeSub();
-  const split = items.find((item) => itemNamed(item, "Split segment"));
+  const split = items.find((item) => itemNamed(item, "Split"));
 
   expect(split?.hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Finish or cancel your current edit first.")).toBeTruthy();
@@ -1687,7 +1683,7 @@ const refuseRemoveWith = (refusal: { code: string; detail?: string; error: strin
 /** pressDeleteSegment opens the row's menu and presses its delete. */
 const pressDeleteSegment = async (): Promise<void> => {
   fireEvent.click(screen.getByRole("button", { name: "Segment actions" }));
-  const item = await screen.findByText("Delete segment");
+  const item = await screen.findByText("Delete");
   await act(async () => {
     fireEvent.click(item);
   });
@@ -1759,7 +1755,7 @@ test("persisted: the rule a refused delete reads is the bundle's in French", asy
   );
 
   fireEvent.click(screen.getByRole("button", { name: "Actions du segment" }));
-  const item = await screen.findByText("Supprimer le segment");
+  const item = await screen.findByText("Supprimer");
   await act(async () => {
     fireEvent.click(item);
   });
@@ -1849,7 +1845,7 @@ test("the sentences of the group's verbs are the bundle's in French", () => {
   }
 });
 
-test("draft: an override of the row's words reaches the sentence a refusal is reported under", async () => {
+test("draft: an override from the scope its list provides reaches the sentence a refusal is reported under", async () => {
   refuseRemoveWith({ code: "collab-locked", error: "remove segment: locked" });
   render(
     <MantineProvider env="test">
@@ -1858,16 +1854,21 @@ test("draft: an override of the row's words reaches the sentence a refusal is re
           behavior={{ resolvePeerName: resolvePeerName }}
           data={{ bus: bus, context: ctx, store: createUiStore() }}
         >
-          <DraftSegmentRow
-            activityDefaultSpeed={null}
-            activitySlug="hiking-and-trail"
-            isFirst={false}
-            isLast
-            isOnly={false}
-            previousEnd={null}
-            segment={draftSegment}
+          {/* The row takes no words of its own: the list that places it scopes an override. */}
+          <StudioStringsScope
+            sections={["segmentEditor"]}
             strings={{ segmentEditor: { deleteFailed: "This leg stays." } }}
-          />
+          >
+            <DraftSegmentRow
+              activityDefaultSpeed={null}
+              activitySlug="hiking-and-trail"
+              isFirst={false}
+              isLast
+              isOnly={false}
+              previousEnd={null}
+              segment={draftSegment}
+            />
+          </StudioStringsScope>
         </StudioProvider>
       </MountayaElementsProvider>
     </MantineProvider>,

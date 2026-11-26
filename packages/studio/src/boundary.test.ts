@@ -228,12 +228,12 @@ const moduleAt = (path: string): ModuleRead => {
 const code = (path: string): string => moduleAt(path).code;
 
 /**
- * pageScripts names the modules whose strings hold a script for ANOTHER page: text this package
- * writes for a publisher to paste and never runs. Keyed by the path below `src`, each valued by
- * the sentence saying what the script is.
+ * pageScripts names the modules whose strings hold code for ANOTHER page: a script or a module
+ * this package writes for a publisher to paste and never runs. Keyed by the path below `src`,
+ * each valued by the sentence saying what the code is.
  *
  * The reach rules read a module's strings as its code, deliberately, since a URL or a call
- * written into a string is how most reaches are made. A script handed to someone else's page is
+ * written into a string is how most reaches are made. Code handed to someone else's page is
  * the one string that is not: its `fetch` and its `window` are that page's, and this package
  * calls neither. So these modules are read by those rules with every string literal blanked
  * ({@link codeOutsideStrings}), and a reach in their own code still fails. An entry whose module
@@ -243,6 +243,10 @@ const pageScripts: Readonly<Record<string, string>> = {
   "/embed/rules/snippet.ts":
     "buildEmbedSessionScript writes the script a publisher pastes beside the hosted embed's " +
     "iframe, which answers the embed's request for a session token from their own endpoint.",
+  "/embed/rules/tableCode.ts":
+    "buildEmbedTableCode writes the React module a developer pastes into their own application " +
+    "to render one of an itinerary's tables, which asks their own endpoint for a session token " +
+    "where the organization requires one.",
 };
 
 /**

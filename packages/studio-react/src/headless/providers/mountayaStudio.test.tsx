@@ -180,6 +180,7 @@ test("forwards every prop of both halves to the provider that reads it", () => {
    */
   const fromGroup: Readonly<Record<string, string>> = {
     client: "client",
+    clock: "behavior?.seams?.clock",
     controlIcons: "assets?.controlIcons",
     language: "i18n?.language",
     locale: "i18n?.locale",

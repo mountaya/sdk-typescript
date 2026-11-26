@@ -1,10 +1,7 @@
 import { errorFrom, MountayaElementsError } from "../../errors/rules/errors.js";
 import type { ProfileInput } from "../../profile/rules/elevation.js";
-import type {
-  ItineraryCharacteristics,
-  ItinerarySegmentInput,
-  Waypoint,
-} from "../../profile/rules/sections.js";
+import type { ProfileCharacteristics } from "../../profile/rules/routeProfile.js";
+import type { ItinerarySegmentInput, Waypoint } from "../../profile/rules/sections.js";
 import { notifyListeners, surfaceFault } from "../../rules/listeners.js";
 import {
   itineraryCharacteristics,
@@ -21,6 +18,7 @@ import {
 // Published from here, where a resource answers them, and declared with the profile that reads
 // them, so the data entry's consumer names what a resource holds without the package root.
 export type { ProfileInput } from "../../profile/rules/elevation.js";
+export type { ProfileCharacteristics } from "../../profile/rules/routeProfile.js";
 export type {
   ItineraryCharacteristics,
   ItinerarySegmentInput,
@@ -37,8 +35,11 @@ export type {
 export interface ItineraryResource {
   /** The itinerary's geometry, ready to profile, or null until it has resolved. */
   readonly geojson: ProfileInput | null;
-  /** The server's own figures, folded from the chain, or null until it has resolved. */
-  readonly characteristics: ItineraryCharacteristics | null;
+  /**
+   * The server's own figures, folded from the chain and the waypoints into the whole summary a
+   * profile states, or null until it has resolved.
+   */
+  readonly characteristics: ProfileCharacteristics | null;
   /** The authored chain with its groups collapsed: a table's rows and a chart's chips. */
   readonly segments: readonly ItinerarySegmentInput[] | null;
   /** The itinerary's own waypoints: the pins on the curve and the names under the axis. */

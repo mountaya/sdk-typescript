@@ -77,8 +77,11 @@ describe("renderWaypointSvg", () => {
 
     const filled = renderWaypointSvg({ ...input, provider: providerOf({ paint: "fill" }) });
 
+    // A fill set strokes nothing of its own, and a shape that states a stroke is drawn at the
+    // set's width with the set's round ends, as the marker sprite draws it.
     expect(filled).toContain(
-      '<g transform="translate(12 12) scale(1)" color="white" fill="white">',
+      '<g transform="translate(12 12) scale(1)" color="white" fill="white" stroke="none" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"',
     );
     expect(filled).not.toContain('fill="none"');
   });
@@ -188,7 +191,9 @@ describe("a glyph that paints a shape in the current colour", () => {
   it("states it for a fill set too", () => {
     const svg = renderWaypointSvg({ ...input, provider: providerOf({ paint: "fill" }) });
 
-    expect(svg).toMatch(/<g transform="translate\(12 12\) scale\(1\)" color="white" fill="white">/);
+    expect(svg).toMatch(
+      /<g transform="translate\(12 12\) scale\(1\)" color="white" fill="white" stroke="none"/,
+    );
   });
 });
 

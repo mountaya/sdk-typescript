@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { PROFILE_LABEL_COLUMN } from "@mountaya/elements/profile";
 
+import { tokenColors } from "./theme/rules/tokens.gen.js";
 import { elementsTokens } from "./theme/rules/tokens.js";
 
 /**
@@ -78,10 +79,10 @@ const tokenBlocks = (): ReadonlyMap<string, ReadonlyMap<string, string>> => {
  */
 const differentByDesign: Record<string, string> = {
   "--mtya-panel-width":
-    "A control panel is a list of short rows and rests at 280px; the search dropdown holds " +
-    "result titles with secondary lines under them and rests at 320px. Same token because a " +
-    "consumer narrowing their chrome wants both to follow, different defaults because the " +
-    "content is not the same shape.",
+    "A control panel rests at 340px, the width the contract lays every panel at " +
+    "(`geo.panels.layout`); the search dropdown holds result titles with secondary lines under " +
+    "them and rests at 320px. Same token because a consumer narrowing their chrome wants both " +
+    "to follow, different defaults because the content is not the same shape.",
 };
 
 describe("element token blocks", () => {
@@ -155,6 +156,81 @@ describe("element token blocks", () => {
     expect(light.length).toBeGreaterThanOrEqual(4);
     expect(dark.length).toBeGreaterThanOrEqual(4);
     expect([...blocks.values()].every((tokens) => tokens.size > 0)).toBe(true);
+  });
+
+  it("assigns the dark scheme the contract's dark colours, and every one of them", () => {
+    // The light values reach the sheet through `elementsTokens`, which the cases above hold to it.
+    // The dark ones are the sheet's own overrides, so they are held to the contract's tokens table
+    // here: every dark value a root assigns is the table's, and every colour the table darkens is
+    // assigned by some root. The waypoint line is a border, so its colour is read inside it.
+    const expected = new Map(
+      Object.entries(tokenColors).flatMap(([name, schemes]): [string, string][] =>
+        "dark" in schemes
+          ? [
+              [
+                `--mtya-${name}`,
+                name === "profile-waypoint-line" ? `1px dashed ${schemes.dark}` : schemes.dark,
+              ],
+            ]
+          : [],
+      ),
+    );
+    const offenders: string[] = [];
+
+    for (const [selector, tokens] of dark) {
+      for (const [name, value] of tokens) {
+        if (expected.get(name) !== value) {
+          offenders.push(`${selector}: ${name} is ${value}, the table says ${expected.get(name)}`);
+        }
+      }
+    }
+
+    const assigned = new Set(dark.flatMap(([, tokens]) => [...tokens.keys()]));
+
+    expect(offenders).toEqual([]);
+    expect([...expected.keys()].filter((name) => !assigned.has(name))).toEqual([]);
+  });
+
+  it("publishes every colour of the contract's table, at its light value", () => {
+    // The other direction of the case above, for the light scheme: a colour the table gains is
+    // one the elements draw in, so the published list names it, and the sheet with it through
+    // the cases that hold the list to the sheet. The waypoint line is a border, so its colour is
+    // read inside it.
+    const published: Readonly<Record<string, string>> = elementsTokens;
+    const offenders = Object.entries(tokenColors).flatMap(([name, schemes]) => {
+      const expected =
+        name === "profile-waypoint-line" ? `1px dashed ${schemes.light}` : schemes.light;
+      const value = published[`--mtya-${name}`];
+
+      return value === expected
+        ? []
+        : [`--mtya-${name}: published ${value}, the table says ${expected}`];
+    });
+
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws every keyboard focus ring in the focus-ring token, and no ring a press would leave", () => {
+    // A control the keyboard moved the focus to draws a ring 2px wide in `--mtya-focus-ring`, a
+    // colour of its own that a consumer's accent leaves where the table puts it. One a press
+    // focused draws none: a ring under `:focus` or `:focus-within` would follow the pointer.
+    const rules = [...STYLES.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({
+      body: match[2] ?? "",
+      selector: (match[1] ?? "").trim().replace(/\s+/g, " "),
+    }));
+    const keyboard = rules.filter(({ selector }) => selector.includes(":focus-visible"));
+    const pressed = rules.filter(({ selector }) => /:focus(?!-visible)/.test(selector));
+
+    // The positive control: the parser reads the control button's ring, the first in the sheet.
+    expect(keyboard.map(({ selector }) => selector)).toContain(
+      ".mtya-control-button:focus-visible",
+    );
+    expect(
+      keyboard
+        .filter(({ body }) => !/outline:\s*2px solid var\(--mtya-focus-ring\);/.test(body))
+        .map(({ selector }) => selector),
+    ).toEqual([]);
+    expect(pressed.map(({ selector }) => selector)).toEqual([]);
   });
 
   for (const scheme of ["light", "dark"] as const) {

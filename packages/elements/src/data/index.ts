@@ -28,6 +28,7 @@ export {
   type ItineraryResourceEngineOptions,
   type ItinerarySegmentInput,
   invalidateItineraryResource,
+  type ProfileCharacteristics,
   type ProfileInput,
   type Waypoint,
 } from "./engines/itineraryResource.js";

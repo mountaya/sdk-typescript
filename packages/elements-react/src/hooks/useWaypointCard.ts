@@ -8,18 +8,7 @@ import type {
   WaypointMediaLink,
   WaypointPhotoDetail,
 } from "@mountaya/elements/profile";
-import {
-  amenityName,
-  defaultUnits,
-  waypointContactRows,
-  waypointDeclaresNothing,
-  waypointHeadline,
-  waypointMediaLinks,
-  waypointMediaPhotos,
-  waypointPropertyIsLink,
-  waypointPropertyValue,
-  waypointTimingRows,
-} from "@mountaya/elements/profile";
+import { defaultUnits, waypointCard } from "@mountaya/elements/profile";
 
 import { type ScopedElementStrings, useMountayaScopedStrings } from "./useMountayaScopedStrings.js";
 
@@ -61,12 +50,13 @@ export type WaypointCardLink = WaypointMediaLink;
 /** The place {@link useWaypointCard} derives a card from, and how it words and measures it. */
 export interface UseWaypointCardOptions {
   /**
-   * Renders the wall-clock spelling of a cut-off.
+   * Renders the wall-clock spelling of a cut-off, handed the instant the cut-off names; one that
+   * names no instant is written as it stands.
    *
    * Without it no cut-off is shown: an instant needs a locale and a time zone, which are the
    * application's. The profile and the waypoint table keep the same rule.
    */
-  readonly formatCutoffAt?: ((iso: string) => string) | undefined;
+  readonly formatCutoffAt?: ((instant: Date) => string) | undefined;
   /**
    * Overrides the words this hook resolves, for this call only.
    *
@@ -141,32 +131,8 @@ export const useWaypointCard = ({
   const copy = useMountayaScopedStrings(SECTIONS, strings);
   const details = waypoint.details;
 
-  return useMemo(() => {
-    const amenities = (details?.amenities ?? []).map((amenity) => ({
-      amenity,
-      name: amenityName(copy.amenities, amenity),
-    }));
-
-    const properties = (details?.properties ?? []).map(
-      (property): WaypointCardProperty => ({
-        ...(waypointPropertyIsLink(property) ? { href: property.value.trim() } : {}),
-        key: property.key,
-        label: property.label,
-        value: waypointPropertyValue(property, units, formatCutoffAt),
-      }),
-    );
-
-    return {
-      amenities,
-      contact: waypointContactRows(details, copy),
-      empty: waypointDeclaresNothing(details),
-      headline: waypointHeadline(details, copy, units, formatCutoffAt),
-      // An address reaches an `href` or an image source only where the elements' rules call it
-      // a web address, and then as they read it: past the white space around it.
-      links: waypointMediaLinks(details),
-      photos: waypointMediaPhotos(details),
-      properties,
-      timing: waypointTimingRows(details, copy, units, formatCutoffAt),
-    };
-  }, [copy, details, formatCutoffAt, units]);
+  return useMemo(
+    () => waypointCard(details, copy, units, formatCutoffAt),
+    [copy, details, formatCutoffAt, units],
+  );
 };

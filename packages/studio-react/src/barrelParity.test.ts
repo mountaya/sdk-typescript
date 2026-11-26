@@ -812,7 +812,7 @@ describe("@mountaya/studio-react barrel parity", () => {
      *
      * Each of these is heavy and each serves one surface: a dropzone for the import flow, a
      * markdown renderer and a syntax highlighter for the co-pilot's transcript, a recorder and a
-     * muxer for the video wizard. Some are reached only through entry points of their own and the
+     * muxer for the video wizard, a PDF renderer for the printed directions. Some are reached only through entry points of their own and the
      * others sit behind `lazy()`, and the difference between those two arrangements is invisible
      * in the source: a static import added anywhere in the chain undoes either one, and nothing
      * fails. A name is matched with its subpaths, and a scope with every package in it.
@@ -831,6 +831,7 @@ describe("@mountaya/studio-react barrel parity", () => {
       "@mantine/code-highlight",
       "@mantine/dropzone",
       "@mountaya/elements/video",
+      "@react-pdf",
       "@shikijs",
       "mediabunny",
       "react-markdown",

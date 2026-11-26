@@ -6,7 +6,7 @@
  * segment, `roadAccessInfo` on a Data API route), and the grouping into kinds happens where a
  * stretch is shown. One table decides it everywhere: the itinerary tiles cut the same kinds on
  * the server, the studio's routing prompt names them, and `geo.data.road-access-kinds` in
- * `mountayaapp/schemas` pins the table, so a port copies the data rather than the reasoning.
+ * `mountaya/schemas` pins the table, so a port copies the data rather than the reasoning.
  *
  * Two choices fail safe. A value the table does not name reads as `restricted`, so an access
  * value the vocabulary gains later is shown as a restriction rather than as none. And a value is

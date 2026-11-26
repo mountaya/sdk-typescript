@@ -1,10 +1,10 @@
 import type { Feature, FeatureCollection, Geometry, Point, Position } from "geojson";
 
+import { MARKER_SPRITE_PX } from "../../compose/rules/markerSprite.js";
 import { WEB_MERCATOR_MAX_LAT } from "../../geo/rules/camera.js";
 import { wrapLongitude } from "../../geo/rules/longitude.js";
 import type { LngLat } from "../../geo/rules/types.js";
 import { DEGREES_PER_TURN, DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
-import { MARKER_SPRITE_PX } from "./icons.js";
 
 /**
  * Where the clock badge of each out-of-window zone stands: one point per zone on screen, inside

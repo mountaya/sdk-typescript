@@ -714,3 +714,54 @@ test("a source that could not be read says so, and stops saying it is loading", 
   // The way out stands.
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
 });
+
+/** closes counts the dispatches that close the form. */
+const closes = (): number =>
+  dispatch.mock.calls.filter(
+    (call) => (call as unknown[])[0] === "studio.itinerary.duplicate.close",
+  ).length;
+
+test("the form opens on its first field, the copy's name", () => {
+  renderModal(seed());
+
+  // The focus trap takes the field so marked: without the mark a form opens on its close button.
+  expect(screen.getByRole("textbox", { name: /Name/ }).hasAttribute("data-autofocus")).toBe(true);
+});
+
+test("a copy left as it was offered closes at once", () => {
+  renderModal(seed());
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(closes()).toBe(1);
+  expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull();
+});
+
+test.each([
+  [
+    "a rewritten name",
+    () =>
+      fireEvent.change(screen.getByRole("textbox", { name: /Name/ }), {
+        target: { value: "Winter variant" },
+      }),
+  ],
+  ["a narrowed selection", () => fireEvent.click(checkbox("Mountain Refuge"))],
+] as const)("leaving %s asks first, whichever way out is taken", async (_name, change) => {
+  renderModal(seed());
+  change();
+
+  // Cancel, the close button and Escape are one dismissal.
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+  expect(closes()).toBe(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Continue editing" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
+  expect(question.isConnected).toBe(false);
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  fireEvent.click(screen.getByRole("button", { name: "Discard & leave" }));
+
+  expect(closes()).toBe(1);
+});

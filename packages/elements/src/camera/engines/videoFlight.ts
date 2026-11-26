@@ -110,8 +110,6 @@ export interface VideoFlightMap {
        * false, the recorder warms them first.
        */
       warmed?: boolean | undefined;
-      /** Whether the brand mark is composited into each frame. Absent, the recorder decides. */
-      watermark?: boolean | undefined;
     },
   ) => Promise<VideoRecordingResult>;
   sampleTerrainElevation: (lngLat: [number, number]) => number | null;
@@ -259,16 +257,6 @@ export interface VideoFlightOptions {
    * @default 4
    */
   readonly poseCacheSize?: number | undefined;
-  /**
-   * Whether a recording carries the brand mark, handed to the map's `recordPoses` as it is.
-   * `false` takes the mark off every frame. Left out, nothing is handed over and the recorder
-   * behind the map decides, which composites the mark.
-   *
-   * It governs the mark and nothing else: tile attribution is the renderer's to draw, and no
-   * value here removes it. The file the mark is read from is stated where the recorder is built,
-   * on `VideoRunEngine`. {@link VideoFlightEngine.setWatermark} states it again later.
-   */
-  readonly watermark?: boolean | undefined;
 }
 
 /** The command a failure is named after when what was thrown is no `Error`. */
@@ -443,7 +431,9 @@ const couldNotStart = (result: VideoRecordingResult): boolean => result.reason =
  * declare const route: RouteGeometry;
  *
  * const flight = new VideoFlightEngine({
- *   map: new MapLibreViewClient(map, { video: new VideoRunEngine(map.raw, map.events) }),
+ *   map: new MapLibreViewClient(map, {
+ *     video: new VideoRunEngine(map.raw, map.events, () => map.loadOrganization()),
+ *   }),
  *   plan: cameraPlanGenerators.overview(route, { targetDurationMs: 20_000 }),
  * });
  * flight.setRoute(route);
@@ -462,7 +452,6 @@ export class VideoFlightEngine {
   private readonly map: VideoFlightMap | null;
   private readonly planner: CameraPlanner;
   private readonly poseCacheSize: number;
-  private watermark: boolean | undefined;
 
   /**
    * The run in flight. One at a time: every preview and record stops the run before it as it
@@ -563,7 +552,6 @@ export class VideoFlightEngine {
     this.map = options.map ?? null;
     this.planner = options.planner ?? synchronousCameraPlanner();
     this.poseCacheSize = poseCacheSizeFrom(options.poseCacheSize);
-    this.watermark = options.watermark;
     this.flight = {
       activityGlyphUrl: null,
       plan: planFrom(options.plan),
@@ -695,19 +683,6 @@ export class VideoFlightEngine {
   /** setProfileSource sets where the overlay's per-frame readouts are resolved from. */
   setProfileSource(profileSource: ProfileSource | null): void {
     this.commit({ profileSource });
-  }
-
-  /**
-   * setWatermark sets whether a recording carries the brand mark, as the `watermark` option
-   * states it: `false` takes the mark off every frame, and `undefined` leaves the recorder to
-   * decide.
-   *
-   * A record reads it as its capture begins, so one still in its warm-up takes the value set
-   * meanwhile. It changes no flight, warm or memoized pose, and announces nothing: the mark is
-   * no part of the snapshot.
-   */
-  setWatermark(watermark: boolean | undefined): void {
-    this.watermark = watermark;
   }
 
   /** setActivityGlyph sets the silhouette the moving focus dot masks, or null for a plain disc. */
@@ -877,8 +852,8 @@ export class VideoFlightEngine {
    *
    * The record flies the plan and the route it began with. One set while it warms takes on the
    * next flight, so the poses, the encoder's output and the overlay's samples stay those of one
-   * plan. The brand mark is the one {@link setWatermark} or the `watermark` option last stated,
-   * read as the capture begins.
+   * plan. Whether its frames carry the Mountaya watermark is the map's organization's to answer,
+   * read as the capture begins: no member of the engine takes the mark off.
    */
   async record(): Promise<VideoFlightRecording> {
     const map = this.map;
@@ -968,7 +943,6 @@ export class VideoFlightEngine {
         ...(profile === undefined ? {} : { profile }),
         signal: run.signal,
         ...(swept ? { warmed: true } : {}),
-        ...(this.watermark === undefined ? {} : { watermark: this.watermark }),
       }),
     );
 

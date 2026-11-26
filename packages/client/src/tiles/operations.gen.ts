@@ -1,10 +1,10 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // One method per operation on the public 'tiles' surface, generated from
-// the mountayaapp/schemas contract (openapi/tiles.yaml).
+// the mountaya/schemas contract (openapi/tiles.yaml).
 //
 // Method names are the spec's operationIds verbatim.
-// Edit the spec in mountayaapp/schemas, not this file.
+// Edit the spec in mountaya/schemas, not this file.
 
 import type { RequestOptions, MountayaTransport } from "../core/rules/transport.js";
 import type { operations } from "./schema.gen.js";

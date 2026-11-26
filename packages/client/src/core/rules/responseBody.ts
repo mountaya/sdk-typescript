@@ -12,12 +12,13 @@
  * as a type alone: kept there, these rules would carry the transport class into that entry.
  */
 
-import { parseJsonWithDates } from "./dates.js";
+import { type DateMask, decodeDates, parseJsonWithDates } from "./dates.js";
 import {
+  answerDetailsOf,
   errorFromBody,
   errorFromResponse,
   type FailureDeclaration,
-  type MountayaApiError,
+  MountayaApiError,
   MountayaConnectionError,
 } from "./errors.js";
 import { abortReasonOf } from "./retry.js";
@@ -413,35 +414,79 @@ export const readFailure = async (
 
 /**
  * parseSuccessBody parses the body of a success a call answers with JSON, decoding no `Date` (the
- * caller decodes the instants its mask names), and reports a body that is not JSON as the
- * connection failure it is.
+ * caller decodes the instants its mask names), and reports a body that is not JSON as an error
+ * the API answered.
  *
- * The API answers JSON or nothing, so a success that does not parse came from something standing
- * in its place: a captive portal's sign-in page, a proxy's own page, or a base URL that names a
- * web application rather than the API. The runtime's `SyntaxError` is outside the family a caller
- * catches, and the body is no answer the API gave, so it becomes a `MountayaConnectionError`
- * naming the call, the status and the base URL to check, carrying the `SyntaxError` as its
- * `cause`. It is not retried: an answer arrived, and for a write its effect is unknown. An empty
- * body is no body, which every delete answers with, and parses as undefined.
+ * An answer arrived, so a body that does not decode is the base `MountayaApiError` and never a
+ * `MountayaConnectionError`, which says no answer came: it carries the answer's status, its
+ * request id and the rate-limit state its headers describe, with the runtime's `SyntaxError` as
+ * its `cause`, and no entry, since no status of the ladder classifies it. The API answers JSON or
+ * nothing, so such a body is likely something standing in its place, a captive portal's sign-in
+ * page, a proxy's own page, or a base URL that names a web application rather than the API, and
+ * the message names the network path and the base URL to check. It is not retried: an answer
+ * arrived, and for a write its effect is unknown. An empty body is no body, which every delete
+ * answers with, and parses as undefined.
  *
  * One rule for every call that answers JSON: a REST or Tile API call through
  * `MountayaTransport`'s `request`, a Data API call and a collaboration signal alike.
  *
- * @throws `MountayaConnectionError` for a body that is not JSON, carrying the `idempotencyKey`
+ * @throws the base `MountayaApiError` for a body that is not JSON, carrying the `idempotencyKey`
  *   the call sent, where it sent one.
  */
 export const parseSuccessBody = (
   text: string,
-  status: number,
+  answer: Pick<Response, "headers" | "status">,
   call: Pick<RequestArgs, "idempotencyKey" | "operationId" | "surface">,
 ): unknown => {
   try {
     return parseJsonWithDates(text);
   } catch (cause) {
-    throw new MountayaConnectionError(
-      `${call.operationId}: the ${status} answer is not JSON, so something on the network path answered in the API's place, such as a captive portal or a proxy. Check the network path to the API, and that baseUrls.${call.surface} names the API.`,
-      cause,
-      call.idempotencyKey,
+    const details = answerDetailsOf(answer.headers);
+    const request = details.requestId === undefined ? "" : ` (request ${details.requestId})`;
+
+    throw new MountayaApiError(
+      `${call.operationId}: the ${answer.status} answer is not JSON, so it holds nothing this client can read; something on the network path may have answered in the API's place, such as a captive portal or a proxy. Check the network path to the API, and that baseUrls.${call.surface} names the API.${request}`,
+      answer.status,
+      [],
+      { ...details, cause, idempotencyKey: call.idempotencyKey },
+    );
+  }
+};
+
+/**
+ * decodeSuccessDates decodes to a `Date` each instant `mask` names in a success's parsed body,
+ * and reports a string a declared field holds that names no instant as an error the API answered,
+ * as {@link parseSuccessBody} reports a body that is not JSON.
+ *
+ * The contract declares an instant there, so the answer does not decode: it is the base
+ * `MountayaApiError`, carrying the answer's status, its request id and the rate-limit state its
+ * headers describe, with the decoder's failure, which names the field, as its `cause`, and no
+ * entry. It is not retried: an answer arrived, and for a write its effect is unknown.
+ *
+ * One rule for every answer a mask decodes: a REST or Tile API call through `MountayaTransport`'s
+ * `request` and a Data API operation's result alike.
+ *
+ * @throws the base `MountayaApiError` for a declared instant that names none, carrying the
+ *   `idempotencyKey` the call sent, where it sent one.
+ */
+export const decodeSuccessDates = (
+  body: unknown,
+  mask: DateMask | undefined,
+  answer: Pick<Response, "headers" | "status">,
+  call: Pick<RequestArgs, "idempotencyKey" | "operationId">,
+): unknown => {
+  try {
+    return decodeDates(body, mask);
+  } catch (cause) {
+    const details = answerDetailsOf(answer.headers);
+    const request = details.requestId === undefined ? "" : ` (request ${details.requestId})`;
+    const failure = cause instanceof Error ? cause.message : String(cause);
+
+    throw new MountayaApiError(
+      `${call.operationId}: the ${answer.status} answer does not decode, since ${failure}${request}`,
+      answer.status,
+      [],
+      { ...details, cause, idempotencyKey: call.idempotencyKey },
     );
   }
 };

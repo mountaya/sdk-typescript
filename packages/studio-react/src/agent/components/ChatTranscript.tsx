@@ -1,15 +1,4 @@
-import {
-  Box,
-  Button,
-  ColorSwatch,
-  Group,
-  List,
-  Loader,
-  Paper,
-  ScrollArea,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Box, Button, Group, List, Loader, Paper, ScrollArea, Stack, Text } from "@mantine/core";
 import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
 import {
   Children,
@@ -31,6 +20,7 @@ import { inDevelopment } from "@mountaya/elements";
 import type {
   PendingConfirmation,
   QuestionEntry,
+  SuggestionCardCandidate,
   SuggestionsEntry,
   TranscriptEntry,
 } from "@mountaya/elements/agent";
@@ -42,12 +32,17 @@ import {
   formatElevation,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
+import { SUGGESTION_MAX_KEPT } from "@mountaya/studio";
 
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { Glyph } from "../../internal/components/Glyph.js";
 import { ErrorAlert } from "../../primitives/components/ErrorAlert.js";
 import { WarningAlert } from "../../primitives/components/WarningAlert.js";
-import { RouteMetricLine } from "../../rows/components/RouteMetricLine.js";
+import { SuggestionList } from "../../rows/components/SuggestionList.js";
+import {
+  SuggestionRowLayout,
+  SuggestionRowPin,
+} from "../../rows/components/SuggestionRowLayout.js";
 import { iconSizes } from "../../rules/sizing.js";
 import { ActivityRow } from "./ActivityRow.js";
 import { MessageFeedback, type MessageRating } from "./MessageFeedback.js";
@@ -89,15 +84,6 @@ const userTurnStyle = { alignSelf: "flex-end", maxWidth: "85%" } satisfies CSSPr
 const agentTurnStyle = { alignSelf: "stretch" } satisfies CSSProperties;
 
 /**
- * CHAT_SWATCH_SIZE is the route swatch inside a chat row. The shared SWATCH_SIZE
- * is scaled for the segment editor's list, where it sits beside a full-size row
- * in a full-width panel; at that size it dominates a chat card's xs-sized metric
- * line and eats width the metrics then get clipped for. This reads as the same
- * affordance at the density the conversation is set in.
- */
-const CHAT_SWATCH_SIZE = 14;
-
-/**
  * QuestionsSlotProps carry the question capability: the handler that sends a picked
  * option's label as the user's reply and settles the card.
  */
@@ -110,14 +96,16 @@ export interface QuestionsSlotProps {
  * SuggestionsSlotProps carry the route-suggestion capability: the pick handler (the
  * host stages the chosen route as an editable draft with its segment open, settles
  * the card, and sends the card-composed label as the user's reply), the hover/focus
- * preview, the "different options" request, the seed the map is currently previewing
- * (that row reads emphasized, taken from the live suggest session so the card and the
- * map agree), whether the session has a request out (the picked row shows a loader and
- * the card's other rows go inert for its duration), and the reader's unit format the
- * metric lines are rendered in.
+ * preview, the pin and the pins the live suggest session holds (a pinned candidate
+ * comes back in the next batch, the way the suggestions panel's pin works), the
+ * "different options" request, the seed the map is currently previewing (that row
+ * reads selected, taken from the live suggest session so the card and the map agree),
+ * whether the session has a request out (the picked row shows a loader and the card's
+ * other rows go inert for its duration), and the reader's unit format the metric lines
+ * are rendered in.
  *
- * Every field is required, because they are one capability rather than six
- * independent options: a surface that can stage a route can preview one, knows its own
+ * Every field is required, because they are one capability rather than independent
+ * options: a surface that can stage a route can preview and pin one, knows its own
  * session state, and knows its reader's units. Letting any of them be omitted is how a
  * card ends up quietly rendering half of itself.
  */
@@ -128,7 +116,14 @@ export interface SuggestionsSlotProps {
   readonly onPreview: (candidateSeed: number) => void;
   /** Asks the run for different options. */
   readonly onRequestMore: () => void;
-  /** The seed the map previews, whose row reads emphasized, or null. */
+  /** Pins or unpins one candidate, by its seed, so the next batch keeps or drops it. */
+  readonly onToggle: (candidateSeed: number) => void;
+  /**
+   * The live suggest session's candidates, each seed to whether it is pinned. A row whose seed
+   * is absent belongs to a batch the session no longer holds, and its pin takes no change.
+   */
+  readonly pins: ReadonlyMap<number, boolean>;
+  /** The seed the map previews, whose row reads selected, or null. */
   readonly previewedSeed: number | null;
   /** Whether the suggest session has a request out, which holds the card's rows inert. */
   readonly staging: boolean;
@@ -501,162 +496,244 @@ const QuestionCardBase = ({ entry }: QuestionCardProps) => {
 const QuestionCard = memo(QuestionCardBase);
 
 /**
+ * SuggestionsCardRowProps carry one candidate of a suggestions card and the states it renders
+ * in, each derived by the card from its entry and its slot, so a row re-renders only when its
+ * own state moves (a hover moves the preview across two rows, not every row of every card).
+ */
+interface SuggestionsCardRowProps {
+  /** Whether this row's pick is the one landing, which shows its loader. */
+  readonly busy: boolean;
+  /** The candidate, as the card's entry snapshotted it. */
+  readonly candidate: SuggestionCardCandidate;
+  /** Whether the card settled on this candidate, which marks it as the pick. */
+  readonly chosen: boolean;
+  /** The id of the card, which a pick names. */
+  readonly entryId: string;
+  /** Whether the row takes no action: its card is settled, or a pick is landing. */
+  readonly inert: boolean;
+  /** Paints the candidate on the map, by its seed. */
+  readonly onPreview: (candidateSeed: number) => void;
+  /** Stages the candidate, and sends the pick's label as the reply. */
+  readonly onSelect: (entryId: string, seed: number, label: string) => void;
+  /** Pins or unpins the candidate, by its seed. */
+  readonly onToggle: (candidateSeed: number) => void;
+  /** The candidate's pin as the live session holds it, or undefined where it holds no such candidate. */
+  readonly pinned: boolean | undefined;
+  /** Whether the session holds as many pins as a set keeps, which disables an unpinned pin. */
+  readonly pinsFull: boolean;
+  /** The candidate's place on the card, from one, which its name and its pick message read. */
+  readonly position: number;
+  /** Whether this candidate is the one the map previews, or the card's pick. */
+  readonly selected: boolean;
+  /** Whether the card is settled, which drops the pins and marks the pick instead. */
+  readonly settled: boolean;
+  /** The reader's units, which the metric line is written in. */
+  readonly unitFormat: UnitFormatOptions;
+}
+
+/**
+ * SuggestionsCardRowBase is one candidate of a suggestions card, in the row the suggestions
+ * panel offers its candidates in ({@link SuggestionRowLayout}): the same swatch, metric line,
+ * spacing, selected edge and pin, so a candidate offered in the panel and the same candidate
+ * offered in the conversation read as one thing.
+ *
+ * What differs is the click, because the conversation has no footer to commit a pick: hovering
+ * or focusing the row previews the route on the map exactly as in the panel, and a click on its
+ * metric line picks it. The pin is the panel's pin, offered while the card is open; once the card
+ * settles the pin gives way to the check that marks the pick.
+ *
+ * Memoized as {@link SuggestionsCardRow}: every row formats a distance, an ascent and a
+ * duration, and the card it sits in re-renders on every hover.
+ */
+const SuggestionsCardRowBase = ({
+  busy,
+  candidate,
+  chosen,
+  entryId,
+  inert,
+  onPreview,
+  onSelect,
+  onToggle,
+  pinned,
+  pinsFull,
+  position,
+  selected,
+  settled,
+  unitFormat,
+}: SuggestionsCardRowProps) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  // A flat route carries no ascent, so the ↗ caption and its separator drop out, exactly as
+  // in the panel's rows.
+  const distance = formatDistance(candidate.distanceMeters, unitFormat);
+  const ascent =
+    candidate.ascentMeters > 0 ? formatElevation(candidate.ascentMeters, unitFormat) : "";
+  const duration = formatDuration(candidate.durationSeconds, unitFormat);
+
+  // The pick's label IS the user's message: it reads back exactly what the row showed, so the
+  // conversation records the choice the way the user saw it (and the run reads the same
+  // metrics the user compared).
+  const metrics = [distance, ascent ? `↗ ${ascent}` : "", duration]
+    .filter((part) => part.length > 0)
+    .join(" · ");
+  const pickLabel = metrics
+    ? words.prompt.suggestionsPickMessage(position, metrics)
+    : words.prompt.suggestionsPickMessageBare(position);
+
+  const { seed } = candidate;
+  const pick = useCallback(() => {
+    onSelect(entryId, seed, pickLabel);
+  }, [entryId, onSelect, pickLabel, seed]);
+  const preview = useCallback(() => {
+    onPreview(seed);
+  }, [onPreview, seed]);
+  const toggle = useCallback(() => {
+    onToggle(seed);
+  }, [onToggle, seed]);
+
+  return (
+    <SuggestionRowLayout
+      ascent={ascent}
+      busy={busy}
+      color={candidate.color}
+      distance={distance}
+      duration={duration}
+      inert={inert}
+      label={words.prompt.suggestionsRowAria(position)}
+      onBodyClick={pick}
+      onPreview={preview}
+      selected={selected}
+    >
+      {settled ? (
+        chosen ? (
+          <Glyph name="check" size={iconSizes.sm} />
+        ) : null
+      ) : (
+        // A pin the live session holds no candidate for (a batch it no longer shows) takes no
+        // change, and neither does an unpinned one once the session holds as many as it keeps.
+        <SuggestionRowPin
+          checked={pinned === true}
+          disabled={inert || pinned === undefined || (pinned === false && pinsFull)}
+          label={words.prompt.suggestionsPinAria}
+          onToggle={toggle}
+        />
+      )}
+    </SuggestionRowLayout>
+  );
+};
+
+const SuggestionsCardRow = memo(SuggestionsCardRowBase);
+
+/**
  * SuggestionsCardProps carry one generated route-candidate batch to render. That is
- * the whole prop list: everything the rows need to be picked, previewed, regenerated
- * and formatted is the surface's Suggestions capability, read off the slot context.
+ * the whole prop list: everything the rows need to be picked, previewed, pinned,
+ * regenerated and formatted is the surface's Suggestions capability, read off the slot
+ * context.
  */
 interface SuggestionsCardProps {
   entry: SuggestionsEntry;
 }
 
 /**
- * SuggestionsCardBase renders a generated route-candidate batch as the
- * conversation's own suggestions list: the same row grammar the suggestions
- * panel uses (the candidate's swatch as the row's left spine, then the
- * distance · ↗ ascent · duration metric line; the route name is deliberately
- * absent, exactly as in the panel, because the metrics ARE the signal). Hovering
- * or focusing a row previews that route on the map in the row's own color, so
- * candidates are compared by looking at them; clicking a row confirms the pick:
- * the host stages that route as an editable draft with its segment open for
- * editing, and the card settles inert with the pick marked, staying in the
- * history as the record of what was chosen. A batch superseded by a typed reply
- * or a regenerate settles with no pick. The quiet footer action asks the run for
- * a different batch without the user having to type it. Deliberately NOT a modal
- * and NOT a side panel: the conversation is where the co-pilot suggests and the
- * user decides.
+ * SuggestionsCardBase renders a generated route-candidate batch in the frame the suggestions
+ * panel offers its candidates in ({@link SuggestionList}): the dimmed label with the pin hint
+ * in its info tooltip and the candidate count, over the bordered box of rows (see
+ * {@link SuggestionsCardRow}). Clicking a row confirms the pick: the host stages that route as
+ * an editable draft with its segment open for editing, and the card settles inert with the pick
+ * marked, staying in the history as the record of what was chosen. A batch superseded by a typed
+ * reply or a regenerate settles with no pick.
  *
- * Memoized as {@link SuggestionsCard}, and this is the card that most needs it:
- * every row formats a distance, an ascent and a duration, so an unmemoized batch
- * would re-run three Intl formats per candidate on every streamed token of an
- * unrelated turn. The `unitFormat` on its slot has to be a stable reference for
- * that to hold, and useStudioUnits memoizes its result for exactly this.
+ * Under the frame, while the card is open, sit what only the conversation has: the caption
+ * saying a click picks (in the panel a click previews, and the footer commits), and the quiet
+ * action that asks the run for a different batch without the user having to type it. It is
+ * deliberately NOT a modal and NOT a side panel: the conversation is where the co-pilot suggests
+ * and the user decides.
+ *
+ * Memoized as {@link SuggestionsCard}: a settled batch is a stable entry, and re-rendering it
+ * on every streamed token of an unrelated turn would rebuild every one of its rows. The
+ * `unitFormat` on its slot has to be a stable reference for that to hold, and useStudioUnits
+ * memoizes its result for exactly this.
  */
 const SuggestionsCardBase = ({ entry }: SuggestionsCardProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const slot = use(SuggestionsSlotContext);
 
   // The slot contract is stated here, where the capability is consumed, so there is
-  // exactly one check and the row handlers below need no optional calls.
+  // exactly one check and the rows below need no optional calls.
   if (slot === undefined) {
     return missingSlot(entry.role, "Suggestions");
   }
 
-  const { onSelect, onPreview, onRequestMore, previewedSeed, staging, unitFormat } = slot;
-  const inert = entry.settled;
+  const { onSelect, onPreview, onRequestMore, onToggle, pins, previewedSeed, staging, unitFormat } =
+    slot;
+  const { settled } = entry;
+
+  let pinnedCount = 0;
+  for (const pinned of pins.values()) {
+    if (pinned) {
+      pinnedCount += 1;
+    }
+  }
+  const pinsFull = pinnedCount >= SUGGESTION_MAX_KEPT;
 
   return (
-    <Paper p="sm" withBorder>
-      <Stack gap="xs">
-        <Text fw={500}>{words.prompt.suggestionsTitle}</Text>
-        {entry.candidates.map((candidate, index) => {
-          const chosen = entry.chosenSeed === candidate.seed;
-          const previewed = !entry.settled && previewedSeed === candidate.seed;
-
-          // A flat route carries no ascent, so the ↗ caption and its separator drop
-          // out, exactly as in the panel's rows.
-          const distance = formatDistance(candidate.distanceMeters, unitFormat);
-          const ascent =
-            candidate.ascentMeters > 0 ? formatElevation(candidate.ascentMeters, unitFormat) : "";
-          const duration = formatDuration(candidate.durationSeconds, unitFormat);
-
-          // The pick's label IS the user's message: it reads back exactly what
-          // the row showed, so the conversation records the choice the way the
-          // user saw it (and the run reads the same metrics the user compared).
-          const metrics = [distance, ascent ? `↗ ${ascent}` : "", duration]
-            .filter((part) => part.length > 0)
-            .join(" · ");
-          const pickLabel = metrics
-            ? words.prompt.suggestionsPickMessage(index + 1, metrics)
-            : words.prompt.suggestionsPickMessageBare(index + 1);
-
-          // A decided card, and every row but the one a pick is landing on, render
-          // inert. It reports through `aria-disabled` + `data-disabled` rather than
-          // the native attribute for the same reason the question card does: the row
-          // the user just clicked settles the card under their own focus, and a
-          // natively disabled control drops that focus to <body> while making the
-          // settled card unreachable by keyboard. Mantine styles `data-disabled`
-          // exactly as `:disabled`, so the treatment is the same; the guards on the
-          // row's handlers replace what the native attribute enforced, the hover and
-          // focus preview included, which would otherwise start painting routes off a
-          // batch that was decided turns ago.
-          const rowInert = (inert || staging) && !(staging && previewed);
-
-          return (
-            <Button
-              aria-disabled={rowInert}
-              aria-label={words.prompt.suggestionsRowAria(index + 1)}
-              className={"mtya-chat-suggestion-row"}
-              data-disabled={rowInert || undefined}
-              // The previewed row carries the highlight the panel's selected row
-              // paints, so the row and the line drawn on the map agree at a
-              // glance (the CSS reads this attribute).
-              data-previewed={previewed || undefined}
-              fullWidth
-              h="auto"
-              justify="flex-start"
-              key={candidate.seed}
-              leftSection={
-                chosen ? (
-                  <Glyph name="check" size={iconSizes.sm} />
-                ) : (
-                  <ColorSwatch color={candidate.color} size={CHAT_SWATCH_SIZE} />
-                )
-              }
-              // While the pick applies, the picked row (which the hover or focus
-              // preview just made the previewed one) shows the loader and every
-              // other row goes inert, so the card reads as busy on the one route
-              // the user chose.
-              loading={staging && previewed}
-              onClick={() => {
-                if (!rowInert) {
-                  onSelect(entry.id, candidate.seed, pickLabel);
-                }
-              }}
-              // Hovering a row paints that route on the map, the way hovering a
-              // row in the suggestions panel does. Focus mirrors it so a
-              // keyboard user gets the same preview.
-              onFocus={() => {
-                if (!rowInert) {
-                  onPreview(candidate.seed);
-                }
-              }}
-              onMouseEnter={() => {
-                if (!rowInert) {
-                  onPreview(candidate.seed);
-                }
-              }}
-              py="xs"
-              variant="default"
-            >
-              <RouteMetricLine
-                ascent={ascent}
-                distance={distance}
-                duration={duration}
-                emphasized={previewed || chosen}
-              />
-            </Button>
-          );
-        })}
-        {entry.settled ? null : (
-          // Stacked, not side by side: the panel is narrow enough that a caption
-          // sharing a row with the button would clip the button's label.
-          <Stack align="flex-start" gap="xxs">
-            <Text c="dimmed" size="xs">
-              {words.prompt.suggestionsCaption}
-            </Text>
-            <Button
-              disabled={staging}
-              onClick={onRequestMore}
-              px={0}
-              size="compact-xs"
-              variant="subtle"
-            >
-              {words.prompt.suggestionsMore}
-            </Button>
-          </Stack>
-        )}
-      </Stack>
-    </Paper>
+    <Stack gap="xs">
+      <SuggestionList
+        count={entry.candidates.length}
+        hint={words.prompt.suggestionsHint}
+        title={words.prompt.suggestionsTitle}
+      >
+        {entry.candidates.map((candidate, index) => (
+          <SuggestionsCardRow
+            // While the pick applies, the picked row (which the hover or focus preview just
+            // made the previewed one) shows the loader, and every row goes inert for the
+            // length of it, so the card reads as busy on the one route the user chose.
+            busy={!settled && staging && previewedSeed === candidate.seed}
+            candidate={candidate}
+            chosen={entry.chosenSeed === candidate.seed}
+            entryId={entry.id}
+            // A decided card, and every row while a pick is landing, render inert: a second
+            // pick while the first is landing would apply two routes to one itinerary, and a
+            // decided card that still previewed on hover would drive the map off a batch
+            // decided turns ago.
+            inert={settled || staging}
+            key={candidate.seed}
+            onPreview={onPreview}
+            onSelect={onSelect}
+            onToggle={onToggle}
+            pinned={pins.get(candidate.seed)}
+            pinsFull={pinsFull}
+            position={index + 1}
+            // The previewed row carries the edge the panel's selected row paints, so the row
+            // and the line drawn on the map agree at a glance; a settled card singles out its
+            // pick the same way.
+            selected={
+              settled ? entry.chosenSeed === candidate.seed : previewedSeed === candidate.seed
+            }
+            settled={settled}
+            unitFormat={unitFormat}
+          />
+        ))}
+      </SuggestionList>
+      {settled ? null : (
+        // Stacked, not side by side: the panel is narrow enough that a caption
+        // sharing a row with the button would clip the button's label.
+        <Stack align="flex-start" gap="xxs">
+          <Text c="dimmed" size="xs">
+            {words.prompt.suggestionsCaption}
+          </Text>
+          <Button
+            disabled={staging}
+            onClick={onRequestMore}
+            px={0}
+            size="compact-xs"
+            variant="subtle"
+          >
+            {words.prompt.suggestionsMore}
+          </Button>
+        </Stack>
+      )}
+    </Stack>
   );
 };
 
@@ -890,12 +967,12 @@ const TranscriptTurnBase = ({
         // card reads the answer handler off the Questions slot.
         <QuestionCard entry={entry} />
       ) : entry.role === "suggestions" ? (
-        // The run generated route candidates: they render as the
-        // conversation's own suggestions list (hover previews a route on
-        // the map, a tap stages it for editing), and the settled card
-        // stays in the history as the record of what was offered and
-        // chosen. The card reads the pick, preview, regenerate and unit
-        // format off the Suggestions slot.
+        // The run generated route candidates: they render in the
+        // suggestions panel's own list (hover previews a route on the
+        // map, a tap stages it for editing, a pin keeps it for the next
+        // batch), and the settled card stays in the history as the record
+        // of what was offered and chosen. The card reads the pick, preview,
+        // pin, regenerate and unit format off the Suggestions slot.
         <SuggestionsCard entry={entry} />
       ) : entry.role === "warning" ? (
         // The run answered, and the workspace does not back part of the

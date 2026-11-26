@@ -175,33 +175,26 @@ describe("itineraryCharacteristics", () => {
     expect(folded.ascent).toBe(400);
   });
 
-  it("leaves the difficulty range for a caller to state", () => {
-    // The range is `profileCharacteristics`', which ranks a grade; the summary an element draws
-    // states none.
+  it("states no difficulty range for a chain no stretch of which is graded", () => {
     const folded = itineraryCharacteristics(itinerary([segment({ distance: 10 })]));
 
-    expect(folded.trailDifficultyMin).toBeUndefined();
-    expect(folded.trailDifficultyMax).toBeUndefined();
+    expect(folded.trailDifficultyMin).toBeNull();
+    expect(folded.trailDifficultyMax).toBeNull();
   });
 
-  it("answers the figures profileCharacteristics folds, by the same folds", () => {
-    const chain = itinerary([
-      segment({ altitude_max: null, ascent: 300, duration: null, gradient_min: -4 }),
-      segment({ altitude_max: 2100, ascent: null, distance: 900, gradient_max: null }),
-      segment({ altitude_min: 800, descent: 120, duration: 600 }),
-    ]);
-    const profile = profileCharacteristics(chain.segments);
+  it("answers the summary profileCharacteristics folds from the chain and the waypoints", () => {
+    const chain = itinerary(
+      [
+        segment({ altitude_max: null, ascent: 300, duration: null, gradient_min: -4 }),
+        segment({ altitude_max: 2100, ascent: null, distance: 900, gradient_max: null }),
+        segment({ altitude_min: 800, descent: 120, duration: 600 }),
+      ],
+      [waypoint({ timing: { stop_duration: 600 } } as Partial<ItineraryWaypoint>)],
+    );
 
-    expect(itineraryCharacteristics(chain)).toStrictEqual({
-      altitudeMax: profile.altitudeMax,
-      altitudeMin: profile.altitudeMin,
-      ascent: profile.ascent,
-      descent: profile.descent,
-      distance: profile.distance,
-      duration: profile.duration,
-      slopeMax: profile.slopeMax,
-      slopeMin: profile.slopeMin,
-    });
+    expect(itineraryCharacteristics(chain)).toStrictEqual(
+      profileCharacteristics(chain.segments, chain.waypoints),
+    );
   });
 });
 
@@ -223,6 +216,33 @@ describe("itineraryWaypoints", () => {
   /** The same place, unwrapped. Tolerated, and not what the API sends. */
   const barePoint = (lng: number, lat: number): ItineraryWaypoint["geojson"] =>
     ({ coordinates: [lng, lat], type: "Point" }) as unknown as ItineraryWaypoint["geojson"];
+
+  it("passes over a point that names no place, at any depth, for the first one that does", () => {
+    // A point short of a latitude, and one at no finite number, are no place to pin: the
+    // waypoint stands at the first point after them that is one.
+    const nested = {
+      geometries: [
+        { coordinates: [6.5], type: "Point" },
+        { coordinates: [Number.NaN, 45.5], type: "Point" },
+        {
+          geometries: [
+            {
+              geometries: [{ coordinates: [7, 46, 1200], type: "Point" }],
+              type: "GeometryCollection",
+            },
+          ],
+          type: "GeometryCollection",
+        },
+      ],
+      type: "GeometryCollection",
+    } as unknown as ItineraryWaypoint["geojson"];
+
+    const mapped = itineraryWaypoints(
+      itinerary([segment({ geojson: null })], [waypoint({ geojson: nested, name: "Refuge" })]),
+    );
+
+    expect(mapped[0]).toMatchObject({ lngLat: [7, 46] });
+  });
 
   it("maps a named place onto one that divides, and an unnamed one onto one that pins", () => {
     // No configuration anywhere: it is what the two waypoint modes already mean.
@@ -714,5 +734,52 @@ describe("itineraryWaypoints details", () => {
     expect(properties?.map((property) => property.key)).toEqual(["bib-check", "drop-bag"]);
     expect(properties?.[0]).not.toHaveProperty("format");
     expect(properties?.[1]?.format).toBe("duration");
+  });
+});
+
+describe("itineraryCharacteristics stating the whole summary", () => {
+  it("answers every figure the profile's summary states, the planned stops and the difficulty range included", () => {
+    // An element handed an itinerary's id shows what a profile handed its figures shows: the
+    // stops its waypoints plan and the terrain its stretches are graded, beside the eight sums.
+    const folded = itineraryCharacteristics(
+      itinerary(
+        [
+          segment({
+            altitude_max: 1480,
+            altitude_min: 1035,
+            ascent: 495,
+            descent: 278,
+            distance: 7117,
+            duration: 9000,
+            gradient_max: 14,
+            gradient_min: -9,
+            trail_difficulty_info: [
+              { from_index: 0, to_index: 4, value: "hiking" },
+              { from_index: 4, to_index: 9, value: "mountain-hiking" },
+            ],
+          } as Partial<ItinerarySegment>),
+        ],
+        [
+          waypoint({ timing: { stop_duration: 900 } } as Partial<ItineraryWaypoint>),
+          waypoint({ timing: null } as Partial<ItineraryWaypoint>),
+          waypoint({ timing: { stop_duration: 300 } } as Partial<ItineraryWaypoint>),
+        ],
+      ),
+    );
+
+    expect(folded).toEqual({
+      altitudeMax: 1480,
+      altitudeMin: 1035,
+      ascent: 495,
+      descent: 278,
+      distance: 7117,
+      duration: 9000,
+      durationPartial: false,
+      slopeMax: 14,
+      slopeMin: -9,
+      stopDuration: 1200,
+      trailDifficultyMax: "mountain-hiking",
+      trailDifficultyMin: "hiking",
+    });
   });
 });

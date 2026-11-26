@@ -1,5 +1,7 @@
 import type { ElementsStrings } from "../../rules/strings.js";
 import { videoOverlayStrings } from "../../rules/videoOverlay.js";
+import { countedFormOf, countedText, filledText } from "../../rules/wordForms.js";
+import { frenchWords } from "./words.gen.js";
 
 /**
  * frElementsStrings is the elements' copy in French, the French Mountaya's own studio reads
@@ -7,130 +9,35 @@ import { videoOverlayStrings } from "../../rules/videoOverlay.js";
  *
  * That provenance is the point. That studio is bilingual and its French is read by the people
  * who use it; a second translation written here would be a second answer to a question already
- * answered, and the two would disagree first in the copy nobody re-reads.
+ * answered, and the two would disagree first in the copy nobody re-reads. Every section the
+ * contract's words table holds is read from it (`words.gen.ts` beside this file), which every
+ * Mountaya SDK prints; the words only this SDK draws (Street View, the video overlay and the
+ * editing menu) are written here.
  *
  * Annotated with `ElementsStrings` rather than inferred, so a key English has and this does not
  * is a compile error at the declaration. A host hands it over among the translations, keyed
  * `fr`, and a page that never reads French never loads it.
  */
 export const frElementsStrings: ElementsStrings = {
-  amenities: {
-    accommodation: "Hébergement",
-    assistance: "Assistance personnelle",
-    "cable-car": "Remontée mécanique",
-    camping: "Camping",
-    drinks: "Boissons",
-    "drop-bag": "Sac de délestage",
-    "first-aid": "Premiers secours",
-    food: "Nourriture",
-    "hot-meal": "Repas chaud",
-    "luggage-storage": "Consigne",
-    medical: "Poste médical",
-    "mobile-signal": "Réseau mobile",
-    parking: "Stationnement",
-    "pet-friendly": "Animaux acceptés",
-    picnic: "Aire de pique-nique",
-    "power-charging": "Borne de recharge",
-    "public-transport": "Transports en commun",
-    "rest-area": "Aire de repos",
-    shelter: "Abri",
-    shop: "Commerce",
-    showers: "Douches",
-    shuttle: "Navette",
-    snacks: "En-cas",
-    "timing-checkpoint": "Point de chronométrage",
-    toilets: "Toilettes",
-    viewpoint: "Point de vue",
-    waste: "Poubelles",
-    water: "Eau",
-    "wheelchair-access": "Accès fauteuil roulant",
-    wifi: "Wi-Fi",
-  },
-  controls: {
-    close: "Fermer",
-    compass: "Réorienter vers le nord",
-    directions: "Directions",
-    download: "Télécharger",
-    geolocate: "Afficher ma position",
-    layers: "Calques",
-    pois: "Points d'intérêt",
-    preferences: "Préférences",
-    streetView: "Street View",
-    zoomIn: "Zoom avant",
-    zoomOut: "Zoom arrière",
-  },
+  ...frenchWords,
+  controls: { ...frenchWords.controls, streetView: "Street View" },
   layers: {
-    enrichment: "Enrichissement",
-    none: "Aucun",
-    overlays: "Surcouches",
-    locked: "Verrouillé",
-    terrain: "Terrain",
-  },
-  pois: {
-    categories: "Catégories",
-    displayOnMap: "Afficher sur la carte",
-    zoomWarning: "Zoomez pour voir les points d'intérêt.",
-  },
-  preferences: {
-    celsius: "Celsius",
-    degrees: "Degrés",
-    fahrenheit: "Fahrenheit",
-    imperial: "Impérial",
-    language: "Langue",
-    length: "Distance",
-    metric: "Métrique",
-    pace: "Rythme de déplacement",
-    perDistance: "Allure",
-    percentage: "Pourcentage",
-    perTime: "Vitesse",
-    slope: "Pente",
-    temperature: "Température",
-  },
-  profile: {
-    amenities: "Services le long de l'itinéraire",
-    ascent: "Dénivelé +",
-    bands: "Conditions du parcours",
-    chart: "Courbe altimétrique",
-    cutoff: "Barrière",
-    cutoffs: "Barrières horaires",
-    descent: "Dénivelé -",
-    difficulty: "Difficulté",
-    distance: "Distance",
-    duration: "Durée",
-    elevation: "Altitude",
-    empty: "Ce parcours ne comporte pas de données d'altitude.",
-    grade: "Pente",
-    navigator: "Vue d'ensemble du parcours",
-    rangeEnd: "Fin de la plage affichée",
-    rangeStart: "Début de la plage affichée",
-    sections: "Sections",
-    slope: {
-      ascent: "Montée",
-      descent: "Descente",
-      flat: "Plat",
-      steepAscent: "Montée raide",
-      steepDescent: "Descente raide",
-    },
-    title: "Profil altimétrique",
-    unlabelledBand: "Section sans nom",
-    unlabelledWaypoint: "Emplacement sans nom",
-    waypoints: "Emplacements",
+    ...frenchWords.layers,
+    timeDaysAgo: (count) =>
+      countedText(frenchWords.layers.timeDaysAgo, countedFormOf(count, "fr"), count, "fr"),
+    timeDaysAhead: (count) =>
+      countedText(frenchWords.layers.timeDaysAhead, countedFormOf(count, "fr"), count, "fr"),
+    timeHoursAgo: (count) =>
+      countedText(frenchWords.layers.timeHoursAgo, countedFormOf(count, "fr"), count, "fr"),
+    timeHoursAhead: (count) =>
+      countedText(frenchWords.layers.timeHoursAhead, countedFormOf(count, "fr"), count, "fr"),
   },
   search: {
-    categoryAll: "Tout",
-    categoryItineraries: "Itinéraires",
-    categoryPlaces: "Lieux",
-    categoryZones: "Zones",
-    clear: "Effacer la recherche",
-    emptyDescription: "Essayez un autre mot-clé ou élargissez la zone.",
-    emptyTitle: "Aucun résultat",
-    error: "Service de recherche injoignable. Réessayez.",
-    label: "Rechercher",
-    placeholder: "Cherchez un sentier, un itinéraire, un lieu…",
-    resultCount: (count) => (count <= 1 ? `${count} résultat` : `${count} résultats`),
-    retry: "Réessayer",
-    viewportFallback: "Aucun résultat dans la vue, voici les plus proches.",
-    viewportScope: "Chercher dans cette zone",
+    ...frenchWords.search,
+    // French names the one form for zero and for one alone: a count below zero takes the other,
+    // as the contract's rule reads a count with its sign, where CLDR's reads it without.
+    resultCount: (count) =>
+      countedText(frenchWords.search.resultCount, countedFormOf(count, "fr"), count, "fr"),
   },
   streetView: {
     outsideRoute: "Déposez le personnage plus près de l'itinéraire pour ouvrir Street View.",
@@ -140,100 +47,35 @@ export const frElementsStrings: ElementsStrings = {
     title: "Street View",
     unavailable: "Street View n'est pas disponible ici",
   },
-  table: {
-    altitude: "Altitude",
-    amenities: "Services",
-    amenityFilter: "Filtrer par service",
-    ascent: "Dénivelé positif",
-    cutoff: "Barrière horaire",
-    descent: "Dénivelé négatif",
-    difficulty: "Difficulté",
-    distance: "Distance",
-    duration: "Durée",
-    elevation: "Dénivelé",
-    empty: "Cet itinéraire n'a aucun segment à présenter.",
-    loading: "Lecture de l'itinéraire…",
-    profile: "Profil de l’itinéraire",
-    properties: "Personnalisé",
-    segment: "Segment",
-    title: "Tableau de l'itinéraire",
-    total: "Total",
-    waypoint: "Emplacement",
-    waypointEmpty: "Cet itinéraire n'a aucun emplacement à présenter.",
-    waypointFilterEmpty: "Aucun emplacement ne propose tous les services choisis.",
-    waypointTitle: "Emplacements le long de l'itinéraire",
-  },
   tooltips: {
-    compass: {
-      description: "Cliquez pour réorienter vers le nord.",
-      title: "Boussole",
-    },
-    directions: {
-      description: "Ouvrir les directions détaillées de cet itinéraire.",
-      title: "Directions",
-    },
-    download: {
-      description: "Exporter cet itinéraire dans un fichier.",
-      title: "Télécharger",
-    },
-    geolocate: {
-      deniedDescription: "Localisation bloquée : autorisez-la dans les réglages du navigateur.",
-      description: "Centrer la carte sur votre position.",
-      title: "Ma position",
-    },
-    layers: {
-      description: "Choisir un terrain et des surcouches.",
-      title: "Calques",
-    },
-    pois: {
-      description: "Afficher refuges, points d'eau, abris et plus.",
-      title: "Points d'intérêt publics",
-    },
-    preferences: {
-      description: "Unités, langue et affichage.",
-      title: "Préférences",
-    },
+    ...frenchWords.tooltips,
     streetView: {
       description: "Faites glisser le personnage sur la carte.",
       title: "Street View",
       unavailableDescription: "Zoomez pour déposer le personnage.",
     },
-    zoomIn: {
-      description: "Se rapprocher de la carte.",
-      title: "Zoom avant",
-    },
-    zoomOut: {
-      description: "S'éloigner de la carte.",
-      title: "Zoom arrière",
-    },
+  },
+  readout: {
+    ...frenchWords.readout,
+    overlayRange: (values) => filledText(frenchWords.readout.overlayRange, values),
+    overlayTime: (values) => filledText(frenchWords.readout.overlayTime, values),
+    zoneWindowFrom: (values) => filledText(frenchWords.readout.zoneWindowFrom, values),
+    zoneWindowRange: (values) => filledText(frenchWords.readout.zoneWindowRange, values),
+    zoneWindowUntil: (values) => filledText(frenchWords.readout.zoneWindowUntil, values),
   },
   waypointCard: {
-    address: "Adresse",
-    amenities: "Services",
-    booking: "Page de réservation",
-    contact: "Contact",
-    cutoff: "Heure de barrière",
-    email: "E-mail",
-    empty: "Rien d’enregistré pour l’instant",
-    emptyHint: "Services, horaires, photos et vos propres champs s’affichent ici.",
-    media: "Photos et liens",
-    openingHours: "Horaires d’ouverture",
-    phone: "Téléphone",
-    properties: "Personnalisé",
-    stop: "Arrêt prévu",
+    ...frenchWords.waypointCard,
     summary: {
-      cutoffAt: (moment: string): string => `Barrière ${moment}`,
-      openingHours: (hours: string): string => `Ouvert ${hours}`,
-      stop: (elapsed: string): string => `${elapsed} d’arrêt`,
+      cutoffAt: (moment) => filledText(frenchWords.waypointCard.summary.cutoffAt, moment),
+      openingHours: (hours) => filledText(frenchWords.waypointCard.summary.openingHours, hours),
+      stop: (elapsed) => filledText(frenchWords.waypointCard.summary.stop, elapsed),
     },
-    timing: "Horaires",
-    website: "Site web",
   },
   waypoints: {
-    menuDelete: "Supprimer l'emplacement",
+    menuDelete: "Supprimer",
     menuLabel: "Actions de l'emplacement",
-    menuMove: "Déplacer l'emplacement",
-    menuRename: "Renommer l'emplacement",
+    menuMove: "Déplacer sur la carte",
+    menuRename: "Renommer",
     modePoi: "Point d'intérêt",
     modePoint: "Point personnalisé",
     renameError: "Le nom doit comporter entre 2 et 30 caractères.",

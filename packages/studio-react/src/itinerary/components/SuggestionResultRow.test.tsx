@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { MantineProvider } from "@mantine/core";
+import { MantineProvider, rem } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -17,6 +17,7 @@ import { studioStrings } from "@mountaya/studio/strings";
 import { emptyStudioToolBus, fakeStudioToolContext } from "@mountaya/studio/testing";
 
 import { StudioProvider } from "../../headless/providers/studio.js";
+import { SWATCH_SIZE } from "../../rules/sizing.js";
 import { SuggestionResultRow } from "./SuggestionResultRow.js";
 
 // The checking bus with every studio tool registered: the row reads what the keep answers, so
@@ -141,6 +142,13 @@ test("the row shows the candidate's color in a swatch", () => {
   const swatch = container.querySelector("[style*='background-color']") as HTMLElement | null;
   expect(swatch).toBeTruthy();
   expect(swatch?.style.backgroundColor).toBe("#15aabf");
+});
+
+test("the swatch is drawn at the editor rows' size, the size the conversation's card draws it at", () => {
+  const { container } = renderRow({ candidate: candidate() });
+
+  const swatch = container.querySelector(".mantine-ColorSwatch-root") as HTMLElement;
+  expect(swatch.style.getPropertyValue("--cs-size")).toBe(rem(SWATCH_SIZE));
 });
 
 test("the swatch sits on the left and the pin checkbox on the right", () => {

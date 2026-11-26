@@ -149,7 +149,7 @@ export const resolveEmbedDefaults = (defaultProps: EmbeddedStudioDefaultProps): 
  * by length and a sorted element-wise walk, so `["a","b"]` and `["b","a"]` are
  * equal while `["a"]` and `["a","b"]` differ.
  */
-const arraysDifferByContents = (a: readonly string[], b: readonly string[]): boolean => {
+export const arraysDifferByContents = (a: readonly string[], b: readonly string[]): boolean => {
   if (a.length !== b.length) {
     return true;
   }

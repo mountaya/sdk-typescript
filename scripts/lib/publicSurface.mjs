@@ -712,7 +712,7 @@ export const unreadExports = (root, judged, readers = []) => {
  *
  * `*.gen.ts` is out of scope for the reason AGENTS.md gives for every other walk here: those
  * names are the contract's, reproduced without a rename table, and a defect in one is fixed in
- * `mountayaapp/schemas` rather than by editing the file. A generated barrel that publishes more
+ * `mountaya/schemas` rather than by editing the file. A generated barrel that publishes more
  * than the tree uses is the generator's business.
  *
  * Re-export STATEMENTS are included alongside declarations, and the two are told apart by the

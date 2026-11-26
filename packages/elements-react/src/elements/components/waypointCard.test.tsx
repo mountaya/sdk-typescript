@@ -289,7 +289,7 @@ describe("WaypointCard draws a section only for what the place records", () => {
   test("states a cut-off through the formatter it is handed", () => {
     render(
       <WaypointCard
-        formatCutoffAt={(iso) => `at ${iso.slice(11, 16)}`}
+        formatCutoffAt={(instant) => `at ${instant.toISOString().slice(11, 16)}`}
         waypoint={place({ timing: { cutoffAt: "2026-07-01T10:00:00Z" } })}
       />,
     );

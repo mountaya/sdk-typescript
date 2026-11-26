@@ -31,11 +31,7 @@ import {
   useStudioFailureAlert,
 } from "../../headless/hooks/useStudioFailureAlert.js";
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";
-import {
-  type ScopedStudioStrings,
-  StudioStringsScope,
-  useStudioScopedStrings,
-} from "../../headless/providers/studioStrings.js";
+import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { SegmentIcon } from "../../primitives/components/SegmentIcon.js";
 import { StudioSegmentedControl } from "../../primitives/components/StudioSegmentedControl.js";
 import { joinMetadata } from "../../rows/components/RowMetadata.js";
@@ -61,9 +57,6 @@ const SECTIONS = [
   "segmentMenu",
   "segments",
 ] as const;
-
-/** An override of the words DraftSegmentRow says. */
-export type DraftSegmentRowStrings = ScopedStudioStrings<(typeof SECTIONS)[number]>;
 
 /** The sections a refused verb of a segment list is worded from. */
 type SegmentVerbWords = Pick<StudioStrings, "segmentEditor" | "segmentGroup">;
@@ -188,8 +181,8 @@ export interface PersistedSegmentRowProps extends SharedRowProps {
   mergeNextDisabledReason: SegmentMergeDisabledReason | null;
   mergePreviousDisabledReason: SegmentMergeDisabledReason | null;
   /**
-   * Downloads a segment, called with this row's id, which puts Download segment in a committed
-   * row's menu. It is the published row's own `onExport`, handed down unchanged: the list that
+   * Downloads a segment, called with this row's id, which puts Download in a committed row's
+   * menu. It is the published row's own `onExport`, handed down unchanged: the list that
    * holds the viewer passes it to a viewer holding `publish`, and a row given none offers no
    * download.
    */
@@ -330,14 +323,6 @@ export interface DraftSegmentRowProps extends SharedRowProps {
   liveSegment?: ItinerarySegment | null | undefined;
   previousEnd: [number, number] | null;
   segment: ItineraryDraftSegment;
-  /**
-   * Overrides the words this surface says, for this surface only.
-   *
-   * Folded onto whatever the provider resolved, so an override naming one key leaves the rest of
-   * the section alone, and carried down to the rows and pickers this surface mounts. Scoped to
-   * the sections it renders: a key it never says is a type error rather than a silent no-op.
-   */
-  readonly strings?: DraftSegmentRowStrings | undefined;
 }
 
 /**
@@ -359,10 +344,9 @@ export const DraftSegmentRow = memo(function DraftSegmentRow({
   liveSegment,
   previousEnd,
   segment,
-  strings,
 }: DraftSegmentRowProps) {
   const { dispatch } = useStudioDispatch();
-  const words = useStudioScopedStrings(SECTIONS, strings);
+  const words = useStudioScopedStrings(SECTIONS);
   const unitFormat = useStudioUnits();
   const reportFailure = useStudioFailureAlert();
 
@@ -432,45 +416,43 @@ export const DraftSegmentRow = memo(function DraftSegmentRow({
       : null;
 
   return (
-    <StudioStringsScope sections={SECTIONS} strings={strings}>
-      <SegmentRow
-        activityDefaultSpeed={activityDefaultSpeed}
-        agentLockHint={words.agentLock.rowLocked}
-        ascent={formatElevation(ascentMeters, unitFormat)}
-        color={segment.color}
-        deleteDisabled={!(isFirst || isLast) || isOnly}
-        distance={formatDistance(distance, unitFormat)}
-        distanceMeters={distance}
-        mode={segment.mode}
-        name={segment.name}
-        onEditGeometry={onEditGeometry}
-        onFailure={onFailure}
-        peerLockHint={null}
-        reasonMessage={reasonMessage}
-        segmentId={segment.id}
-        segmentName={segment.name}
-        speed={segment.speed}
-        trailing={
-          canToggle ? (
-            <StudioSegmentedControl
-              data={[
-                // Each option is an icon whose sentence is both its tooltip and, visually
-                // hidden, its accessible name.
-                {
-                  label: <SegmentIcon glyph="routed" label={modeTooltip("directions")} />,
-                  value: "directions",
-                },
-                {
-                  label: <SegmentIcon glyph="freehand" label={modeTooltip("linestring")} />,
-                  value: "linestring",
-                },
-              ]}
-              onChange={toggleImportMode}
-              value={segment.mode}
-            />
-          ) : null
-        }
-      />
-    </StudioStringsScope>
+    <SegmentRow
+      activityDefaultSpeed={activityDefaultSpeed}
+      agentLockHint={words.agentLock.rowLocked}
+      ascent={formatElevation(ascentMeters, unitFormat)}
+      color={segment.color}
+      deleteDisabled={!(isFirst || isLast) || isOnly}
+      distance={formatDistance(distance, unitFormat)}
+      distanceMeters={distance}
+      mode={segment.mode}
+      name={segment.name}
+      onEditGeometry={onEditGeometry}
+      onFailure={onFailure}
+      peerLockHint={null}
+      reasonMessage={reasonMessage}
+      segmentId={segment.id}
+      segmentName={segment.name}
+      speed={segment.speed}
+      trailing={
+        canToggle ? (
+          <StudioSegmentedControl
+            data={[
+              // Each option is an icon whose sentence is both its tooltip and, visually
+              // hidden, its accessible name.
+              {
+                label: <SegmentIcon glyph="routed" label={modeTooltip("directions")} />,
+                value: "directions",
+              },
+              {
+                label: <SegmentIcon glyph="freehand" label={modeTooltip("linestring")} />,
+                value: "linestring",
+              },
+            ]}
+            onChange={toggleImportMode}
+            value={segment.mode}
+          />
+        ) : null
+      }
+    />
   );
 });

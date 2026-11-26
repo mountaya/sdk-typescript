@@ -9,6 +9,16 @@
 export const ENRICHMENT_CATEGORY_SLUG = "enrichment";
 
 /**
+ * POIS_OVERLAY_SLUG is the slug of the points-of-interest overlay, an enrichment of its own kind.
+ *
+ * It toggles as any enrichment does, but a host drives it through the points-of-interest picker
+ * (or from a place picker of its own) rather than through a switch beside the hillshade, so the
+ * layers picker lists no switch for it. Named here so a surface leaves it out without spelling the
+ * slug.
+ */
+export const POIS_OVERLAY_SLUG = "pois";
+
+/**
  * isEnrichmentCategory reports whether a layers catalogue category holds overlays that stack.
  *
  * Only the category keyed {@link ENRICHMENT_CATEGORY_SLUG} does. Every other category is classic,

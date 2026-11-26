@@ -381,9 +381,16 @@ export const boundsWithPixelPadding = (
  * a turn or more wide, or with a longitude at an infinity, is the whole world,
  * `[-180, s, 180, n]`. A NaN longitude, or both at the same infinity, answers NaN for both.
  * `maxBounds` throws on the whole world written that way, so a pan lock takes its longitudes
- * from {@link maxBoundsLongitudes}, as {@link paddedMaxBounds} does.
+ * from {@link maxBoundsLongitudes}, as {@link paddedMaxBounds} does. A box that is not four
+ * numbers, such as the six of a box that states altitudes, is no box, and each edge is NaN.
  */
 export const normalizeBoundingBox = (bounds: BoundingBox): BoundingBox => {
+  // Typed as four numbers, and still whatever a caller read off the wire: the first four of six
+  // would be read as the box from the west edge to the first altitude.
+  if (bounds.length !== 4) {
+    return [Number.NaN, Number.NaN, Number.NaN, Number.NaN];
+  }
+
   const [a, b, c, d] = bounds;
   const [west, east] = canonicalLongitudes(Math.min(a, c), Math.max(a, c));
 
@@ -428,6 +435,42 @@ export const specificationBounds = (bbox: BoundingBox | null): BoundingBox | nul
   const [west, south, east, north] = bbox;
 
   return west > east ? [west, south, east + DEGREES_PER_TURN, north] : bbox;
+};
+
+/**
+ * LOCATE_MAX_ZOOM is the highest zoom a device fix is framed at, so a fix precise to a few meters
+ * frames a street rather than a doorway.
+ */
+export const LOCATE_MAX_ZOOM = 16;
+
+/**
+ * accuracyBounds answers the box a device fix is framed by: the square around its position its
+ * accuracy radius spans, on the Web Mercator sphere the camera frames it on.
+ *
+ * The radius is an arc of the sphere's circumference, so it spans 360 times the radius over the
+ * circumference in degrees of latitude, and that over the cosine of the latitude in degrees of
+ * longitude, where a degree of longitude is shorter. A coarse fix frames a wide box and a precise
+ * one a narrow one, which {@link LOCATE_MAX_ZOOM} holds from slamming to the deepest zoom. A box
+ * across the antimeridian keeps its east edge past 180, as every box here does.
+ *
+ * @param center The fix, `[longitude, latitude]`.
+ * @param radiusMeters How far from it the device may stand, in meters.
+ * @returns The box, `[west, south, east, north]`.
+ */
+export const accuracyBounds = (
+  center: readonly [longitude: number, latitude: number],
+  radiusMeters: number,
+): BoundingBox => {
+  const [longitude, latitude] = center;
+  const latitudeSpan = radiusMeters / METERS_PER_DEGREE_WEB_MERCATOR;
+  const longitudeSpan = latitudeSpan / Math.cos(latitude * DEGREES_TO_RADIANS);
+
+  return [
+    longitude - longitudeSpan,
+    latitude - latitudeSpan,
+    longitude + longitudeSpan,
+    latitude + latitudeSpan,
+  ];
 };
 
 /**

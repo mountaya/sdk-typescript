@@ -654,6 +654,153 @@ test("with no itinerary open, a click on a line opens its itinerary and selects 
   });
 });
 
+/** clicked is a hit as the map reports the `count`-th click in a row on one spot. */
+const clicked = (hit: FeatureHit, count: number): FeatureHit => ({ ...hit, clickCount: count });
+
+test("a double-click that opens a closed itinerary selects nothing and arms nothing, the open landing between its clicks", async () => {
+  const { ctx, recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 1));
+  await settle();
+  // The open lands before the second click does, as it does on a fast connection: the line is
+  // now the open itinerary's.
+  act(() => {
+    ui.getState().setActiveItinerary({ ...editableItinerary("seg-1"), id: "itin-other" });
+  });
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 2));
+  await settle();
+
+  expect(dispatched()).toEqual(["studio.itinerary.openForEdit"]);
+  expect(ctx.ui.getState().selection).toBeNull();
+});
+
+test("a double-click that opens a closed itinerary asks for no second open while the first is out", async () => {
+  const { recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 1));
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 2));
+  await settle();
+
+  expect(dispatched()).toEqual(["studio.itinerary.openForEdit"]);
+});
+
+test("a later single click on a segment of the itinerary a double-click opened selects it, as any click does", async () => {
+  const { recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 1));
+  await settle();
+  act(() => {
+    ui.getState().setActiveItinerary({ ...editableItinerary("seg-1"), id: "itin-other" });
+  });
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 2));
+  await settle();
+
+  // A click that starts a gesture of its own is the reader pointing at the segment.
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 1));
+  await settle();
+
+  expect(dispatched()).toEqual([
+    "studio.itinerary.openForEdit",
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.editBegin",
+  ]);
+});
+
+test("a double-click on a segment of the itinerary already open selects it and re-arms its edit, as before", async () => {
+  // Nothing was opened by the gesture, so both clicks read as clicks on the open itinerary: the
+  // second re-arms the same segment in the same mode, which the begin gate takes as a no-op.
+  const { ctx, recorder, ui } = mount();
+  ui.getState().setActiveItinerary(editableItinerary("seg-1"));
+
+  clickSegment(recorder, clicked(lineOf("seg-1"), 1));
+  clickSegment(recorder, clicked(lineOf("seg-1"), 2));
+  await settle();
+
+  expect(dispatched()).toEqual([
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.editBegin",
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.editBegin",
+  ]);
+  expect(dispatch).toHaveBeenLastCalledWith(
+    ctx,
+    "studio.itinerary.segment.editBegin",
+    expect.objectContaining({ segmentId: "seg-1" }),
+  );
+});
+
+test("a double-click on another closed itinerary than the one a gesture opened is read afresh", async () => {
+  // The count belongs to one spot: a second click on another itinerary's line is not the gesture
+  // that opened the first, and it opens its own as any click on a closed itinerary does.
+  const { recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-a"), 1));
+  clickSegment(recorder, clicked(lineOf("seg-9", "itin-b"), 2));
+  await settle();
+
+  expect(dispatched()).toEqual(["studio.itinerary.openForEdit", "studio.itinerary.openForEdit"]);
+});
+
+test("a click whose count the map does not report reads as a gesture of its own", async () => {
+  const { recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+  clickSegment(recorder, clicked(lineOf("seg-1", "itin-other"), 1));
+  await settle();
+  act(() => {
+    ui.getState().setActiveItinerary({ ...editableItinerary("seg-1"), id: "itin-other" });
+  });
+
+  // A map client that counts no clicks keeps today's reading: a click on the open itinerary.
+  clickSegment(recorder, lineOf("seg-1", "itin-other"));
+  await settle();
+
+  expect(dispatched()).toEqual([
+    "studio.itinerary.openForEdit",
+    "studio.itinerary.segment.select",
+    "studio.itinerary.segment.editBegin",
+  ]);
+});
+
+test("a click that opens a closed itinerary leaves its segment selected by no one, though the pointer lights its row", async () => {
+  // What a reader sees after the click: the itinerary opens, and the segment row under the
+  // pointer lights up. The light is the map's HOVER, which the list mirrors: the pointer that
+  // made the click still rests on the line, now the open itinerary's, so the next hit-test
+  // reports it. Nothing selects it, so the profile's chooser stays on all the segments.
+  const { ctx, recorder, ui } = mount();
+  act(() => {
+    ui.getState().setActiveItinerary(null);
+  });
+
+  clickSegment(recorder, lineOf("seg-1", "itin-other"));
+  await settle();
+  expect(dispatched()).toEqual(["studio.itinerary.openForEdit"]);
+
+  // The open lands: the clicked itinerary is the open one, with the pointer still on its line.
+  act(() => {
+    ui.getState().setActiveItinerary({ ...itinerary(), id: "itin-other" });
+  });
+  hoverAt(recorder, [{ hit: lineOf("seg-1", "itin-other"), layerId: LINE_LAYER_ID }]);
+  await settle();
+
+  expect(hoveredSlots()).toEqual([{ id: "seg-1", kind: "segment" }]);
+  expect(dispatched()).not.toContain("studio.itinerary.segment.select");
+  expect(dispatched()).not.toContain("studio.itinerary.segment.editBegin");
+  expect(ctx.ui.getState().selection).toBeNull();
+});
+
 test("with an itinerary open, another itinerary's line shows no pointer and the open one's does", () => {
   const { recorder } = mount();
   const enters: unknown[] = [];

@@ -77,6 +77,7 @@ export interface MountayaStudioProviderProps<TCtx extends ToolBusContext = ToolB
 export const MountayaStudioProvider = <TCtx extends ToolBusContext = ToolBusContext>({
   appearance,
   assets,
+  behavior,
   children,
   client,
   i18n,
@@ -94,12 +95,13 @@ export const MountayaStudioProvider = <TCtx extends ToolBusContext = ToolBusCont
   // expected list from the two prop TYPES rather than restating it: a list written here, or
   // there, is the same bug one level up.
   //
-  // The groups the elements read (`appearance`, `assets`, `i18n`) are forwarded whole to
-  // `StudioProvider` and unpacked by hand into the elements provider, whose own props are flat;
+  // The groups the elements read (`appearance`, `assets`, `behavior`, `i18n`) are forwarded whole
+  // to `StudioProvider` and unpacked by hand into the elements provider, whose own props are flat;
   // the others reach `StudioProvider` through the rest spread. That asymmetry is one mapping in
   // one place rather than a second grouped interface nobody asked for.
   <MountayaElementsProvider
     client={client}
+    clock={behavior?.seams?.clock}
     controlIcons={assets?.controlIcons}
     language={i18n?.language}
     locale={i18n?.locale}
@@ -111,7 +113,13 @@ export const MountayaStudioProvider = <TCtx extends ToolBusContext = ToolBusCont
     translations={i18n?.translations}
     uiIcons={assets?.uiIcons}
   >
-    <StudioProvider<TCtx> appearance={appearance} assets={assets} i18n={i18n} {...studio}>
+    <StudioProvider<TCtx>
+      appearance={appearance}
+      assets={assets}
+      behavior={behavior}
+      i18n={i18n}
+      {...studio}
+    >
       {children}
     </StudioProvider>
   </MountayaElementsProvider>

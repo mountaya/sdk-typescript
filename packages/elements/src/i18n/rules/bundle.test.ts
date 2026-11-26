@@ -425,3 +425,17 @@ describe("the bundle's shapes, as a consumer under exactOptionalPropertyTypes wr
     ).toEqual(["pt", "title"]);
   }, 60_000);
 });
+
+test("leaves out a language whose words are no object, rather than folding its characters", () => {
+  // A string where a language's sections go, as a JavaScript caller can write: folded, each of
+  // its characters would land as a section of its own.
+  const overrides = {
+    de: { panel: { title: "Ebenen" } },
+    fr: "Calques" as unknown as PartialDeep<Words>,
+  } satisfies BundleLanguageOverrides<Words>;
+
+  expect(resolveBundle(bundle, "fr", overrides)).toBe(bundle.base.fr);
+  expect(resolveBundle(bundle, "fr", { fr: ["Calques"] as unknown as PartialDeep<Words> })).toBe(
+    bundle.base.fr,
+  );
+});

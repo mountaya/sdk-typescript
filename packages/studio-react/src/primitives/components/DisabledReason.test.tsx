@@ -17,7 +17,7 @@ const renderItem = (reason: string) =>
   render(
     <MantineProvider>
       <button disabled type="button">
-        Split segment
+        Split
         <DisabledReason>{reason}</DisabledReason>
       </button>
     </MantineProvider>,
@@ -34,7 +34,7 @@ test("the reason lands in the control's accessible name", () => {
   // not.
   expect(
     screen.getByRole("button", {
-      name: "Split segment (Finish or cancel your current edit first.)",
+      name: "Split (Finish or cancel your current edit first.)",
     }),
   ).toBeTruthy();
 });

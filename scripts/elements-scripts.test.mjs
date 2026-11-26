@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -18,15 +19,19 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 /**
  * The two generators of `@mountaya/elements`, run in the mode that writes nothing.
  *
- * `scripts/generate-glyphs.mjs --check` and `scripts/build-worker.mjs --check` run in that
- * package's lint, which holds the committed files to what the scripts would write on the
- * machine that runs it. What a lint on one machine cannot show is that the answer is a property
- * of the tree: a glyph table ordered by the machine's own collation reads as drifted, on a tree
- * nobody changed, wherever the locale sorts another way. The check is run here under locales
- * that do, and it answers the same under each.
+ * `scripts/build-worker.mjs --check` runs in that package's lint, which holds the worker's version
+ * constant to what the script would write on the machine that runs it. `scripts/generate-glyphs.mjs
+ * --check` runs here instead: it prints the glyph sets from the contract's glyph table, in the
+ * `schemas` checkout beside this repository, and a package task's cache is keyed on the files
+ * turbo knows, which that checkout is not (`contract-checkout.test.mjs` says why at length). What
+ * a check on one machine cannot show is that the answer is a property of the tree: a glyph table
+ * ordered by the machine's own collation reads as drifted, on a tree nobody changed, wherever the
+ * locale sorts another way. The check is run here under locales that do, and it answers the same
+ * under each.
  *
- * The glyph generator is also run beside an icon set this suite plants, since the refusal it
- * gives for a glyph the installed set lacks is one no run against the installed set reaches.
+ * The glyph generator is also run beside a contract checkout this suite plants, since what it
+ * refuses, no table beside the repository and a table it cannot print, and the fact that it prints
+ * the table it is given, are what no run against the real checkout reaches.
  *
  * The worker script is run whole beside a renderer this suite plants, for the same reason: the
  * installed renderer's worker bundles, so no run against it reaches a bundle that fails, and
@@ -36,6 +41,25 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const ROOT = join(import.meta.dirname, "..");
 const PACKAGE = join(ROOT, "packages", "elements");
 const GLYPH_SCRIPT = join("scripts", "generate-glyphs.mjs");
+
+/** The contract's elements data, in the schemas checkout beside this repository. */
+const ELEMENTS = join(ROOT, "..", "schemas", "sdk", "elements");
+
+/**
+ * withoutCheckout answers whether a case has no contract checkout to read, and fails it where the
+ * run is CI's: there a missing checkout is a gate that never ran, as `contract-checkout.test.mjs`
+ * holds for every check that reads it.
+ */
+const withoutCheckout = () => {
+  if (existsSync(join(ELEMENTS, "glyphs.json"))) return false;
+
+  expect(
+    process.env.CI,
+    "no sibling schemas checkout, so the glyph tables are unchecked: clone it beside this repository",
+  ).not.toBe("true");
+
+  return true;
+};
 
 /** Runs one of the package's scripts in its check mode, under the locale given. */
 const check = (script, locale) =>
@@ -49,14 +73,16 @@ describe("the glyph tables", () => {
   // Czech sorts `ch` after `h`, and Swedish sorts `å`, `ä` and `ö` after `z`: two collations an
   // English order does not survive, over keys that hold `check`, `chevron-*` and `help`.
   it.each(["en_US.UTF-8", "cs_CZ.UTF-8", "sv_SE.UTF-8", "C"])(
-    "are the committed ones under %s",
+    "are the ones the contract's table prints under %s",
     (locale) => {
+      if (withoutCheckout()) return;
+
       const result = check("generate-glyphs.mjs", locale);
 
       expect(result.stderr).toBe("");
       expect(result.status).toBe(0);
       expect(result.stdout).toMatch(
-        /^generate-glyphs: \d+ marker \+ \d+ UI glyphs match lucide-static@\S+\n$/,
+        /^generate-glyphs: \d+ marker \+ \d+ UI glyphs match the contract's glyph table, lucide-static@\S+\n$/,
       );
     },
   );
@@ -72,97 +98,137 @@ describe("the glyph tables", () => {
   });
 });
 
-describe("a glyph the installed icon set lacks", () => {
-  /** The version the planted icon set states, which the refusal quotes. */
+describe("the glyph generator beside a planted contract", () => {
+  /** The version the planted renderer states, which the notice the generator writes quotes. */
   const PLANTED_VERSION = "0.0.0-planted";
 
   /**
-   * A directory this suite writes once: the script itself, beside a copy of the installed icon
-   * set under a version of its own. The script resolves its icon set from where it stands, so
-   * the copy reads the planted one, and its check mode writes nothing anywhere.
+   * A directory this suite writes once: a workspace root holding the script where it stands in
+   * the package, a planted renderer manifest, and the package's output directories, beside which
+   * each case lays the `schemas` checkout it means, or none.
    */
   let root;
 
+  /** The planted repository, and the checkout beside it the script reads. */
+  const repository = () => join(root, "repository");
+  const plantedElements = () => join(root, "schemas", "sdk", "elements");
+
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "generate-glyphs-"));
+    root = realpathSync(mkdtempSync(join(tmpdir(), "generate-glyphs-")));
 
     const write = (file, text) => {
-      mkdirSync(dirname(join(root, file)), { recursive: true });
-      writeFileSync(join(root, file), text);
+      mkdirSync(dirname(join(repository(), file)), { recursive: true });
+      writeFileSync(join(repository(), file), text);
     };
 
-    mkdirSync(join(root, "scripts"));
-    cpSync(join(PACKAGE, GLYPH_SCRIPT), join(root, GLYPH_SCRIPT));
-    cpSync(
-      join(ROOT, "node_modules", "lucide-static", "icons"),
-      join(root, "node_modules", "lucide-static", "icons"),
-      { recursive: true },
-    );
-    write(
-      "node_modules/lucide-static/package.json",
-      JSON.stringify({ name: "lucide-static", version: PLANTED_VERSION }),
-    );
+    write("package.json", JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     write(
       "node_modules/maplibre-gl/package.json",
       JSON.stringify({ name: "maplibre-gl", version: PLANTED_VERSION }),
     );
+    mkdirSync(join(repository(), "packages", "elements", "src", "icons", "rules"), {
+      recursive: true,
+    });
+    cpSync(join(PACKAGE, GLYPH_SCRIPT), join(repository(), "packages", "elements", GLYPH_SCRIPT));
   });
 
   afterAll(() => {
     rmSync(root, { force: true, recursive: true });
   });
 
-  /** Runs the planted script's check with the icons named taken out of the set for the run. */
-  const checkWithout = (...absent) => {
-    const icons = join(root, "node_modules", "lucide-static", "icons");
-    const taken = absent.map((icon) => join(icons, `${icon}.svg`));
+  /**
+   * Lays the planted checkout: the real table and notice, with `change` applied to the table, or
+   * no checkout at all where `table` is null.
+   */
+  const plant = (change = (table) => table) => {
+    rmSync(join(root, "schemas"), { force: true, recursive: true });
+    if (change === null) return;
 
-    for (const file of taken) {
-      renameSync(file, `${file}.absent`);
-    }
-
-    try {
-      return spawnSync(process.execPath, [GLYPH_SCRIPT, "--check"], {
-        cwd: root,
-        encoding: "utf8",
-      });
-    } finally {
-      for (const file of taken) {
-        renameSync(`${file}.absent`, file);
-      }
-    }
+    mkdirSync(plantedElements(), { recursive: true });
+    cpSync(join(ELEMENTS, "NOTICE"), join(plantedElements(), "NOTICE"));
+    const table = JSON.parse(readFileSync(join(ELEMENTS, "glyphs.json"), "utf8"));
+    writeFileSync(join(plantedElements(), "glyphs.json"), JSON.stringify(change(table)));
   };
 
-  it("is refused under the table that maps it, when the control table alone does", () => {
-    const refused = checkWithout("search-x");
+  /** Runs the planted script, writing its files, or in its check mode. */
+  const run = (...args) =>
+    spawnSync(process.execPath, [GLYPH_SCRIPT, ...args], {
+      cwd: join(repository(), "packages", "elements"),
+      encoding: "utf8",
+    });
+
+  /** A file the planted script wrote, by its path from the package's root. */
+  const written = (file) => readFileSync(join(repository(), "packages", "elements", file), "utf8");
+
+  it("is refused where no table stands beside the repository, naming where it looked", () => {
+    plant(null);
+    const refused = run("--check");
 
     expect(refused.status).toBe(1);
     expect(refused.stdout).toBe("");
     expect(refused.stderr).toBe(
-      `lucide-static@${PLANTED_VERSION} no longer has: UI_GLYPHS.search-empty -> search-x\n` +
-        "Update each mapping in this script, in the table named, to a name it does have.\n",
+      `generate-glyphs: ${join(root, "schemas", "sdk", "elements", "glyphs.json")} is not there.\n` +
+        "Check mountaya/schemas out beside this repository: the glyph sets are printed from it.\n",
     );
   });
 
-  it("is refused once under each table that maps it, the marker table first", () => {
-    const refused = checkWithout("plane");
+  it("is refused where the table holds a set it cannot print", () => {
+    if (withoutCheckout()) return;
+
+    plant((table) => ({ ...table, marker: { ...table.marker, paint: "spray" } }));
+    const refused = run("--check");
 
     expect(refused.status).toBe(1);
     expect(refused.stderr.split("\n")[0]).toBe(
-      `lucide-static@${PLANTED_VERSION} no longer has: ` +
-        "GLYPHS.airport -> plane, UI_GLYPHS.camera-mode-helicopter -> plane",
+      `generate-glyphs: ${join(plantedElements(), "glyphs.json")} holds no marker set this script can print.`,
     );
   });
 
-  it("is the one thing the planted icon set lacks", () => {
-    // The control of the two cases above: with every icon in place the planted run gets past
-    // the refusal and reports the files this directory does not hold, so what refuses the
-    // other two runs is the icon each takes away.
-    const whole = checkWithout();
+  it("prints the table it is given, and nothing an installed icon set holds", () => {
+    if (withoutCheckout()) return;
 
-    expect(whole.status).toBe(1);
-    expect(whole.stderr).toMatch(/^generate-glyphs: drifted: /);
-    expect(whole.stderr).not.toContain("no longer has");
+    // The real table prints the committed modules, byte for byte.
+    plant();
+    expect(run().status).toBe(0);
+    for (const file of [
+      "src/icons/rules/lucideMarkers.gen.ts",
+      "src/icons/rules/lucideUi.gen.ts",
+    ]) {
+      expect(written(file), file).toBe(readFileSync(join(PACKAGE, file), "utf8"));
+    }
+
+    // A drawing moved in the table moves in the module, and the check then says it drifted.
+    const moved = '<path d="M1 1h22" />';
+    plant((table) => ({
+      ...table,
+      marker: {
+        ...table.marker,
+        glyphs: table.marker.glyphs.map((glyph) =>
+          glyph.name === "hut" ? { ...glyph, markup: moved } : glyph,
+        ),
+      },
+    }));
+    expect(run("--check").stderr).toMatch(
+      /^generate-glyphs: drifted: src\/icons\/rules\/lucideMarkers\.gen\.ts\n/,
+    );
+    expect(run().status).toBe(0);
+    expect(written("src/icons/rules/lucideMarkers.gen.ts")).toContain(
+      `  hut: ${JSON.stringify(moved)},`,
+    );
+  });
+
+  it("writes the licences the contract's notice carries, verbatim", () => {
+    if (withoutCheckout()) return;
+
+    plant();
+    expect(run().status).toBe(0);
+
+    const notice = readFileSync(join(ELEMENTS, "NOTICE"), "utf8");
+    const licence = notice.slice(notice.indexOf("ISC License"));
+
+    expect(licence).toContain("The MIT License");
+    expect(written("THIRD-PARTY-NOTICES.txt").endsWith(licence)).toBe(true);
+    expect(written("THIRD-PARTY-NOTICES.txt")).toContain(`maplibre-gl (v${PLANTED_VERSION})`);
   });
 });
 
@@ -176,11 +242,17 @@ describe("a glyph the installed icon set lacks", () => {
 const unnamedIn = (notice, generated) => generated.filter((file) => !notice.includes(file));
 
 /** Every `*.gen.ts` under a directory whose text names the glyph generator as its writer. */
+// The modules of Lucide's path data the glyph generator writes. The generator also prints
+// Mountaya's own drawings, the watermark among them, which are no third party's and need no notice.
 const glyphModulesUnder = (directory) =>
   readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".gen.ts"))
     .map((entry) => join(entry.parentPath, entry.name))
-    .filter((file) => readFileSync(file, "utf8").includes("scripts/generate-glyphs.mjs"))
+    .filter((file) => {
+      const text = readFileSync(file, "utf8");
+
+      return text.includes("scripts/generate-glyphs.mjs") && text.includes("lucide-static@");
+    })
     .map((file) => relative(PACKAGE, file).split("\\").join("/"))
     .sort();
 

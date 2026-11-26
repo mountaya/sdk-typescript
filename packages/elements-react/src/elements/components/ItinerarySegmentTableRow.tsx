@@ -14,6 +14,7 @@ import {
   formatDuration,
   formatElevation,
   type ItinerarySegmentRow,
+  segmentRowCell,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 
@@ -32,23 +33,6 @@ import type {
 import { revealInScroller } from "../rules/revealInScroller.js";
 import { ItinerarySparkline } from "./ItinerarySparkline.js";
 import { tableClimb } from "./tableClimb.js";
-
-/**
- * A leg's altitude band, as the locale writes a range, or the one end of it that is known.
- *
- * `formatAltitudeRange` answers `""` where an end is missing, and a band missing an end reads as
- * the one fact there is rather than as a broken range.
- */
-const altitudeBand = (row: ItinerarySegmentRow, units: UnitFormatOptions): string => {
-  const band = formatAltitudeRange(row.metrics.altitudeMin, row.metrics.altitudeMax, units);
-  if (band !== "") {
-    return band;
-  }
-
-  const low = formatElevation(row.metrics.altitudeMin, units);
-
-  return low === "" ? formatElevation(row.metrics.altitudeMax, units) : low;
-};
 
 /**
  * The running figure under a leg's own, named.
@@ -76,7 +60,10 @@ interface SegmentCellContext {
   readonly units: UnitFormatOptions;
 }
 
-/** segmentCell draws what one of the table's own columns states about a leg. */
+/**
+ * segmentCell draws what one of the table's own columns states about a leg, as `segmentRowCell`
+ * states it.
+ */
 const segmentCell = (
   key: ItinerarySegmentTableColumnKey,
   {
@@ -90,57 +77,59 @@ const segmentCell = (
     units,
   }: SegmentCellContext,
 ): ReactNode => {
-  switch (key) {
+  const cell = segmentRowCell(row, key);
+
+  switch (cell.column) {
     case "segment":
       return onSegmentClick === undefined || disabled ? (
-        row.name
+        cell.name
       ) : (
         <button className="mtya-table-segment" onClick={() => onSegmentClick(row.id)} type="button">
-          {row.name}
+          {cell.name}
         </button>
       );
     case "profile":
       return (
         <ItinerarySparkline
           area={area}
-          color={row.color}
+          color={cell.color ?? undefined}
           polyline={polyline}
-          range={{ from: row.from, to: row.to }}
+          range={cell.lit}
           totalDistance={totalDistance}
         />
       );
     case "distance":
       return (
         <>
-          <span className="mtya-table-primary">
-            {formatDistance(row.metrics.sectionDistance, units)}
-          </span>
-          {runningTotal(table, formatDistance(row.metrics.distance, units))}
+          <span className="mtya-table-primary">{formatDistance(cell.leg, units)}</span>
+          {runningTotal(table, formatDistance(cell.total, units))}
         </>
       );
     case "elevation":
       return (
         <>
           <span className="mtya-table-primary">
-            {tableClimb(table, "ascent", formatElevation(row.metrics.sectionAscent, units))}
-            {tableClimb(table, "descent", formatElevation(row.metrics.sectionDescent, units))}
+            {tableClimb(table, "ascent", formatElevation(cell.ascent, units))}
+            {tableClimb(table, "descent", formatElevation(cell.descent, units))}
           </span>
           {runningTotal(
             table,
-            tableClimb(table, "ascent", formatElevation(row.metrics.ascent, units)),
+            tableClimb(table, "ascent", formatElevation(cell.totalAscent, units)),
           )}
         </>
       );
     case "altitude":
       // A band, not a point, and an absent end collapses to whichever one is known, because
       // `750–` reads as a broken range where `750 m` reads as the one fact there is.
-      return altitudeBand(row, units);
+      return cell.band === null
+        ? formatElevation(cell.single, units)
+        : formatAltitudeRange(cell.band.min, cell.band.max, units);
     case "duration":
-      return formatDuration(row.metrics.duration, units);
+      return formatDuration(cell.seconds, units);
     case "difficulty":
       // Stated as the caller spelled it. The taxonomy is theirs, and an element that
       // translated it would impose a vocabulary it does not own on data it did not compute.
-      return row.metrics.difficulty ?? "";
+      return cell.text ?? "";
     default:
       return null;
   }

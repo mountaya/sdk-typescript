@@ -64,6 +64,25 @@ const holdsRefusedCharacters = (value: string): boolean => {
 };
 
 /**
+ * Matches a host name that ends in a number written in another script's decimal digits than
+ * ASCII's: `refuge.example.١٢`, in Arabic-Indic digits, for one.
+ *
+ * A URL parser reads a host that ends in a number as an IPv4 address and refuses one that is not
+ * well formed, but it finds that number in ASCII digits alone, after its mapping, and what its
+ * mapping makes of another script's digits is the Unicode version of the runtime's: Node 22
+ * encodes Arabic-Indic digits into an ASCII label and keeps the address, Node 26 refuses it. The
+ * rule is the contract's, so it is read here, as the native SDKs read it: a number ending a name,
+ * in any script's decimal digits (Unicode's general category Nd), one of them at least not ASCII's.
+ *
+ * Read in order: the scheme and its slashes, the credentials if any, every label but the last, the
+ * last label, a trailing dot, a port, then the end of the host. A host ending in ASCII digits is
+ * left to the parser, which takes a well-formed IPv4 address and refuses any other, and so is an
+ * address literal in brackets, whose `[` no label holds.
+ */
+const endsInAnotherScriptsNumber =
+  /^[a-z]+:\/\/(?:[^\s/?#@]*@)?(?:[^\s/?#:.@[]*\.)*(?=\p{Nd}*(?!\d)\p{Nd})\p{Nd}+\.?(?::\d*)?(?:[/?#]|$)/u;
+
+/**
  * isWebAddress reports an absolute `http` or `https` address the API accepts: the scheme in lower
  * case, two slashes, then a host, and no character the API's parser refuses.
  *
@@ -75,8 +94,9 @@ const holdsRefusedCharacters = (value: string): boolean => {
  *
  * It answers by {@link webAddressShape}, then by where the host stands, then by the characters the
  * API's parser refuses (a control character, a percent sign that opens no escape outside the
- * query), then by the platform's URL parser, which is called in a `try` because it throws on an
- * address it cannot read.
+ * query), then by a name ending in another script's decimal digits, which a runtime's parser reads
+ * as its Unicode version does, then by the platform's URL parser, which is called in a `try`
+ * because it throws on an address it cannot read.
  *
  * The value is read as written: white space at either end is no part of an address, and a caller
  * that reads a stored value trims it first.
@@ -98,7 +118,7 @@ export const isWebAddress = (value: string): boolean => {
     return false;
   }
 
-  if (holdsRefusedCharacters(value)) {
+  if (holdsRefusedCharacters(value) || endsInAnotherScriptsNumber.test(value)) {
     return false;
   }
 

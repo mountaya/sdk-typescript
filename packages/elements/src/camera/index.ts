@@ -49,6 +49,7 @@ export {
   resolveClearanceAdjustments,
   type TerrainSampler,
 } from "./rules/clearance.js";
+export { type BoundsCamera, type BoundsCameraOptions, cameraForBounds } from "./rules/fit.js";
 export {
   type CameraPlanGenerator,
   cameraPlanGenerators,
@@ -149,5 +150,8 @@ export {
   groundMetersPerPixel,
   POINT_ZOOM,
   viewportGroundSpanMeters,
+  type ZoomLimitReached,
+  zoomControlsDisabled,
+  zoomLimitReached,
   zoomToAltitude,
 } from "./rules/zoom.js";

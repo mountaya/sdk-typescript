@@ -1,6 +1,11 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { MountayaMap } from "@mountaya/elements";
+import {
+  type ZoomLimitReached,
+  zoomControlsDisabled,
+  zoomLimitReached,
+} from "@mountaya/elements/camera";
 
 import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
 import {
@@ -16,9 +21,6 @@ const SECTIONS = ["controls", "tooltips"] as const;
 
 /** An override of the words {@link ZoomControl} renders. */
 export type ZoomControlStrings = ScopedElementStrings<(typeof SECTIONS)[number]>;
-
-/** Which end of its zoom window the camera stands at: one end, both (a window of one zoom), or neither. */
-type ZoomLimitReached = "ceiling" | "floor" | "both" | "none";
 
 /** What a tree with no map unsubscribes with: it subscribed to nothing, so it releases nothing. */
 const releaseNothing = (): void => undefined;
@@ -51,21 +53,11 @@ const useZoomLimitReached = (map: MountayaMap | null): ZoomLimitReached => {
     },
     [map],
   );
-  const read = useCallback((): ZoomLimitReached => {
-    if (map === null) {
-      return "none";
-    }
-
-    const { zoom } = map.getCamera();
-    const { max, min } = map.getZoomLimits();
-    const atCeiling = zoom >= max;
-    const atFloor = zoom <= min;
-    if (atCeiling && atFloor) {
-      return "both";
-    }
-
-    return atCeiling ? "ceiling" : atFloor ? "floor" : "none";
-  }, [map]);
+  const read = useCallback(
+    (): ZoomLimitReached =>
+      map === null ? "none" : zoomLimitReached(map.getCamera().zoom, map.getZoomLimits()),
+    [map],
+  );
 
   return useSyncExternalStore(subscribe, read, reachedNothing);
 };
@@ -123,9 +115,10 @@ export const ZoomControl = ({
 }: ZoomControlProps) => {
   const map = useMountayaMap();
   const { controls, tooltips } = useMountayaScopedStrings(SECTIONS, strings);
-  const reached = useZoomLimitReached(map);
-  const atCeiling = reached === "ceiling" || reached === "both";
-  const atFloor = reached === "floor" || reached === "both";
+  // The halves the end the camera stands at disables, whoever answers their press.
+  const atLimit = zoomControlsDisabled[useZoomLimitReached(map)];
+  const atCeiling = atLimit.includes("zoom-in");
+  const atFloor = atLimit.includes("zoom-out");
 
   // Inert while there is nothing to drive AND nothing to call. A control whose default is
   // suppressed is not waiting for a map, so gating it on one would render a presentational

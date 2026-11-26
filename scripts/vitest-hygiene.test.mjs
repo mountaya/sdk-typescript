@@ -49,7 +49,7 @@ const VITEST = join(
 
 /**
  * How long the planted run may take. It starts vitest, a worker per planted file and happy-dom
- * where a project asks for it, and `mountayaapp/platform`'s `make test` runs these suites
+ * where a project asks for it, and `mountaya/platform`'s `make test` runs these suites
  * concurrently with its own; the ceiling catches a run that never ends, not a slow one.
  */
 const RUN_TIMEOUT_MS = 120_000;

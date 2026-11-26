@@ -60,7 +60,7 @@ const EXEMPT = {};
  *
  * It parses every TypeScript file in the repository with the compiler, twice over — once to
  * read what each module exports and once to resolve what every other module imports. That is a
- * couple of seconds alone and several more under load, and `mountayaapp/platform`'s `make test`
+ * couple of seconds alone and several more under load, and `mountaya/platform`'s `make test`
  * runs the backend, the frontend and these suites CONCURRENTLY. `orphan-docblocks.test.mjs`
  * learned this the expensive way: green on the machine that wrote it, red on the one that gates
  * the merge, reporting a timeout rather than the rule it was written for.
@@ -213,7 +213,7 @@ test(
  */
 const AWAITING_TWIN = {
   "scripts/lib/consumerSnippets.mjs declaresOnly":
-    "The documentation application of `mountayaapp/platform` keeps a copy of this module, and " +
+    "The documentation application of `mountaya/platform` keeps a copy of this module, and " +
     "its identity gate holds the two byte for byte. The keyword leaves both copies in one " +
     "change, and this entry with it.",
 };

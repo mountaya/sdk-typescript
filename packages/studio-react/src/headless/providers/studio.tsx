@@ -1164,7 +1164,7 @@ const inertPeerNames: StudioPeerNameSeam = () => inertPeerName;
  * exactly like one, and the seam's identity must be stable across renders.
  *
  * @param organizationId - The organization of the resource the surface shows, or null.
- * @returns The resolver, or one that names nobody where the host supplied no seam.
+ * @returns The resolver, or one that resolves no name where the host supplied no seam.
  */
 export const useStudioPeerName = (organizationId: string | null): PeerNameResolver =>
   (use(StudioConfigContext).resolvePeerName ?? inertPeerNames)(organizationId);

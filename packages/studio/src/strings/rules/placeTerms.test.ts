@@ -113,11 +113,7 @@ test("the waypoint's own editors call it an « emplacement » where the English 
       .filter((pair) => !saysEmplacement.test(pair.french))
       .map((pair) => pair.path)
       .sort(),
-  ).toEqual([
-    "waypointDetails.amenitiesHelp",
-    "waypointDetails.arrivalHelp",
-    "waypointDetails.stopHelp",
-  ]);
+  ).toEqual(["waypointDetails.amenitiesHelp", "waypointDetails.stopHelp"]);
 });
 
 test("« lieu » is a place a search finds, never a waypoint", () => {
@@ -154,10 +150,10 @@ test("the waypoint's editors name it a waypoint in English, and a place only on 
 
   expect(editors).toEqual([
     "waypointDetails.amenitiesHelp",
-    "waypointDetails.arrivalHelp",
     "waypointDetails.contactHelp",
     "waypointDetails.cutoffHelp",
     "waypointDetails.stopHelp",
+    "waypointDetails.timingHelp",
   ]);
   expect(english.get("waypointDetails.title")).toBe("Edit waypoint details");
   expect(english.get("waypointDetails.saveFailed")).toBe("Could not save this waypoint's details.");

@@ -235,7 +235,7 @@ export const SuggestForm = () => {
       {showExhaustedNudge ? (
         <Alert
           color="blue"
-          icon={<Glyph name="explore" size={iconSizes.sm} />}
+          icon={<Glyph name="explore" size={iconSizes.md} />}
           title={words.suggest.exhausted.title}
         >
           {words.suggest.exhausted.description}

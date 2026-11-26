@@ -10,6 +10,8 @@
 
 import type { DataSchema } from "@mountaya/client";
 
+import { foldAsciiCapitals } from "../../rules/asciiFold.js";
+
 type PoiCategory = DataSchema.PoiCategory;
 
 /**
@@ -48,11 +50,12 @@ const poiCategoryByOmtCategory: Record<string, PoiCategory> = {
  * `PoiCategory`, or null when the category is outside the mapped vocabulary.
  *
  * Null rather than a guess: a caller turning a map click into an API call should decline
- * rather than send a category the user did not point at. The input is lower-cased first,
- * so a `Restaurant` from a style variant still resolves.
+ * rather than send a category the user did not point at. The input's ASCII capitals are folded
+ * first, so a `Restaurant` from a style variant still resolves, and nothing else is: a Kelvin
+ * sign is no `k`.
  */
 export const omtCategoryToPoiEnum = (category: string): PoiCategory | null => {
-  const key = category.toLowerCase();
+  const key = foldAsciiCapitals(category);
 
   // An own key alone: a name every object inherits (`constructor`, `toString`) is a category
   // outside the vocabulary, and a plain read would answer the inherited member for it.

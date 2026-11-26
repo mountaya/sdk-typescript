@@ -112,7 +112,7 @@ const UNITS_HOME = "packages/elements/src/units/rules/conversions.ts";
  * How long the walk over the tree may take.
  *
  * It parses every module in scope with the TypeScript parser and runs each reader over it, which
- * takes a couple of seconds alone, and `mountayaapp/platform`'s `make test` runs these suites
+ * takes a couple of seconds alone, and `mountaya/platform`'s `make test` runs these suites
  * concurrently with its own. The ceiling catches a walk that never terminates, not one running
  * slowly under load.
  */

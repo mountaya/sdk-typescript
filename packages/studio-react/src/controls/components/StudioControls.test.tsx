@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { type ReactNode, useState } from "react";
+import { createElement, type ReactNode, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
+import { MountayaElementsProvider, type StreetViewControlProps } from "@mountaya/elements-react";
 import type {
   StudioConfig,
   ToolBusContext,
@@ -27,6 +28,22 @@ vi.mock("../../headless/hooks/useAgentDriving.js", async (importOriginal) => {
       stackRenders();
 
       return actual.useAgentDriving();
+    },
+  };
+});
+
+// What the stack hands the published Street View control, read where the control renders it.
+const streetViewProps = vi.hoisted((): StreetViewControlProps[] => []);
+
+vi.mock("@mountaya/elements-react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@mountaya/elements-react")>();
+
+  return {
+    ...actual,
+    StreetViewControl: (props: StreetViewControlProps) => {
+      streetViewProps.push(props);
+
+      return createElement(actual.StreetViewControl, props);
     },
   };
 });
@@ -171,6 +188,16 @@ test("the Street View handle renders the host's own artwork", () => {
   );
 
   expect(document.querySelector("[data-pegman]")).toBeTruthy();
+});
+
+test("the pegman comes alive at the zoom the map's right-click names a place from", () => {
+  // One threshold for the two: the menu offers Street View, and names the place under the
+  // cursor, from the very zoom the handle can be aimed from.
+  mount(
+    <StudioControls config={{ ...full, withStreetviewControl: true }} googleMapsApiKey="key" />,
+  );
+
+  expect(streetViewProps.at(-1)?.minZoom).toBe(STREETVIEW_MIN_ZOOM);
 });
 
 /**

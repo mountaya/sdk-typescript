@@ -5,6 +5,7 @@ import type { DataSchema, RestSchema } from "@mountaya/client";
 import {
   MANEUVER_TYPES,
   maneuverOf,
+  NAVIGATION_MANEUVERS,
   readDirectionsSteps,
   readItineraryDirectionsSteps,
   stepsTile,
@@ -47,9 +48,14 @@ const restStep = (
 });
 
 describe("the maneuver vocabulary", () => {
-  it("is every member of the contract's ManeuverType, and no other", () => {
-    expectTypeOf<(typeof MANEUVER_TYPES)[number]>().toEqualTypeOf<ManeuverType>();
+  it("is every member of the contract's REST ManeuverType a surface writes, and no other", () => {
+    expectTypeOf<(typeof MANEUVER_TYPES)[number]>().toEqualTypeOf<RestSchema.ManeuverType>();
     expect(new Set(MANEUVER_TYPES).size).toBe(MANEUVER_TYPES.length);
+  });
+
+  it("says a step with every member of ManeuverType, the waypoint no surface writes included", () => {
+    expectTypeOf<(typeof NAVIGATION_MANEUVERS)[number]>().toEqualTypeOf<ManeuverType>();
+    expect(NAVIGATION_MANEUVERS).toEqual([...MANEUVER_TYPES, "waypoint"]);
   });
 
   it("reads a REST spelling as its member and any other spelling as unknown", () => {
@@ -171,5 +177,26 @@ describe("a list that does not tile its route", () => {
   it("is no list at all where it is empty", () => {
     expect(stepsTile([], 3)).toBe(false);
     expect(readDirectionsSteps([], 3)).toEqual({ refused: false, steps: [] });
+  });
+});
+
+describe("a surface writing a waypoint", () => {
+  it("reads as unknown, since no surface writes the maneuver an itinerary's route says", () => {
+    const rest = readItineraryDirectionsSteps(
+      [
+        {
+          distance: 900,
+          duration: 600,
+          exit_number: null,
+          from_index: 0,
+          name: "Refuge de Bellachat",
+          to_index: 1,
+          type: "waypoint" as RestSchema.ItineraryDirectionsStep["type"],
+        },
+      ],
+      2,
+    );
+
+    expect(rest.steps[0]?.maneuver).toBe("unknown");
   });
 });

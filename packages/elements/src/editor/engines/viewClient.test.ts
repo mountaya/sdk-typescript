@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { RoadAccessInfo, TileSchema } from "@mountaya/client";
 
-import { MapEventEngine } from "../../compose/engines/events.js";
+import { cameraForBounds } from "../../camera/rules/fit.js";
+import { MapEventEngine, tellNobodyOf } from "../../compose/engines/events.js";
 import { ZOOM_EASE_MS } from "../../compose/engines/mountayaMap.js";
 import type { Overlay } from "../../compose/rules/types.js";
 import { MAP_ZOOM_FLOOR } from "../../compose/rules/viewOptions.js";
@@ -16,6 +17,8 @@ import {
   MountayaElementsRejectionError,
 } from "../../errors/rules/errors.js";
 import {
+  accuracyBounds,
+  LOCATE_MAX_ZOOM,
   maxBoundsLongitudes,
   paddedMaxBounds,
   WEB_MERCATOR_MAX_LAT,
@@ -1005,23 +1008,34 @@ class FakeMap {
     return { lat: this.center[1], lng: this.center[0] };
   }
 
-  // The camera cameraForBounds resolves for a box, seeded per test (null models the
-  // renderer resolving none for a degenerate extent). lastCameraForBoundsOptions records
-  // the options the last call forwarded so a test can assert the padding + ceiling rode
-  // through.
-  cameraForBoundsResult: { center: { lat: number; lng: number }; zoom: number } | null = {
-    center: { lat: 45.5, lng: 6.5 },
-    zoom: 8,
-  };
-  lastCameraForBoundsOptions: { maxZoom?: number; padding?: unknown } | undefined = undefined;
+  // Every flight asked for, a fit's included: the client flies to the camera the contract's
+  // fit computes rather than handing the renderer a box. A flight lands where it is asked to,
+  // as the jump and the ease do here, with no animation modelled.
+  readonly flyToCalls: {
+    animate?: boolean;
+    bearing?: number;
+    center?: [number, number];
+    zoom?: number;
+  }[] = [];
 
-  cameraForBounds(
-    _bounds: [number, number, number, number],
-    options?: { maxZoom?: number; padding?: unknown },
-  ): { center: { lat: number; lng: number }; zoom: number } | null {
-    this.lastCameraForBoundsOptions = options;
+  flyTo(options: {
+    animate?: boolean;
+    bearing?: number;
+    center?: [number, number];
+    zoom?: number;
+  }): void {
+    this.flyToCalls.push({ ...options });
+    if (options.center) {
+      this.center = options.center;
+    }
 
-    return this.cameraForBoundsResult;
+    if (options.zoom !== undefined) {
+      this.zoom = options.zoom;
+    }
+
+    if (options.bearing !== undefined) {
+      this.bearing = options.bearing;
+    }
   }
 
   // The limits a map states before anything constrains it.
@@ -1171,6 +1185,8 @@ interface FakeMouseEvent {
   // and a case that reads the mark builds an event that does the same.
   defaultPrevented?: boolean;
   lngLat: { lat: number; lng: number };
+  // The browser's own event, which counts the clicks made in a row on one spot.
+  originalEvent?: { detail: number };
   point: { x: number; y: number };
   preventDefault: () => void;
 }
@@ -2138,32 +2154,56 @@ test("setBaseTerrain re-asserts the stored constraints so a terrain switch never
   expect(fake.maxBounds).toEqual([6, 45, 7, 46]);
 });
 
-test("cameraForBounds forwards the padding and zoom ceiling and returns the resolved center + zoom", () => {
-  fake.cameraForBoundsResult = { center: { lat: 45.5, lng: 6.5 }, zoom: 8 };
+/**
+ * The canvas MapLibre lays a map out on where its container lays out at none, as the test runtime
+ * lays out every element: MapLibre's own 400 by 300 pixels.
+ */
+const unlaidCanvas: [number, number] = [400, 300];
 
+test("cameraForBounds answers the camera the contract's fit computes, and moves nothing", () => {
   const viewport = client.cameraForBounds([6, 45, 7, 46], 56, 13);
 
-  // The padding + maxZoom ride through to the renderer's own bounds-fit math, so the
-  // resolved zoom matches what a fitBounds with the same inputs would land on…
-  expect(fake.lastCameraForBoundsOptions).toEqual({ maxZoom: 13, padding: 56 });
-  // …and the camera comes back as a plain center + zoom, no SDK type leaking through.
-  expect(viewport).toEqual({ center: [6.5, 45.5], zoom: 8 });
+  // The padding and the ceiling frame the box on the canvas the map lays out, under the
+  // window's ceiling, and the camera comes back as a plain centre and zoom.
+  const camera = cameraForBounds([6, 45, 7, 46], {
+    canvas: unlaidCanvas,
+    maxZoom: 13,
+    padding: 56,
+    window: { max: fake.getMaxZoom(), min: MAP_ZOOM_FLOOR },
+  });
+  expect(viewport).toEqual({ center: camera?.center, zoom: camera?.zoom });
+  expect(fake.flyToCalls).toEqual([]);
 });
 
-test("cameraForBounds omits the options entirely when neither padding nor a ceiling is given", () => {
-  client.cameraForBounds([6, 45, 7, 46]);
+test("cameraForBounds holds the camera under the window's ceiling and not by its floor", () => {
+  fake.minZoom = 9;
+  fake.maxZoom = 14;
 
-  // With both omitted the renderer keeps its default framing (no options object), the
-  // same passthrough fitBounds makes.
-  expect(fake.lastCameraForBoundsOptions).toBeUndefined();
+  // A box past the floor answers the zoom it fits at, under it: the embed lowers its floor to
+  // that zoom, and a fit of the box then lands on this very camera.
+  const wide = client.cameraForBounds([5, 44, 9, 47], 40);
+  expect(wide?.zoom).toBeLessThan(9);
+  fake.minZoom = wide?.zoom ?? null;
+  client.fitBounds([5, 44, 9, 47], 40);
+  expect(fake.flyToCalls).toEqual([{ bearing: 0, ...wide }]);
+
+  // A short box stops at the window's ceiling, under the fit's own.
+  expect(client.cameraForBounds([6.864, 45.828, 6.866, 45.8295], 20, 18)?.zoom).toBe(14);
 });
 
-test("cameraForBounds returns null when the renderer resolves no camera for the box", () => {
-  fake.cameraForBoundsResult = null;
+test("cameraForBounds reads a box by its corners, a west edge east of the east one across the antimeridian", () => {
+  const across = client.cameraForBounds([179.5, -17, 180.5, -16]);
 
-  // A degenerate or off-projection extent yields no camera; the seam surfaces that as
-  // null so the embed falls back to its unrelaxed pan-floor rather than a bogus zoom.
-  expect(client.cameraForBounds([6, 45, 6, 45])).toBeNull();
+  expect(client.cameraForBounds([179.5, -17, -179.5, -16])).toEqual(across);
+  expect(across?.center[0]).toBeCloseTo(180, 9);
+});
+
+test("cameraForBounds returns null where the padding leaves the canvas no room", () => {
+  // The seam surfaces that as null, so the embed falls back to its unrelaxed pan floor rather
+  // than a bogus zoom.
+  expect(
+    client.cameraForBounds([6, 45, 7, 46], { bottom: 150, left: 0, right: 0, top: 150 }),
+  ).toBeNull();
 });
 
 test("hadInitialViewHash reflects the construction-time default-view presence", () => {
@@ -2289,6 +2329,26 @@ test("onTilesAccessRequired ignores a non-HTTP error that carries no status", ()
   fake.emitError(new Error("style is not done loading"));
 
   expect(fired).not.toHaveBeenCalled();
+});
+
+test("onTilesAccessRequired, and the refusals that stand, pass over a refusal the map tells nobody of", () => {
+  const fired = vi.fn();
+  client.onTilesAccessRequired(fired);
+
+  // A refusal of a credential the map has replaced since, as the map's own listener records it,
+  // ahead of every client's, before a client hears it.
+  const superseded = { message: "Unauthorized", status: 401 };
+  tellNobodyOf(superseded);
+  fake.emitError(superseded, "outdoor");
+
+  expect(fired).not.toHaveBeenCalled();
+  expect(client.isTilesAccessRequired()).toBe(false);
+
+  // A refusal the map tells is heard as ever.
+  fake.emitError({ message: "Unauthorized", status: 401 }, "outdoor");
+
+  expect(fired).toHaveBeenCalledTimes(1);
+  expect(client.isTilesAccessRequired()).toBe(true);
 });
 
 test("onTilesAccessRequired detaches its error listener on dispose", () => {
@@ -3025,16 +3085,16 @@ test("tryGeolocate frames the fix accuracy circle and never constructs a marker"
     },
   });
 
-  // The fake map does not own a fitBounds method out of the box; attach a spy
-  // so the camera-move call lands somewhere observable.
-  const fitBounds = vi.fn();
-  (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
-
   await expect(client.tryGeolocate()).resolves.toEqual({ ok: true });
 
-  // The camera frames the fix: fitBounds runs once with the maxZoom cap so a
-  // pinpoint accuracy does not slam to the maximum.
-  expect(fitBounds).toHaveBeenCalledTimes(1);
+  // The camera frames the box the fix's accuracy spans, as the map's own locate does, under
+  // the zoom cap so a pinpoint accuracy does not slam to the maximum.
+  const framed = cameraForBounds(accuracyBounds([6.88, 45.85], 25), {
+    canvas: unlaidCanvas,
+    maxZoom: LOCATE_MAX_ZOOM,
+    window: { max: fake.getMaxZoom(), min: fake.getMinZoom() },
+  });
+  expect(fake.flyToCalls).toEqual([framed]);
   // No marker is constructed: the on-map indicator and the accuracy halo are
   // intentionally absent, so the camera move is the only side effect.
   expect(markerInstances).toHaveLength(0);
@@ -4263,6 +4323,15 @@ test.each([Number.NaN, Number.POSITIVE_INFINITY])(
   },
 );
 
+/**
+ * The transitions the itinerary folds write beside each value: none, so a dim or a focus lands in
+ * the frame it is set, where an ease would leave a line drawn into the 3D relief's drape at the
+ * strength it had.
+ */
+const uneased = { delay: 0, duration: 0 };
+const uneasedLine = { "line-opacity-transition": uneased, "line-width-transition": uneased };
+const uneasedPoint = { "icon-opacity-transition": uneased };
+
 test("setItineraryEmphasis dimAll dims every itinerary layer and leaves other overlays untouched", async () => {
   client.addTileSources([zonesSource(), itinerariesSource()]);
   await settle();
@@ -4272,14 +4341,17 @@ test("setItineraryEmphasis dimAll dims every itinerary layer and leaves other ov
   // Lines dim via line-opacity and keep their base width (dimAll singles out no
   // feature, so the width multiplier is absent); points dim via icon-opacity.
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": 0.25,
     "line-width": 1,
   });
   expect(fake.paintProps.get("itineraries/itineraries-src/lines-dashed")).toEqual({
+    ...uneasedLine,
     "line-opacity": 0.25,
     "line-width": 1,
   });
   expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
     "icon-opacity": 0.25,
   });
   // The zones overlay is not an itinerary layer, so its opacity is never set.
@@ -4295,11 +4367,13 @@ test("setItineraryEmphasis itinerary keeps the matching feature at full opacity 
   const opacity = ["case", ["==", ["get", "itinerary_id"], "itin-7"], 1, 0.25];
   const width = ["*", 1, ["case", ["==", ["get", "itinerary_id"], "itin-7"], 1.75, 1]];
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": opacity,
     "line-width": width,
   });
   // Points compare the same itinerary_id property for opacity and carry no width.
   expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
     "icon-opacity": opacity,
   });
 });
@@ -4313,11 +4387,13 @@ test("setItineraryEmphasis segment focuses the line by segment_id and dims the p
   // Lines compare segment_id, so the focused segment's line stays full opacity and
   // thickens via the width multiplier.
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": ["case", ["==", ["get", "segment_id"], "seg-3"], 1, 0.25],
     "line-width": ["*", 1, ["case", ["==", ["get", "segment_id"], "seg-3"], 1.75, 1]],
   });
   // Points carry no segment_id, so they simply dim: the focus is the line.
   expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
     "icon-opacity": 0.25,
   });
 });
@@ -4331,6 +4407,7 @@ test("setItineraryEmphasis segments focuses every id in the set and dims the res
   // The same focus as the single-segment variant over a run, matching with `in`, so a
   // caller that reads several chain entries as one row lights all of them at once.
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": [
       "case",
       ["in", ["get", "segment_id"], ["literal", ["seg-3", "seg-4"]]],
@@ -4344,6 +4421,7 @@ test("setItineraryEmphasis segments focuses every id in the set and dims the res
     ],
   });
   expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
     "icon-opacity": 0.25,
   });
 });
@@ -4357,6 +4435,7 @@ test("setItineraryEmphasis waypoint dims the other points and leaves the route a
   // Points compare waypoint_id, so the focused waypoint's point stays full opacity
   // while the rest dim.
   expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
     "icon-opacity": ["case", ["==", ["get", "waypoint_id"], "wp-3"], 1, 0.25],
   });
   // The lines keep BOTH their base width and their full opacity. A waypoint is a dot
@@ -4364,6 +4443,7 @@ test("setItineraryEmphasis waypoint dims the other points and leaves the route a
   // it would be worst exactly where the focus matters most, dragging a waypoint onto a
   // route drawn at a quarter strength that is also the magnet's snap target.
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": 1,
     "line-width": 1,
   });
@@ -4378,10 +4458,14 @@ test("setItineraryEmphasis none restores full opacity", async () => {
   client.setItineraryEmphasis({ mode: "none" });
 
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": 1,
     "line-width": 1,
   });
-  expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({ "icon-opacity": 1 });
+  expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
+    "icon-opacity": 1,
+  });
 });
 
 test("setItineraryEmphasis is a guarded no-op before the itinerary layers are added", () => {
@@ -4410,10 +4494,12 @@ test("setItineraryEmphasis is re-asserted after a base-terrain switch replays th
   const opacity = ["case", ["==", ["get", "itinerary_id"], "itin-7"], 1, 0.25];
   const width = ["*", 1, ["case", ["==", ["get", "itinerary_id"], "itin-7"], 1.75, 1]];
   expect(fake.paintProps.get("itineraries/itineraries-src/lines")).toEqual({
+    ...uneasedLine,
     "line-opacity": opacity,
     "line-width": width,
   });
   expect(fake.paintProps.get("itineraries/itineraries-src/points")).toEqual({
+    ...uneasedPoint,
     "icon-opacity": opacity,
   });
 });
@@ -5682,59 +5768,86 @@ describe("prewarmTerrain over a box the padding takes past what the renderer fra
   );
 });
 
-test("fitBounds passes the bare box and no options when neither padding nor maxZoom is given", () => {
-  // Omitting both keeps the renderer's default framing, so the options object is left
-  // undefined rather than an empty object.
-  const fitBounds = vi.fn();
-  (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
+describe("fitBounds", () => {
+  /** The camera the contract's fit computes for the box on the map, in the window it holds. */
+  const framed = (
+    box: [number, number, number, number],
+    fit: {
+      maxZoom?: number;
+      padding?: number | { bottom: number; left: number; right: number; top: number };
+    } = {},
+  ) =>
+    cameraForBounds(box, {
+      ...fit,
+      canvas: unlaidCanvas,
+      window: { max: fake.getMaxZoom(), min: fake.getMinZoom() },
+    });
 
-  client.fitBounds([6, 45, 7, 46]);
+  test("flies to the bare box when neither padding nor maxZoom is given", () => {
+    client.fitBounds([6, 45, 7, 46]);
 
-  expect(fitBounds).toHaveBeenCalledWith([6, 45, 7, 46], undefined);
-});
+    expect(fake.flyToCalls).toEqual([framed([6, 45, 7, 46])]);
+  });
 
-test("fitBounds forwards a numeric padding to the renderer's fit option", () => {
-  const fitBounds = vi.fn();
-  (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
+  test("frames with a numeric padding", () => {
+    client.fitBounds([6, 45, 7, 46], 50);
 
-  client.fitBounds([6, 45, 7, 46], 50);
+    expect(fake.flyToCalls).toEqual([framed([6, 45, 7, 46], { padding: 50 })]);
+  });
 
-  expect(fitBounds).toHaveBeenCalledWith([6, 45, 7, 46], { padding: 50 });
-});
+  test("frames with a per-edge padding, the centre moved by the difference of opposite edges", () => {
+    // The embed reserves a larger bottom inset for the docked profile, so the box sits above it.
+    const padding = { bottom: 160, left: 48, right: 48, top: 24 };
+    client.fitBounds([6, 45, 7, 46], padding);
 
-test("fitBounds forwards a per-edge padding to the renderer's fit option", () => {
-  // The embed reserves a larger bottom inset for the docked profile; the per-edge object
-  // forwards straight to MapLibre's own padding shape.
-  const fitBounds = vi.fn();
-  (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
+    const camera = framed([6, 45, 7, 46], { padding });
+    expect(fake.flyToCalls).toEqual([camera]);
+    expect(camera?.center[1]).toBeLessThan(framed([6, 45, 7, 46])?.center[1] ?? 0);
+  });
 
-  const padding = { bottom: 200, left: 48, right: 48, top: 48 };
-  client.fitBounds([6, 45, 7, 46], padding);
+  test("holds a short route under a maxZoom ceiling", () => {
+    // A maxZoom caps how far a short route may zoom, so the fit frames with context instead
+    // of jumping to street level.
+    client.fitBounds([6.864, 45.828, 6.866, 45.8295], undefined, 15);
 
-  expect(fitBounds).toHaveBeenCalledWith([6, 45, 7, 46], { padding });
-});
+    expect(fake.flyToCalls).toEqual([
+      { ...framed([6.864, 45.828, 6.866, 45.8295], { maxZoom: 15 }), zoom: 15 },
+    ]);
+  });
 
-test("fitBounds forwards a maxZoom ceiling to the renderer's fit option", () => {
-  // A maxZoom caps how far a short route may zoom, so the fit frames with context
-  // instead of jumping to street level; it forwards straight to MapLibre's option.
-  const fitBounds = vi.fn();
-  (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
+  test("frames with both the padding and the maxZoom when given together", () => {
+    const padding = { bottom: 200, left: 64, right: 64, top: 64 };
+    client.fitBounds([6, 45, 7, 46], padding, 15);
 
-  client.fitBounds([6, 45, 7, 46], undefined, 15);
+    expect(fake.flyToCalls).toEqual([framed([6, 45, 7, 46], { maxZoom: 15, padding })]);
+  });
 
-  expect(fitBounds).toHaveBeenCalledWith([6, 45, 7, 46], { maxZoom: 15 });
-});
+  test("lands an uneven padding under the window's ceiling where the contract's fit lands it", () => {
+    // MapLibre's own fit measures the padding's shift at the zoom under the fit's ceiling alone,
+    // past the window's here, and its flight keeps that centre as it stops at the window's.
+    fake.maxZoom = 15;
+    const padding = { bottom: 120, left: 20, right: 80, top: 20 };
+    client.fitBounds([6.864, 45.828, 6.866, 45.8295], padding, 20);
 
-test("fitBounds forwards both the padding and the maxZoom when given together", () => {
-  // The itinerary fit passes both a profile-aware padding and the zoom ceiling; both
-  // land in the one options object.
-  const fitBounds = vi.fn();
-  (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
+    const camera = framed([6.864, 45.828, 6.866, 45.8295], { maxZoom: 20, padding });
+    expect(fake.flyToCalls).toEqual([camera]);
+    expect(camera?.zoom).toBe(15);
+  });
 
-  const padding = { bottom: 200, left: 64, right: 64, top: 64 };
-  client.fitBounds([6, 45, 7, 46], padding, 15);
+  test("lands with no flight where the caller asks for none, and flies otherwise", () => {
+    // The embed's cold-load framing under its cover: the first painted frame is the route.
+    client.fitBounds([6, 45, 7, 46], 24, 15, false);
+    client.fitBounds([6, 45, 7, 46], 24, 15, true);
 
-  expect(fitBounds).toHaveBeenCalledWith([6, 45, 7, 46], { maxZoom: 15, padding });
+    const camera = framed([6, 45, 7, 46], { maxZoom: 15, padding: 24 });
+    expect(fake.flyToCalls).toEqual([{ ...camera, animate: false }, camera]);
+  });
+
+  test("moves nothing for a padding that leaves the canvas no room", () => {
+    client.fitBounds([6, 45, 7, 46], { bottom: 0, left: 200, right: 200, top: 0 });
+
+    expect(fake.flyToCalls).toEqual([]);
+  });
 });
 
 test("prewarmTerrain resolves once the DEM tiles settle on the next idle", async () => {
@@ -6055,6 +6168,26 @@ test("onFeatureClick reports a null id when the feature carries none", async () 
   await clickAt();
 
   expect(hits).toEqual([{ id: null }]);
+});
+
+test("onFeatureClick reports how many clicks in a row the click closes, and no count it was not given", async () => {
+  const counts: Array<number | undefined> = [];
+  hoverLayers("lines");
+  client.onFeatureClick(["lines"], (hit) => counts.push(hit.clickCount));
+  fake.queryFeatures = [rendered("lines", { segment_id: "seg-1" })];
+
+  // A double-click is two clicks, the second counting two.
+  for (const detail of [1, 2]) {
+    fake.emitClick({ ...gesture({ lat: 0, lng: 0 }, { x: 0, y: 0 }), originalEvent: { detail } });
+    await Promise.resolve();
+  }
+  // A click a keyboard or a script made counts none, and a renderer event with no browser event
+  // behind it says nothing either.
+  fake.emitClick({ ...gesture({ lat: 0, lng: 0 }, { x: 0, y: 0 }), originalEvent: { detail: 0 } });
+  await Promise.resolve();
+  await clickAt();
+
+  expect(counts).toEqual([1, 2, undefined, undefined]);
 });
 
 test("onFeatureClick ignores a click that hit no feature on its layers", async () => {
@@ -10584,9 +10717,6 @@ describe("a disposed client", () => {
         },
       },
     });
-    const fitBounds = vi.fn();
-    (fake as unknown as { fitBounds: typeof fitBounds }).fitBounds = fitBounds;
-
     const located = client.tryGeolocate();
     client.dispose();
     pending.answer?.({
@@ -10594,7 +10724,7 @@ describe("a disposed client", () => {
     });
 
     await expect(located).resolves.toEqual({ ok: false, reason: "unavailable" });
-    expect(fitBounds).not.toHaveBeenCalled();
+    expect(fake.flyToCalls).toEqual([]);
   });
 });
 

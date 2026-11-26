@@ -36,11 +36,11 @@ const inMenu = (children: ReactNode) =>
 test("shows the verb, dimmed, rather than removing it", () => {
   // The posture: the verb stays where the user reaches for it, naming WHY, instead of vanishing
   // and reading as a missing feature.
-  inMenu(<DisabledMenuItem icon={null} label="Delete segment" reason={REASON} />);
+  inMenu(<DisabledMenuItem icon={null} label="Delete" reason={REASON} />);
 
   const item = screen.getByRole("menuitem");
 
-  expect(item.textContent).toContain("Delete segment");
+  expect(item.textContent).toContain("Delete");
   expect(item).toHaveProperty("disabled", true);
 });
 
@@ -48,16 +48,16 @@ test("carries the reason into the ACCESSIBLE NAME, for a reader who hovers nothi
   // A disabled control is dropped from the tab order and a Tooltip only exists once something
   // hovers it, so without this a keyboard or screen-reader user meets a dimmed row that never
   // says why.
-  inMenu(<DisabledMenuItem icon={null} label="Delete segment" reason={REASON} />);
+  inMenu(<DisabledMenuItem icon={null} label="Delete" reason={REASON} />);
 
-  expect(screen.getByRole("menuitem").textContent).toBe(`Delete segment (${REASON})`);
+  expect(screen.getByRole("menuitem").textContent).toBe(`Delete (${REASON})`);
 });
 
 test("puts the tooltip's target on a WRAPPER, not on the disabled item", () => {
   // The load-bearing element. A disabled `Menu.Item` renders a native `<button disabled>`, which
   // swallows pointer events, so a Tooltip placed directly on it would never open, and the
   // pointer user would get nothing at all.
-  inMenu(<DisabledMenuItem icon={null} label="Delete segment" reason={REASON} />);
+  inMenu(<DisabledMenuItem icon={null} label="Delete" reason={REASON} />);
 
   const item = screen.getByRole("menuitem");
 
@@ -68,15 +68,13 @@ test("puts the tooltip's target on a WRAPPER, not on the disabled item", () => {
 test("keeps a destructive verb red whether or not it is available", () => {
   // Delete reads as Delete either way: a refusal changes whether the verb can run, not what it
   // would have done.
-  inMenu(<DisabledMenuItem color="red" icon={null} label="Delete segment" reason={REASON} />);
+  inMenu(<DisabledMenuItem color="red" icon={null} label="Delete" reason={REASON} />);
 
   expect(screen.getByRole("menuitem").outerHTML).toContain("red");
 });
 
 test("renders the glyph the live item would have carried", () => {
-  inMenu(
-    <DisabledMenuItem icon={<span data-testid="glyph" />} label="Delete segment" reason={REASON} />,
-  );
+  inMenu(<DisabledMenuItem icon={<span data-testid="glyph" />} label="Delete" reason={REASON} />);
 
   expect(screen.getByTestId("glyph")).toBeTruthy();
 });

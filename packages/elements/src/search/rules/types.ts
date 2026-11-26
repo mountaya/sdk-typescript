@@ -155,6 +155,31 @@ export interface SearchRowPayloadZone {
 }
 
 /**
+ * SearchHighlight is what a map draws for the result a reader picked, so the answer stays on the
+ * map while the list is read, in the accent the map is drawn under. The variants:
+ * - `place`: the point-of-interest pin carrying a point, at the place. A place has no category of
+ *   its own, so this is also how a picked itinerary's start and a picked zone's point are marked.
+ * - `poi`: its category's own pin in its category's colour, the pin the tiles draw it with, so
+ *   the two overlap where both are drawn. A point of interest of no category, and one of a
+ *   category the style table does not hold (one the Data API names after this package was
+ *   built), is pinned as a place is.
+ * - `way`: its line with its two ends where `coordinates` traces one, otherwise its extent
+ *   (`bounds`) washed and outlined dashed, across the antimeridian where it crosses it, and
+ *   otherwise a pin at its anchor.
+ *
+ * One is drawn at a time, above everything else on the map, and `null` takes it down.
+ */
+export type SearchHighlight =
+  | { kind: "place"; point: [number, number] }
+  | { kind: "poi"; category?: DataSchema.PoiCategory | undefined; point: [number, number] }
+  | {
+      anchor: [number, number];
+      bounds?: BoundingBox | undefined;
+      coordinates?: Position[] | undefined;
+      kind: "way";
+    };
+
+/**
  * SearchRowPayload is what one row hands back when it is picked, discriminated on `kind`,
  * so a single handler answers every section.
  */

@@ -49,6 +49,26 @@ describe("extentDomain", () => {
   });
 });
 
+describe("distanceTicks", () => {
+  it("ends its stops where a double holds no next multiple of the step", () => {
+    // From 2^53 km on, a whole count plus one is the same double, so a lattice laid that far out
+    // would push its last stop again for ever: the stops end at the last one a double tells apart.
+    const ticks = distanceTicks(
+      { from: 9_007_199_254_740_988_000, to: 9_007_199_254_740_994_000 },
+      { length: "metric" },
+    );
+
+    expect(ticks.map(({ value }) => value)).toEqual([
+      2 ** 53 - 4,
+      2 ** 53 - 3,
+      2 ** 53 - 2,
+      2 ** 53 - 1,
+      2 ** 53,
+    ]);
+    expect(ticks.at(-1)).toEqual({ fractionDigits: 0, meters: 2 ** 53 * 1000, value: 2 ** 53 });
+  });
+});
+
 describe("the scale's rules, wherever they are read from", () => {
   it("are one declaration: the scale's module publishes the ticks declared here", () => {
     expect(scale.distanceTicks).toBe(distanceTicks);

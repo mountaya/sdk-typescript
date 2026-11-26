@@ -79,7 +79,7 @@ test("a flip to public asks first and writes nothing until it is acknowledged", 
 
   // Making a zone public changes what every publishable key reading the collections draws, so
   // the consequence is stated, and the confirm is held shut until it is acknowledged.
-  expect(await screen.findByText("Make this zone public")).not.toBeNull();
+  expect(await screen.findByText("Make zone public")).not.toBeNull();
   expect((screen.getByRole("button", { name: "Make public" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
@@ -100,7 +100,7 @@ test("a flip to private takes the private wording", async () => {
 
   fireEvent.click(screen.getByText("Private"));
 
-  expect(await screen.findByText("Make this zone private")).not.toBeNull();
+  expect(await screen.findByText("Make zone private")).not.toBeNull();
   fireEvent.click(
     screen.getByLabelText("I understand collection embeds will stop showing this zone."),
   );
@@ -113,10 +113,10 @@ test("a flip the reader backs out of writes nothing", async () => {
   renderControl();
 
   fireEvent.click(screen.getByText("Public"));
-  await screen.findByText("Make this zone public");
+  await screen.findByText("Make zone public");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-  await waitFor(() => expect(screen.queryByText("Make this zone public")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Make zone public")).toBeNull());
   expect(sentUpdates()).toEqual([]);
 });
 
@@ -130,7 +130,7 @@ test("a refused flip says why on the map's alert", async () => {
   const { store } = renderControl();
 
   fireEvent.click(screen.getByText("Public"));
-  await screen.findByText("Make this zone public");
+  await screen.findByText("Make zone public");
   fireEvent.click(
     screen.getByLabelText(
       "I understand anonymous visitors will see this zone once it is published.",

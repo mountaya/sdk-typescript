@@ -679,6 +679,94 @@ describe("a collaboration stream that keeps ending", () => {
     session.dispose();
   });
 
+  /**
+   * openingTransport opens an editor stream whose first open is answered as the user `member`
+   * names, delivers `frames` and the frames the transport skips among them where `skipped` says,
+   * then closes, and parks every open after it.
+   */
+  const openingTransport = (
+    member: string | undefined,
+    frames: () => CollabEvent[],
+    skipped = 0,
+  ): { opens: () => number; transport: CollabTransport } => {
+    let opens = 0;
+    const transport: CollabTransport = {
+      sendSignal: async () => ({ ok: true }),
+      subscribeEditor: (_resource, handlers) => {
+        opens += 1;
+        if (opens === 1) {
+          void Promise.resolve().then(() => {
+            handlers.onOpen?.({ userId: member });
+            for (const event of frames()) {
+              handlers.onFrame({ event });
+            }
+            for (let frame = 0; frame < skipped; frame += 1) {
+              handlers.onSkippedFrame?.();
+            }
+
+            handlers.onClose("ended");
+          });
+        }
+
+        return () => {};
+      },
+      subscribeList: () => () => {},
+    };
+
+    return { opens: () => opens, transport };
+  };
+
+  test("a stream that delivered a frame the transport skips past its opening snapshots reopens at once", async () => {
+    // A frame naming a kind this build does not know, or carrying data it cannot read, is
+    // skipped by the transport and is still one the stream stayed up to deliver.
+    vi.useFakeTimers();
+    const { opens, transport } = openingTransport(undefined, openingSnapshots, 1);
+    const session = new CollabEngine({ bus, ctx, resource: resource, tools: tools, transport });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(opens()).toBe(2);
+
+    session.dispose();
+  });
+
+  test("the arrival of the user the session token names shows no progress, whoever the viewer names", async () => {
+    // The API sends the arrival of the member the token names, so that is the member the stream
+    // is read as: the viewer's user is read only where the client is not told the token's.
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const { opens, transport } = openingTransport("token-user", () => [
+      ...openingSnapshots(),
+      arrivalOf("token-user"),
+    ]);
+    const session = new CollabEngine({ bus, ctx, resource: resource, tools: tools, transport });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opens()).toBe(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(opens()).toBe(2);
+
+    session.dispose();
+  });
+
+  test("the arrival of the user the viewer names is a peer's where the session token names another", async () => {
+    vi.useFakeTimers();
+    const { opens, transport } = openingTransport("token-user", () => [
+      ...openingSnapshots(),
+      arrivalOf("me"),
+    ]);
+    const session = new CollabEngine({ bus, ctx, resource: resource, tools: tools, transport });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(opens()).toBe(2);
+
+    session.dispose();
+  });
+
   test("a viewer that cannot name the member ends no read over an arrival, which then shows no progress", async () => {
     // The session asks its viewer whose arrival a frame is. Thrown on, a viewer's fault would
     // reach the transport as the subscriber's own, which ends the stream for good.
@@ -2984,6 +3072,24 @@ describe("a collaboration stream whose open is refused for a limit", () => {
 
     const waits = opened.slice(1).map((at, index) => at - (opened[index] ?? at));
     expect(waits).toEqual([250, 500, 1_000, 1_500]);
+    session.dispose();
+  });
+
+  test("a Retry-After of no seconds replaces the schedule too, leaving the draw above it alone", async () => {
+    // SPEC §2: the wait is the seconds named plus a draw below a second, so `Retry-After: 0` is a
+    // draw alone, pinned at half, and never the schedule's: three failed opens raised its ceiling
+    // to four seconds, whose draw at half would be two.
+    vi.useFakeTimers();
+    const failed = Object.assign(new Error("collab events: 500"), { status: 500 });
+    const { opened, transport } = scriptedRefusals(failed, failed, failed, limited(0), failed);
+    const session = new CollabEngine({ bus, ctx, resource, tools, transport });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(2_250);
+    expect(opened).toHaveLength(5);
+
+    const waits = opened.slice(1).map((at, index) => at - (opened[index] ?? at));
+    expect(waits).toEqual([250, 500, 1_000, 500]);
     session.dispose();
   });
 

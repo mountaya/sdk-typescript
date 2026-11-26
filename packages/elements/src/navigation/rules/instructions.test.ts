@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { NAVIGATION_INSTRUCTION_KEYS, stepInstruction } from "./instructions.js";
-import { MANEUVER_TYPES } from "./steps.js";
+import { NAVIGATION_MANEUVERS } from "./steps.js";
 import type { ManeuverType } from "./types.js";
 
 describe("stepInstruction", () => {
-  it.each(MANEUVER_TYPES)(
+  it.each(NAVIGATION_MANEUVERS)(
     "says %s with its own key onto a named way, and its Plain twin",
     (maneuver) => {
       expect(stepInstruction({ exitNumber: null, maneuver, name: "Rue X" })).toEqual({
@@ -68,7 +68,7 @@ describe("stepInstruction", () => {
 describe("NAVIGATION_INSTRUCTION_KEYS", () => {
   it("is every key an instruction is said with, once each", () => {
     const answered = new Set(
-      MANEUVER_TYPES.flatMap((maneuver) => [
+      NAVIGATION_MANEUVERS.flatMap((maneuver) => [
         stepInstruction({ exitNumber: null, maneuver, name: "A" }).key,
         stepInstruction({ exitNumber: null, maneuver, name: null }).key,
       ]),
@@ -78,5 +78,25 @@ describe("NAVIGATION_INSTRUCTION_KEYS", () => {
 
     expect(new Set(NAVIGATION_INSTRUCTION_KEYS)).toEqual(answered);
     expect(NAVIGATION_INSTRUCTION_KEYS).toHaveLength(answered.size);
+  });
+});
+
+describe("stepInstruction saying a waypoint", () => {
+  it("says a waypoint the route passes by its name, and plain where it has none", () => {
+    // The maneuver no surface writes: an itinerary's route says the waypoint each segment but the
+    // last arrives at, so a traveller is told an arrival only where the route ends.
+    expect(
+      stepInstruction({ exitNumber: null, maneuver: "waypoint", name: "Refuge de Bellachat" }),
+    ).toEqual({ arguments: { name: "Refuge de Bellachat" }, key: "waypoint" });
+    expect(stepInstruction({ exitNumber: null, maneuver: "waypoint", name: null })).toEqual({
+      arguments: {},
+      key: "waypointPlain",
+    });
+  });
+
+  it("holds the waypoint's two keys among every key an instruction is said with", () => {
+    expect(NAVIGATION_INSTRUCTION_KEYS).toEqual(
+      expect.arrayContaining(["waypoint", "waypointPlain"]),
+    );
   });
 });

@@ -151,8 +151,8 @@ export interface RecorderSeams {
    * uses to derive the focus halo's frame-index-deterministic pulse phase, so
    * re-encoding the same plan yields identical halo frames. `focusGlyphUrl`, when set,
    * is the activity silhouette the surface loads and tints once and stamps on the moving
-   * dot each frame (absent, the dot stays a plain disc). `watermark` defaults to true and
-   * is the one way the brand mark comes off the frames; it does NOT touch tile
+   * dot each frame (absent, the dot stays a plain disc). `watermark` is the answer
+   * {@link recordPoses} reads off the recording's organization; it does NOT touch tile
    * attribution, which is a licence obligation the map carries on its own. Defaults to the
    * document-backed builder; a node test injects a fake.
    *
@@ -188,17 +188,17 @@ export interface RecordPosesArgs {
   seams: RecorderSeams;
   signal: AbortSignal;
   /**
-   * Whether the brand mark is composited into each frame. Defaults to true, so a caller
-   * that says nothing gets the mark: the direction it is safe to be wrong in, since a
-   * frame that should have carried it and did not is unrecoverable once the file is out.
+   * The organization the recording is made for, as `MountayaMap.loadOrganization` reads it
+   * (`geo.organization.watermark`): every frame carries the Mountaya watermark unless it answers
+   * white label, and a read that fails leaves the mark on, the direction it is safe to be wrong
+   * in, since a frame that should have carried it and did not is unrecoverable once the file is
+   * out. No member of a recording takes the mark off.
    *
-   * It governs the MARK and nothing else. Tile attribution (the basemap's, the overlays')
-   * is a licence obligation of the sources the map draws, it is composited by the renderer
-   * rather than by this loop, and no value here removes it.
-   *
-   * @default true
+   * It governs the MARK and nothing else. Tile attribution (the basemap's, the overlays') is a
+   * licence obligation of the sources the map draws, it is composited by the renderer rather
+   * than by this loop, and no organization removes it.
    */
-  watermark?: boolean | undefined;
+  organization: () => Promise<{ readonly white_label: boolean }>;
 }
 
 /**
@@ -279,8 +279,7 @@ const assertPixelCount = (member: string, pixels: number): void => {
 /**
  * CanvasSurfaceOptions is what a recorder surface is built from: the output frame's
  * `dimensions`, the `captureSize` the map's back buffer is read at, and what the frames carry
- * beyond the map. The recorder hands the {@link RecorderSeams.createSurface} seam every member
- * but `watermarkUrl`, which a host states where the recorder is built.
+ * beyond the map. The recorder hands the {@link RecorderSeams.createSurface} seam every member.
  */
 export interface CanvasSurfaceOptions {
   /** The pixel size the map's back buffer is read at, before it is scaled to the frame. */
@@ -294,17 +293,12 @@ export interface CanvasSurfaceOptions {
   /** The live profile overlay. Absent, the frames carry none. */
   readonly profile?: RecordProfile | undefined;
   /**
-   * Whether the brand mark is composited into each frame.
+   * Whether the brand mark is composited into each frame: the answer {@link recordPoses} reads
+   * off the recording's organization.
    *
    * @default true
    */
   readonly watermark?: boolean | undefined;
-  /**
-   * The file the brand mark is read from.
-   *
-   * @default {@link WATERMARK_URL}, the mark this package holds.
-   */
-  readonly watermarkUrl?: string | undefined;
 }
 
 /**
@@ -323,13 +317,10 @@ export interface CanvasSurfaceOptions {
  * pulse cadence: the halo
  * phase is derived from the frame index and the fps, never a wall clock, so
  * re-encoding the same plan yields byte-identical halo frames. `watermark` defaults to
- * true and, set false, skips the mark's load so every frame is composited without it:
- * the brand mark only, never the tile attribution the renderer draws. Resolves null when a
+ * true and, false for an organization holding white label, skips the mark's load so every
+ * frame is composited without it: the brand mark only, never the tile attribution the renderer
+ * draws. The mark is {@link WATERMARK_URL}, the one this package holds. Resolves null when a
  * 2D context is unavailable.
- *
- * `watermarkUrl` is the file the mark is read from, for a host that records under a mark of
- * its own; it defaults to {@link WATERMARK_URL}, the mark this package holds. A file that does
- * not load leaves the frames without a mark.
  *
  * @throws {MountayaElementsError} Naming the member, when a side of `dimensions` or of
  * `captureSize` is not a whole number of pixels, 1 or more, or when a stated `fps` is not a
@@ -344,15 +335,7 @@ export interface CanvasSurfaceOptions {
 export const createCanvasSurface = async (
   options: CanvasSurfaceOptions,
 ): Promise<RecorderSurface | null> => {
-  const {
-    captureSize,
-    dimensions,
-    focusGlyphUrl,
-    fps,
-    profile,
-    watermark = true,
-    watermarkUrl = WATERMARK_URL,
-  } = options;
+  const { captureSize, dimensions, focusGlyphUrl, fps, profile, watermark = true } = options;
   assertPixelCount("dimensions.width", dimensions.width);
   assertPixelCount("dimensions.height", dimensions.height);
   assertPixelCount("captureSize.width", captureSize.width);
@@ -391,7 +374,7 @@ export const createCanvasSurface = async (
   // asset fetch. A second guard at the paint site would be a second thing to keep in
   // agreement with this one.
   const watermarkCanvas = watermark
-    ? await loadWatermarkCanvas(Math.min(dimensions.width, dimensions.height), watermarkUrl)
+    ? await loadWatermarkCanvas(Math.min(dimensions.width, dimensions.height), WATERMARK_URL)
     : null;
 
   // Resolve the profile overlay once: pick the design's renderer and precompute the
@@ -646,6 +629,12 @@ export const recordPoses = async (args: RecordPosesArgs): Promise<VideoRecording
     // Pass the output fps so the surface can derive the focus halo's pulse phase from
     // the frame index deterministically, keeping a re-encode of the same plan
     // byte-identical.
+    // The mark is the organization's to answer, read once before the surface is built: white
+    // label takes it off, and a read that fails leaves it on (`geo.organization.watermark`).
+    const watermark = await args.organization().then(
+      (organization) => organization.white_label !== true,
+      () => true,
+    );
     const createSurface = seams.createSurface ?? createCanvasSurface;
     const surface = await createSurface({
       captureSize,
@@ -653,7 +642,7 @@ export const recordPoses = async (args: RecordPosesArgs): Promise<VideoRecording
       focusGlyphUrl: args.focusGlyphUrl,
       fps: output.fps,
       profile,
-      watermark: args.watermark,
+      watermark,
     });
     if (!surface) {
       return unavailableResult(extension);

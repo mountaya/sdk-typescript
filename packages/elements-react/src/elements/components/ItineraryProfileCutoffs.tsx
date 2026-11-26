@@ -1,4 +1,4 @@
-import type { PlacedCutoff } from "@mountaya/elements/profile";
+import { formattedInstant, type PlacedCutoff } from "@mountaya/elements/profile";
 
 import {
   type ScopedElementStrings,
@@ -22,13 +22,14 @@ export interface ItineraryProfileCutoffsProps {
   /** The placed cut-offs, already filtered to the visible window. */
   readonly cutoffs: readonly PlacedCutoff[];
   /**
-   * Writes a cut-off's instant, an ISO 8601 string, as the label above its line.
+   * Writes a cut-off's instant as the label above its line, handed the instant the cut-off names; a
+   * cut-off that names no instant is labelled as it stands.
    *
    * Formatting an instant needs a locale and a time zone, and both are the application's: an
    * element that picked `toLocaleTimeString()` would print a Paris race in the reader's own zone
    * and be quietly wrong for every reader not standing on the course.
    */
-  readonly formatCutoffAt: (iso: string) => string;
+  readonly formatCutoffAt: (instant: Date) => string;
   readonly className?: string | undefined;
   /**
    * Overrides the words this element renders, for this element only.
@@ -70,7 +71,8 @@ export const ItineraryProfileCutoffs = ({
   const marks = cutoffs.flatMap((cutoff) => {
     // A cut-off with no instant has nothing to print. Drawing the line anyway would be a mark a
     // reader cannot read.
-    const label = cutoff.cutoffAt === undefined ? null : formatCutoffAt(cutoff.cutoffAt);
+    const label =
+      cutoff.cutoffAt === undefined ? null : formattedInstant(cutoff.cutoffAt, formatCutoffAt);
 
     return label === null ? [] : [{ cutoff, label }];
   });

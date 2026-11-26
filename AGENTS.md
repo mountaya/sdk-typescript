@@ -53,8 +53,10 @@ npm run publint     # the published package layout
 npm run attw        # the published types, as each module system resolves them
 npm run verify      # lint, test, build, publint and attw: a change is done when it passes
 
-mise run ci         # the gate, which CI runs on every push: npm run ci on the Node floor, then on the pinned Node
+mise run ci         # the gate, which CI runs on every push: clean, the disk check, then npm run ci on the Node floor, then on the pinned Node
 mise run ci:quick   # the pre-commit check: npm run lint, root gates that need no build included
+mise run clean      # delete what the runs left behind that nothing uses; `-- --all` every build output, `-- --dry-run` only lists
+mise run disk:check # refuse to start the gate where the disk lacks room for it
 npm run ci          # one run, on the Node it is started on: npm ci, verify, the examples, then
                     # test:install on the ceiling Node. `mise run ci:browser` runs Playwright
 
@@ -66,6 +68,9 @@ npm run lint:structure                    # the layout law, once at the root
 npm run lint:naming                       # the naming law, once at the root
 npm run generate:readme -w <package>      # rewrite a README's generated tables
 npm run generate:webhooks                 # rewrite the client's webhook event types from ../schemas
+npm run generate:web-addresses            # rewrite where the client's request bodies hold web addresses, from ../schemas
+npm run generate:null-masks               # rewrite which members of the contract's values read null where left out, from ../schemas
+npm run generate:units                    # rewrite which unit, the core or the admin unit, publishes each Map Studio operation and schema, from ../schemas
 
 npm run lint:examples      # the examples type-check (examples/next-app against dist)
 npm run build:examples     # a real bundler builds each example
@@ -73,7 +78,7 @@ npm run test:install       # pack, install each leg from a README's install line
 npm run test:browser       # the Playwright suites under tests/browser: whether the renderer draws
 npm run conformance        # the contract fixtures alone; writes the contract report into ../schemas
 npm run test:coverage      # each package's coverage of its own source; reports, never fails
-npm run clean              # every dist/, the Next example's .next/, the turbo cache, coverage/ and the Playwright output
+npm run clean              # every build output: dist/, .next/, the turbo caches, coverage/ and the Playwright output (`mise run clean -- --all`)
 ```
 
 Scope a package command with `-w @mountaya/<name>`; turbo still builds what it depends on.
@@ -83,6 +88,12 @@ Releasing is described in `.changeset/README.md`.
 `../ai` and `../schemas` commits `siblings.lock` pins (`sh .agents/siblings pin` moves one). It runs
 `npm run ci` on the floor through `mise exec node@<floor>`, then on the pin, and a failure on the floor
 stops it before the ceiling runs. The release preflight runs it once more, on what it is about to publish.
+Before either run it deletes what the runs left behind that nothing uses (`scripts/clean.mjs`: the
+turbo caches' artifacts written over a week ago or past their newest 1 GB, which turbo never evicts,
+and the directory a failed or kept `test:install` leg left, an hour after anything last wrote to it),
+then stops where the disk has less than 15 GB free (`scripts/check-disk.mjs`; `MOUNTAYA_MIN_FREE_GB`
+asks for another figure, and CI is not checked): a run that fills the disk fails part-way and stops
+every other program on the machine that writes.
 
 `npm run ci` alone is one run, on the Node it is started on. It refuses a Node that is neither the
 floor nor the pin, a missing `../schemas` checkout and a missing `../ai` checkout before it
@@ -117,7 +128,7 @@ something; `engines` is a stateful machine with a lifecycle a binding drives (`S
 
 `scripts/lint-file-structure.mjs` enforces the layout and `scripts/kind-contents.test.mjs` what
 each kind holds. The layout lint is a deliberate twin of `frontend/scripts/lint-file-structure.mjs`
-in `mountayaapp/platform`, recorded as such in `scripts/vendoring.test.mjs`. The reason is the
+in `mountaya/platform`, recorded as such in `scripts/vendoring.test.mjs`. The reason is the
 ports: a Dart, Swift or Kotlin SDK finds every rule by listing directories rather than by reading
 the tree.
 
@@ -147,7 +158,7 @@ every run.
   the type checker what each binding holds, in every hand-written TypeScript module; an object, a
   `Set`, a `Map`, a regular expression, a function and a component are named like any other value.
 - **The law stops at the generated boundary.** The names in a `*.gen.ts` are the contract's; a
-  defect in one is fixed in `mountayaapp/schemas`, and every walk skips those files.
+  defect in one is fixed in `mountaya/schemas`, and every walk skips those files.
 
 ## The packages, and the two questions that separate them
 
@@ -166,7 +177,7 @@ never installs a transport. Each family has one React binding.
 
 `@mountaya/studio` belongs to neither family: what a studio DOES (a tool's contract, its handler,
 the store it writes, the words it shows, the capability it is gated on), with no framework and no
-renderer. It is TypeScript-only: the contract (`sdk/SPEC.md` §8 in `mountayaapp/schemas`) has
+renderer. It is TypeScript-only: the contract (`sdk/SPEC.md` §8 in `mountaya/schemas`) has
 every other SDK report each `studio.*` capability as scoped, and a rule a native surface needs
 from it moves down into the geo layer of every SDK at once.
 
@@ -184,7 +195,7 @@ are a bundle, and a subpath entry in `exports` draws it.
 
 Decide where something belongs in terms a second language can copy:
 
-- **Wire shapes and operations** are generated from `mountayaapp/schemas`, never hand-written.
+- **Wire shapes and operations** are generated from `mountaya/schemas`, never hand-written.
 - **Geometry, projection, elevation, units, formatting, style constants, layer ordering** live in
   the renderer-free subpaths of `@mountaya/elements` (every subpath but those
   `RENDERER_BOUND_ENTRIES` in its `boundary.test.ts` names), stated as data and pure functions.
@@ -198,7 +209,7 @@ the machine into an engine of the shared package, as `useSearch` did into `Searc
 hook becomes `useSyncExternalStore` over it. What stays in a binding is its own framework state: a
 pointer drag, a focus ring, an open menu.
 
-The behaviour every SDK shares is made checkable in `mountayaapp/schemas`: `sdk/registry.yaml`
+The behaviour every SDK shares is made checkable in `mountaya/schemas`: `sdk/registry.yaml`
 names each capability, `sdk/fixtures/**.json` holds its golden cases and `sdk/SPEC.md` states it.
 `scripts/conformance.test.mjs` runs every fixture here, with a module of runners per layer under
 `scripts/lib/`, and fails on an entry with no runner or a runner with no entry. A new shared rule
@@ -209,7 +220,10 @@ under a new tag, and **a fixture is never edited to make a test pass.**
 
 - **`packages/client`**: credentials, retries, the error taxonomy, date decoding, field selection,
   and the generated operation and schema surfaces. It runs in Node, a worker, a browser and React
-  Native, so a hook never belongs here.
+  Native, so a hook never belongs here. It ships as the contract's two units: the core, at the
+  package root and `./browser`, and the admin unit, `./admin`, which holds the organization's
+  operations, minting a session token and webhook receiving, and which no core module imports
+  (`src/boundary.test.ts`).
 - **`packages/client-react`**: the provider, the session lifecycle, the query hooks. No geometry.
 - **`packages/elements`**: the renderer and the shared maths. It takes the client as a type-only
   peer and never calls `fetch` itself.
@@ -220,7 +234,7 @@ under a new tag, and **a fixture is never edited to make a test pass.**
 - **`packages/studio-react`**: the assembled editor and the one host a consumer mounts.
 
 A fix to the *shape* the operations speak (a field, an enum, a namespace, a scope) belongs in
-`mountayaapp/schemas`. A fact about one module belongs in that module's docblock, and a fact a
+`mountaya/schemas`. A fact about one module belongs in that module's docblock, and a fact a
 gate holds belongs in the gate's header: this file names neither.
 
 Rules that hold across modules:
@@ -261,16 +275,35 @@ bundle for everything the studio places (`apiShape.test.tsx` derives it), and `c
 ## Generated code
 
 - `packages/client/src/**/*.gen.ts` comes from the public OpenAPI bundles and the contract model
-  in `mountayaapp/schemas`, written by `scripts/generate-sdks.sh` in `mountayaapp/platform`, all
-  but `packages/client/src/webhooks/rules/webhookEvents.gen.ts`, which this repository's
-  `scripts/generate-webhook-events.mjs` prints from the model's `rest.webhooks`
-  (`npm run generate:webhooks`). `scripts/contract-checkout.test.mjs` holds each to the bundles
-  and the model.
+  in `mountaya/schemas`, written by `scripts/generate-sdks.sh` in `mountaya/platform`, all
+  but the modules this repository prints from the model:
+  `packages/client/src/webhooks/rules/webhookEvents.gen.ts`, which
+  `scripts/generate-webhook-events.mjs` prints from its `rest.webhooks`
+  (`npm run generate:webhooks`), `packages/client/src/core/rules/webAddresses.gen.ts`, which
+  `scripts/generate-web-addresses.mjs` prints from its `rest.operations`
+  (`npm run generate:web-addresses`), and `packages/client/src/core/rules/nullMasks.gen.ts` with
+  `packages/client/src/events/rules/collabNulls.gen.ts`, which `scripts/generate-null-masks.mjs`
+  prints from its `rest` schemas and operations (`npm run generate:null-masks`), the second apart
+  so that `@mountaya/client/events` carries only the masks a collaboration frame reads, and the
+  four lists `packages/client/src/rest/{core,admin}{Operations,Resources}.gen.ts`, which
+  `scripts/generate-units.mjs` prints from the `unit` the model states of each REST operation and
+  schema (`npm run generate:units`): the entry points publish each unit by re-exporting its lists
+  from the whole modules the platform's generator prints, the core's at the package root and
+  `./browser`, the admin unit's at `@mountaya/client/admin`.
+  `scripts/contract-checkout.test.mjs` holds each to the bundles and the model.
 - `packages/studio/src/agent/rules/*.gen.ts` is the agent's catalogue, written from the agent's
-  descriptions in `mountayaapp/platform` by its `scripts/generate-agent.sh`.
+  descriptions in `mountaya/platform` by its `scripts/generate-agent.sh`.
 - `packages/elements/src/icons/rules/*.gen.ts` comes from that package's
-  `scripts/generate-glyphs.mjs`, and the MapLibre worker's version from its
-  `scripts/build-worker.mjs`; the `--check` of each runs in that package's lint.
+  `scripts/generate-glyphs.mjs`, which prints the contract's glyph table
+  (`sdk/elements/glyphs.json`) and its licences, and whose `--check` runs in
+  `scripts/elements-scripts.test.mjs`, since it reads the sibling checkout. The MapLibre worker's
+  version comes from `scripts/build-worker.mjs` there, whose `--check` runs in that package's lint.
+- The elements' words (`packages/elements/src/i18n/rules/words.gen.ts` and `endonyms.gen.ts`, and
+  the French entry's `words.gen.ts`) and design tokens
+  (`packages/elements-react/src/theme/rules/tokens.gen.ts`) come from
+  `scripts/generate-elements-data.mjs`, which prints `sdk/elements/words.json` and
+  `sdk/elements/tokens.json`
+  (`npm run generate:elements`). `scripts/contract-checkout.test.mjs` holds them to the checkout.
 
 A hand edit is overwritten by the next generation, so a wrong shape is fixed in the description it
 was generated from, and a wrong member in the generator.
@@ -300,17 +333,17 @@ often meets:
 
 | You are | The gates that answer |
 | --- | --- |
-| adding or removing an export | the package's `barrelParity.test.ts` and, in a React package, `apiShape.test.tsx`; `scripts/no-surplus-exports.test.mjs` (publish a companion type where its subject is published, de-export it otherwise), the README's generated exports table, `scripts/packaging.test.mjs` for an entry point, and `scripts/bundle-budgets.json` |
+| adding or removing an export | the package's `barrelParity.test.ts` and, in a React package, `apiShape.test.tsx`; `scripts/no-surplus-exports.test.mjs` (publish a companion type where its subject is published, de-export it otherwise), the README's generated exports table, `scripts/packaging.test.mjs` for an entry point, `scripts/bundle-budgets.json`, and `scripts/published-names.test.mjs` for a name the contract lists |
 | adding an optional member | `scripts/optional-members.test.mjs`: written `?: T \| undefined` |
 | adding a peer or an entry | `scripts/packaging.test.mjs`, `optionalPeers.test.ts`, `scripts/readme-install.test.mjs`, `scripts/consumer-install.test.mjs` |
 | adding a studio verb | `statedOutputs.test.ts`, `scripts/studio-strings.test.mjs`, the conformance runners |
 | writing a test | `scripts/vitest-hygiene.mjs`: undeclared console output and network access fail a test, and its header says how to declare an expected message; `scripts/no-suppressions.test.mjs` |
 | writing a browser spec | `tests/browser/pageErrors.ts`: a spec takes `test` and `expect` from it, and a page error no `expectedPageErrors` entry names fails the test |
-| touching a hot path | `scripts/hot-path-budgets.test.mjs` and the package's budget test beside the code |
+| touching a hot path | `scripts/hot-path-budgets.test.mjs`, which reads the hot paths the contract's `sdk/hot-paths.yaml` lists for TypeScript, and the package's budget test beside the code |
 | writing a comment or a document | `scripts/stale-prose.test.mjs` (em dashes, narration, counts), `scripts/dangling-references.test.mjs`, `scripts/orphan-docblocks.test.mjs`, `scripts/docblock-examples.test.mjs`, `scripts/published-vocabulary.test.mjs` |
 | changing a README | the snippet gate and both README generators (in `lint`), `scripts/readme-examples.test.mjs`, `scripts/readme-structure.test.mjs`, `scripts/readme-tables.test.mjs` |
 | changing an example | `scripts/readme-examples.test.mjs`, `scripts/example-placeholders.test.mjs`, `scripts/example-scopes.test.mjs`, and the leg of `npm run test:install` that copies it |
-| touching the contract or a skill | `scripts/conformance.test.mjs` and `scripts/contract-checkout.test.mjs`, which read `../schemas`; `scripts/skill-snippets.test.mjs`, which compiles the product skills of `../ai` |
+| touching the contract or a skill | `scripts/conformance.test.mjs`, `scripts/contract-checkout.test.mjs` and `scripts/published-names.test.mjs` (the registry's `typescript` column, held to the entry points), which read `../schemas`, or the checkout `MOUNTAYA_SCHEMAS_DIR` names (`PUBLISHED_NAMES_REGISTRY` names a registry alone); `scripts/skill-snippets.test.mjs`, which compiles the product skills of `../ai` |
 
 Adding an export is not done until every gate that enumerates it agrees. Derive such a list from
 `package.json#exports` where you can: a hand-kept list goes quietly stale. The packaging rules
@@ -399,7 +432,7 @@ Read-only for an agent: `git diff`, `git log`, `git blame`, `git show`, `git sta
 mutating command is the user's to run; describe what needs to happen instead.
 
 <!-- mountaya-ai:tooling:begin -->
-<!-- Generated by mountayaapp/ai (scripts/apply.mjs). Edit .agents/manifest.json instead. -->
+<!-- Generated by mountaya/ai (scripts/apply.mjs). Edit .agents/manifest.json instead. -->
 
 ## Agent tooling
 
@@ -429,8 +462,9 @@ Ask Entire Graph before searching by hand: `entire graph query --profile full "<
 ### Review and CI
 
 - CI runs on Depot for every push to Entire (`.depot/workflows/ci.yml`): the gate, `mise run ci` (tests and the build), each job a check on the commit. Pre-commit runs formatting and linting (`mise run ci:quick`). Run the gate yourself before you report a change done. `depot ci run list` and `depot ci logs <run>` read CI's runs, and `depot ci run --workflow .depot/workflows/ci.yml` runs CI's own gate on your uncommitted changes.
-- CI builds against the sibling commits `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. Pre-commit stops while any sibling checked out beside this one has uncommitted or untracked files or a HEAD no remote branch holds, naming each one and what to do. It then pins each sibling whose HEAD moved forward and stages the lock, so a commit pins the sibling commits it was tested against: it stops on a HEAD behind or diverged from its pin, it keeps the pins of a commit that changes the lock itself or concludes a merge, and `SIBLINGS_ALLOW_DRIFT=<name>` leaves a pin where it is, never past uncommitted or unpushed work. Pre-push stops a push whose pin no remote branch holds, or whose sibling's CI never ran on it, so no bundle of it exists. `sh .agents/siblings status` shows each pin beside its sibling's HEAD and CI run, and `sh .agents/siblings pin` moves pins by hand.
+- CI builds against the sibling commits `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. Pre-commit stops while any sibling checked out beside this one has uncommitted or untracked files or a HEAD no remote branch holds, naming each one and what to do. It then pins each sibling whose HEAD moved forward and stages the lock, so a commit pins the sibling commits it was tested against: it stops on a HEAD behind or diverged from its pin, it keeps the pins of a commit that changes the lock itself or concludes a merge, and `SIBLINGS_ALLOW_DRIFT=<name>` leaves a pin where it is, never past uncommitted or unpushed work. Pre-push stops a push whose commit carries no lock, which CI's checkout stops on, or whose pin no remote branch holds or its sibling's CI never ran on, so no bundle of it exists. `sh .agents/siblings status` shows each pin beside its sibling's HEAD and CI run, `sh .agents/siblings pin` moves pins by hand, and `sh .agents/siblings at-pins`, which a release runs before it commits and tags, stops unless every sibling is checked out, clean and at its pin.
 - Every push publishes its commit as a git bundle, which the repositories that read this one fetch in CI (`sh .agents/siblings publish`, in CI only).
+- Every push of `main` and of a release tag (`@mountaya/*`) also reaches the read-only public mirror, https://github.com/mountaya/sdk-typescript, which Depot CI pushes (`.depot/workflows/mirror.yml`) and nothing else does. Published metadata and links for readers name the mirror; contributors clone, push and review here.
 - Review happens on Entire trails. Read one with `entire trail show <number>` and answer its findings with `entire trail finding` (the `address-findings` skill). Creating, approving and merging a trail is the person's.
 - Entire's repository, trail, login and setup commands are the person's too: suggest them, never run them.
 
@@ -438,7 +472,7 @@ Ask Entire Graph before searching by hand: `entire graph query --profile full "<
 
 Claude Code: model `claude-opus-5-5`, effort `xhigh`, plugins `mountaya-core@mountaya`, `entire@entire-skills`, `mountaya-typescript@mountaya`, all set in `.claude/settings.json`.
 
-Any other agent: the same conventions are plain skills in the `mountayaapp/ai` repository (https://entire.com/et/mountaya/ai), installed for your user (`-g`) rather than into this repository. `sh .agents/setup` does it for Codex and Cursor; by hand, from a checkout beside this one:
+Any other agent: the same conventions are plain skills in the `mountaya/ai` repository (https://entire.com/et/mountaya/ai), installed for your user (`-g`) rather than into this repository. `sh .agents/setup` does it for Codex and Cursor; by hand, from a checkout beside this one:
 
 ```bash
 npx skills add ../ai -g --skill google-typescript-best-practices --skill graph-first --skill helix-ts-discipline --skill retrieve-via-ctx --skill typescript-conventions

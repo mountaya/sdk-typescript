@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { MantineProvider } from "@mantine/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import type { ItineraryWaypoint, ItineraryWithDetails } from "@mountaya/elements/data";
@@ -433,11 +433,13 @@ test("a read-only waypoint row opens the place rather than moving it", async () 
     expect.anything(),
   );
 
-  // And what opens is the READ-ONLY half: the place's card, with no form and no Save, in a
-  // dialog named by the place.
+  // And what opens is the READ-ONLY half: what the place records, with no form and no Save, in
+  // a dialog named by the place. This one records nothing, and the dialog says so.
   const dialog = await screen.findByRole("dialog", { name: "Mountain Spring" });
-  expect(dialog.querySelector("article.mtya-waypoint-card")).not.toBeNull();
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(within(dialog).getByText("No details yet")).toBeTruthy();
+  expect(dialog.querySelector(".mtya-fullscreen-shell")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
 });
 
 /**
@@ -466,18 +468,20 @@ const renderUnder = (writableOrgIds: readonly string[], ui: UiStoreApi) => {
   );
 };
 
-test("a member whose role reads only gets the read-only rows and the place's card", async () => {
+test("a member whose role reads only gets the read-only rows and the place's read-only dialog", async () => {
   renderUnder([], seed({ waypoints: [persistedWaypoint("wp-a", 0, "Mountain Spring")] }));
   dispatch.mockClear();
 
   expect(screen.queryByRole("button", { name: "Waypoint actions" })).toBeNull();
   expect(screen.queryByRole("button", { name: /add waypoint/i })).toBeNull();
 
-  // Reading the place stays: the click opens its card, with no form and no Save.
+  // Reading the place stays: the click opens what it records, with no form and no Save.
   fireEvent.click(screen.getByText("Mountain Spring"));
   const dialog = await screen.findByRole("dialog", { name: "Mountain Spring" });
-  expect(dialog.querySelector("article.mtya-waypoint-card")).not.toBeNull();
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(within(dialog).getByText("No details yet")).toBeTruthy();
+  expect(dialog.querySelector(".mtya-fullscreen-shell")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
 });
 
 test("a member who holds a write role in the owning organization gets the editor's rows", () => {
@@ -519,7 +523,7 @@ test("a saved row's menu offers Edit details, above Move on map", async () => {
   fireEvent.click(screen.getByRole("button", { name: /^Waypoint actions/ }));
 
   const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-  expect(items).toEqual(["Rename waypoint", "Edit details", "Move on map", "Delete waypoint"]);
+  expect(items).toEqual(["Rename", "Edit details", "Move on map", "Delete"]);
 });
 
 test("a draft row offers no Edit details, since the verb has no saved id to write against", async () => {
@@ -592,7 +596,7 @@ test("saving writes the details that moved, and only those, and closes", async (
   fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
     target: { value: "x" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
   await waitFor(() =>
     expect(dispatch).toHaveBeenCalledWith("studio.itinerary.waypoint.setDetails", {
@@ -638,7 +642,7 @@ test("a one-character name withholds Save with the reason, rather than letting i
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "M" } });
 
   dispatch.mockClear();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
   expect(dispatch).not.toHaveBeenCalled();
 });
@@ -715,7 +719,7 @@ test("a delete a peer's lock refuses raises the delete's sentence and the reason
   renderWith(seed({ waypoints: [persistedWaypoint("wp-1", 0, "Col")] }));
 
   fireEvent.click(screen.getByRole("button", { name: /^Waypoint actions/ }));
-  fireEvent.click(await screen.findByText("Delete waypoint"));
+  fireEvent.click(await screen.findByText("Delete"));
 
   await waitFor(() =>
     expect(dispatch).toHaveBeenCalledWith("studio.alert.show", {

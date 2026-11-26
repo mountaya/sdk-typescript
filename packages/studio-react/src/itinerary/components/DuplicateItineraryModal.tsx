@@ -11,6 +11,7 @@ import {
   waypointDefaultNames,
 } from "@mountaya/studio";
 
+import { useUnsavedEditsGuard } from "../../guards/hooks/useUnsavedEditsGuard.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useStudioFailureAlert } from "../../headless/hooks/useStudioFailureAlert.js";
 import { useUiStore } from "../../headless/hooks/useUiStore.js";
@@ -32,6 +33,7 @@ import { useDuplicateSource } from "../hooks/useDuplicateSource.js";
 const SECTIONS = [
   "actions",
   "duplicate",
+  "editor",
   "itineraryForm",
   "organizationScope",
   "organizationSelect",
@@ -161,6 +163,15 @@ const DuplicateForm = ({ itineraryId }: DuplicateFormProps) => {
 
   const trimmedName = name.trim();
 
+  // What a dismissal would drop: a name the reader rewrote, or a selection they narrowed. A
+  // list kept whole is left out of the selection, so its presence is the reader's own choice.
+  const changed =
+    itinerary !== null &&
+    (name !== words.duplicate.namePrefill(itinerary.name) ||
+      selection.segmentIds !== undefined ||
+      selection.waypointIds !== undefined);
+  const guard = useUnsavedEditsGuard({ changed, onClose: close, pending });
+
   // A copy is a NEW itinerary, so it meets the itinerary limit of the scope it lands in, as a
   // create and a confirmed import do, and the server enforces it here as it does there. Reading
   // it before the press turns a refusal after the form is filled into a reason on the button.
@@ -214,51 +225,53 @@ const DuplicateForm = ({ itineraryId }: DuplicateFormProps) => {
   }, [words, dispatch, itineraryId, organizationId, reportFailure, selection, trimmedName]);
 
   return (
-    <AppModal
-      closeLabel={words.actions.close}
-      // WHAT is being copied, on the header's own subject line, where every dialog acting
-      // on one named resource states what it is acting on.
-      //
-      // It matters most where it is least expected to: the name FIELD below holds the
-      // COPY's name, which the user may rewrite until nothing else on the dialog says
-      // where it came from, and a reader who cannot confirm (the itinerary limit, a source
-      // still loading) is exactly the reader who needs to see what they are looking at.
-      description={
-        <DialogSubject {...(subject ?? { name: readFailure ?? words.duplicate.loading })} />
-      }
-      footer={
-        <ModalFooter
-          cancelLabel={words.actions.cancel}
-          confirmDisabledReason={confirmDisabledReason}
-          confirmLabel={words.duplicate.confirm}
-          onCancel={close}
-          onConfirm={() => void onDuplicate()}
-          pending={pending}
-        />
-      }
-      icon={<DuplicateIcon size={iconSizes.md} />}
-      onClose={close}
-      opened
-      size="md"
-      title={words.duplicate.title}
-    >
-      <Stack>
-        {/* The host's limit prompt, which the disabled confirm has no room for. It shows
+    <>
+      <AppModal
+        closeLabel={words.actions.close}
+        // WHAT is being copied, on the header's own subject line, where every dialog acting
+        // on one named resource states what it is acting on.
+        //
+        // It matters most where it is least expected to: the name FIELD below holds the
+        // COPY's name, which the user may rewrite until nothing else on the dialog says
+        // where it came from, and a reader who cannot confirm (the itinerary limit, a source
+        // still loading) is exactly the reader who needs to see what they are looking at.
+        description={
+          <DialogSubject {...(subject ?? { name: readFailure ?? words.duplicate.loading })} />
+        }
+        footer={
+          <ModalFooter
+            cancelLabel={words.actions.cancel}
+            confirmDisabledReason={confirmDisabledReason}
+            confirmLabel={words.duplicate.confirm}
+            onCancel={guard.dismiss}
+            onConfirm={() => void onDuplicate()}
+            pending={pending}
+          />
+        }
+        icon={<DuplicateIcon size={iconSizes.md} />}
+        onClose={guard.dismiss}
+        opened
+        size="md"
+        title={words.duplicate.title}
+      >
+        <Stack>
+          {/* The host's limit prompt, which the disabled confirm has no room for. It shows
             only at the itinerary limit, so it costs a dialog under the limit nothing. */}
-        {atItineraryLimit ? billing.limitPrompt : null}
+          {atItineraryLimit ? billing.limitPrompt : null}
 
-        <TextInput
-          label={words.duplicate.nameLabel}
-          mb={0}
-          mt={0}
-          onChange={(event) => rename(event.currentTarget.value)}
-          required
-          value={name}
-        />
+          <TextInput
+            data-autofocus
+            label={words.duplicate.nameLabel}
+            mb={0}
+            mt={0}
+            onChange={(event) => rename(event.currentTarget.value)}
+            required
+            value={name}
+          />
 
-        <OrganizationSelect onChange={moveTo} resource="itinerary" value={organizationId} />
+          <OrganizationSelect onChange={moveTo} resource="itinerary" value={organizationId} />
 
-        {/* Each section is a choice, so it mounts only when there is one to make. An
+          {/* Each section is a choice, so it mounts only when there is one to make. An
             itinerary with no waypoints would render a "Waypoints 0" heading over nothing:
             a control that states an absence the header line already accounts for. The
             gate reads the SOURCE, not the selection: a section the user has emptied by
@@ -268,46 +281,48 @@ const DuplicateForm = ({ itineraryId }: DuplicateFormProps) => {
             difference between them: a copy of nothing is not a copy, and the confirm
             refuses an empty selection, so the section says so before the refusal
             rather than after it. Any subset of waypoints, including none, is valid. */}
-        {chain.length === 0 ? null : (
-          <EditorListSection
-            count={segmentIds.length}
-            label={words.duplicate.segmentsLabel}
-            required
-          >
-            {chain.map((segment) => {
-              const kept = keptSegments.has(segment.id);
-              const locked = !toggleable.has(segment.id);
+          {chain.length === 0 ? null : (
+            <EditorListSection
+              count={segmentIds.length}
+              label={words.duplicate.segmentsLabel}
+              required
+            >
+              {chain.map((segment) => {
+                const kept = keptSegments.has(segment.id);
+                const locked = !toggleable.has(segment.id);
 
-              return (
-                <div key={segment.id}>
-                  <Tooltip disabled={!locked} label={words.duplicate.contiguityHint} withinPortal>
-                    {/* A disabled Checkbox swallows pointer events, so the hint would
+                return (
+                  <div key={segment.id}>
+                    <Tooltip disabled={!locked} label={words.duplicate.contiguityHint} withinPortal>
+                      {/* A disabled Checkbox swallows pointer events, so the hint would
                         never fire on it; the wrapper receives the hover instead. */}
-                    <div>
-                      <Checkbox
-                        checked={kept}
-                        disabled={locked}
-                        label={segment.name}
-                        onChange={() => toggleSegment(segment.id)}
-                      />
-                    </div>
-                  </Tooltip>
-                </div>
-              );
-            })}
-          </EditorListSection>
-        )}
+                      <div>
+                        <Checkbox
+                          checked={kept}
+                          disabled={locked}
+                          label={segment.name}
+                          onChange={() => toggleSegment(segment.id)}
+                        />
+                      </div>
+                    </Tooltip>
+                  </div>
+                );
+              })}
+            </EditorListSection>
+          )}
 
-        {waypoints.length === 0 ? null : (
-          <DuplicateWaypointSection
-            kept={keptWaypoints}
-            onToggle={toggleWaypoint}
-            outOfRange={outOfRange}
-            waypoints={waypoints}
-          />
-        )}
-      </Stack>
-    </AppModal>
+          {waypoints.length === 0 ? null : (
+            <DuplicateWaypointSection
+              kept={keptWaypoints}
+              onToggle={toggleWaypoint}
+              outOfRange={outOfRange}
+              waypoints={waypoints}
+            />
+          )}
+        </Stack>
+      </AppModal>
+      {guard.question}
+    </>
   );
 };
 

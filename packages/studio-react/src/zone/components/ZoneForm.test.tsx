@@ -22,7 +22,7 @@ import { ZoneFormEngine } from "@mountaya/studio/engines";
 import { type StudioIds, sequentialStudioIds } from "@mountaya/studio/seams";
 
 import { recordCommits } from "../../../test/commitFrames.js";
-import { elementTranslations } from "../../../test/studioLanguages.js";
+import { asWritten, elementTranslations } from "../../../test/studioLanguages.js";
 import { StudioProvider } from "../../headless/providers/studio.js";
 import { type ConfirmGate, useConfirmGate } from "../../modals/hooks/useConfirmGate.js";
 import { WithMountayaClient } from "../../testing/mountayaClient.js";
@@ -351,7 +351,7 @@ const setup = (
     store.getState().setActiveZone(options.activeZone);
   }
   if (options.reachability === true) {
-    // The seed the map context menu's "Reachability from here…" writes before the
+    // The seed the map context menu's "Reachability from here" writes before the
     // panel mounts.
     store.getState().resetZoneCreate({
       inheritItinerary: options.inheritItinerary ?? false,
@@ -2639,7 +2639,7 @@ const outlineRefusals = [
     "is too intricate",
     {
       code: "invalid-input",
-      detail: "Le contour de la zone est trop complexe pour être enregistré : simplifiez-le",
+      detail: "Le contour de la zone est trop complexe pour être enregistré\u00a0: simplifiez-le",
       error: "postZone: 400 VALIDATION_FAILED",
       ok: false,
     },
@@ -2648,7 +2648,7 @@ const outlineRefusals = [
 const sourceRefusal = {
   code: "invalid-input",
   detail:
-    "La surface calculée à partir de cette source ne peut pas être enregistrée comme zone : modifiez son lieu ou sa portée, ou dessinez la zone",
+    "La surface calculée à partir de cette source ne peut pas être enregistrée comme zone\u00a0: modifiez son lieu ou sa portée, ou dessinez la zone",
   error: "zone source refused: postZone: 400 VALIDATION_FAILED",
   ok: false,
 } as const;
@@ -2676,7 +2676,7 @@ test.each(outlineRefusals)(
 
     // The API's sentence as it wrote it, in the reader's language, and never a line of the
     // studio's own for the code. It sits above the action, below the fields that describe the zone.
-    const sentence = screen.getByText(outlineRefusal.detail);
+    const sentence = screen.getByText(outlineRefusal.detail, asWritten);
     expect(before(nameField(), sentence)).toBe(true);
     expect(before(sentence, screen.getByRole("button", { name: "Create zone" }))).toBe(true);
     expect(screen.queryByText(outlineRefusal.error)).toBeNull();
@@ -2709,7 +2709,7 @@ test.each(outlineRefusals)(
       fireEvent.click(screen.getByRole("button", { name: "Save zone" }));
     });
 
-    const sentence = screen.getByText(outlineRefusal.detail);
+    const sentence = screen.getByText(outlineRefusal.detail, asWritten);
     expect(before(nameField(), sentence)).toBe(true);
     expect(before(sentence, screen.getByRole("button", { name: "Save zone" }))).toBe(true);
     expect(screen.queryByText(outlineRefusal.error)).toBeNull();
@@ -2731,7 +2731,7 @@ test("a source the API refuses on a create reads its sentence at the source's fi
 
   // Under the query the reader changes to answer it, and above the name: the location and the
   // range are what the sentence asks them to change.
-  const sentences = screen.getAllByText(sourceRefusal.detail);
+  const sentences = screen.getAllByText(sourceRefusal.detail, asWritten);
   expect(sentences).toHaveLength(1);
   const [sentence] = sentences;
   if (sentence === undefined) {
@@ -2748,7 +2748,7 @@ test("a source the API refuses on a create reads its sentence at the source's fi
   await act(async () => {
     setBudget("60");
   });
-  expect(screen.queryByText(sourceRefusal.detail)).toBeNull();
+  expect(screen.queryByText(sourceRefusal.detail, asWritten)).toBeNull();
 });
 
 test("a source the API refuses on an update reads its sentence at the source's fields", async () => {
@@ -2782,7 +2782,7 @@ test("a source the API refuses on an update reads its sentence at the source's f
     fireEvent.click(screen.getByRole("button", { name: "Save zone" }));
   });
 
-  const sentence = screen.getByText(sourceRefusal.detail);
+  const sentence = screen.getByText(sourceRefusal.detail, asWritten);
   expect(before(screen.getByRole("textbox", { name: /Within/ }), sentence)).toBe(true);
   expect(before(sentence, nameField())).toBe(true);
 });

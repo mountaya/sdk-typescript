@@ -152,12 +152,7 @@ test("a row with no chain carries none of the verbs that reshape the chain aroun
   // import draft, a proposal). The download goes with them: it fetches the segment back BY ID.
   mount();
 
-  expect(labels(await openMenu())).toEqual([
-    "Rename segment",
-    "Edit segment",
-    "Set segment speed",
-    "Delete segment",
-  ]);
+  expect(labels(await openMenu())).toEqual(["Rename", "Edit", "Set speed", "Delete"]);
 });
 
 test("a row given its chain offers the five chain verbs, and the download it is handed", async () => {
@@ -166,15 +161,15 @@ test("a row given its chain offers the five chain verbs, and the download it is 
   mount({ chain: { previousSegmentId: PREVIOUS_ID }, onExport: () => {} });
 
   expect(labels(await openMenu())).toEqual([
-    "Rename segment",
-    "Edit segment",
-    "Set segment speed",
+    "Rename",
+    "Edit",
+    "Set speed",
     "Change engine",
     "Insert segment before",
     "Insert segment after",
     "Split & merge",
-    "Download segment",
-    "Delete segment",
+    "Download",
+    "Delete",
   ]);
 });
 
@@ -183,15 +178,15 @@ test("a row given its chain and no download offers none", async () => {
   // handed no `onExport` is a viewer without `publish`, and offers no download.
   mount({ chain: { previousSegmentId: PREVIOUS_ID } });
 
-  expect(labels(await openMenu())).not.toContain("Download segment");
+  expect(labels(await openMenu())).not.toContain("Download");
 });
 
-test("Download segment calls the download with the row's own segment id", async () => {
+test("Download calls the download with the row's own segment id", async () => {
   const onExport = vi.fn((_segmentId: string) => {});
   mount({ chain: { previousSegmentId: PREVIOUS_ID }, onExport });
 
   await openMenu();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Download segment" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Download" }));
 
   expect(onExport).toHaveBeenCalledExactlyOnceWith(SEGMENT_ID);
 });
@@ -200,7 +195,7 @@ test("a row handed a download offers none while its chain is not carried", async
   // The download fetches the segment back BY ID, so a row with no chain has none to offer.
   mount({ onExport: () => {} });
 
-  expect(labels(await openMenu())).not.toContain("Download segment");
+  expect(labels(await openMenu())).not.toContain("Download");
 });
 
 test("a chain whose insert engine is null offers no insert", async () => {
@@ -208,13 +203,13 @@ test("a chain whose insert engine is null offers no insert", async () => {
   mount({ chain: { insertMode: null, previousSegmentId: PREVIOUS_ID }, onExport: () => {} });
 
   expect(labels(await openMenu())).toEqual([
-    "Rename segment",
-    "Edit segment",
-    "Set segment speed",
+    "Rename",
+    "Edit",
+    "Set speed",
     "Change engine",
     "Split & merge",
-    "Download segment",
-    "Delete segment",
+    "Download",
+    "Delete",
   ]);
 });
 

@@ -51,16 +51,17 @@ describe("the browser client is the default client, narrowed", () => {
 
     // Anti-vacuity: two objects with no members compare equal, and a constructor that threw
     // its bindings away would satisfy the line above having compared nothing.
-    expect(members.length).toBeGreaterThan(5);
+    expect(members.length).toBeGreaterThan(4);
   });
 
   test("each surface binding is present on both", () => {
     const browser = new BrowserMountaya({ credential: credential });
 
     // Named rather than derived, because this is the claim the member-set comparison cannot
-    // make: that the members are the SURFACES a client is for. A class that renamed all five
-    // in both places would pass the test above.
-    for (const surface of ["admin", "agent", "data", "studio", "tiles", "transport"] as const) {
+    // make: that the members are the SURFACES a client is for. A class that renamed all of them
+    // in both places would pass the test above. The organization's half is the admin unit's,
+    // which neither class holds (`namespaces.test.ts`).
+    for (const surface of ["agent", "data", "studio", "tiles", "transport"] as const) {
       expect(browser[surface], `browser client is missing ${surface}`).toBeDefined();
     }
   });

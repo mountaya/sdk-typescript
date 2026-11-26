@@ -1,11 +1,13 @@
 import type { Position } from "geojson";
 import type {
   AddLayerObject,
+  AllPaintProperties,
   ExpressionSpecification,
   FilterSpecification,
   LineLayerSpecification,
   Map as MapLibreMap,
   RasterTileSource,
+  TransitionSpecification,
   VectorTileSource,
 } from "maplibre-gl";
 
@@ -22,7 +24,6 @@ import {
   ITINERARY_ENDPOINT_ICONS,
   ITINERARY_LINE_SOURCE_LAYER,
   ITINERARY_POINT_SOURCE_LAYER,
-  ITINERARY_RESTRICTION_SOURCE_LAYER,
   isItineraryCasingLayer,
   roadAccessIconLayerId,
   roadAccessLineLayerOf,
@@ -32,8 +33,7 @@ import { LayerRank } from "../../layers/rules/order.js";
 import { ZONE_FILL_SOURCE_LAYER } from "../../layers/rules/zones.js";
 import {
   ROAD_ACCESS_STRIPE_OPACITY,
-  roadAccessIconSpec,
-  roadAccessStripeSpec,
+  roadAccessLayersOf,
 } from "../../style/rules/roadAccessLine.js";
 import { DEGREES_PER_TURN, MILLISECONDS_PER_SECOND } from "../../units/rules/conversions.js";
 import type {
@@ -67,6 +67,23 @@ import { ZoneBadgeEngine } from "./zoneBadges.js";
 // background: a subtler value (0.5) makes the contrast hard to
 // follow at the zoom levels where multiple itineraries overlap on screen.
 const ITINERARY_DIM_OPACITY = 0.25;
+// The transition every paint write of the renderer's folds is made under: none. A fold writes a
+// state (a focus, a dim, an edit's de-emphasis, a tint, a zone's base opacity) that lands at once,
+// and the renderer's own default eases it over 300 ms, which the 3D relief never shows. Under the relief MapLibre draws
+// the line layers into the terrain's drape and draws the drape again on the frame a style change
+// lands, and on no later frame of the ease, so a line eased from full strength stays drawn at the
+// strength it had while the points, drawn over the drape, finish the ease. With no transition the
+// lines and the points take the new value in the same frame, on a flat map and under the relief.
+const noTransition: TransitionSpecification = { delay: 0, duration: 0 };
+// The paint properties the renderer's folds write, each beside the name its transition takes.
+const transitionOf = {
+  "circle-opacity": "circle-opacity-transition",
+  "fill-opacity": "fill-opacity-transition",
+  "icon-opacity": "icon-opacity-transition",
+  "line-color": "line-color-transition",
+  "line-opacity": "line-opacity-transition",
+  "line-width": "line-width-transition",
+} as const;
 // The opacity the segment being edited paints at on its ghost layer, so the user sees the saved
 // version alongside the editable overlay (TerraDraw or the directions SDK) which renders on top at
 // full opacity. Lower would blur it into the emphasis dim, and full opacity would compete with the
@@ -1898,7 +1915,7 @@ export class OverlayRenderer {
         0,
         itineraryOpacity(this.itineraryEmphasis, true),
       ];
-      this.map.setPaintProperty(layer.id, "line-opacity", editHidden);
+      this.setFoldPaint(layer.id, "line-opacity", editHidden);
 
       // The casing follows the line above it into the edit, and all the way out: a solid
       // white halo under a dashed ghost reads as a second route. It takes the opacity write
@@ -1969,8 +1986,8 @@ export class OverlayRenderer {
 
     if (this.map.getLayer(ghostId)) {
       this.map.setFilter(ghostId, filter);
-      this.map.setPaintProperty(ghostId, "line-color", color);
-      this.map.setPaintProperty(ghostId, "line-width", width);
+      this.setFoldPaint(ghostId, "line-color", color);
+      this.setFoldPaint(ghostId, "line-width", width);
 
       return;
     }
@@ -2188,21 +2205,18 @@ export class OverlayRenderer {
   /**
    * addRoadAccessLayers attaches the layers a source's restricted stretches are drawn on: the
    * stripes and the warning icon of each stretch's kind, over the `itinerary_restrictions`
-   * source-layer the itinerary tiles carry and no specification declares a layer for. They bind
-   * the vector source of the line they mark, so they carry the same `segment_id` and
-   * `itinerary_id` the emphasis, exclusion and edit folds key on.
+   * source-layer the itinerary tiles carry and no specification declares a layer for
+   * ({@link roadAccessLayersOf}). They bind the vector source of the line they mark, so they carry
+   * the same `segment_id` and `itinerary_id` the emphasis, exclusion and edit folds key on.
    *
-   * One pair per source, beside its first line layer that is no casing: the stripes take that
-   * line's width, so they cover the route they mark, and its zoom bounds. The icons take the
-   * waypoint zoom, as the direction chevrons do, so a route seen from far is not a row of
-   * warnings. The stripes are added at the restriction rank, over the lines and under the
-   * direction chevrons; the icons at the rank of the itinerary points, so a warning is read over
-   * the route rather than under a chevron. Idempotent via the getLayer guard; every id it names
-   * is appended to `companionLayerIds` so the source's teardown takes them off before the source.
+   * A map that draws the source draws its stretches itself, and a pair already in the style takes
+   * this renderer's word on whether the stretches are shown, since a base-map switch draws them
+   * again before this runs. Every id it names is appended to `companionLayerIds` so the source's
+   * teardown takes them off before the source.
    */
   private addRoadAccessLayers(source: TileSchema.TileSource, companionLayerIds: string[]): void {
-    const line = roadAccessLineLayerOf(source);
-    if (!line) {
+    const layers = roadAccessLayersOf(source, { visible: this.accessRestrictionsVisible });
+    if (layers.length === 0) {
       return;
     }
 
@@ -2210,43 +2224,17 @@ export class OverlayRenderer {
     // resolver remains the net for whatever the warm pass has not reached.
     void loadRoadAccessIcons(this.map, this.icons);
 
-    const sourceId = line.source ?? source.id;
-    const waypointZoom = this.waypointZoomBounds(source);
-    const stripeLayerId = roadAccessStripeLayerId(line.id);
-    const iconLayerId = roadAccessIconLayerId(line.id);
-    companionLayerIds.push(stripeLayerId, iconLayerId);
-
-    if (!this.map.getLayer(stripeLayerId)) {
-      this.addLayerOrdered(
-        roadAccessStripeSpec({
-          id: stripeLayerId,
-          maxzoom: line.zoom_max,
-          minzoom: line.zoom_min,
-          source: sourceId,
-          sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
-          // The manifest types a paint value as the contract's own JSON; a line's width is a
-          // number or an expression in it, as the emphasis fold asserts it.
-          visible: this.accessRestrictionsVisible,
-          width:
-            (line.paint?.["line-width"] as number | ExpressionSpecification | undefined) ??
-            DEFAULT_LINE_WIDTH,
-        }),
-        LayerRank.ITINERARY_RESTRICTION,
-      );
-    }
-
-    if (!this.map.getLayer(iconLayerId)) {
-      this.addLayerOrdered(
-        roadAccessIconSpec({
-          id: iconLayerId,
-          maxzoom: waypointZoom?.maxzoom ?? line.zoom_max,
-          minzoom: waypointZoom?.minzoom ?? line.zoom_min,
-          source: sourceId,
-          sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
-          visible: this.accessRestrictionsVisible,
-        }),
-        LayerRank.ITINERARY_POINT,
-      );
+    for (const { layer, rank } of layers) {
+      companionLayerIds.push(layer.id);
+      if (this.map.getLayer(layer.id)) {
+        this.map.setLayoutProperty(
+          layer.id,
+          "visibility",
+          this.accessRestrictionsVisible ? "visible" : "none",
+        );
+      } else {
+        this.addLayerOrdered(layer, rank);
+      }
     }
   }
 
@@ -2272,12 +2260,12 @@ export class OverlayRenderer {
           lineOpacity,
           ROAD_ACCESS_STRIPE_OPACITY,
         ];
-        this.map.setPaintProperty(stripeLayerId, "line-opacity", stripeOpacity);
+        this.setFoldPaint(stripeLayerId, "line-opacity", stripeOpacity);
         // Asserted as the emphasis fold asserts the line's own base width.
         const baseWidth =
           (line.paint?.["line-width"] as number | ExpressionSpecification | undefined) ??
           DEFAULT_LINE_WIDTH;
-        this.map.setPaintProperty(
+        this.setFoldPaint(
           stripeLayerId,
           "line-width",
           itineraryLineWidth(this.itineraryEmphasis, baseWidth),
@@ -2286,7 +2274,7 @@ export class OverlayRenderer {
 
       const iconLayerId = roadAccessIconLayerId(line.id);
       if (this.map.getLayer(iconLayerId)) {
-        this.map.setPaintProperty(iconLayerId, "icon-opacity", lineOpacity);
+        this.setFoldPaint(iconLayerId, "icon-opacity", lineOpacity);
       }
     }
   }
@@ -2373,7 +2361,7 @@ export class OverlayRenderer {
       // opacity. The out-of-window treatment is the additive stripe + clock below, not a dim of
       // this base.
       if (layer.type === "fill") {
-        this.map.setPaintProperty(layer.id, "fill-opacity", ZONE_FILL_OPACITY);
+        this.setFoldPaint(layer.id, "fill-opacity", ZONE_FILL_OPACITY);
       }
 
       // Re-assert the out-of-window filter on this layer's synthetic stripe
@@ -2491,7 +2479,7 @@ export class OverlayRenderer {
           | string
           | ExpressionSpecification
           | undefined;
-        this.map.setPaintProperty(layer.id, "line-color", color ?? baseColor);
+        this.setFoldPaint(layer.id, "line-color", color ?? baseColor);
 
         continue;
       }
@@ -2545,7 +2533,7 @@ export class OverlayRenderer {
       }
 
       const expr = itineraryOpacity(this.itineraryEmphasis, isLine);
-      this.map.setPaintProperty(layer.id, property, expr);
+      this.setFoldPaint(layer.id, property, expr);
 
       // Line layers also drive line-width so the focused geometry reads
       // thicker. The base width is the manifest layer's own line-width (a
@@ -2557,7 +2545,7 @@ export class OverlayRenderer {
         const baseWidth =
           (layer.paint?.["line-width"] as number | ExpressionSpecification | undefined) ??
           DEFAULT_LINE_WIDTH;
-        this.map.setPaintProperty(
+        this.setFoldPaint(
           layer.id,
           "line-width",
           itineraryLineWidth(this.itineraryEmphasis, baseWidth),
@@ -2600,8 +2588,28 @@ export class OverlayRenderer {
     const chevronLayerId = `${lineLayerId}${DIRECTION_CHEVRON_LAYER_SUFFIX}`;
     if (this.map.getLayer(chevronLayerId)) {
       const chevronOpacity: ExpressionSpecification = ["*", lineOpacity, DIRECTION_CHEVRON_OPACITY];
-      this.map.setPaintProperty(chevronLayerId, "icon-opacity", chevronOpacity);
+      this.setFoldPaint(chevronLayerId, "icon-opacity", chevronOpacity);
     }
+  }
+
+  /**
+   * setFoldPaint writes one paint property of a layer this renderer folds (an itinerary or zone
+   * layer, or one of their companions) with no transition ({@link noTransition}), so a fold's
+   * value lands in the frame it is written. Every opacity, width and colour the emphasis, edit,
+   * restriction, tint and zone time folds write goes through it: a write made under the
+   * renderer's default ease leaves a draped line or fill drawn as it was.
+   *
+   * @param layerId The layer the property is written on.
+   * @param property The paint property.
+   * @param value The value the property takes, or undefined for the style's own default.
+   */
+  private setFoldPaint<Property extends keyof typeof transitionOf>(
+    layerId: string,
+    property: Property,
+    value: AllPaintProperties[Property],
+  ): void {
+    this.map.setPaintProperty(layerId, transitionOf[property], noTransition);
+    this.map.setPaintProperty(layerId, property, value);
   }
 
   /**

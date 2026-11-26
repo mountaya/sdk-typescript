@@ -122,8 +122,11 @@ const miterLimitPattern = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
  * the glyph may not carry. An attribute read as a keyword is kept, trimmed, when its value is one
  * of its {@link attributeKeywords} in any case; a `stroke-miterlimit` when it is a number of at
  * least 1; and every other attribute as written.
+ *
+ * `icons/rules/paint.ts` reads a shape's own paint through it, so a value the parse would drop is
+ * one the paint ignores too, whoever built the shape.
  */
-const keptValueOf = (name: string, value: string): string | undefined => {
+export const keptValueOf = (name: string, value: string): string | undefined => {
   const keywords = attributeKeywords.get(name);
   if (keywords !== undefined) {
     const keyword = value.trim();

@@ -29,11 +29,10 @@
  * override is a partial override rather than a set of blank buttons: `resolveElementsStrings`
  * deep-merges onto the selected language, and onto English for a language it holds no words for.
  *
- * **Units are not in here, and must not be added.** `Intl.NumberFormat` with `style: "unit"`
- * localizes a number and its unit together, so a `km` key would be a second, worse
- * translation of something the runtime already knows in every locale, and it would be
- * wrong first in the languages nobody on the team reads. This package's own formatters own
- * that, and the degree sign is not language-dependent.
+ * **Units are not in here, and must not be added.** This package's measurement formatters
+ * write a unit in CLDR's pattern for the reader's language, the contract's table of them, so a
+ * `km` key would be a second, worse translation of something CLDR already states, and it would
+ * be wrong first in the languages nobody on the team reads.
  */
 
 import type { WaypointAmenity } from "../../icons/rules/amenities.js";
@@ -46,6 +45,8 @@ import {
 } from "./bundle.js";
 import type { MapLanguage } from "./language.js";
 import { type VideoOverlayStrings, videoOverlayStrings } from "./videoOverlay.js";
+import { countedFormOf, countedText, filledText } from "./wordForms.js";
+import { englishWords } from "./words.gen.js";
 
 /** The accessible names of the map's controls, one per control. */
 export interface ControlStrings {
@@ -70,7 +71,10 @@ export interface TooltipStrings {
   readonly geolocate: {
     readonly title: string;
     readonly description: string;
-    /** Shown once the browser has refused location, so the tooltip explains the recovery. */
+    /**
+     * Shown while location stands refused, so the tooltip says where it is allowed again: the
+     * settings, a browser's or a device's.
+     */
     readonly deniedDescription: string;
   };
   readonly layers: { readonly title: string; readonly description: string };
@@ -93,7 +97,7 @@ export interface TooltipStrings {
   readonly download: { readonly title: string; readonly description: string };
 }
 
-/** The words of the layers picker: its group headings and the state of an entry. */
+/** The words of the layers picker: its group headings, the state of an entry and its time. */
 export interface LayersStrings {
   readonly terrain: string;
   readonly overlays: string;
@@ -105,6 +109,32 @@ export interface LayersStrings {
    * overrides this key.
    */
   readonly locked: string;
+  /** Heads the time section, whose slider chooses the moment the time-aware layers show. */
+  readonly time: string;
+  /** The caption's first sentence: what the slider chooses. */
+  readonly timeHint: string;
+  /** The caption's sentence on the arrow keys, shown where a hardware keyboard applies. */
+  readonly timeKeyboard: string;
+  /** The caption's last sentence: the time zone the slider's moments are written in. */
+  readonly timeNote: string;
+  /** The tick of the clock's reading, and the readout of a thumb standing on it. */
+  readonly timeNow: string;
+  /** The tick two days before the clock's reading. */
+  readonly timeMinus2d: string;
+  /** The tick two days after the clock's reading. */
+  readonly timePlus2d: string;
+  /** The tick five days after the clock's reading. */
+  readonly timePlus5d: string;
+  /** Why the slider is held, where the clock reads no instant. */
+  readonly timeUnavailable: string;
+  /** An offset after the clock's reading, in whole hours: "in 6 hours". */
+  readonly timeHoursAhead: (count: number) => string;
+  /** An offset before the clock's reading, in whole hours: "6 hours ago". */
+  readonly timeHoursAgo: (count: number) => string;
+  /** An offset after the clock's reading, in whole days: "in 2 days". */
+  readonly timeDaysAhead: (count: number) => string;
+  /** An offset before the clock's reading, in whole days: "2 days ago". */
+  readonly timeDaysAgo: (count: number) => string;
 }
 
 /** The words of the preferences panel: its group headings and the choice each one offers. */
@@ -143,7 +173,10 @@ export interface SearchStrings {
   readonly categoryPlaces: string;
   readonly categoryItineraries: string;
   readonly categoryZones: string;
-  /** The line a screen reader hears when a round lands rows, given how many it shows. */
+  /**
+   * The line a screen reader hears when a round lands rows, given how many it shows, the count
+   * written as the language writes a number.
+   */
   readonly resultCount: (count: number) => string;
 }
 
@@ -351,6 +384,38 @@ export interface CardStrings {
  * the host holds. Copy for something this package never puts on screen is copy a translator pays
  * for and no one reads.
  */
+/**
+ * The readout a right-click or a long press opens on a map: the heading of each row, and the
+ * templates an element fills with the values it writes, each taken by its placeholder's name.
+ */
+export interface ReadoutStrings {
+  readonly altitude: string;
+  readonly aspect: string;
+  /** The word of each eighth of the compass an aspect faces. */
+  readonly aspects: Readonly<Record<"E" | "N" | "NE" | "NW" | "S" | "SE" | "SW" | "W", string>>;
+  readonly coordinates: string;
+  /** The copy button's word for a second after a copy. */
+  readonly copied: string;
+  readonly copyCoordinates: string;
+  /** The two bounds of an overlay's band, each already written in its measure. */
+  readonly overlayRange: (values: { readonly max: string; readonly min: string }) => string;
+  /** The moment the map shows, already written by the locale services. */
+  readonly overlayTime: (values: { readonly moment: string }) => string;
+  readonly slope: string;
+  readonly zone: string;
+  /** The word of each zone level the contract names. */
+  readonly zoneLevels: Readonly<Record<"danger" | "info" | "resolved" | "warning", string>>;
+  readonly zoneWindowFrom: (values: { readonly start: string }) => string;
+  readonly zoneWindowRange: (values: { readonly end: string; readonly start: string }) => string;
+  readonly zoneWindowUntil: (values: { readonly end: string }) => string;
+  readonly zoomInForDetails: string;
+}
+
+/** The Mountaya watermark a map draws: the label it carries for assistive technology. */
+export interface WatermarkStrings {
+  readonly label: string;
+}
+
 export interface WaypointStrings {
   /** The `…` trigger's accessible name. */
   readonly menuLabel: string;
@@ -387,11 +452,13 @@ export interface ElementsStrings {
   readonly pois: PoiStrings;
   readonly preferences: PreferencesStrings;
   readonly profile: ProfileStrings;
+  readonly readout: ReadoutStrings;
   readonly search: SearchStrings;
   readonly streetView: StreetViewStrings;
   readonly table: TableStrings;
   readonly tooltips: TooltipStrings;
   readonly videoOverlay: VideoOverlayStrings;
+  readonly watermark: WatermarkStrings;
   readonly waypointCard: CardStrings;
   readonly waypoints: WaypointStrings;
 }
@@ -419,125 +486,39 @@ export type ElementsStringsOverrides =
   | PartialElementsStrings
   | BundleLanguageOverrides<ElementsStrings>;
 
-/** English, the language every other one falls back to. */
+/**
+ * English, the language every other one falls back to.
+ *
+ * Every section the contract's words table holds is read from it (`words.gen.ts`), its counted
+ * word and its clauses through the functions their section types hold; the words only this SDK
+ * draws (Street View, the video overlay and the editing menu) are written here.
+ */
 const enStrings: ElementsStrings = {
-  amenities: {
-    accommodation: "Accommodation",
-    assistance: "Personal assistance",
-    "cable-car": "Cable car",
-    camping: "Camping",
-    drinks: "Drinks",
-    "drop-bag": "Drop bag",
-    "first-aid": "First aid",
-    food: "Food",
-    "hot-meal": "Hot meal",
-    "luggage-storage": "Luggage storage",
-    medical: "Medical post",
-    "mobile-signal": "Mobile signal",
-    parking: "Parking",
-    "pet-friendly": "Pets allowed",
-    picnic: "Picnic area",
-    "power-charging": "Charging point",
-    "public-transport": "Public transport",
-    "rest-area": "Rest area",
-    shelter: "Shelter",
-    shop: "Shop",
-    showers: "Showers",
-    shuttle: "Shuttle",
-    snacks: "Snacks",
-    "timing-checkpoint": "Timing checkpoint",
-    toilets: "Toilets",
-    viewpoint: "Viewpoint",
-    waste: "Waste disposal",
-    water: "Water",
-    "wheelchair-access": "Wheelchair access",
-    wifi: "Wi-Fi",
-  },
-  controls: {
-    close: "Close",
-    compass: "Reset bearing to north",
-    directions: "Directions",
-    download: "Download",
-    geolocate: "Show my location",
-    layers: "Layers",
-    pois: "Points of interest",
-    preferences: "Preferences",
-    streetView: "Street View",
-    zoomIn: "Zoom in",
-    zoomOut: "Zoom out",
-  },
+  ...englishWords,
+  controls: { ...englishWords.controls, streetView: "Street View" },
   layers: {
-    enrichment: "Enrichment",
-    none: "None",
-    overlays: "Overlays",
-    locked: "Locked",
-    terrain: "Base map",
+    ...englishWords.layers,
+    timeDaysAgo: (count) =>
+      countedText(englishWords.layers.timeDaysAgo, countedFormOf(count, "en"), count, "en"),
+    timeDaysAhead: (count) =>
+      countedText(englishWords.layers.timeDaysAhead, countedFormOf(count, "en"), count, "en"),
+    timeHoursAgo: (count) =>
+      countedText(englishWords.layers.timeHoursAgo, countedFormOf(count, "en"), count, "en"),
+    timeHoursAhead: (count) =>
+      countedText(englishWords.layers.timeHoursAhead, countedFormOf(count, "en"), count, "en"),
   },
-  pois: {
-    categories: "Categories",
-    displayOnMap: "Show on the map",
-    zoomWarning: "Zoom in to see points of interest.",
-  },
-  preferences: {
-    celsius: "Celsius",
-    degrees: "Degrees",
-    fahrenheit: "Fahrenheit",
-    imperial: "Imperial",
-    language: "Language",
-    length: "Distance",
-    metric: "Metric",
-    pace: "Travel rate",
-    perDistance: "Pace",
-    percentage: "Percent",
-    perTime: "Speed",
-    slope: "Slope",
-    temperature: "Temperature",
-  },
-  profile: {
-    amenities: "Services along the itinerary",
-    ascent: "Ascent",
-    bands: "Along the itinerary",
-    chart: "Elevation along the itinerary",
-    cutoff: "Cut-off",
-    cutoffs: "Cut-off times",
-    descent: "Descent",
-    difficulty: "Difficulty",
-    distance: "Distance",
-    duration: "Duration",
-    elevation: "Elevation",
-    empty: "This itinerary carries no elevation data.",
-    grade: "Grade",
-    navigator: "Itinerary overview",
-    rangeEnd: "End of the range shown",
-    rangeStart: "Start of the range shown",
-    sections: "Sections",
-    slope: {
-      ascent: "Climb",
-      descent: "Descent",
-      flat: "Flat",
-      steepAscent: "Steep climb",
-      steepDescent: "Steep descent",
-    },
-    title: "Elevation profile",
-    unlabelledBand: "Unnamed section",
-    unlabelledWaypoint: "Unnamed waypoint",
-    waypoints: "Waypoints",
+  readout: {
+    ...englishWords.readout,
+    overlayRange: (values) => filledText(englishWords.readout.overlayRange, values),
+    overlayTime: (values) => filledText(englishWords.readout.overlayTime, values),
+    zoneWindowFrom: (values) => filledText(englishWords.readout.zoneWindowFrom, values),
+    zoneWindowRange: (values) => filledText(englishWords.readout.zoneWindowRange, values),
+    zoneWindowUntil: (values) => filledText(englishWords.readout.zoneWindowUntil, values),
   },
   search: {
-    categoryAll: "All",
-    categoryItineraries: "Itineraries",
-    categoryPlaces: "Places",
-    categoryZones: "Zones",
-    clear: "Clear the search",
-    emptyDescription: "Try a different name, or move the map.",
-    emptyTitle: "Nothing found",
-    error: "The search could not be completed.",
-    label: "Search",
-    placeholder: "Search for a place or an itinerary",
-    resultCount: (count) => (count === 1 ? "1 result" : `${count} results`),
-    retry: "Try again",
-    viewportFallback: "No results here, so we searched everywhere.",
-    viewportScope: "Search this area only",
+    ...englishWords.search,
+    resultCount: (count) =>
+      countedText(englishWords.search.resultCount, countedFormOf(count, "en"), count, "en"),
   },
   streetView: {
     outsideRoute: "Drop the pegman on the highlighted itinerary.",
@@ -547,79 +528,27 @@ const enStrings: ElementsStrings = {
     title: "Street View",
     unavailable: "Street View is not available here.",
   },
-  table: {
-    amenities: "Services",
-    amenityFilter: "Filter by service",
-    cutoff: "Cut-off",
-    properties: "Custom",
-    waypoint: "Waypoint",
-    waypointEmpty: "This itinerary has no waypoints to state.",
-    waypointFilterEmpty: "No waypoint offers every service you picked.",
-    waypointTitle: "Waypoints along the itinerary",
-    altitude: "Altitude",
-    ascent: "Climbed",
-    descent: "Lost",
-    difficulty: "Difficulty",
-    distance: "Distance",
-    duration: "Duration",
-    elevation: "Elevation",
-    empty: "This itinerary has no segments to state.",
-    loading: "Reading the itinerary…",
-    profile: "Itinerary profile",
-    segment: "Segment",
-    title: "Itinerary table",
-    total: "Total",
-  },
   tooltips: {
-    compass: { description: "Point the map north again.", title: "Compass" },
-    directions: {
-      description: "Open turn-by-turn directions for this itinerary.",
-      title: "Directions",
-    },
-    download: { description: "Export this itinerary as a file.", title: "Download" },
-    geolocate: {
-      deniedDescription: "Location is blocked. Allow it in your browser settings.",
-      description: "Centre the map on where you are.",
-      title: "My location",
-    },
-    layers: { description: "Choose a base map and overlays.", title: "Layers" },
-    pois: { description: "Show huts, water, shelter and more.", title: "Points of interest" },
-    preferences: { description: "Units, language and appearance.", title: "Preferences" },
+    ...englishWords.tooltips,
     streetView: {
       description: "Drag onto the map to look around.",
       title: "Street View",
       unavailableDescription: "Zoom in to drop the pegman.",
     },
-    zoomIn: { description: "See more detail.", title: "Zoom in" },
-    zoomOut: { description: "See more ground.", title: "Zoom out" },
   },
   waypointCard: {
-    address: "Address",
-    amenities: "Services",
-    booking: "Booking page",
-    contact: "Contact",
-    cutoff: "Cut-off time",
-    email: "Email",
-    empty: "Nothing recorded yet",
-    emptyHint: "Services, opening hours, photos and your own fields all show here.",
-    media: "Photos and links",
-    openingHours: "Opening hours",
-    phone: "Phone",
-    properties: "Custom",
-    stop: "Planned stop",
+    ...englishWords.waypointCard,
     summary: {
-      cutoffAt: (moment: string): string => `Cut-off ${moment}`,
-      openingHours: (hours: string): string => `Open ${hours}`,
-      stop: (elapsed: string): string => `${elapsed} stop`,
+      cutoffAt: (moment) => filledText(englishWords.waypointCard.summary.cutoffAt, moment),
+      openingHours: (hours) => filledText(englishWords.waypointCard.summary.openingHours, hours),
+      stop: (elapsed) => filledText(englishWords.waypointCard.summary.stop, elapsed),
     },
-    timing: "Timing",
-    website: "Website",
   },
   waypoints: {
-    menuDelete: "Delete waypoint",
+    menuDelete: "Delete",
     menuLabel: "Waypoint actions",
     menuMove: "Move on map",
-    menuRename: "Rename waypoint",
+    menuRename: "Rename",
     modePoi: "Point of interest",
     modePoint: "Custom point",
     renameError: "Name must be between 2 and 30 characters.",

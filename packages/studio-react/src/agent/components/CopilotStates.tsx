@@ -1,4 +1,4 @@
-import { Group, Stack, Text, ThemeIcon, Title } from "@mantine/core";
+import { Alert, Group, Stack, Text, ThemeIcon, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
@@ -45,6 +45,37 @@ const CopilotStateShell = ({
 );
 
 /**
+ * CopilotStateNotice is the same statement where the assistant is one part of a surface rather
+ * than the whole of a panel: the Camera step of the video wizard, under the styles it refines.
+ *
+ * An alert, as every notice of a wizard's section is, and not the panel's centred card: a
+ * glyph on a tile above a headline is the opening of an empty panel, and under a list of
+ * choices its tile reads as one more control, with nothing beside it to say what it does.
+ * The title is the card's headline and the sentence the card's, so a reader meets one wording
+ * for one state whichever surface says it.
+ */
+const CopilotStateNotice = ({
+  action,
+  body,
+  color,
+  glyph,
+  headline,
+}: {
+  action?: ReactNode;
+  body: string;
+  color: "blue" | "gray";
+  glyph: ReactNode;
+  headline: string;
+}) => (
+  <Alert color={color} icon={glyph} title={headline}>
+    <Stack align="flex-start" gap="xs">
+      {body}
+      {action}
+    </Stack>
+  </Alert>
+);
+
+/**
  * CopilotNoAccessCard is the body the co-pilot shows to a reader whose role in the resource's
  * organization does not write there: it says the co-pilot edits the map, and so is for an owner,
  * an admin or a contributor. It carries no action, since granting a role is an owner's or an
@@ -88,6 +119,24 @@ export const CopilotNoAccessCard = () => {
   );
 };
 
+/**
+ * CopilotNoAccessNotice is {@link CopilotNoAccessCard} as a notice: what the video wizard's
+ * Camera step says, under its styles, to a reader whose role does not write in the itinerary's
+ * organization.
+ */
+export const CopilotNoAccessNotice = () => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <CopilotStateNotice
+      body={words.copilot.noAccess.body}
+      color="gray"
+      glyph={<Glyph name="locked" size={iconSizes.md} />}
+      headline={words.copilot.noAccess.headline}
+    />
+  );
+};
+
 /** CopilotSetupCardProps carry what the setup card offers a reader who can fix the absence. */
 interface CopilotSetupCardProps {
   /**
@@ -125,6 +174,27 @@ export const CopilotSetupCard = ({ action }: CopilotSetupCardProps) => {
       }
       body={words.copilot.setup.body}
       glyph={<Glyph name="api-key" size={iconSizes.lg} />}
+      headline={words.copilot.setup.headline}
+    />
+  );
+};
+
+/**
+ * CopilotSetupNotice is {@link CopilotSetupCard} as a notice: what the video wizard's Camera
+ * step says, under its styles, while the itinerary's organization has no AI provider. It takes
+ * the host's control as the card does, and asks for an administrator where there is none.
+ */
+export const CopilotSetupNotice = ({ action }: CopilotSetupCardProps) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <CopilotStateNotice
+      action={
+        drawsNothing(action) ? <Text c="dimmed">{words.copilot.setup.askAdmin}</Text> : action
+      }
+      body={words.copilot.setup.body}
+      color="blue"
+      glyph={<Glyph name="api-key" size={iconSizes.md} />}
       headline={words.copilot.setup.headline}
     />
   );

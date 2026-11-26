@@ -21,9 +21,12 @@ export type { LngLat } from "../../geo/rules/types.js";
 
 /**
  * ManeuverType is what a step asks a traveller to do where it starts: the contract's REST
- * `ManeuverType`. `unknown` is a real member, the one a maneuver outside the set is read as.
+ * `ManeuverType`, and `waypoint`, the arrival at a waypoint a route passes before its end. No
+ * surface writes `waypoint`: an itinerary's route says it, where each segment but the last
+ * arrives, so a traveller is told an arrival only where the route ends. `unknown` is a real
+ * member, the one a maneuver outside the set is read as.
  */
-export type ManeuverType = RestSchema.ManeuverType;
+export type ManeuverType = RestSchema.ManeuverType | "waypoint";
 
 /**
  * NavigationStep is one step of a route, in the one vocabulary every navigation rule reads.

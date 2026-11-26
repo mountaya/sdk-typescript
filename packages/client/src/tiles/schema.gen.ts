@@ -1,9 +1,9 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // Types for the public 'tiles' surface, generated from
-// the mountayaapp/schemas contract (openapi/tiles.yaml).
+// the mountaya/schemas contract (openapi/tiles.yaml).
 //
-// Edit the spec in mountayaapp/schemas, not this file.
+// Edit the spec in mountaya/schemas, not this file.
 export interface paths {
     "/v1/tile-layers": {
         parameters: {
@@ -178,7 +178,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -259,7 +259,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -364,7 +364,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -449,7 +449,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -568,7 +568,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -664,7 +664,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -727,7 +727,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -815,7 +815,7 @@ export interface paths {
          *     the frame every other layer is drawn in, and drawing it is Mountaya's cost
          *     rather than the organization's, so a spent monthly allowance never
          *     refuses it either. One bound holds it instead, on every surface and in
-         *     place of the surface's others: 6,000 a minute per calling address, policy
+         *     place of the surface's others: 6,000 a minute per client IP address, policy
          *     `"address"`, and a request past it is a `429` with `Retry-After`. The
          *     organization's zoom bounds and geographic boundaries do not apply to it.
          */
@@ -1142,8 +1142,8 @@ export interface paths {
          *     is absent on waypoints. The itineraries the tiles draw are the ones
          *     `getItineraries` lists for the same credential: the organization's public
          *     itineraries as last published under a key alone or with a session token
-         *     naming nobody; its public and private itineraries as drafts when a
-         *     session token naming a member accompanies the key; and none under a share
+         *     minted without `user_id`; its public and private itineraries as drafts when
+         *     a session token naming a member accompanies the key; and none under a share
          *     token.
          *
          *     A publishable key needs the `tiles` scope, or `publishing` on a request from
@@ -1260,10 +1260,10 @@ export interface paths {
          *     level, x, and y coordinates. The response is Mapbox Vector Tile (MVT) binary
          *     data. The itineraries it draws are the ones `getItineraries` lists for the
          *     same credential: the organization's public itineraries as last published
-         *     under a key alone or with a session token naming nobody; its public and
-         *     private itineraries as drafts when a session token naming a member
-         *     accompanies the key; and none under a share token, which is answered an
-         *     empty tile. A publishable-key request for a tile outside the
+         *     under a key alone or with a session token minted without `user_id`; its
+         *     public and private itineraries as drafts when a session token naming a
+         *     member accompanies the key; and none under a share token, which is answered
+         *     an empty tile. A publishable-key request for a tile outside the
          *     organization's zoom bounds or geographic boundaries is a `400`.
          *
          *     The optional `organization_id` names the studio scope the tile is drawn
@@ -1794,12 +1794,12 @@ export interface paths {
          *     the zones and itineraries tied to the collection that this credential could
          *     list: under a publishable key alone, the organization's public itineraries
          *     and zones, each as last published, so a member never published draws
-         *     nothing, and the same under a key with a session token naming nobody; with
-         *     a session token naming a member, every member the key's organization owns,
-         *     as drafts unless `surface=published` asks for the published snapshots;
-         *     under a collection share token, the itineraries and zones that collection
-         *     contains, each as last published. Another organization's public collection
-         *     is reachable, but its tile draws nothing.
+         *     nothing, and the same under a key with a session token minted without
+         *     `user_id`; with a session token naming a member, every member the key's
+         *     organization owns, as drafts unless `surface=published` asks for the
+         *     published snapshots; under a collection share token, the itineraries and
+         *     zones that collection contains, each as last published. Another
+         *     organization's public collection is reachable, but its tile draws nothing.
          *
          *     Collection tiles are returned as vector data. They must be used as a
          *     `vector` source. The tile carries exactly four source-layers: `fills` for
@@ -1917,9 +1917,9 @@ export interface paths {
          *     seconds, so a style can filter on a zone's validity window. The
          *     zones the tiles draw are the ones `getZones` lists for the same
          *     credential: the organization's public zones as last published under a key
-         *     alone or with a session token naming nobody; its public and private zones
-         *     as drafts when a session token naming a member accompanies the key; and
-         *     none under a share token.
+         *     alone or with a session token minted without `user_id`; its public and
+         *     private zones as drafts when a session token naming a member accompanies
+         *     the key; and none under a share token.
          *
          *     A publishable key needs the `tiles` scope, or `publishing` on a request from
          *     a page on Mountaya's own domain. A share token carries its own authority and
@@ -2051,8 +2051,8 @@ export interface paths {
          *     coordinates. The response is Mapbox Vector Tile (MVT) binary data. The
          *     zones it draws are the ones `getZones` lists for the same credential: the
          *     organization's public zones as last published under a key alone or with a
-         *     session token naming nobody; its public and private zones as drafts when a
-         *     session token naming a member accompanies the key, unless
+         *     session token minted without `user_id`; its public and private zones as
+         *     drafts when a session token naming a member accompanies the key, unless
          *     `surface=published` asks for the published snapshots; and none under a
          *     share token, which is answered an empty tile. A collection holding a zone
          *     adds nothing to this aggregate. A collection's zones are drawn by [the
@@ -2376,15 +2376,15 @@ export interface components {
              *     spans every line and point of the collection's itineraries that its
              *     tiles draw for the same credential, the same `surface` and the same
              *     resolved `with_itineraries`, each as it is drawn: under a publishable
-             *     key alone, and under a key with a session token naming nobody, the
-             *     public ones of the key's organization, as last published; under a key
-             *     with a session token naming a member, every one the key's organization
-             *     owns, as its draft, or as last published when `surface=published` asks
-             *     for the published snapshots; under a collection share token, every one
-             *     the collection holds, as last published. Zones never count toward it,
-             *     drawn or not. It is not clipped to the organization's geographic
-             *     boundaries, so under a publishable key it can reach past them, where a
-             *     tile is refused.
+             *     key alone, and under a key with a session token minted without
+             *     `user_id`, the public ones of the key's organization, as last
+             *     published; under a key with a session token naming a member, every one
+             *     the key's organization owns, as its draft, or as last published when
+             *     `surface=published` asks for the published snapshots; under a
+             *     collection share token, every one the collection holds, as last
+             *     published. Zones never count toward it, drawn or not. It is not clipped
+             *     to the organization's geographic boundaries, so under a publishable key
+             *     it can reach past them, where a tile is refused.
              *
              *     Null when none of those itineraries is drawn: the collection holds none
              *     this credential is served, none it is served has a geometry yet, or
@@ -3877,27 +3877,27 @@ export interface components {
          * @description A bound the request's surface is held to is spent: for the organization's
          *     own clients and its hosted embed, the organization's per-minute limit or its
          *     monthly allowance, or, under a key sent without a session token or with one
-         *     naming nobody, the calling address's own bound, an IPv6 address counted by
-         *     its `/64` prefix; for an Embedded Studio, the bound of the member its
-         *     session names, or of its calling address for a session naming nobody, or its
-         *     organization's; for a share link, the calling address's bound or the bound
-         *     of the organization that owns the link; for Mountaya's web application, the
-         *     6,000 a minute of the person signed in to it, which carries no rate-limit
-         *     fields. Or the calling address has had 60 unknown share tokens refused
-         *     within the minute, or 60 unknown publishable keys, a key refused again
-         *     within seconds counted once, and the token or the key it sends was not
-         *     resolved moments earlier. Every one carries `Retry-After`: for a
-         *     per-minute bound, the seconds left in the minute; for a spent monthly
-         *     allowance, the whole seconds until the organization's next billing period
-         *     begins, until which every request of the organization's own clients and of
-         *     its hosted embed, specifications included, is refused; for a share token or a
-         *     publishable key refused because its address had 60 unknown ones refused,
-         *     the seconds left in that minute. A share token or a publishable key resolved
-         *     moments earlier is never refused that last way. `RateLimit-Policy` and
-         *     `RateLimit` say which bound was spent, except on the refusal of an unknown
-         *     share token or of an unknown publishable key, which no bound of the
-         *     organization's counts: that answer carries no `RateLimit-Policy` or
-         *     `RateLimit` field.
+         *     minted without `user_id`, the bound on the client's IP address, an IPv6
+         *     address counted by its `/64` prefix; for an Embedded Studio, the bound of the
+         *     member its session names, or of its client IP address for a session minted
+         *     without `user_id`, or its organization's; for a share link, the bound on the
+         *     client's IP address or the bound of the organization that owns the link; for
+         *     Mountaya's web application, the 6,000 a minute of the person signed in to it,
+         *     which carries no rate-limit fields. Or the client's IP address has had 60
+         *     unknown share tokens refused within the minute, or 60 unknown publishable
+         *     keys, a key refused again within seconds counted once, and the token or the
+         *     key it sends was not resolved moments earlier. Every one carries
+         *     `Retry-After`: for a per-minute bound, the seconds left in the minute; for a
+         *     spent monthly allowance, the whole seconds until the organization's next
+         *     billing period begins, until which every request of the organization's own
+         *     clients and of its hosted embed, specifications included, is refused; for a
+         *     share token or a publishable key refused because its address had 60 unknown
+         *     ones refused, the seconds left in that minute. A share token or a publishable
+         *     key resolved moments earlier is never refused that last way.
+         *     `RateLimit-Policy` and `RateLimit` say which bound was spent, except on the
+         *     refusal of an unknown share token or of an unknown publishable key, which no
+         *     bound of the organization's counts: that answer carries no `RateLimit-Policy`
+         *     or `RateLimit` field.
          */
         TooManyRequests: {
             headers: {
@@ -4159,23 +4159,23 @@ export interface components {
          *     `"minute"`, the per-minute limit, and `"month"`, the monthly allowance,
          *     which is listed unless the organization's agreement leaves it unlimited and
          *     whose window is the organization's current billing period, 28 to 31 days, and, on
-         *     the Tile API alone, `"address"`, the per-minute bound of one calling
+         *     the Tile API alone, `"address"`, the per-minute bound of one client IP
          *     address, which a request under a key sent without a session token, or with
-         *     one naming nobody, is held to. A request of a surface that is never counted is held to bounds of its
-         *     own instead: on both APIs, a session token minted for `studio-embedded` is
-         *     counted against `"member"`, the bound of the member it names, or
-         *     `"address"` for a token naming nobody, and `"studio-embedded"`, the bound
-         *     every such token of the organization's keys shares; on the Tile API, a
-         *     share token is counted against `"address"` and `"share"`, the bound every
-         *     share link of the organization that owns it shares.
-         *     Each entry carries `q`, the quota, and `w`, the window in seconds. Sent on
-         *     every answer the limits weighed under a key or a share token, a refusal
-         *     made after them included; absent on a refusal made before them, on a
-         *     request from Mountaya's web application, whose bound sends no rate-limit
-         *     fields, and on an answer a shared cache may store, which is the same for
-         *     everyone, so the fields would show one organization's figures to every
-         *     reader; a copy a shared cache serves never reaches Mountaya and counts
-         *     toward no limit.
+         *     one minted without `user_id`, is held to. A request of a surface that is
+         *     never counted is held to bounds of its own instead: on both APIs, a session
+         *     token minted for `studio-embedded` is counted against `"member"`, the bound
+         *     of the member it names, or `"address"` for a token minted without
+         *     `user_id`, and `"studio-embedded"`, the bound every such token of the
+         *     organization's keys shares; on the Tile API, a share token is counted
+         *     against `"address"` and `"share"`, the bound every share link of the
+         *     organization that owns it shares. Each entry carries `q`, the quota, and
+         *     `w`, the window in seconds. Sent on every answer the limits weighed under a
+         *     key or a share token, a refusal made after them included; absent on a
+         *     refusal made before them, on a request from Mountaya's web application,
+         *     whose bound sends no rate-limit fields, and on an answer a shared cache may
+         *     store, which is the same for everyone, so the fields would show one
+         *     organization's figures to every reader; a copy a shared cache serves never
+         *     reaches Mountaya and counts toward no limit.
          * @example "minute";q=600;w=60, "month";q=2000000;w=2678400
          */
         RateLimitPolicy: string;
@@ -6267,12 +6267,12 @@ export interface operations {
                     /**
                      * @description `public, max-age=300` when the request is answered from published
                      *     snapshots of public itineraries alone, which is what a publishable
-                     *     key alone, or with a session token naming nobody, is served;
-                     *     `private` when a session token naming a member brings drafts and
-                     *     private itineraries into it. Every response that carries it also
-                     *     carries `Vary` naming `Origin`, `X-API-Key`, `X-Session-Token` and
-                     *     `X-Share-Token`, so a shared cache never hands one credential's
-                     *     answer to another.
+                     *     key alone, or with a session token minted without `user_id`, is
+                     *     served; `private` when a session token naming a member brings
+                     *     drafts and private itineraries into it. Every response that
+                     *     carries it also carries `Vary` naming `Origin`, `X-API-Key`,
+                     *     `X-Session-Token` and `X-Share-Token`, so a shared cache never
+                     *     hands one credential's answer to another.
                      */
                     "Cache-Control"?: string | undefined;
                     "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
@@ -6654,8 +6654,8 @@ export interface operations {
                     /**
                      * @description `public, max-age=300` when the tile holds published snapshots of
                      *     public itineraries alone, which is what a publishable key alone, or
-                     *     with a session token naming nobody, is served; `private` when a
-                     *     session token naming a member brings drafts and private
+                     *     with a session token minted without `user_id`, is served; `private`
+                     *     when a session token naming a member brings drafts and private
                      *     itineraries into it, and on every request from Mountaya's web
                      *     application, whose tile follows the person and the scope
                      *     `organization_id` names. Every response that carries it also carries
@@ -7996,12 +7996,12 @@ export interface operations {
                     /**
                      * @description `public, max-age=300` when the request is answered from published
                      *     snapshots of public zones alone, which is what a publishable key
-                     *     alone, or with a session token naming nobody, is served; `private`
-                     *     when a session token naming a member brings drafts and private
-                     *     zones into it. Every response that carries it also carries `Vary`
-                     *     naming `Origin`, `X-API-Key`, `X-Session-Token` and
-                     *     `X-Share-Token`, so a shared cache never hands one credential's
-                     *     answer to another.
+                     *     alone, or with a session token minted without `user_id`, is
+                     *     served; `private` when a session token naming a member brings
+                     *     drafts and private zones into it. Every response that carries it
+                     *     also carries `Vary` naming `Origin`, `X-API-Key`,
+                     *     `X-Session-Token` and `X-Share-Token`, so a shared cache never
+                     *     hands one credential's answer to another.
                      */
                     "Cache-Control"?: string | undefined;
                     "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
@@ -8251,13 +8251,14 @@ export interface operations {
                     /**
                      * @description `public, max-age=300` when the tile holds published snapshots of
                      *     public zones alone, which is what a publishable key alone, or with
-                     *     a session token naming nobody, is served; `private` when a session
-                     *     token naming a member brings drafts and private zones into it, and
-                     *     on every request from Mountaya's web application, whose tile
-                     *     follows the person and the scope `organization_id` names.
-                     *     Every response that carries it also carries `Vary` naming
-                     *     `Origin`, `X-API-Key`, `X-Session-Token` and `X-Share-Token`, so a
-                     *     shared cache never hands one credential's answer to another.
+                     *     a session token minted without `user_id`, is served; `private`
+                     *     when a session token naming a member brings drafts and private
+                     *     zones into it, and on every request from Mountaya's web
+                     *     application, whose tile follows the person and the scope
+                     *     `organization_id` names. Every response that carries it also
+                     *     carries `Vary` naming `Origin`, `X-API-Key`, `X-Session-Token` and
+                     *     `X-Share-Token`, so a shared cache never hands one credential's
+                     *     answer to another.
                      */
                     "Cache-Control"?: string | undefined;
                     "RateLimit-Policy": components["headers"]["RateLimitPolicy"];

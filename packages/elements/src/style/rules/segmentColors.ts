@@ -19,6 +19,8 @@
  * of `./style` a validation runtime to draw a line with.
  */
 
+import { foldAsciiCapitals } from "../../rules/asciiFold.js";
+
 /**
  * LIVELY_PALETTE is the set of vivid segment colors a new segment is auto-assigned
  * from: twelve mid-saturation hues stepping once around the wheel (red, pink, grape,
@@ -180,8 +182,10 @@ export const assignDistinctColors = (
   }
 
   const listed = listedOr(palette);
-  const taken = new Set<string>(reserved.map((color) => color.toLowerCase()));
-  const available = listed.filter((color) => !taken.has(color.toLowerCase()));
+  // ASCII capitals alone fold: a colour is written in ASCII, and a Unicode fold would read the
+  // Kelvin sign as a `k` and reserve a colour nobody showed.
+  const taken = new Set<string>(reserved.map(foldAsciiCapitals));
+  const available = listed.filter((color) => !taken.has(foldAsciiCapitals(color)));
 
   // Every reserved color covered the whole palette: fall back to the full wheel so
   // the batch still gets distinct, spread colors rather than nothing to pick from.

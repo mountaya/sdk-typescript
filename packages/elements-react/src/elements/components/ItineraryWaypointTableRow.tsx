@@ -8,14 +8,15 @@
 
 import { memo, type ReactNode } from "react";
 
-import { amenityGlyph, type IconProvider, WAYPOINT_FALLBACK_GLYPH } from "@mountaya/elements/icons";
+import { amenityGlyph, type IconProvider } from "@mountaya/elements/icons";
 import {
   amenityName,
+  badgeFallback,
   formatDistance,
   formatElevation,
   type ItineraryWaypointRow,
   type UnitFormatOptions,
-  waypointPropertyValue,
+  waypointRowCell,
 } from "@mountaya/elements/profile";
 
 import { useMountayaMarkerIcons } from "../../headless/providers/MountayaElementsProvider.js";
@@ -39,7 +40,7 @@ import { tableClimb } from "./tableClimb.js";
 interface WaypointCellContext {
   readonly amenityNames: AmenityStrings;
   readonly area: string;
-  readonly formatCutoffAt: ((iso: string) => string) | undefined;
+  readonly formatCutoffAt: ((instant: Date) => string) | undefined;
   readonly icons: IconProvider;
   readonly polyline: string;
   readonly row: ItineraryWaypointRow;
@@ -50,7 +51,10 @@ interface WaypointCellContext {
   readonly unnamed: string;
 }
 
-/** waypointCell draws what one of the table's own columns states about a place. */
+/**
+ * waypointCell draws what one of the table's own columns states about a place, as
+ * `waypointRowCell` states it.
+ */
 const waypointCell = (
   key: ItineraryWaypointTableColumnKey,
   {
@@ -66,19 +70,14 @@ const waypointCell = (
     unnamed,
   }: WaypointCellContext,
 ): ReactNode => {
-  switch (key) {
+  const cell = waypointRowCell(row, key, { formatCutoffAt, icons, units });
+
+  switch (cell.column) {
     case "waypoint":
       return (
         <span className="mtya-table-waypoint">
-          <Glyph
-            className="mtya-table-waypoint-glyph"
-            icons={icons}
-            name={
-              row.glyph !== undefined && icons.has(row.glyph) ? row.glyph : WAYPOINT_FALLBACK_GLYPH
-            }
-            size={14}
-          />
-          {row.name ?? unnamed}
+          <Glyph className="mtya-table-waypoint-glyph" icons={icons} name={cell.glyph} size={14} />
+          {"name" in cell.label ? cell.label.name : unnamed}
         </span>
       );
     case "profile":
@@ -89,31 +88,30 @@ const waypointCell = (
         <ItinerarySparkline
           area={area}
           polyline={polyline}
-          range={{ from: row.from, to: row.to }}
+          range={cell.lit}
           totalDistance={totalDistance}
         />
       );
     case "distance":
-      return formatDistance(row.metrics.distance, units);
+      return formatDistance(cell.total, units);
     case "elevation":
       return (
         <>
-          {tableClimb(table, "ascent", formatElevation(row.metrics.sectionAscent, units))}
-          {tableClimb(table, "descent", formatElevation(row.metrics.sectionDescent, units))}
+          {tableClimb(table, "ascent", formatElevation(cell.ascent, units))}
+          {tableClimb(table, "descent", formatElevation(cell.descent, units))}
         </>
       );
     case "altitude":
       // One reading, not a band: a place is a point.
-      return formatElevation(row.metrics.altitude, units);
+      return formatElevation(cell.altitude, units);
     case "amenities": {
-      const amenities = row.details?.amenities ?? [];
-      if (amenities.length === 0) {
+      if (cell.services.length === 0) {
         return null;
       }
 
       return (
         <span
-          aria-label={amenities.map((amenity) => amenityName(amenityNames, amenity)).join(", ")}
+          aria-label={cell.services.map((amenity) => amenityName(amenityNames, amenity)).join(", ")}
           className="mtya-table-amenities"
           role="img"
         >
@@ -121,12 +119,12 @@ const waypointCell = (
               nothing. A cell reading "Water, Hot meal" is a complete answer; an empty one
               over an itinerary that genuinely carries those services is a rendering fault
               the host has no way to notice. */}
-          {amenities.map((amenity) => (
+          {cell.services.map((amenity) => (
             <Glyph
               aria-hidden
               fallback={
                 <span className="mtya-table-amenity-word">
-                  {amenityName(amenityNames, amenity)}
+                  {badgeFallback(amenityName(amenityNames, amenity), "cell")}
                 </span>
               }
               icons={icons}
@@ -138,27 +136,21 @@ const waypointCell = (
         </span>
       );
     }
-    case "cutoff": {
-      const cutoffAt = row.details?.timing?.cutoffAt;
-
+    case "cutoff":
       // An instant needs a time zone this element does not have, so a caller who passes no
       // formatter gets an empty cell rather than a raw RFC 3339 string.
-      return cutoffAt === undefined || formatCutoffAt === undefined
-        ? null
-        : formatCutoffAt(cutoffAt);
-    }
+      return cell.moment;
     case "properties": {
-      const properties = row.details?.properties ?? [];
-      if (properties.length === 0) {
+      if (cell.fields.length === 0) {
         return null;
       }
 
       return (
         <dl className="mtya-table-properties">
-          {properties.map((property) => (
-            <div className="mtya-table-property" key={property.key}>
-              <dt>{property.label}</dt>
-              <dd>{waypointPropertyValue(property, units, formatCutoffAt)}</dd>
+          {cell.fields.map((field) => (
+            <div className="mtya-table-property" key={field.key}>
+              <dt>{field.label}</dt>
+              <dd>{field.value}</dd>
             </div>
           ))}
         </dl>
@@ -198,7 +190,7 @@ export interface ItineraryWaypointTableRowProps {
   readonly disabled?: boolean | undefined;
   readonly onHover?: ((row: ItineraryWaypointRow | null) => void) | undefined;
   /** Writes a cut-off's instant, an ISO 8601 string. Without it the `cutoff` cell is empty. */
-  readonly formatCutoffAt?: ((iso: string) => string) | undefined;
+  readonly formatCutoffAt?: ((instant: Date) => string) | undefined;
   readonly className?: string | undefined;
   /**
    * Overrides the words this element renders, for this element only.

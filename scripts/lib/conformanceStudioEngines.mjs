@@ -92,7 +92,7 @@ const embedLockCover = ({ sizedFor, sizes, written }) => {
   return lockCovers;
 };
 
-/** One runner per capability id, keyed as `sdk/registry.yaml` in `mountayaapp/schemas` spells it. */
+/** One runner per capability id, keyed as `sdk/registry.yaml` in `mountaya/schemas` spells it. */
 export const studioEngineRunners = {
   "studio.capabilities": async ({ input, name }) => {
     const capabilities = await import("../../packages/studio/src/viewer/rules/capabilities.ts");
@@ -428,10 +428,12 @@ export const studioEngineRunners = {
         surface: "rest",
       });
 
-      // The headers the read carried, less the one every request carries whatever its
-      // credential: the media type it accepts.
+      // The headers the read carried, less those every request carries whatever its credential,
+      // which the fixture's credential headers leave out: the media type it accepts, the language
+      // it asks for (`*` from a client given none), and the SDK it names.
+      const perRequest = new Set(["Accept", "Accept-Language", "X-Mountaya-Client"]);
       const headers = Object.fromEntries(
-        Object.entries(sent.headers).filter(([name]) => name !== "Accept"),
+        Object.entries(sent.headers).filter(([name]) => !perRequest.has(name)),
       );
 
       expect(Object.keys(headers), "the header the fixture names").toStrictEqual([header]);

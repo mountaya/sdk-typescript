@@ -51,7 +51,7 @@ const map = new MountayaMap({
  * It is the map client with no edit engine, so this page installs no drawing library.
  */
 const client = new MapLibreViewClient(map, {
-  video: new VideoRunEngine(map.raw, map.events),
+  video: new VideoRunEngine(map.raw, map.events, () => map.loadOrganization()),
 });
 
 /** A route is a flattened line plus its elevations, whatever your own data already is. */

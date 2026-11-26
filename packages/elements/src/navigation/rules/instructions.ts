@@ -8,7 +8,7 @@
  * are the ones a studio's `maneuver` copy already holds, so that copy resolves them as they are.
  */
 
-import { MANEUVER_TYPES, maneuverOf, wayName } from "./steps.js";
+import { NAVIGATION_MANEUVERS, stepManeuverOf, wayName } from "./steps.js";
 import type { ManeuverType, NavigationStep } from "./types.js";
 
 /**
@@ -34,11 +34,11 @@ export type NavigationInstructionKey = NavigationInstruction["key"];
 
 /**
  * NAVIGATION_INSTRUCTION_KEYS is every key an instruction is said with: each maneuver's own key
- * and its `Plain` twin, then the roundabout exit pair. Strings that hold a sentence for each key
- * say every instruction there is.
+ * and its `Plain` twin, `waypoint` and `waypointPlain` among them, then the roundabout exit pair.
+ * Strings that hold a sentence for each key say every instruction there is.
  */
 export const NAVIGATION_INSTRUCTION_KEYS: readonly NavigationInstructionKey[] = [
-  ...MANEUVER_TYPES.flatMap((maneuver) => [maneuver, `${maneuver}Plain` as const]),
+  ...NAVIGATION_MANEUVERS.flatMap((maneuver) => [maneuver, `${maneuver}Plain` as const]),
   "roundaboutExit",
   "roundaboutExitPlain",
 ];
@@ -50,8 +50,8 @@ export const NAVIGATION_INSTRUCTION_KEYS: readonly NavigationInstructionKey[] = 
  * A way is named where `name` is a string other than the empty one and `-`, the API's word for an
  * unnamed way. A roundabout, `enter-roundabout` or `exit-roundabout`, with an exit greater than 0
  * is said with the exit, since the exit is what a traveller needs there; an exit on any other
- * maneuver, and one of 0 or less, names nothing. A maneuver outside the vocabulary is said as
- * `unknown`.
+ * maneuver, and one of 0 or less, names nothing. A `waypoint` is said by the same rule, its name
+ * the waypoint's. A maneuver outside the vocabulary is said as `unknown`.
  *
  * @param step The step's maneuver, the name of the way it follows, and its roundabout exit.
  * @returns The key and its arguments, by name.
@@ -69,7 +69,7 @@ export const NAVIGATION_INSTRUCTION_KEYS: readonly NavigationInstructionKey[] = 
 export const stepInstruction = (
   step: Pick<NavigationStep, "exitNumber" | "maneuver" | "name">,
 ): NavigationInstruction => {
-  const maneuver = maneuverOf(step.maneuver);
+  const maneuver = stepManeuverOf(step.maneuver);
   const name = wayName(step.name);
   const exit = step.exitNumber;
 

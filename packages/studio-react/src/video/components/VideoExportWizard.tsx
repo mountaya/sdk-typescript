@@ -1,17 +1,19 @@
-import { Alert, Box, Center, Group, Loader } from "@mantine/core";
-import { useWindowEvent } from "@mantine/hooks";
+import { Alert, Box, Center, Group, Loader, Stack, Tabs, Text } from "@mantine/core";
+import { useId, useWindowEvent } from "@mantine/hooks";
 import {
   type CSSProperties,
   memo,
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 
 import type { MountayaMapOptions } from "@mountaya/elements";
 import type { MapClient, TileRequestTransform } from "@mountaya/elements/editor";
+import type { UiGlyph } from "@mountaya/elements/icons";
 import {
   type StudioToolContext,
   selectVideoExportPlan,
@@ -23,7 +25,7 @@ import {
 import type { RecoveryAddendum } from "@mountaya/studio/agent";
 import { failureAlertFor } from "@mountaya/studio/strings";
 
-import { CopilotNoAccessCard, CopilotSetupCard } from "../../agent/components/CopilotStates.js";
+import { CopilotNoAccessNotice, CopilotSetupNotice } from "../../agent/components/CopilotStates.js";
 import { FullscreenHeader } from "../../fullscreen/components/FullscreenHeader.js";
 import { FullscreenModal } from "../../fullscreen/components/FullscreenModal.js";
 import { WizardLayout } from "../../fullscreen/components/WizardLayout.js";
@@ -37,7 +39,10 @@ import {
   StudioStringsScope,
   useStudioScopedStrings,
 } from "../../headless/providers/studioStrings.js";
+import { DialogSubject } from "../../primitives/components/DialogSubject.js";
 import { PublicationNotice } from "../../publication/components/PublicationNotice.js";
+import { SectionHead } from "../../sections/components/SectionHead.js";
+import { SectionNav, type SectionNavEntry } from "../../sections/components/SectionTabs.js";
 import { useVideoItinerarySubject } from "../hooks/useVideoItinerarySubject.js";
 import { useVideoOrganizationId } from "../hooks/useVideoOrganizationId.js";
 import { useVideoProfileSeed } from "../hooks/useVideoProfileSeed.js";
@@ -55,7 +60,6 @@ import type { RecordOutcome } from "./RecordProgress.js";
 import { ReviewStep } from "./ReviewStep.js";
 import { WizardDirectingIndicator } from "./WizardDirectingIndicator.js";
 import { WizardFooter } from "./WizardFooter.js";
-import { WizardHeader } from "./WizardHeader.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = [
@@ -74,8 +78,25 @@ const SECTIONS = [
 /** An override of the words {@link VideoExportWizard} says. */
 export type VideoExportWizardStrings = ScopedStudioStrings<(typeof SECTIONS)[number]>;
 
-/** hiddenStep hides a non-active rail panel while keeping it mounted, so each panel preserves its cheap local state across a step change. */
-const hiddenStep: CSSProperties = { display: "none" };
+/**
+ * stepGlyphs pairs each step with its glyph ROLE, so the rows of the wizard's list read with
+ * the icon-beside-name rhythm of a settings rail: the frame the video is rendered into, the
+ * camera that flies it, the profile drawn over it, and the check a reader gives it before
+ * recording.
+ */
+const stepGlyphs: Record<VideoStep, UiGlyph> = {
+  camera: "action-capture-view",
+  format: "frame-widescreen",
+  profile: "profile-graph",
+  review: "check",
+};
+
+/**
+ * VIDEO_WIZARD_CLASS is the class the wizard's layout carries beside the one every full-screen
+ * wizard shares, so a host's stylesheet reaches this wizard's steps, rail and stage and no other
+ * wizard's.
+ */
+const VIDEO_WIZARD_CLASS = "mtya-video-wizard";
 
 /** SEEK_STEP_FRACTION is how far one arrow-key press nudges the preview along the flight. */
 const SEEK_STEP_FRACTION = 0.05;
@@ -85,14 +106,14 @@ const INTERACTIVE_SELECTOR =
   "input, textarea, select, button, a, [contenteditable], [role='slider'], [role='menuitem']";
 
 /**
- * recordingRailStyle dims the inert settings rail while a capture runs, so the
- * blocked controls read as blocked rather than merely unresponsive. Hoisted for a
- * stable reference; inert itself is the semantic lock.
+ * recordingStepStyle dims the inert step while a capture runs, so the blocked controls read
+ * as blocked rather than merely unresponsive. Hoisted for a stable reference; inert itself is
+ * the semantic lock.
  */
-const recordingRailStyle: CSSProperties = { opacity: 0.5 };
+const recordingStepStyle: CSSProperties = { opacity: 0.5 };
 
 /**
- * The always-mounted rail panels are memoized so a WizardShell re-render that leaves
+ * The always-mounted step panels are memoized so a WizardShell re-render that leaves
  * a panel's props unchanged (a step change, a recording flip, a client or outcome change,
  * a format-only cache-hit plan refresh) re-renders none of them. Each still re-renders
  * when its own props or its narrow store subscriptions change. Module-scope wrappers keep
@@ -190,9 +211,10 @@ const useRecordOutcome = (): { onRecord: () => void; outcome: RecordOutcome } =>
 /** WizardSteps are where the wizard is in its steps, and the three ways a reader moves. */
 interface WizardSteps {
   activeIndex: number;
+  /** Opens a step by name, whichever it is: the wizard's list reaches every one of them. */
+  goToStep: (step: VideoStep) => void;
   onBack: () => void;
   onNext: () => void;
-  onStepClick: (index: number) => void;
 }
 
 /**
@@ -210,16 +232,6 @@ const useWizardSteps = (step: VideoStep): WizardSteps => {
     [dispatch],
   );
 
-  const onStepClick = useCallback(
-    (index: number) => {
-      const next = VIDEO_STEP_ORDER[index];
-      if (next) {
-        goToStep(next);
-      }
-    },
-    [goToStep],
-  );
-
   const onBack = useCallback(() => {
     const previous = VIDEO_STEP_ORDER[activeIndex - 1];
     if (previous) {
@@ -234,7 +246,7 @@ const useWizardSteps = (step: VideoStep): WizardSteps => {
     }
   }, [activeIndex, goToStep]);
 
-  return { activeIndex, onBack, onNext, onStepClick };
+  return { activeIndex, goToStep, onBack, onNext };
 };
 
 /**
@@ -296,24 +308,38 @@ const usePreviewShortcuts = (inert: boolean): void => {
 };
 
 /**
- * WizardShell is the editor-style export-as-video wizard chrome: a fullscreen Mantine Modal whose
- * body is a full-height flex column of a header (title + itinerary name + a compact step rail +
- * close), a main row, and a footer (Back / Next, or Record on review). The main row is the settings
- * rail on the left (the step panels, the non-active ones hidden with display:none so each
- * keeps its cheap local state) and the persistent preview stage on the right. The preview stage is
- * rendered with no key and no step conditional anywhere in its subtree, so its dedicated preview
- * map mounts EXACTLY ONCE per wizard open and survives every step change (the one regression this
- * layout must never reintroduce). Its only substitute is the publish panel, shown while the
- * itinerary has no publication to fly: a data state, not a step, and one that resolves forward,
- * since publishing mounts the stage, which is still that single mount. Every transition flows
- * through the bus (the header rail + the footer dispatch studio.video.step.set; the footer Record
- * dispatches studio.video.record), so the shell holds no authoritative step state. The shell owns
- * the wizard MapClient (handed up from the preview's MapView) so the preview seeding and the
- * transport read one client, and it owns the lifted record outcome the footer's Record drives and
- * the Review step reads. While the director drives the camera (`directing`) the footer goes inert,
- * the Camera step disables its mode cards under the scrim, and the stage's directing indicator
- * (with the single Stop) dims the preview; the director chat stays live below the scrim. On a
- * narrow viewport the rail and the stage stack (the stage on top).
+ * WizardShell is the export-as-video wizard's chrome: a fullscreen Mantine Modal whose body is a
+ * full-height flex column of a header (title, itinerary name, close), the wizard's steps, and a
+ * footer (Back / Next, or Record on review).
+ *
+ * **It is laid out as the account and organization pages are** (`WizardLayout`). A rail down
+ * the leading side lists the steps, in the order the wizard walks them. The open step stands
+ * beside it, under its own name and one sentence. The persistent preview stage takes the room
+ * that is left. On a narrow studio the three stack: the stage on top, the steps side by side
+ * under it, and the open step in the room that is left.
+ *
+ * **Every step is one press away.** The list opens any step, in any order: each holds a
+ * working default, so nothing a later step needs waits on an earlier one, and a reader who
+ * came to change the frame goes straight from Format to Review. The footer's Back and Next
+ * still walk the steps in order, for a reader who would rather be led. While the director
+ * drives the camera or a recording runs, the list holds every step but the open one, since a
+ * move then would fight the director or walk away from the progress.
+ *
+ * The step panels stay mounted, the ones that are not open hidden rather than suspended, so
+ * each keeps its cheap local state across a step change. The preview stage is rendered with no
+ * key and no step conditional anywhere in its subtree, so its dedicated preview map mounts
+ * EXACTLY ONCE per wizard open and survives every step change (the one regression this layout
+ * must never reintroduce). Its only substitute is the publish panel, shown while the itinerary
+ * has no publication to fly: a data state, not a step, and one that resolves forward, since
+ * publishing mounts the stage, which is still that single mount. Every transition flows through
+ * the bus (the list and the footer dispatch studio.video.step.set; the footer Record dispatches
+ * studio.video.record), so the shell holds no authoritative step state. The shell owns the
+ * wizard MapClient (handed up from the preview's MapView) so the preview seeding and the
+ * transport read one client, and it owns the lifted record outcome the footer's Record drives
+ * and the Review step reads. While the director drives the camera (`directing`) the footer goes
+ * inert, the Camera step disables its mode cards under the scrim, and the stage's directing
+ * indicator (with the single Stop) dims the preview; the director chat stays live below the
+ * scrim.
  */
 const WizardShell = ({
   director,
@@ -326,6 +352,7 @@ const WizardShell = ({
 }: WizardShellProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const { dispatch } = useStudioDispatch();
+  const stepsId = useId();
 
   // Every field is its own narrow subscription, never the whole videoExport
   // slice, whose identity changes on every preview/record progress tick. The plan
@@ -380,12 +407,29 @@ const WizardShell = ({
   const [client, setClient] = useState<MapClient | null>(null);
 
   const { onRecord, outcome } = useRecordOutcome();
-  const { activeIndex, onBack, onNext, onStepClick } = useWizardSteps(step);
+  const { activeIndex, goToStep, onBack, onNext } = useWizardSteps(step);
   usePreviewShortcuts(Boolean(directing) || recording || !flyable);
 
   const close = useCallback(() => {
     void dispatch("studio.video.close", {});
   }, [dispatch]);
+
+  // The steps as the rows of the wizard's list. While the director drives the camera or a
+  // recording runs, every step but the open one is held: a move then would fight the director
+  // or walk away from the capture's progress, and the open row stays the one stop the list has.
+  const held = Boolean(directing) || recording;
+  const entries = useMemo(
+    () =>
+      VIDEO_STEP_ORDER.map(
+        (id): SectionNavEntry<VideoStep> => ({
+          disabled: held && id !== step,
+          glyph: stepGlyphs[id],
+          id,
+          label: words.video.steps[id].label,
+        }),
+      ),
+    [held, step, words],
+  );
 
   // Null only for the frame between a close dispatch and the modal gate
   // unmounting this shell, with nothing to render against then.
@@ -393,9 +437,19 @@ const WizardShell = ({
     return null;
   }
 
+  // What each step draws under its heading. Built here so the panels below differ by their
+  // step alone.
+  const stepBody: Record<VideoStep, ReactNode> = {
+    camera: <MemoCameraStep directing={directing} director={director} plan={plan} scrim={scrim} />,
+    format: <MemoFormatStep plan={plan} route={route} />,
+    profile: <MemoProfileStep />,
+    review: <MemoReviewStep outcome={outcome} plan={plan} />,
+  };
+
   return (
     <FullscreenModal ariaLabel={words.video.title} onClose={close}>
       <WizardLayout
+        className={VIDEO_WIZARD_CLASS}
         footer={
           <WizardFooter
             activeIndex={activeIndex}
@@ -409,36 +463,51 @@ const WizardShell = ({
           />
         }
         header={
-          <WizardHeader
-            activeIndex={activeIndex}
-            directing={directing}
-            itinerarySubject={itinerarySubject}
+          <FullscreenHeader
+            closeLabel={words.actions.close}
             onClose={close}
-            onStepClick={onStepClick}
-            recording={recording}
+            subject={itinerarySubject ? <DialogSubject {...itinerarySubject} /> : undefined}
+            title={words.video.title}
           />
         }
+        id={stepsId}
+        onChange={goToStep}
+        panel={VIDEO_STEP_ORDER.map((id) => (
+          // Kept mounted, and hidden while another step is open, so a step's own state
+          // survives a look at another.
+          <Tabs.Panel keepMounted key={id} value={id}>
+            {/* The whole step goes inert while a recording runs: a mid-capture plan
+                or overlay edit would desync the file being encoded from the wizard
+                (and clear the recorded blob), so every in-step control is blocked
+                for the capture's duration; the footer (Record's spinner) stays live. */}
+            <Stack gap="lg" inert={recording} style={recording ? recordingStepStyle : undefined}>
+              <SectionHead
+                description={words.video.steps[id].description}
+                title={words.video.steps[id].label}
+              />
+              <Box>{stepBody[id]}</Box>
+            </Stack>
+          </Tabs.Panel>
+        ))}
         rail={
-          // The whole rail goes inert while a recording runs: a mid-capture plan
-          // or overlay edit would desync the file being encoded from the wizard
-          // (and clear the recorded blob), so every in-step control is blocked
-          // for the capture's duration; the footer (Record's spinner) stays live.
-          <Box inert={recording} style={recording ? recordingRailStyle : undefined}>
-            <Box style={step === "format" ? undefined : hiddenStep}>
-              <MemoFormatStep plan={plan} route={route} />
-            </Box>
-            <Box style={step === "camera" ? undefined : hiddenStep}>
-              <MemoCameraStep directing={directing} director={director} plan={plan} scrim={scrim} />
-            </Box>
-            <Box style={step === "profile" ? undefined : hiddenStep}>
-              <MemoProfileStep />
-            </Box>
-            <Box style={step === "review" ? undefined : hiddenStep}>
-              <MemoReviewStep outcome={outcome} plan={plan} />
-            </Box>
-          </Box>
+          <Stack gap="xxs">
+            {/* The heading stands over the list where the list is a column. Where the studio
+                is narrow the steps stand side by side under the stage, and say what they are
+                by their place. */}
+            <Text className="mtya-studio-visible-from-md" px="xxs" variant="section-label">
+              {words.video.stepsHeading}
+            </Text>
+            <SectionNav
+              ariaLabel={words.video.stepsLabel}
+              entries={entries}
+              id={stepsId}
+              value={step}
+            />
+          </Stack>
         }
-        railAriaLabel={words.video.steps[step].label}
+        sections={VIDEO_STEP_ORDER}
+        stageAriaLabel={words.video.preview.label}
+        value={step}
       >
         {/* The preview stage is mounted unconditionally (no key, no step
             conditional), so the preview map mounts exactly once per wizard open and
@@ -475,12 +544,33 @@ const WizardShell = ({
 };
 
 /**
+ * DirectorRegion heads the Camera step's assistant with its name, as the styles above it are
+ * headed with theirs. The hint under the styles sends the reader to "the assistant below", and
+ * what stands below needs a name to be found by: unheaded, the first thing under the list was
+ * the glyph of whatever stood there, with nothing saying what it belonged to.
+ */
+const DirectorRegion = ({ children }: { children: ReactNode }) => {
+  const words = useStudioScopedStrings(SECTIONS);
+
+  return (
+    <Stack gap="xs" mt="lg">
+      <Text variant="section-label">{words.director.heading}</Text>
+      {children}
+    </Stack>
+  );
+};
+
+/**
  * DirectorSlot is what the Camera step's director region shows beside a running session. It mirrors
  * the co-pilot panel's gating: a neutral loader while the itinerary detail or the access reads
- * resolve, the no-access card for a viewer/non-member of the itinerary's organization, the setup
- * card (with its link to the organization's AI settings) when the organization has no AI provider,
- * and else the live director chat. A 409 run start invalidates the same AI-config read, so losing
- * the credential mid-session flips this slot to the setup card live.
+ * resolve, the no-access notice for a viewer/non-member of the itinerary's organization, the setup
+ * notice (with the host's link to the organization's AI settings) when the organization has no AI
+ * provider, and else the live director chat. A 409 run start invalidates the same AI-config read,
+ * so losing the credential mid-session flips this slot to the setup notice live.
+ *
+ * The two refusals are notices and not the panel's centred cards: here the assistant is one part
+ * of a step, under the styles it refines, and a notice is what a wizard's section says a thing
+ * is withheld in.
  */
 const DirectorSlot = () => {
   // The wizard itinerary's owning organization (undefined until its detail loads, null for a
@@ -494,17 +584,27 @@ const DirectorSlot = () => {
   // ({@link PersonalItineraryNotice}).
   if (organizationId === undefined || availability.loading) {
     return (
-      <Group justify="center" mt="md">
-        <Loader size="sm" />
-      </Group>
+      <DirectorRegion>
+        <Group justify="center">
+          <Loader size="sm" />
+        </Group>
+      </DirectorRegion>
     );
   }
 
   if (!availability.writable) {
-    return <CopilotNoAccessCard />;
+    return (
+      <DirectorRegion>
+        <CopilotNoAccessNotice />
+      </DirectorRegion>
+    );
   }
 
-  return availability.notConfigured ? <CopilotSetupCard action={setupAction} /> : <DirectorChat />;
+  return (
+    <DirectorRegion>
+      {availability.notConfigured ? <CopilotSetupNotice action={setupAction} /> : <DirectorChat />}
+    </DirectorRegion>
+  );
 };
 
 /**
@@ -571,28 +671,37 @@ const PersonalItineraryNotice = () => {
 };
 
 /**
- * MapSeamProps are the two answers the wizard's preview map needs and cannot resolve.
+ * MapSeamProps are the two answers the wizard's preview map is drawn with.
  *
  * They are stated once and threaded, rather than read from a context, because a preview map is
- * not the studio's map: it carries its own credential and its own tile transform, and both
- * differ from the editor's on purpose (see {@link PreviewSurface}). A seam shared with the
- * editor would have to be parameterised by which map is asking, which is a prop wearing a
- * heavier name.
+ * not the studio's map: it rides a tile transform of its own, which reads the published snapshot
+ * where the editor's reads the draft (see {@link PreviewSurface}), and a host mounting the wizard
+ * itself may hand it a credential of its own. A seam shared with the editor would have to be
+ * parameterised by which map is asking, which is a prop wearing a heavier name.
  */
 interface MapSeamProps {
   /** The client the preview map reads its tiles and its data through. */
   mapClient: MountayaMapOptions["client"];
-  /** The host's rewrite of each tile request the preview map makes, where it has one. */
+  /**
+   * The host's rewrite of each tile request the preview map makes, in place of the one the
+   * wizard derives.
+   *
+   * Omitted, the wizard derives one from `mapClient`: its browser-safe credential, its Tile API
+   * origin as the only host that receives it, and its language, as a map derives its own, with
+   * `surface=published` added to each request it claims, so the preview and the video recorded
+   * from it draw the itinerary's published snapshot. One of your own replaces it whole, so it
+   * carries the credential and asks for `surface=published` itself.
+   */
   transformRequest?: TileRequestTransform | undefined;
 }
 
 /**
  * VideoExportWizardProps are what the export wizard takes: the open wizard's itinerary id, the
- * two answers its preview map needs, the answer to a stale AI configuration, the host's remedy
- * for a failed director call and the words the surface says.
+ * two answers its preview map is drawn with, the answer to a stale AI configuration, the host's
+ * remedy for a failed director call and the words the surface says.
  *
- * The itinerary id is the ONE stable field the modal gate subscribes to: a new id re-keys the
- * wizard and resets its local state. Everything else (plan, step, route, profile, status) is
+ * The itinerary id is the ONE field of the open export the mount above reads: a new id re-keys
+ * the wizard and resets its local state. Everything else (plan, step, route, profile, status) is
  * read inside through narrow per-field selectors, so a preview or record progress tick never
  * re-renders the tree.
  */
@@ -647,9 +756,21 @@ export interface VideoExportWizardProps extends MapSeamProps {
  * free hit on the route-sync cache). All run once per open since the wizard subtree is keyed by
  * itinerary id.
  *
+ * **`MountayaStudio` mounts it**, while a video export is open (the itinerary menu's "Export as
+ * video" opens one, through `studio.video.open`), keyed on the export's itinerary id. Its preview
+ * draws through the studio map's own client, and the host's `behavior.video` and
+ * `behavior.invalidateAiConfig` supply the rest, so a host of the assembled studio mounts nothing.
+ * Mount it yourself in a surface of your own, under a `MountayaStudioHost` and inside the element
+ * context of the map the preview mirrors: the preview resolves its base map from that map's
+ * catalogue, and draws none where no map is stated.
+ *
+ * Its layout carries the class `mtya-video-wizard`, which a stylesheet names to style this wizard
+ * and no other: the size of its fields, say, where a host's forms are denser than the studio's.
+ *
  * @example
  * ```tsx
- * // The preview map's own client, and the rewrite that authorizes its tiles: both the host's.
+ * // A wizard mounted in a surface of your own: the preview map's client, and the rewrite that
+ * // authorizes its tiles, both yours.
  * declare const mapClient: VideoExportWizardProps["mapClient"];
  * declare const transformRequest: VideoExportWizardProps["transformRequest"];
  *

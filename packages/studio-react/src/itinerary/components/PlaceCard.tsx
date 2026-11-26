@@ -1,46 +1,35 @@
-import { Box, Card, Group, Stack, Text } from "@mantine/core";
-import type { ReactNode } from "react";
+import {
+  SectionCard,
+  type SectionCardHeading,
+  type SectionCardProps,
+} from "../../sections/components/SectionCard.js";
 
-/** PlaceCardProps carry the card's heading, the line under it, an optional action, and its body. */
-interface PlaceCardProps {
-  /** A control pinned to the right of the title row: an add, a count, a reset. */
-  readonly action?: ReactNode;
-  readonly children: ReactNode;
-  /** The section's one-line "what this is", dimmed under the title. */
-  readonly description: ReactNode;
-  readonly title: ReactNode;
+/** PlaceCardHeading is the heading of a card that stands beside another in its section. */
+type PlaceCardHeading = SectionCardHeading;
+
+/** PlaceCardProps carry the card's body, and its heading where the card has one. */
+interface PlaceCardProps extends SectionCardProps {
+  /**
+   * The card's own heading. Stated by a card that shares its section with another, which the
+   * section's heading cannot tell apart. Left out by the one card of a section, whose section
+   * heading already says what it holds.
+   */
+  readonly heading?: PlaceCardHeading | undefined;
 }
 
 /**
- * PlaceCard is the titled card every section of the place editor renders in.
+ * PlaceCard is the card every section of the waypoint editor lays its fields in.
  *
- * A padded, bordered Card whose header stacks a semibold title over a dimmed one-line
- * description, with an optional control pinned to the right of the title row: the settings-card
- * shape a reader already knows from an account's settings, so the editor reads as one before a
- * word of it is read.
+ * It is `SectionCard`, the card every surface laid out in sections draws: a padded, bordered
+ * Card, the settings-card shape a reader already knows from an account's settings, so the
+ * editor reads as one before a word of it is read. What a section IS is said by the heading
+ * over its cards, as a settings page's title says it over its sections. A card says it again
+ * only where a section holds more than one, and then it must: two cards under one heading are
+ * two questions.
  *
- * The three Card props are stated rather than inherited: a host's theme gives a Card whatever
- * theirs says, and a published card that read as a borderless box in somebody else's app would
- * be this shape only by coincidence.
- *
- * **The description is required.** Every section here is written for somebody other than the
- * author (a visitor reading the card, a runner checking a cut-off, an app following a link),
- * and saying who is the difference between a form and an editor.
- *
- * The action never shrinks; the title column absorbs the squeeze. A Mantine Button sets
- * `overflow: hidden`, which collapses a flex item's automatic minimum size to zero, so without
- * the fixed basis the control would give up width to a long title and clip its own label, which
- * has no ellipsis to soften it.
+ * The card's title is a heading element under the section's, so the outline a reader moves by
+ * is the dialog, its open section and that section's cards.
  */
-export const PlaceCard = ({ action, children, description, title }: PlaceCardProps) => (
-  <Card padding="lg" radius="md" withBorder>
-    <Group align="flex-start" justify="space-between" mb="sm">
-      <Stack gap="xxs">
-        <Text fw={600}>{title}</Text>
-        <Text c="dimmed">{description}</Text>
-      </Stack>
-      {action === undefined ? null : <Box flex="0 0 auto">{action}</Box>}
-    </Group>
-    {children}
-  </Card>
+export const PlaceCard = ({ children, heading }: PlaceCardProps) => (
+  <SectionCard heading={heading}>{children}</SectionCard>
 );

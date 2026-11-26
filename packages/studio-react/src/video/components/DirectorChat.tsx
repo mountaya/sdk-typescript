@@ -61,7 +61,7 @@ export const DirectorChat = () => {
   const transcript = useDirectorStore(useShallowSelector((store) => store.transcript));
 
   return (
-    <Stack gap="sm" mt="md">
+    <Stack gap="sm">
       {/* No slots: the director's bus holds camera verbs alone, so its runs cannot ask a
           structured question, suggest a route, or park on a destructive-tool approval,
           and it collects no ratings. Mounting none is the surface stating that, and

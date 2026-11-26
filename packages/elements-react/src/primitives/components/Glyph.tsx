@@ -1,6 +1,11 @@
 import { type ComponentPropsWithRef, createElement, type ReactNode, useMemo } from "react";
 
-import { type IconProvider, parseGlyph } from "@mountaya/elements/icons";
+import {
+  glyphPaint,
+  type IconProvider,
+  parseGlyph,
+  type ShapePaint,
+} from "@mountaya/elements/icons";
 
 import { useMountayaControlIcons } from "../../headless/providers/MountayaElementsProvider.js";
 import type { ElementStyle } from "../../rules/elementStyle.js";
@@ -28,8 +33,25 @@ export const reactAttributeNames: Readonly<Record<string, string>> = {
   "stroke-miterlimit": "strokeMiterlimit",
 };
 
+/**
+ * paintProps writes a set's paint as the props React spells SVG's paint attributes with, the
+ * current colour as `currentColor`, so the glyph is drawn in the colour of the text around it.
+ *
+ * A record rather than one prop each: React's typing knows the joins SVG 1.1 named and not
+ * `arcs` or `miter-clip`, which the rule's answer may name for a shape that states one.
+ */
+const paintProps = (paint: ShapePaint): Readonly<Record<string, number | string>> => ({
+  fill: paint.fill === "current" ? "currentColor" : "none",
+  fillRule: paint.fillRule,
+  stroke: paint.stroke === "current" ? "currentColor" : "none",
+  strokeLinecap: paint.lineCap,
+  strokeLinejoin: paint.lineJoin,
+  strokeMiterlimit: paint.miterLimit,
+  strokeWidth: paint.strokeWidth,
+});
+
 /** reactAttributes renames the hyphenated attributes React would otherwise discard. */
-const reactAttributes = (attributes: Readonly<Record<string, string>>) =>
+export const reactAttributes = (attributes: Readonly<Record<string, string>>) =>
   Object.fromEntries(
     Object.entries(attributes).map(([name, value]) => [reactAttributeNames[name] ?? name, value]),
   );
@@ -46,6 +68,7 @@ type DerivedAttributes =
   | "aria-label"
   | "children"
   | "fill"
+  | "fillRule"
   | "focusable"
   | "height"
   | "name"
@@ -53,6 +76,7 @@ type DerivedAttributes =
   | "stroke"
   | "strokeLinecap"
   | "strokeLinejoin"
+  | "strokeMiterlimit"
   | "strokeWidth"
   | "style"
   | "viewBox"
@@ -128,11 +152,13 @@ export interface GlyphProps extends Omit<ComponentPropsWithRef<"svg">, DerivedAt
  *
  * Two things here are less obvious than they look.
  *
- * The **paint mode** is read from the set on every draw rather than assumed. Nucleo
- * glyphs are filled shapes with no fill of their own; Lucide glyphs are open strokes with
- * `fill="none"`. Painting one the other way renders nothing at all (a blank button, with
- * no error), so a component that hardcoded either would break the moment a set is swapped,
- * which is the whole point of the seam.
+ * The **paint mode** is read from the set on every draw rather than assumed, through
+ * `glyphPaint`. Nucleo glyphs are filled shapes with no fill of their own; Lucide glyphs are
+ * open strokes with `fill="none"`. Painting one the other way renders nothing at all (a blank
+ * button, with no error), so a component that hardcoded either would break the moment a set is
+ * swapped, which is the whole point of the seam. A shape's own fill, stroke, cap, join and miter
+ * limit replace the set's for that shape alone, as SVG reads an attribute on a shape over one on
+ * the element around it.
  *
  * The markup is **parsed into real elements**, never injected. `parseGlyph` allowlists a short
  * list of shape tags and geometry attributes and drops everything else, so an application
@@ -165,16 +191,12 @@ export const Glyph = ({
   return (
     <svg
       {...rest}
+      {...paintProps(glyphPaint(icons))}
       aria-hidden={label === undefined ? "true" : undefined}
       aria-label={label}
-      fill={icons.paint === "fill" ? "currentColor" : "none"}
       focusable="false"
       height={size}
       role={label === undefined ? undefined : "img"}
-      stroke={icons.paint === "stroke" ? "currentColor" : "none"}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={icons.strokeWidth}
       style={style}
       viewBox={`0 0 ${icons.viewBox} ${icons.viewBox}`}
       width={size}

@@ -99,6 +99,49 @@ describe("assertCredential refusing a credential that cannot work", () => {
   });
 
   it.each([
+    [
+      "a publishable key",
+      { publishableKey: "pk_test_abc", secretKey: "sk_test_abc" },
+      "publishableKey",
+    ],
+    ["a share token", { secretKey: "sk_test_abc", shareToken: "share_abc" }, "shareToken"],
+    ["a session token", { secretKey: "sk_test_abc", sessionToken: "sess_abc" }, "sessionToken"],
+    [
+      "a session token that is a function",
+      { secretKey: "sk_test_abc", sessionToken: () => "sess_abc" },
+      "sessionToken",
+    ],
+  ])(
+    "refuses a secret key beside %s, since a secret key is sent alone, naming no value",
+    (_label, credential, part) => {
+      // Read as a secret credential, the other part would never be sent, and read as the other
+      // kind, the secret would reach whatever that kind is sent to.
+      expect(() => assertCredential(unchecked(credential))).toThrow(
+        `credential carries secretKey beside ${part}, which no credential does: a secret key is sent alone, to postSession. Drop ${part} to mint sessions with the secret key, or drop secretKey `,
+      );
+    },
+  );
+
+  it("names the credential a secret key's session token belongs in", () => {
+    expect(() =>
+      assertCredential(unchecked({ secretKey: "sk_test_abc", sessionToken: "sess_abc" })),
+    ).toThrow(
+      /or drop secretKey and pass \{ publishableKey, sessionToken \}, since a session token accompanies a publishable key\.$/,
+    );
+    expect(() =>
+      assertCredential(unchecked({ secretKey: "sk_test_abc", shareToken: "share_abc" })),
+    ).toThrow(/or drop secretKey to authenticate with the shareToken\.$/);
+  });
+
+  it("reads a part left blank beside a secret key as none, as an unset environment variable leaves it", () => {
+    expect(() =>
+      assertCredential(
+        unchecked({ publishableKey: " ", secretKey: "sk_test_abc", shareToken: "" }),
+      ),
+    ).not.toThrow();
+  });
+
+  it.each([
     ["an empty object", {}],
     ["cookie: false alone", { cookie: false }],
     ["a user id alone, which no credential takes", { userId: "u1" }],
@@ -280,16 +323,28 @@ describe("assertCredential naming the member it refuses", () => {
       { publishableKey: "pk_live_1", sessionToken: "sess_\u20ac1" },
       "credential.sessionToken",
     ],
+    [
+      "a letter of Latin-1 inside a key",
+      { publishableKey: "pk_live_\u00e9" },
+      "credential.publishableKey",
+    ],
+    [
+      "a no-break space inside a session token",
+      { publishableKey: "pk_live_1", sessionToken: "sess_a\u00a0bc" },
+      "credential.sessionToken",
+    ],
+    ["a tab inside a share token", { shareToken: "share_abc\tdef" }, "credential.shareToken"],
   ])(
     "refuses %s, which no request header carries, without quoting it",
     (_what, credential, member) => {
       // Sent as it is, the runtime's fetch refuses the request and the call is reported, after
-      // its retries, as a connection failure telling the reader to check the network.
+      // its retries, as a connection failure telling the reader to check the network, or the
+      // runtime sends a letter of Latin-1 as bytes the API reads as other letters.
       const refuse = () => assertCredential(credential);
 
       expect(refuse).toThrow(MountayaConfigurationError);
       expect(refuse).toThrow(
-        `${member} holds a character no request header carries: a line break or another control character inside it, or a character outside Latin-1. Pass it as it was issued.`,
+        `${member} holds a character no request header carries, since a header carries printable ASCII alone: a line break, a tab or another control character, at either end or inside it, or a character past ASCII, a letter of Latin-1 such as \u00e9 among them. Pass it as it was issued, with no line break around it.`,
       );
       expect(refuse).not.toThrow(/live|abc|usr/);
     },
@@ -298,20 +353,34 @@ describe("assertCredential naming the member it refuses", () => {
   it("reads a key that holds an ellipsis as the placeholder it is", () => {
     // What a reader pastes from a snippet that writes a key as "pk_" and an ellipsis.
     expect(() => assertCredential({ publishableKey: "pk_\u2026" })).toThrow(
-      "credential.publishableKey holds a character no request header carries: a line break or another control character inside it, or a character outside Latin-1. It reads as a placeholder: replace it with the value your organization was issued.",
+      "credential.publishableKey holds a character no request header carries, since a header carries printable ASCII alone: a line break, a tab or another control character, at either end or inside it, or a character past ASCII, a letter of Latin-1 such as \u00e9 among them. It reads as a placeholder: replace it with the value your organization was issued.",
     );
   });
 
-  it("takes a key read with the line break that closes its file, which the request is sent without", () => {
-    // A header's value travels without the whitespace at its ends, so the key is carried and
-    // the API accepts it: refusing it here would refuse a client that works.
-    expect(() => assertCredential({ secretKey: "sk_live_1\n" })).not.toThrow();
-    expect(() => assertCredential({ publishableKey: " pk_live_1\r\n" })).toThrow(
-      'credential.publishableKey must start with "pk_".',
+  it("refuses a key read with the line break that closes its file, and takes one with spaces around it", () => {
+    // A header carries printable ASCII alone, its ends included: a runtime may send the value
+    // without the line break, and the contract holds every SDK to one answer rather than to
+    // what each runtime does at the ends. Spaces are printable, so a key they stand around is
+    // carried, and is refused only where they stand before its prefix.
+    expect(() => assertCredential({ secretKey: "sk_live_1\n" })).toThrow(
+      /^credential\.secretKey holds a character no request header carries/,
     );
     expect(() =>
       assertCredential({ publishableKey: "pk_live_1", sessionToken: "sess_1\n" }),
-    ).not.toThrow();
+    ).toThrow(/^credential\.sessionToken holds a character no request header carries/);
+    expect(() => assertCredential({ publishableKey: "pk_live_1 " })).not.toThrow();
+    expect(() => assertCredential({ publishableKey: " pk_live_1" })).toThrow(
+      'credential.publishableKey must start with "pk_".',
+    );
+  });
+
+  it("reads a key of whitespace alone, a line break or a tab included, as a missing one", () => {
+    // What an unset environment variable read with its closing line break arrives as: no key at
+    // all, refused as a credential carrying none rather than as a character no header carries.
+    expect(() => assertCredential({ publishableKey: "\n" })).toThrow(
+      /^credential carries no publishableKey, secretKey, shareToken or cookie: true/,
+    );
+    expect(() => assertCredential({ publishableKey: "pk_live_1", shareToken: "\t" })).not.toThrow();
   });
 
   it("takes every character a key and a token are issued with", () => {
@@ -591,7 +660,7 @@ describe("a session token for the member a call acts as", () => {
     ).toEqual({ "X-API-Key": "pk_1", "X-Session-Token": "sess_1" });
   });
 
-  it("refuses the call under a source that reports a token minted for no user", () => {
+  it("refuses the call under a source that reports a token minted without user_id", () => {
     // The API answers it with a 401 that names no rule; the refusal names the mint.
     const refuse = () =>
       credentialHeaders(
@@ -601,7 +670,7 @@ describe("a session token for the member a call acts as", () => {
 
     expect(refuse).toThrow(MountayaConfigurationError);
     expect(refuse).toThrow(
-      /^patchItinerary acts as the user its session token was minted for, and credential\.sessionToken holds a token minted for no user.*postSession's user_id/,
+      /^patchItinerary acts as the user its session token was minted for, and credential\.sessionToken holds a token minted without user_id.*postSession's user_id/,
     );
   });
 
@@ -615,7 +684,7 @@ describe("a session token for the member a call acts as", () => {
   });
 
   it("refuses nothing for a user where the operation does not act as one", () => {
-    // A management read and an operation acting as nobody take a token minted for nobody.
+    // A management read and an operation acting as nobody take a token minted without `user_id`.
     for (const actsAsMember of [false, undefined]) {
       expect(
         credentialHeaders(
@@ -644,8 +713,8 @@ describe("a session token for the member a call acts as", () => {
   });
 
   it("names no user where the call that requires a token acts as nobody", () => {
-    // A management read and every Data API query take a token minted for nobody, so the refusal
-    // asks for a token and nothing more.
+    // A management read and every Data API query take a token minted without `user_id`, so the
+    // refusal asks for a token and nothing more.
     expect(() =>
       credentialHeaders(
         { publishableKey: "pk_1" },

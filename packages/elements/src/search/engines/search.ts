@@ -95,7 +95,8 @@ export interface SearchConfig {
    */
   readonly onError?: ((error: Error) => void) | undefined;
   /**
-   * The branches to ask for.
+   * The branches to ask for, whose sections render in the order listed. A branch listed twice is
+   * asked once, in the place it is first listed.
    *
    * @default {@link SEARCH_TARGETS}, every branch the contract carries.
    */
@@ -125,7 +126,7 @@ export interface SearchConfig {
 export interface SearchEngineOptions extends SearchConfig {
   /**
    * The typing pause in milliseconds, from 0 to 2 ** 31 - 1, the longest delay a timer honours.
-   * Zero fires synchronously.
+   * Zero starts the round as the query is typed.
    *
    * @default {@link SEARCH_DEBOUNCE_MS}
    */
@@ -210,14 +211,15 @@ const pauseFrom = (
 };
 
 /**
- * configFrom reads the configuration a round is asked with, refusing a cap the API would refuse.
+ * configFrom reads the configuration a round is asked with: a branch listed twice is read once, in
+ * the place it is first listed, and a cap the API would refuse is refused.
  *
  * @throws {MountayaElementsError} When `limit` is not a whole number from 1 to
  * {@link SEARCH_LIMIT_MAX}. Sent on, it is refused once per branch, as an error line in every
  * section, by a round that did nothing wrong.
  */
 const configFrom = (config: SearchConfig): SearchConfig => {
-  const { limit } = config;
+  const { limit, targets } = config;
 
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_LIMIT_MAX)) {
     throw new MountayaElementsError(
@@ -226,7 +228,10 @@ const configFrom = (config: SearchConfig): SearchConfig => {
     );
   }
 
-  return config;
+  // A branch is one request and one section, so a branch listed twice is asked once: asked twice,
+  // it would pay for its answer twice and render two sections under one id. A `Set` keeps the
+  // order of first insertion, which is the place the branch is first listed.
+  return targets === undefined ? config : { ...config, targets: [...new Set(targets)] };
 };
 
 /**
@@ -326,7 +331,8 @@ const failureOf = (error: unknown): SectionFailure => {
  *
  * An error the API reported for this branch wins over whatever partial data came with it: the
  * branches degrade independently, so a POI outage reports itself and leaves the itineraries beside
- * it alone.
+ * it alone. The section holds the API's code beside its sentence, and no failure handler hears of
+ * it: the request did not fail, the API answered for that branch.
  */
 const mapTargetResult = (
   result: SearchResult,
@@ -337,7 +343,7 @@ const mapTargetResult = (
   const reported = result.errors.find((entry) => entry.target === target.toUpperCase());
 
   if (reported !== undefined) {
-    return errorSection(target, { message: reported.message });
+    return errorSection(target, { code: reported.code, message: reported.message });
   }
 
   switch (target) {
@@ -363,21 +369,23 @@ const mapTargetResult = (
       return settledSection(target, rows);
     }
     case "itineraries": {
-      const rows = (result.itineraries?.itineraries ?? []).map((itinerary) =>
-        itineraryRow(itinerary, query),
-      );
+      const rows = (result.itineraries?.itineraries ?? [])
+        .map((itinerary) => itineraryRow(itinerary, query))
+        .filter((row): row is SearchRow => row !== null);
 
       return settledSection(target, rows);
     }
     case "collections": {
-      const rows = (result.collections?.collections ?? []).map((collection) =>
-        collectionRow(collection, query),
-      );
+      const rows = (result.collections?.collections ?? [])
+        .map((collection) => collectionRow(collection, query))
+        .filter((row): row is SearchRow => row !== null);
 
       return settledSection(target, rows);
     }
     case "zones": {
-      const rows = (result.zones?.zones ?? []).map((zone) => zoneRow(zone, query));
+      const rows = (result.zones?.zones ?? [])
+        .map((zone) => zoneRow(zone, query))
+        .filter((row): row is SearchRow => row !== null);
 
       return settledSection(target, rows);
     }
@@ -415,6 +423,11 @@ const mapTargetResult = (
  *    is why the busy flag is held separately for the length of the round instead.
  *  - **The broaden happens once, and never on a pan.** A user panning is looking somewhere on
  *    purpose; yanking the list out to nearby matches takes that away from them.
+ *
+ * A round's skeleton is published as the round starts, and its requests leave once the task that
+ * started it has run to its end. So a command later in the same task that replaces the round (a
+ * second {@link SearchEngine.configure}, StrictMode's teardown and set-up) abandons it before it
+ * sends anything, and only the round that replaced it asks.
  *
  * @example
  * ```ts
@@ -538,7 +551,8 @@ export class SearchEngine {
    *
    * The park is immediate, because the guarantee it carries is that the request does not outlive
    * the surface that asked for it. A teardown followed by a set-up (StrictMode's double-invoke)
-   * therefore parks and resumes, which re-asks.
+   * therefore parks and resumes, which starts the round again; done in one task, the pair sends
+   * one round's requests, since the round the teardown abandons has sent none yet.
    *
    * **A binding must hand its framework a stable `subscribe`.** A fresh closure per render
    * unsubscribes and re-subscribes on every one, and with the lifecycle on this method that is a
@@ -946,13 +960,26 @@ export class SearchEngine {
    * askBranches sends one request per branch of `round`, restricted to `area` when there is one,
    * and writes each section as its answer lands.
    *
-   * It resolves once every branch has answered or failed, and never rejects: a branch that fails
-   * fills its own section and is counted in `hadError`.
+   * The requests leave once the current task has run to its end, and only while the round is
+   * still the live one, so a round that a later command of that task replaced sends nothing. It
+   * resolves once every branch has answered or failed, at once for a round replaced before its
+   * requests left, and never rejects: a branch that fails fills its own section and is counted in
+   * `hadError`.
    */
   private async askBranches(
     round: SearchRound,
     area: BoundingBox | undefined,
   ): Promise<{ everyEmpty: boolean; hadError: boolean }> {
+    // A microtask rather than a timer: the requests still leave before any timer or event the
+    // host has queued, and a command later in the task (a second `configure`, StrictMode's
+    // teardown and set-up) has had its say. An `await` rather than `queueMicrotask`, a global a
+    // host or a test can replace.
+    await Promise.resolve();
+
+    if (!this.isLive(round)) {
+      return { everyEmpty: false, hadError: false };
+    }
+
     const { signal } = round.controller;
     const calls = round.branches.map(async (target) => {
       const request: DataSchema.SearchInput = {

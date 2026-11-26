@@ -23,9 +23,16 @@
  * commits, so a render React throws away never reaches a handler; the bundle fold compares
  * overrides by value, so a caller passing a fresh object literal every render does not re-resolve
  * a vocabulary.
+ *
+ * `useOpenerFocus` is here for a consumer's own dialogs, and for the studio's dialog shells,
+ * which import it from this entry. It names no renderer and no design system, so it costs a
+ * consumer who mounts no map nothing they would not want, and one module answers for every
+ * dialog of a page: dialogs that close together hand the focus back in the order they opened,
+ * whichever shell drew each.
  */
 
 export { useLatestRef } from "./hooks/useLatestRef.js";
+export { useOpenerFocus } from "./hooks/useOpenerFocus.js";
 export {
   sameOverrides,
   sameWording,
@@ -36,6 +43,7 @@ export {
   MountayaElementsProvider,
   type MountayaElementsProviderProps,
   useMountayaClient,
+  useMountayaClock,
   useMountayaControlIcons,
   useMountayaLanguage,
   useMountayaLocale,

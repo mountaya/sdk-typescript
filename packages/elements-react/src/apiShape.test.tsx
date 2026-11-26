@@ -279,6 +279,7 @@ const fakeMap = () =>
     removeMarker: () => undefined,
     setKeyVisibility: () => undefined,
     setLanguage: () => undefined,
+    setSearchHighlight: () => undefined,
     setStreetviewCoverage: () => undefined,
   }) as unknown as MountayaMap;
 

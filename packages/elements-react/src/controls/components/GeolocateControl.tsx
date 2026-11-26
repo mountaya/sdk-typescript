@@ -1,7 +1,14 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
-import type { GeolocationPermission, GeolocationSeam } from "@mountaya/elements";
 import { errorFrom } from "@mountaya/elements/errors";
+import { GeolocateControlEngine } from "@mountaya/elements/seams";
 
 import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
 import { useMountayaMap } from "../../headless/providers/MountayaElementsProvider.js";
@@ -26,21 +33,6 @@ const SECTIONS = ["controls", "tooltips"] as const;
 const LOCATE_FAILURE =
   "The device location request failed. Check what the map's geolocation seam rejects with: a " +
   "seam answers a refusal and never rejects.";
-
-/**
- * standingPermission reads what asking for the location would do, without asking.
- *
- * A seam is the host's to write, and only its `locate` promises never to reject. A read that
- * throws or rejects says nothing about the permission, so it answers `"unknown"`, as a browser
- * with no way to say does.
- */
-const standingPermission = async (seam: GeolocationSeam): Promise<GeolocationPermission> => {
-  try {
-    return await seam.permission();
-  } catch {
-    return "unknown";
-  }
-};
 
 /** An override of the words GeolocateControl renders. */
 export type GeolocateControlStrings = ScopedElementStrings<(typeof SECTIONS)[number]>;
@@ -103,21 +95,24 @@ export interface GeolocateControlProps {
  * override (it mounts a marker, it can enter a watch mode, and its error handling is
  * silent), and none of that is reachable from outside it.
  *
- * The button stays live after a refusal rather than disabling itself: a disabled button
- * offers no way back, whereas a live one can carry the tooltip that says where the setting
- * is, and an application can hand `onLocate` a dialog of its own.
+ * What the control shows is `GeolocateControlEngine`'s, from `@mountaya/elements/seams`: busy from
+ * a press until its fix settles, live after a refusal, and blocked only on the permission's word.
+ * The button stays live after a refusal rather than disabling itself: a disabled button offers no
+ * way back, whereas a live one can carry the tooltip that says where the setting is, and an
+ * application can hand `onLocate` a dialog of its own.
  *
  * That tooltip sentence follows the permission and nothing else. It is shown while the map's
- * geolocation seam answers that location stands refused, read without prompting at the mount and
- * again once each fix has settled. A fix that timed out or found no signal fails with location
- * still allowed, and keeps the ordinary sentence. So does a seam whose permission read throws or
- * rejects: it is read as a seam that cannot say, and the fix settles as it would have. The
- * button is busy until the fix settles and `onError` is told then, whatever the read after
- * it does: a read that never settles leaves the sentence as it stood and holds nothing else.
- * The sentence follows the latest read of the map the control stands over: an answer that
- * arrives after a later read's is dropped, and a fix that lands once the provider's map is
- * another one reads nothing through the map it was asked of. A control whose map is taken away
- * goes back to the ordinary sentence.
+ * geolocation seam answers that location stands refused, read without prompting when the control
+ * comes to stand over the map and again once each fix has settled. A fix that timed out or found
+ * no signal fails with location still allowed, and keeps the ordinary sentence. So does a seam
+ * whose permission read throws or rejects: it is read as a seam that cannot say, and the fix
+ * settles as it would have. The button is busy until every fix it asked for settles and `onError`
+ * is told as each one fails, whatever the read after it does: a read that never settles leaves
+ * the sentence as it stood and holds nothing else. The sentence follows the latest read of the map
+ * the control stands over: an answer that arrives after a later read's is dropped, a fix that
+ * lands once the provider's map is another one reads nothing through the map it was asked of,
+ * and a control whose map is replaced or taken away goes back to the ordinary sentence until the
+ * map that stands is read.
  */
 export const GeolocateControl = ({
   className,
@@ -131,67 +126,41 @@ export const GeolocateControl = ({
 }: GeolocateControlProps) => {
   const map = useMountayaMap();
   const { controls, tooltips } = useMountayaScopedStrings(SECTIONS, strings);
-  const [ownLocating, setOwnLocating] = useState(false);
-  const [denied, setDenied] = useState(false);
   const report = useLatestRef(onError);
-  // Whether the control is still on the page when a fix settles: a host that unmounted it is
-  // told of nothing afterwards.
-  const mounted = useRef(false);
 
+  // One engine for the control's life. Constructing one holds the map and reads nothing, so one
+  // built in a render React throws away costs nothing.
+  const [engine] = useState(() => new GeolocateControlEngine({ map }));
+  // The map the engine was last handed, written by the effect that hands it over.
+  const configured = useRef(map);
+
+  // Both arguments are stable for the engine's life. `useSyncExternalStore` subscribes to the
+  // function it is handed, so a fresh closure per render would park and resume on every one, and
+  // the subscription is the engine's lifecycle: unmounting parks it, and a fix that settles then
+  // reports nothing.
+  const getSnapshot = useCallback(() => engine.getSnapshot(), [engine]);
+  const snapshot = useSyncExternalStore(
+    useCallback((listener: () => void) => engine.subscribe(listener), [engine]),
+    getSnapshot,
+    getSnapshot,
+  );
+
+  // Through the map's own seam rather than `navigator.permissions` directly, which the engine
+  // reads: the seam exists so a native shell can answer for a capability the browser does not own
+  // here, and a read that went round it would be a consumer's override quietly not applying.
   useEffect(() => {
-    mounted.current = true;
+    engine.configure({ map });
+    configured.current = map;
+  }, [engine, map]);
 
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  // The application's flag when it owns the request, this control's own otherwise. Read
-  // once here so the paint and the busy state can never disagree about which is live.
-  const inFlight = locating ?? ownLocating;
-
-  // Through the map's own seam rather than `navigator.permissions` directly. The seam exists so
-  // a native shell can answer for a capability the browser does not own here, and
-  // `GeolocationSeam.permission()` is the member for exactly this question: one that costs
-  // nothing to ask, where `locate()` prompts. A read that went round it would be a consumer's
-  // override quietly not applying to the one thing it is for.
-  //
-  // With no map in context there is nothing to ask, and "not denied" is the right default: the
-  // tooltip copy is all that rides on this, and promising "blocked" wrongly is worse than not
-  // promising it.
-  const geolocation = map?.geolocation;
-  // The seam the provider's map answers through at the latest render, for a fix that lands
-  // after the map it was asked of has been replaced.
-  const standingSeam = useLatestRef(geolocation);
-  // The number of the latest permission read. A read writes its answer only while it is still
-  // the latest, so one that answers after a later read, or after its map has gone, is dropped.
-  const latestRead = useRef(0);
-
-  const readPermission = useCallback((seam: GeolocationSeam) => {
-    latestRead.current += 1;
-    const read = latestRead.current;
-
-    void standingPermission(seam).then((permission) => {
-      if (mounted.current && latestRead.current === read) {
-        setDenied(permission === "denied");
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    if (geolocation === undefined) {
-      // With no map there is no seam behind the sentence, so it promises nothing.
-      setDenied(false);
-    } else {
-      readPermission(geolocation);
-    }
-
-    return () => {
-      // The seam is about to be another one, or none: what the reads still out answer is about
-      // a map the control has left.
-      latestRead.current += 1;
-    };
-  }, [geolocation, readPermission]);
+  // A map the engine has not been handed yet, until the effect above hands it over, is one whose
+  // permission nobody has read: the control is live over it and says nothing is blocked.
+  const heard = configured.current === map;
+  const blocked = heard && snapshot.blocked;
+  const live = heard ? snapshot.live : map !== null;
+  // The application's flag when it owns the request, the engine's otherwise. Read once here so
+  // the paint and the busy state can never disagree about which is live.
+  const inFlight = locating ?? snapshot.busy;
 
   const locate = () => {
     if (onLocate !== undefined) {
@@ -200,52 +169,22 @@ export const GeolocateControl = ({
       return;
     }
 
-    if (map === null) {
-      return;
-    }
-
-    setOwnLocating(true);
-    void map
-      .locate()
-      .then(
-        () => undefined,
-        (cause: unknown) => errorFrom(cause, LOCATE_FAILURE),
-      )
-      .then((failure) => {
-        if (!mounted.current) {
-          return;
-        }
-
-        // The fix has settled, which is all the busy state and the report wait on. The seam
-        // is the host's to write, so its read below may never settle and holds neither.
-        setOwnLocating(false);
-
-        // A fix that settled may have changed the standing answer: a prompt the reader refused
-        // now stands refused, and a setting they changed back stands allowed. Read again either
-        // way, so only a refusal raises the blocked sentence and a fix that succeeds lowers it.
-        // A map replaced while the fix was out is read by no one here: the sentence is about
-        // the map the control stands over, which was read when it arrived.
-        if (map.geolocation === standingSeam.current) {
-          readPermission(map.geolocation);
-        }
-
-        if (failure !== undefined) {
-          report.current?.(failure);
-        }
-      });
+    engine.locate((cause) => {
+      report.current?.(errorFrom(cause, LOCATE_FAILURE));
+    });
   };
 
   return (
     <ControlTooltip
       className={className}
-      description={denied ? tooltips.geolocate.deniedDescription : tooltips.geolocate.description}
+      description={blocked ? tooltips.geolocate.deniedDescription : tooltips.geolocate.description}
       disabled={tooltipDisabled}
       style={style}
       title={tooltips.geolocate.title}
     >
       <ControlButton
         busy={inFlight}
-        disabled={disabled || (map === null && onLocate === undefined)}
+        disabled={disabled || (!live && onLocate === undefined)}
         glyph="geolocate"
         kind="geolocate"
         label={controls.geolocate}

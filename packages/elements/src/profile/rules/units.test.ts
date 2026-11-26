@@ -518,10 +518,10 @@ describe("MeasurementFormatOptions", () => {
     expect(formatSpeed(14.26, metric, { withUnit: false })).toBe("14.3");
   });
 
-  it("drops the degree sign too, which Intl never supplied", () => {
-    // The degrees branch writes `°` itself, so honouring the opt-out is a decision rather
-    // than something the unit identifier does for free. A branch that ignored it would
-    // render a suffix the caller asked not to have, in exactly one of two slope modes.
+  it("drops the degree sign too", () => {
+    // The degree sign is a unit's pattern like a percentage's, so the opt-out drops it alike. A
+    // branch that ignored it would render a suffix the caller asked not to have, in exactly one
+    // of two slope modes.
     expect(formatSlope(8, metric)).toBe("8°");
     expect(formatSlope(8, metric, { withUnit: false })).toBe("8");
     expect(formatSlope(8, imperial, { withUnit: false })).toBe("14");
@@ -595,7 +595,7 @@ describe("a value that rounds to zero", () => {
     expect(formatElevation(-0.4, metric)).toBe("0 m");
     expect(formatDistance(-40, metric)).toBe("0 km");
     expect(formatSpeed(-0.04, metric)).toBe("0 km/h");
-    expect(formatNumber(-0.4, metric)).toBe("0");
+    expect(formatNumber(-0.4, metric, 0)).toBe("0");
     expect(formatTemperature(-0.4, metric)).toBe("0°C");
     expect(formatTemperature(-17.9, { ...metric, temperature: "fahrenheit" })).toBe("0°F");
     expect(formatHumidity(-0.4, metric)).toBe("0%");
@@ -603,6 +603,14 @@ describe("a value that rounds to zero", () => {
     expect(formatSnowfall(-0.4, metric)).toBe("0 cm");
     expect(formatSnowDepth(-0.004, metric)).toBe("0 cm");
     expect(formatNavDistance(-0.4, metric)).toBe("0 m");
+  });
+
+  it("writes a bare number to three fraction digits where the caller states none", () => {
+    // ECMA-402's own default for a number, which every SDK writes a number to where nothing says
+    // otherwise: 1.23456 is 1.235, never 1.
+    expect(formatNumber(1.234_56, metric)).toBe("1.235");
+    expect(formatNumber(2.5, { language: "fr" })).toBe("2,5");
+    expect(formatNumber(1.234_56, metric, 0)).toBe("1");
   });
 
   it("keeps the sign of a value that is still negative once rounded", () => {
@@ -630,14 +638,17 @@ describe("formatNumber", () => {
     // The climb badge reads `HC · 9.4%`: the roadbook form, not a localized percentage.
     expect(formatNumber(9.42, metric, 1)).toBe("9.4");
     expect(formatNumber(9.42, { ...metric, language: "fr" }, 1)).toBe("9,4");
-    expect(formatNumber(1_842.6, metric)).toBe("1,843");
+    expect(formatNumber(1_842.6, metric, 0)).toBe("1,843");
   });
 
-  it("shares the memoized formatters with the measurements beside it", () => {
-    // Same instance, so a bare reading and a suffixed one cannot round differently. Two caches
-    // would let a caption disagree with the panel it sits under by one digit.
+  it("rounds as the measurements beside it do", () => {
+    // Half away from zero on the decimal value, as a measurement's figure, so a caption cannot
+    // disagree with the panel it sits under by one digit.
     expect(formatNumber(12.43, { ...metric, language: "de" }, 1)).toBe(
       formatDistance(12_430, { ...metric, language: "de" }, { withUnit: false }),
+    );
+    expect(formatNumber(0.85, { ...metric, language: "en" }, 1)).toBe(
+      formatDistance(850, metric, { withUnit: false }),
     );
   });
 });
@@ -712,18 +723,37 @@ describe("formatProportion", () => {
 });
 
 describe("the formatter cache", () => {
-  it("returns what constructing an Intl.NumberFormat inline would", () => {
-    // The cache only avoids the construction. If it ever changed the output, every
+  it("writes the figure constructing an Intl.NumberFormat inline would", () => {
+    // The cache only avoids the construction. If it ever changed the figure, every
     // readout in the product would drift from the rest of the platform at once.
-    const inline = new Intl.NumberFormat("de", {
-      maximumFractionDigits: 1,
-      style: "unit",
-      unit: "kilometer",
-      unitDisplay: "short",
-    }).format(12.43);
+    const inline = new Intl.NumberFormat("de", { maximumFractionDigits: 1 }).format(12.43);
 
-    expect(formatDistance(12_430, { ...metric, language: "de" })).toBe(inline);
-    expect(formatDistance(12_430, { ...metric, language: "de" })).toBe(inline);
+    expect(formatDistance(12_430, { ...metric, language: "de" })).toBe(`${inline} km`);
+    expect(formatDistance(12_430, { ...metric, language: "de" })).toBe(`${inline} km`);
+  });
+});
+
+describe("the contract's unit patterns", () => {
+  it("write each unit as CLDR 48 writes it in the reader's language", () => {
+    // The runtime's own unit data is its CLDR version: Node 22 writes a German hour `2 Std.`.
+    expect(formatDuration(9320, { language: "de" })).toBe("2h 35 Min.");
+    expect(formatDistance(24_300, { ...metric, language: "zh" })).toBe("24.3公里");
+    expect(formatSpeed(4.5, { ...metricPace, language: "ja" })).toBe("13:20 分/km");
+    expect(formatElevation(1531, { ...metric, language: "es" })).toBe("1531 m");
+    expect(formatElevation(15_310, { ...metric, language: "it" })).toBe("15.310 m");
+    expect(formatNavDistance(8650, { ...metric, language: "fr" })).toBe("8,65 km");
+    expect(formatHumidity(54, { language: "de" })).toBe("54 %");
+  });
+
+  it("write the English unit for a language outside the table, around the language's own figure", () => {
+    expect(formatDuration(9320, { language: "pl" })).toBe("2h 35m");
+    expect(formatDistance(24_300, { ...metric, language: "pl" })).toBe("24,3 km");
+    expect(formatTemperature(4, { ...metric, language: "ru" })).toBe("4°C");
+  });
+
+  it("group a measurement as its language does, whatever region the tag names", () => {
+    // Mexican Spanish groups 1,531 where Spanish does not: the table's figure is the language's.
+    expect(formatElevation(1531, { ...metric, language: "es-MX" })).toBe("1531 m");
   });
 });
 

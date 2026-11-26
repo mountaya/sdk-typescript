@@ -220,16 +220,21 @@ const build = (options: Partial<SearchEngineOptions> = {}) => {
   return { controller, frames, unsubscribe };
 };
 
-/** Lets the promises a landing sets off run to completion. */
+/**
+ * Lets the promises a command or a landing sets off run to completion: the requests of a round
+ * leave once the task that started it has run, and a landing writes its section.
+ */
 const settle = async (): Promise<void> => {
   await vi.advanceTimersByTimeAsync(0);
 };
 
+/** Lands the oldest open call of one branch, once the requests still to leave have left. */
 const land = async (
   transport: Transport,
   target: SearchTargetName,
   answer: SearchResult,
 ): Promise<void> => {
+  await settle();
   transport.take(target).settle(answer);
   await settle();
 };
@@ -289,9 +294,10 @@ describe("every branch the contract carries is asked for", () => {
     expect(SEARCH_TARGETS).toBe(SECTION_ORDER);
   });
 
-  test("one request per branch, each asking for exactly one", () => {
+  test("one request per branch, each asking for exactly one", async () => {
     const transport = fakeTransport();
     build({ fetch: transport.fetch, query: "chamonix", targets: SEARCH_TARGETS });
+    await settle();
 
     expect(transport.calls.map((call) => call.target)).toEqual([...SEARCH_TARGETS]);
 
@@ -299,6 +305,30 @@ describe("every branch the contract carries is asked for", () => {
       const enabled = SEARCH_TARGETS.filter((name) => call.request.targets[name] === true);
       expect(enabled).toEqual([call.target]);
     }
+  });
+
+  test("a branch listed twice is asked once, in the place it is first listed", async () => {
+    // A branch is one request and one section: asked twice, it would pay for its answer twice and
+    // render two sections under one id.
+    const transport = fakeTransport();
+    const { controller } = build({
+      fetch: transport.fetch,
+      query: "mont",
+      targets: ["zones", "itineraries", "zones"],
+    });
+    await settle();
+
+    expect(transport.calls.map((call) => call.target)).toEqual(["zones", "itineraries"]);
+    expect(controller.getSnapshot().sections.map((section) => section.id)).toEqual([
+      "zones",
+      "itineraries",
+    ]);
+
+    // The round asks the list without its repeat, so the list restated without it asks nothing.
+    controller.configure({ fetch: transport.fetch, targets: ["zones", "itineraries"] });
+    await settle();
+
+    expect(transport.calls).toHaveLength(2);
   });
 });
 
@@ -319,11 +349,12 @@ describe("the typing pause", () => {
     expect(transport.calls.map((call) => call.request.query)).toEqual(["cha", "cha"]);
   });
 
-  test("the query a controller is constructed with is owed no pause", () => {
+  test("the query a controller is constructed with is owed no pause", async () => {
     // Text restored from a store or a URL was typed before this controller existed. Charging it the
-    // pause again shows a skeleton for typing that finished minutes ago.
+    // pause again shows a skeleton for typing that finished minutes ago. The settle moves no time.
     const transport = fakeTransport();
     build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     expect(transport.calls).toHaveLength(2);
   });
@@ -392,6 +423,7 @@ describe("a snapshot names the query it answers", () => {
   test("a round's skeleton and its rows name the query the round asked, trimmed", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "  chamonix " });
+    await settle();
 
     expect(controller.getSnapshot().query).toBe("chamonix");
     expect(transport.calls.map((call) => call.request.query)).toEqual(["chamonix", "chamonix"]);
@@ -486,6 +518,7 @@ describe("a landing only counts while its round is the live one", () => {
   test("a newer query aborts the older round and its landing writes nothing", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
     const stale = transport.take("itineraries");
 
     controller.setQuery("zermatt");
@@ -503,6 +536,7 @@ describe("a landing only counts while its round is the live one", () => {
   test("clearing the query abandons the round in flight", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
     const abandoned = transport.take("itineraries");
 
     controller.setQuery("");
@@ -525,15 +559,24 @@ describe("a landing only counts while its round is the live one", () => {
 describe("the branches degrade one at a time", () => {
   test("a branch the API reported fills that section and leaves its neighbour alone", async () => {
     const transport = fakeTransport();
-    const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    const seen: unknown[] = [];
+    const { controller } = build({
+      fetch: transport.fetch,
+      onError: (error) => seen.push(error),
+      query: "chamonix",
+    });
 
     await land(transport, "itineraries", degraded("chamonix", "itineraries are down"));
 
     const snapshot = controller.getSnapshot();
+    // The section holds the API's code beside its sentence, as a request's own failure does, and
+    // the failure handler hears nothing: only a request that fails reaches it.
     expect(snapshot.sections[0]?.state).toEqual({
+      code: "BAD_GATEWAY",
       kind: "error",
       message: "itineraries are down",
     });
+    expect(seen).toEqual([]);
     // The reported error wins over the rows that came with it: a branch that failed has no rows.
     expect(titlesOf(snapshot)).toEqual([]);
     expect(stateOf(snapshot, "zones")).toBe("loading");
@@ -547,6 +590,7 @@ describe("the branches degrade one at a time", () => {
       onError: (error) => seen.push(error),
       query: "chamonix",
     });
+    await settle();
 
     transport.take("zones").fail(new Error("gateway timeout"));
     await settle();
@@ -572,6 +616,7 @@ describe("the branches degrade one at a time", () => {
       query: "chamonix",
     });
     const refusal = { code: "rate-limited", detail: "Try again in a minute." };
+    await settle();
 
     transport.take("zones").fail(refusal);
     await settle();
@@ -608,6 +653,7 @@ describe("the branches degrade one at a time", () => {
       },
       query: "chamonix",
     });
+    await settle();
 
     transport.take("zones").fail(new Error("gateway timeout"));
     await settle();
@@ -634,6 +680,7 @@ describe("the branches degrade one at a time", () => {
       },
       query: "chamonix",
     });
+    await settle();
 
     transport.take("zones").fail(new Error("gateway timeout"));
     await settle();
@@ -652,6 +699,7 @@ describe("the branches degrade one at a time", () => {
     // and its code and its detail are what a surface words for a reader.
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail(
       Object.assign(new Error("studio.search.run refused: too many requests"), {
@@ -672,6 +720,7 @@ describe("the branches degrade one at a time", () => {
   test("a rejection states a code or a detail only where it holds one as text", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail(Object.assign(new Error("refused"), { code: 429, detail: null }));
     transport.take("itineraries").fail({ code: "forbidden" });
@@ -689,6 +738,7 @@ describe("the branches degrade one at a time", () => {
   test("a thrown value that is not an Error still reads as something", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail("a string nobody should throw");
     await settle();
@@ -774,6 +824,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     transport.take("itineraries").fail(new Error("itineraries are down"));
     await settle();
@@ -801,7 +852,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
     expect(controller.getSnapshot().fallbackActive).toBe(false);
   });
 
-  test("an area-scoped round frames the camera and still biases on its centre", () => {
+  test("an area-scoped round frames the camera and still biases on its centre", async () => {
     const transport = fakeTransport();
     const camera = fakeViewport();
     build({
@@ -811,6 +862,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     const request = transport.calls[0]?.request;
     expect(request?.bbox).toHaveLength(4);
@@ -819,7 +871,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
     expect(request?.focus).toEqual([...fixtureCamera.center]);
   });
 
-  test("a camera with nothing to read yet scopes nothing", () => {
+  test("a camera with nothing to read yet scopes nothing", async () => {
     const transport = fakeTransport();
     const camera = fakeViewport(() => null);
     build({
@@ -829,18 +881,20 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     expect(transport.calls[0]?.request.bbox).toBeUndefined();
     expect(transport.calls[0]?.request.focus).toBeUndefined();
   });
 
-  test("a camera panned past the antimeridian sends its centre as the wire writes it", () => {
+  test("a camera panned past the antimeridian sends its centre as the wire writes it", async () => {
     // A map that pans across the antimeridian keeps counting, so its centre reads 197.5 for the
     // place the wire writes as -162.5. The API refuses a focus outside the range whatever box goes
     // beside it, so every branch of the round would fail.
     const transport = fakeTransport();
     const camera = fakeViewport(() => ({ center: [197.5, 21.3], zoom: 9 }));
     build({ fetch: transport.fetch, query: "waimea", viewport: camera.viewport });
+    await settle();
 
     expect(transport.calls.map((call) => call.request.focus)).toEqual([
       [-162.5, 21.3],
@@ -848,7 +902,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
     ]);
   });
 
-  test("a camera whose centre names no point is a camera with nothing to read", () => {
+  test("a camera whose centre names no point is a camera with nothing to read", async () => {
     const transport = fakeTransport();
     const camera = fakeViewport(() => ({ center: [Number.NaN, 45.83], zoom: 12 }));
     build({
@@ -858,12 +912,13 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     expect(transport.calls[0]?.request.bbox).toBeUndefined();
     expect(transport.calls[0]?.request.focus).toBeUndefined();
   });
 
-  test("a camera whose zoom is no number scopes nothing, and its centre still ranks", () => {
+  test("a camera whose zoom is no number scopes nothing, and its centre still ranks", async () => {
     // A box is the centre and a span the zoom gives. With no zoom to read there is no span, and
     // a box of `NaN` edges is one every area-scoped branch refuses.
     const transport = fakeTransport();
@@ -875,6 +930,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     expect(transport.calls[0]?.request.bbox).toBeUndefined();
     expect(transport.calls[0]?.request.focus).toEqual([6.86, 45.83]);
@@ -1017,24 +1073,28 @@ describe("what re-runs a round, and what does not", () => {
     ...patch,
   });
 
-  test("a fresh closure for the same parameters asks nothing again", () => {
+  test("a fresh closure for the same parameters asks nothing again", async () => {
     // The common case at every call site: a component re-rendering rebuilds its `fetch` and its
     // error handler inline. A controller that re-ran on those would never settle.
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     controller.configure(
       config({ fetch: (...args) => transport.fetch(...args), onError: () => undefined }),
     );
+    await settle();
 
     expect(transport.calls).toHaveLength(2);
   });
 
-  test("a changed language re-runs the round", () => {
+  test("a changed language re-runs the round", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     controller.configure(config({ fetch: transport.fetch, language: "FR" }));
+    await settle();
 
     expect(transport.calls).toHaveLength(4);
     expect(transport.calls[2]?.request.language).toBe("FR");
@@ -1079,6 +1139,7 @@ describe("what re-runs a round, and what does not", () => {
       targets,
       wording: { units: { ...defaultUnits, length: "imperial" } },
     });
+    await settle();
     expect(transport.calls).toHaveLength(2);
 
     controller.configure({
@@ -1086,6 +1147,7 @@ describe("what re-runs a round, and what does not", () => {
       targets,
       wording: { units: { ...defaultUnits, language: "fr", length: "imperial" } },
     });
+    await settle();
     expect(transport.calls).toHaveLength(3);
 
     // The control: the same reader under a fresh object and a fresh resolver asks nothing again.
@@ -1097,6 +1159,7 @@ describe("what re-runs a round, and what does not", () => {
         units: { ...defaultUnits, language: "fr", length: "imperial" },
       },
     });
+    await settle();
     expect(transport.calls).toHaveLength(3);
   });
 
@@ -1106,6 +1169,7 @@ describe("what re-runs a round, and what does not", () => {
 
     await land(transport, "itineraries", found("chamonix", ["Aiguillette des Posettes"]));
     controller.retry();
+    await settle();
 
     expect(transport.calls).toHaveLength(4);
     expect(controller.getSnapshot().sections.map((section) => section.state.kind)).toEqual([
@@ -1114,11 +1178,13 @@ describe("what re-runs a round, and what does not", () => {
     ]);
   });
 
-  test("a narrowed target list asks only for what is left", () => {
+  test("a narrowed target list asks only for what is left", async () => {
     const transport = fakeTransport();
     const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     controller.configure(config({ fetch: transport.fetch, targets: ["zones"] }));
+    await settle();
 
     expect(transport.calls.slice(2).map((call) => call.target)).toEqual(["zones"]);
     expect(controller.getSnapshot().sections.map((section) => section.id)).toEqual(["zones"]);
@@ -1133,6 +1199,96 @@ describe("what re-runs a round, and what does not", () => {
 
     // A user who reopens should not wait for work that has already been done.
     expect(titlesOf(controller.getSnapshot())).toEqual(["Aiguillette des Posettes"]);
+  });
+});
+
+describe("a round's requests leave once the task that started it has run", () => {
+  test("its skeleton is published as it starts, and its requests leave after", async () => {
+    const transport = fakeTransport();
+    const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+
+    expect(controller.getSnapshot().sections.map((section) => section.state.kind)).toEqual([
+      "loading",
+      "loading",
+    ]);
+    expect(transport.calls).toHaveLength(0);
+
+    await settle();
+
+    expect(transport.calls.map((call) => call.target)).toEqual(["itineraries", "zones"]);
+  });
+
+  test("a round a later command of the same task replaces sends nothing", async () => {
+    // Two configurations in a row, as a binding's effect hands them over: the round the first one
+    // starts is abandoned by the second before it sends anything, and only the second asks.
+    const transport = fakeTransport();
+    const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
+
+    controller.configure({ fetch: transport.fetch, language: "FR", targets: TARGETS });
+    controller.configure({ fetch: transport.fetch, language: "FR", limit: 5, targets: TARGETS });
+    await settle();
+
+    expect(transport.calls.slice(0, 2).every((call) => call.signal.aborted)).toBe(true);
+    expect(
+      transport.calls
+        .slice(2)
+        .map(({ request, target }) => [target, request.language, request.limit]),
+    ).toEqual([
+      ["itineraries", "FR", 5],
+      ["zones", "FR", 5],
+    ]);
+  });
+
+  test("a teardown and a set-up in one task send one round", async () => {
+    // StrictMode's double-invoke: the round the first subscription starts is abandoned by the
+    // teardown before it sends anything, and the set-up's round asks.
+    const transport = fakeTransport();
+    const controller = new SearchEngine({
+      fetch: transport.fetch,
+      query: "chamonix",
+      targets: TARGETS,
+    });
+
+    controller.subscribe(() => undefined)();
+    controller.subscribe(() => undefined);
+    await settle();
+
+    expect(transport.calls.map((call) => call.target)).toEqual(["itineraries", "zones"]);
+    expect(transport.calls.every((call) => !call.signal.aborted)).toBe(true);
+  });
+
+  test("a round replaced as it falls back to everywhere sends no fall back", async () => {
+    // A listener told that the scoped round found nothing may ask again at once. The round it
+    // replaces asks nothing more, and only the round that replaced it does.
+    const transport = fakeTransport();
+    const camera = fakeViewport();
+    const { controller } = build({
+      fetch: transport.fetch,
+      open: true,
+      query: "chamonix",
+      viewport: camera.viewport,
+      viewportScope: true,
+    });
+    let retried = false;
+    controller.subscribe(() => {
+      if (controller.getSnapshot().fallbackActive && !retried) {
+        retried = true;
+        controller.retry();
+      }
+    });
+
+    await land(transport, "itineraries", nothing("chamonix"));
+    await land(transport, "zones", nothing("chamonix"));
+
+    expect(retried).toBe(true);
+    // The scoped round, then the retry's: scoped again, since a retry asks what the reader asked.
+    expect(transport.calls.map((call) => call.request.bbox !== undefined)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
   });
 });
 
@@ -1152,11 +1308,12 @@ describe("the listeners are the lifecycle", () => {
     expect(transport.calls).toHaveLength(0);
 
     controller.subscribe(() => undefined);
+    await settle();
 
     expect(transport.calls).toHaveLength(2);
   });
 
-  test("the last listener leaving abandons the round and releases the camera", () => {
+  test("the last listener leaving abandons the round and releases the camera", async () => {
     const transport = fakeTransport();
     const camera = fakeViewport();
     const { unsubscribe } = build({
@@ -1166,6 +1323,7 @@ describe("the listeners are the lifecycle", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
     const inFlight = transport.take("zones");
 
     expect(camera.listenerCount).toBe(1);
@@ -1177,10 +1335,11 @@ describe("the listeners are the lifecycle", () => {
     expect(camera.listenerCount).toBe(0);
   });
 
-  test("a second listener keeps the work alive when the first leaves", () => {
+  test("a second listener keeps the work alive when the first leaves", async () => {
     const transport = fakeTransport();
     const { controller, unsubscribe } = build({ fetch: transport.fetch, query: "chamonix" });
     const second = controller.subscribe(() => undefined);
+    await settle();
     const inFlight = transport.take("zones");
 
     unsubscribe();
@@ -1195,6 +1354,7 @@ describe("the listeners are the lifecycle", () => {
   test("subscribing again re-asks for what it was told while parked", async () => {
     const transport = fakeTransport();
     const { controller, unsubscribe } = build({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     unsubscribe();
     controller.setQuery("zermatt");
@@ -1203,6 +1363,7 @@ describe("the listeners are the lifecycle", () => {
     expect(transport.calls).toHaveLength(2);
 
     controller.subscribe(() => undefined);
+    await settle();
 
     expect(transport.calls.slice(2).map((call) => call.request.query)).toEqual([
       "zermatt",
@@ -1237,6 +1398,7 @@ describe("the listeners are the lifecycle", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
     const inFlight = transport.take("zones");
 
     controller.dispose();
@@ -1248,11 +1410,12 @@ describe("the listeners are the lifecycle", () => {
     controller.setQuery("zermatt");
     await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
     controller.subscribe(() => undefined);
+    await settle();
 
     expect(transport.calls).toHaveLength(2);
   });
 
-  test("a command after dispose arms no timer, publishes nothing and refuses nothing", () => {
+  test("a command after dispose arms no timer, publishes nothing and refuses nothing", async () => {
     // A binding torn down mid-typing has calls already queued. Each is a no-op: a typing pause
     // armed then would hold its closure until it fired, for a round nothing can ask.
     const transport = fakeTransport();
@@ -1269,6 +1432,7 @@ describe("the listeners are the lifecycle", () => {
     controller.retry();
     controller.configure({ fetch: transport.fetch, limit: 0, viewport: camera.viewport });
     controller.subscribe(() => frames.push(controller.getSnapshot()))();
+    await settle();
 
     expect(vi.getTimerCount()).toBe(0);
     expect(camera.listenerCount).toBe(0);
@@ -1314,6 +1478,7 @@ describe("a listener that throws", () => {
       }),
     ).not.toThrow();
     controller.subscribe(() => frames.push(controller.getSnapshot()));
+    await settle();
 
     expect(transport.calls).toHaveLength(2);
 
@@ -1413,7 +1578,7 @@ describe("an option no round could run with is refused by name", () => {
 
   test.each([Number.NaN, 0, -1, 1.5, 51, Number.POSITIVE_INFINITY])(
     "a cap of %s results, at construction and when configured",
-    (limit) => {
+    async (limit) => {
       // The API refuses the same values once per branch, as an error line in every section, long
       // after the line that set the cap.
       const message =
@@ -1422,19 +1587,21 @@ describe("an option no round could run with is refused by name", () => {
       const construct = (): SearchEngine => new SearchEngine({ limit });
       const transport = fakeTransport();
       const { controller } = build({ fetch: transport.fetch, query: "chamonix" });
+      await settle();
       const configure = (): void => controller.configure({ fetch: transport.fetch, limit });
 
       expect(construct).toThrow(MountayaElementsError);
       expect(construct).toThrow(message);
       expect(configure).toThrow(MountayaElementsError);
       expect(configure).toThrow(message);
+      await settle();
       // The refused configuration replaced nothing: the round in flight is the one that was asked.
       expect(transport.calls).toHaveLength(2);
       expect(transport.calls.every((call) => !call.signal.aborted)).toBe(true);
     },
   );
 
-  test("every value in range is taken, and an omitted one too", () => {
+  test("every value in range is taken, and an omitted one too", async () => {
     for (const delay of [0, 0.5, 150, 2 ** 31 - 1, undefined]) {
       expect(() => new SearchEngine({ debounceMs: delay, viewportRefreshMs: delay })).not.toThrow();
     }
@@ -1442,6 +1609,7 @@ describe("an option no round could run with is refused by name", () => {
     for (const limit of [1, 8, 50, undefined]) {
       const transport = fakeTransport();
       build({ fetch: transport.fetch, limit, query: "chamonix" });
+      await settle();
 
       expect(transport.calls.map((call) => call.request.limit)).toEqual([limit, limit]);
     }

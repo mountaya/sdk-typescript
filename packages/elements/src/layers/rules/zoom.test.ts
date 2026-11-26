@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { paintZoomRange } from "./zoom.js";
+import { paintZoomRange, zoomIntoRange } from "./zoom.js";
 
 /** A source served over `served`, drawing one layer per window in `painted`. */
 const source = (
@@ -28,4 +28,23 @@ test("spans every layer of every source, from the lowest floor to the highest ce
 test("has no window where nothing paints", () => {
   expect(paintZoomRange([])).toBeNull();
   expect(paintZoomRange([source([0, 14])])).toBeNull();
+});
+
+test.each([
+  [6, 10],
+  [9.5, 10],
+  [18, 14],
+])("a camera at %s outside a window from 10 to 14 moves to its nearer edge, %s", (zoom, target) => {
+  expect(zoomIntoRange(zoom, { maxzoom: 14, minzoom: 10 })).toBe(target);
+});
+
+test.each([10, 12, 14])("a camera at %s inside a window from 10 to 14 stays", (zoom) => {
+  expect(zoomIntoRange(zoom, { maxzoom: 14, minzoom: 10 })).toBeNull();
+});
+
+test("a camera stays before a window no move satisfies", () => {
+  // A floor above its ceiling, and an end that is no finite number.
+  expect(zoomIntoRange(6, { maxzoom: 8, minzoom: 12 })).toBeNull();
+  expect(zoomIntoRange(6, { maxzoom: Number.POSITIVE_INFINITY, minzoom: 10 })).toBeNull();
+  expect(zoomIntoRange(6, { maxzoom: 14, minzoom: Number.NaN })).toBeNull();
 });

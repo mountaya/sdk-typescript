@@ -1203,6 +1203,177 @@ describe("OverlayRenderer restricted stretches", () => {
   });
 });
 
+/**
+ * EaseRecordingMap is the fake map that also records, for every paint value written, the
+ * transition the layer held for that property when the value landed. MapLibre reads the
+ * transition at the write, so a value written before its `-transition` is eased whatever is
+ * written after it.
+ */
+class EaseRecordingMap extends FakeMap {
+  readonly writes: Array<{ eased: unknown; layerId: string; name: string }> = [];
+
+  override setPaintProperty(layerId: string, name: string, value: unknown): void {
+    if (!name.endsWith("-transition")) {
+      this.writes.push({
+        eased: this.layers.get(layerId)?.paint?.[`${name}-transition`],
+        layerId,
+        name,
+      });
+    }
+
+    super.setPaintProperty(layerId, name, value);
+  }
+}
+
+describe("OverlayRenderer itinerary emphasis paints in one frame", () => {
+  // MapLibre draws the line layers into the 3D relief's drape and draws the drape again on the
+  // frame a style change lands, on no later frame of a paint transition: a line eased from full
+  // strength to a dim stays drawn at full strength while the points, drawn over the drape, dim.
+  // So a value an itinerary or a zone fold writes is written under no transition at all.
+  const instant = { delay: 0, duration: 0 };
+  // What the emphasis, edit, restriction, tint and zone time folds write.
+  const folded = new Set([
+    "circle-opacity",
+    "fill-opacity",
+    "icon-opacity",
+    "line-color",
+    "line-opacity",
+    "line-width",
+  ]);
+
+  let fake: EaseRecordingMap;
+  let renderer: OverlayRenderer;
+
+  /** The layers each written to, and the writes made under any transition other than none. */
+  const writesSince = (from: number) => {
+    const writes = fake.writes.slice(from).filter((write) => folded.has(write.name));
+
+    return {
+      eased: writes.filter((write) => JSON.stringify(write.eased) !== JSON.stringify(instant)),
+      layers: new Set(writes.map((write) => write.layerId)),
+    };
+  };
+
+  beforeEach(async () => {
+    fake = new EaseRecordingMap();
+    renderer = new OverlayRenderer(
+      createMountayaMapDouble(asMap(fake)),
+      asEvents(new FakeEvents()),
+    );
+    renderer.addTileSources([
+      itinerarySource([
+        casingLayer(`line-a${ITINERARY_CASING_LAYER_SUFFIX}`),
+        lineLayer("line-a"),
+        pointLayer("point-a", 11, 22),
+      ]),
+    ]);
+    await settle(renderer);
+  });
+
+  test("a dim over a map at full strength writes the lines, the casing, the points and their companions with no ease", () => {
+    const from = fake.writes.length;
+
+    renderer.setItineraryEmphasis({ mode: "dimAll" });
+
+    const { eased, layers } = writesSince(from);
+    expect(eased).toEqual([]);
+    expect(layers).toEqual(
+      new Set([
+        `line-a${ITINERARY_CASING_LAYER_SUFFIX}`,
+        "line-a",
+        `line-a${CHEVRON_SUFFIX}`,
+        "point-a",
+        "line-a__road-access-stripe",
+        "line-a__road-access-icon",
+      ]),
+    );
+    expect(fake.layers.get("line-a")?.paint?.["line-opacity"]).toBe(0.25);
+    expect(fake.layers.get("point-a")?.paint?.["icon-opacity"]).toBe(0.25);
+  });
+
+  test.each<ItineraryEmphasis>([
+    { mode: "none" },
+    { id: "itinerary-1", mode: "itinerary" },
+    { id: "seg-1", mode: "segment" },
+    { ids: ["seg-1", "seg-2"], mode: "segments" },
+    { id: "wp-1", mode: "waypoint" },
+  ])("an emphasis of mode $mode is written with no ease, from a dim and back", (emphasis) => {
+    renderer.setItineraryEmphasis({ mode: "dimAll" });
+    const from = fake.writes.length;
+
+    renderer.setItineraryEmphasis(emphasis);
+    renderer.setItineraryEmphasis({ mode: "dimAll" });
+
+    expect(writesSince(from).eased).toEqual([]);
+  });
+
+  test("an edit's de-emphasis, its ghost and an emphasis written during it land with no ease", () => {
+    const from = fake.writes.length;
+
+    renderer.setEditedSegment("seg-1");
+    renderer.setItineraryEmphasis({ id: "seg-1", mode: "segment" });
+    renderer.setEditedSegment(null);
+
+    const { eased, layers } = writesSince(from);
+    expect(eased).toEqual([]);
+    // The ghost's width is written in place once the emphasis changes during the edit.
+    expect(layers.has(`line-a${EDIT_GHOST_SUFFIX}`)).toBe(true);
+  });
+
+  test("a tint, the ghost it reaches in place and its clearing are written with no ease", () => {
+    const from = fake.writes.length;
+
+    renderer.setItinerarySegmentColor("#ff8800");
+    renderer.setEditedSegment("seg-1");
+    renderer.setItinerarySegmentColor("#00aa55");
+    renderer.setItinerarySegmentColor(null);
+
+    const colors = fake.writes.slice(from).filter((write) => write.name === "line-color");
+    expect(
+      colors.filter((write) => JSON.stringify(write.eased) !== JSON.stringify(instant)),
+    ).toEqual([]);
+    // The line takes the tint, and the ghost standing during the edit takes it in place.
+    expect(new Set(colors.map((write) => write.layerId))).toEqual(
+      new Set(["line-a", `line-a${EDIT_GHOST_SUFFIX}`]),
+    );
+    // Cleared, the line is back on the manifest's own colour, which lands at once too.
+    expect(fake.layers.get("line-a")?.paint?.["line-color"]).toBe("#ff0000");
+  });
+
+  test("a zone's base opacity is written with no ease, on its mount and on the clock's tick", async () => {
+    const from = fake.writes.length;
+
+    renderer.addTileSources([zoneFillSource()]);
+    await settle(renderer);
+    renderer.setZoneTimeReference(1_700_000_000);
+
+    const opacities = fake.writes.slice(from).filter((write) => write.name === "fill-opacity");
+    // The mount and the tick each write it: a stale manifest opacity eased toward the base
+    // would stay drawn in the drape as it was, an opaque zone among them.
+    expect(opacities.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(opacities.map((write) => write.layerId))).toEqual(new Set(["zone-fills"]));
+    expect(writesSince(from).eased).toEqual([]);
+  });
+
+  test("the layers a base-map switch draws again take the emphasis with no ease", async () => {
+    renderer.setItineraryEmphasis({ mode: "dimAll" });
+    const from = fake.writes.length;
+
+    // A source that comes back under its id is drawn again from its manifest, with every fold
+    // written onto the fresh layers.
+    renderer.removeTileSources(["itinerary"]);
+    renderer.addTileSources([
+      itinerarySource([lineLayer("line-a"), pointLayer("point-a", 11, 22)]),
+    ]);
+    await settle(renderer);
+
+    const { eased, layers } = writesSince(from);
+    expect(eased).toEqual([]);
+    expect(layers.has("line-a")).toBe(true);
+    expect(fake.layers.get("line-a")?.paint?.["line-opacity"]).toBe(0.25);
+  });
+});
+
 describe("OverlayRenderer missing-image resolver", () => {
   test("hands the map a promise that settles once the sprite it asked for is registered", async () => {
     const fake = new FakeMap();

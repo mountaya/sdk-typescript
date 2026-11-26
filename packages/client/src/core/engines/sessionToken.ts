@@ -5,6 +5,7 @@ import {
   MountayaConnectionError,
   refuseOption,
 } from "../rules/errors.js";
+import { printsAs, redactedSessionToken } from "../rules/redaction.js";
 import { readSessionAnswer, type SessionAnswer } from "../rules/sessionAnswer.js";
 import { MAX_TIMER_MS, REFRESH_MARGIN_MS, refreshSchedule } from "../rules/sessionSchedule.js";
 
@@ -25,9 +26,10 @@ import { MAX_TIMER_MS, REFRESH_MARGIN_MS, refreshSchedule } from "../rules/sessi
  * doubling backoff. None of the subtleties it records is a framework decision: a long wait is
  * walked down in hops so a suspended tab wakes to a re-read clock, the refresh margin is capped
  * at half a token's life so a thirty-second token does not schedule at zero, and each
- * consecutive spent token doubles the wait so a skewed clock costs the application's endpoint
- * one slow loop instead of a call every five seconds. So the machine is here, in the package
- * that has no framework, and a React, Vue, Svelte or Solid hook is a binding over it.
+ * consecutive failed mint or spent token doubles the wait so an endpoint that is down, or a
+ * skewed clock, costs that endpoint one slow loop instead of a call every five seconds. So the
+ * machine is here, in the package that has no framework, and a React, Vue, Svelte or Solid hook
+ * is a binding over it.
  * `getSnapshot` and `subscribe` are `useSyncExternalStore`'s two arguments exactly. Nothing in
  * this file imports React or touches a DOM node, so a Node process, a worker, or a CLI that
  * holds a long-lived client can keep a token fresh the same way a component does.
@@ -39,12 +41,16 @@ import { MAX_TIMER_MS, REFRESH_MARGIN_MS, refreshSchedule } from "../rules/sessi
  *
  * One object rather than four subscriptions, and it is replaced rather than mutated on every
  * change, so a binding that holds the previous one can tell that something moved.
+ *
+ * A snapshot prints its token by its prefix alone, `sess_…`, wherever it is printed:
+ * `JSON.stringify`, `String`, and `console.log` or Node's `util.inspect`. `token` reads the token
+ * itself, as a request carries it.
  */
 export interface SessionTokenSnapshot {
   /**
    * The last mint failure: what the mint rejected with, or a `MountayaConnectionError` where it
-   * answered no session or did not answer within the margin. Minting is retried on schedule
-   * regardless.
+   * answered no session or did not answer within the margin. Minting is retried on schedule, except
+   * after a mint the application cancelled, which ends that run of minting.
    */
   readonly error: unknown;
   /**
@@ -64,10 +70,10 @@ export interface SessionTokenSnapshot {
   /** The current token, or undefined before the first mint completes. */
   readonly token: string | undefined;
   /**
-   * The user the current token was minted for, its mint's `user_id`: `null` where it names no
-   * user, and undefined where no token is held or the mint did not say. A client whose credential
-   * holds this engine refuses locally a call that acts as a member while it reads `null`, since
-   * the API would answer that call with a 401.
+   * The user the current token was minted for, its mint's `user_id`: `null` where the token is
+   * minted without `user_id`, and undefined where no token is held or the mint did not say. A
+   * client whose credential holds this engine refuses locally a call that acts as a member while it
+   * reads `null`, since the API would answer that call with a 401.
    */
   readonly userId: string | null | undefined;
 }
@@ -94,13 +100,28 @@ export interface SessionTokenEngineOptions {
    * token acts as that user. It reads that user from its own session and never from the request,
    * so a page cannot ask for a token naming somebody else. Reject where the endpoint fails: an
    * answer that holds no token string, or no `expires_at` to read, is taken for a failed mint, so
-   * `error` is set, the token in hand is kept, and the mint is tried again a minute later.
+   * `error` is set, the token in hand is kept, and the mint is tried again five seconds later,
+   * each failure in a row waiting twice as long as the last, up to a minute, until a mint answers
+   * a token with life left. A timeout set on the call, such as `AbortSignal.timeout`'s, which
+   * rejects with a `TimeoutError`, is a failed mint like any other.
+   *
+   * Each mint is handed `call`, the controller it runs under: hand its `signal` to the request,
+   * and abort it to cancel the mint. The engine never aborts it itself. A mint you cancel ends that
+   * run of minting instead of failing: one whose `call` you abort, with a reason of your own or
+   * none, and one that rejects with an `AbortError`, as `fetch` does once a signal of your own
+   * aborts with no reason. A reason named `TimeoutError` is a timeout you set, and that mint failed.
+   * `error` is the cancellation, the token in hand is kept, nothing is minting, so a request
+   * waiting for a first token goes on at once, and nothing is minted until
+   * {@link SessionTokenEngine.refresh}, a new subscriber, or enabling an engine that was disabled.
+   * A signal of your own aborted with a reason of its own rejects with that reason alone, which
+   * nothing tells from a failure: abort `call` to cancel with a reason.
+   *
    * `expires_at` is read as a `Date`, as the string JSON makes of one, or as a number of
    * milliseconds since the epoch, and `user_id` as the snapshot's `userId`. A token for an
    * Embedded Studio, the editor and its read-only viewer alike, is minted with
    * `surface: "studio-embedded"` beside them.
    */
-  readonly mint: () => Promise<Session>;
+  readonly mint: (call: AbortController) => Promise<Session>;
 }
 
 /** The name a refusal says an option was passed to. */
@@ -139,14 +160,39 @@ const assertEnabled = (enabled: unknown): void => {
   }
 };
 
+/**
+ * snapshotOf makes `fields` a snapshot: a copy of them that prints its token by its prefix alone
+ * (see {@link printsAs}). Every snapshot the engine commits is made here, since a spread of the one
+ * before copies its members and not the way it prints.
+ */
+const snapshotOf = (fields: SessionTokenSnapshot): SessionTokenSnapshot =>
+  printsAs({ ...fields }, (snapshot) => ({
+    ...snapshot,
+    token: snapshot.token === undefined ? undefined : redactedSessionToken(snapshot.token),
+  }));
+
 /** The snapshot of an engine that is disabled or disposed: no token, and none on its way. */
-const emptySnapshot: SessionTokenSnapshot = {
+const emptySnapshot: SessionTokenSnapshot = snapshotOf({
   error: undefined,
   expiresAt: undefined,
   isLoading: false,
   token: undefined,
   userId: undefined,
-};
+});
+
+/**
+ * isCancellation reports whether a mint ended because the application cancelled it: it rejected
+ * with an `AbortError`, what `fetch` rejects with once the signal it was given aborts with no
+ * reason of its own, and what a runtime's own abort is named everywhere, a `DOMException` or, where
+ * the runtime has none, an `Error`. A `TimeoutError` is no cancellation: a signal such as
+ * `AbortSignal.timeout` aborts with one at a deadline the application set, and that mint failed.
+ * Read by `name`, so an abort another realm raised is read the same way.
+ */
+const isCancellation = (failure: unknown): boolean =>
+  typeof failure === "object" &&
+  failure !== null &&
+  "name" in failure &&
+  failure.name === "AbortError";
 
 /**
  * The instant a timer is armed for, and what it does when that instant is reached: a scheduled
@@ -163,11 +209,27 @@ interface Deadline {
   readonly retriesFailure: boolean;
 }
 
-/** A mint call that is out, with the instant it started at. */
+/** A mint call that is out, with the controller it runs under and the instant it started at. */
 interface MintCall {
   readonly answer: Promise<unknown>;
+  readonly controller: AbortController;
   readonly startedAt: number;
 }
+
+/**
+ * abortedByApplication reports whether the application aborted the controller a mint call runs
+ * under, which is a cancellation whatever reason it gives, but for a reason named `TimeoutError`:
+ * a deadline the application set, and that mint failed. The engine never aborts the controller
+ * itself, so an abort of it is the application's.
+ */
+const abortedByApplication = ({ controller: { signal } }: MintCall): boolean =>
+  signal.aborted &&
+  !(
+    typeof signal.reason === "object" &&
+    signal.reason !== null &&
+    "name" in signal.reason &&
+    signal.reason.name === "TimeoutError"
+  );
 
 /**
  * surfaceFault hands a listener's own fault to the runtime as an uncaught error, on a microtask.
@@ -184,8 +246,8 @@ const surfaceFault = (fault: unknown): void => {
 
 /**
  * SessionTokenEngine keeps a session token fresh: it mints through the application's own
- * endpoint, refreshes a margin before expiry, backs off from tokens that arrive already spent,
- * and abandons a mint that does not settle.
+ * endpoint, refreshes a margin before expiry, backs off from mints that fail and tokens that
+ * arrive already spent, and abandons a mint that does not settle.
  *
  * A credential takes it as its `sessionToken`, where a request made while its first mint is out
  * waits for the token: {@link SessionTokenSource} states that contract and shows the wiring.
@@ -199,11 +261,20 @@ const surfaceFault = (fault: unknown): void => {
  * one a park retired writes only for the subscriber that resumed it.
  *
  * A mint's answer is read through {@link readSessionAnswer}: one that holds no token, or no
- * expiry to read, is a failed mint. A listener that throws changes nothing here: every listener
- * is still told, and the fault reaches the runtime as the program's own uncaught error.
+ * expiry to read, is a failed mint. A mint that fails is minted again on the engine's own
+ * schedule, a timeout the application set on its own call among them, and one the application
+ * cancels is not: it ends that run of minting, and the next mint is a refresh's, a new
+ * subscriber's or an enable's (see {@link SessionTokenEngineOptions.mint}). A listener that throws
+ * changes nothing here: every listener is still told, and the fault reaches the runtime as the
+ * program's own uncaught error.
+ *
+ * A subscriber reads the snapshot it subscribed at, then each change, and one that reads nothing
+ * for a while reads the newest when it next reads, never a snapshot it missed: `getSnapshot`
+ * answers the snapshot held now, and a listener is told after the snapshot it is told of is in
+ * place.
  */
 export class SessionTokenEngine {
-  private mintFn: () => Promise<Session>;
+  private mintFn: (call: AbortController) => Promise<Session>;
   private enabled: boolean;
 
   private snapshot: SessionTokenSnapshot;
@@ -217,6 +288,12 @@ export class SessionTokenEngine {
 
   /** The latch an owner that is not a component closes. See {@link dispose}. */
   private disposed = false;
+
+  /**
+   * Whether the application cancelled the last mint, which ended that run of minting: nothing is
+   * armed and nothing mints until a refresh, a new subscriber or an enable starts a run again.
+   */
+  private cancelled = false;
 
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -248,10 +325,11 @@ export class SessionTokenEngine {
   private generation = 0;
 
   /**
-   * How many tokens in a row have arrived with no usable lifetime left, which is what the wait
-   * between them doubles on. Only the success branch below the generation check touches it: a
-   * retired mint must not be able to stretch the schedule of the run that replaced it, for the
-   * same reason it must not be able to write its token.
+   * How many mints in a row have failed, been abandoned or answered a token with no usable
+   * lifetime left, which is what the wait between them doubles on. Only a mint of the current
+   * generation touches it, below the generation check: a retired mint must not be able to stretch
+   * the schedule of the run that replaced it, for the same reason it must not be able to write
+   * its token.
    */
   private backoff = 0;
 
@@ -277,7 +355,9 @@ export class SessionTokenEngine {
     this.mintFn = options.mint;
     this.enabled = options.enabled ?? true;
     // Enabled, the engine mints on its first subscriber, so a token is on its way from here.
-    this.snapshot = this.enabled ? { ...emptySnapshot, isLoading: true } : emptySnapshot;
+    this.snapshot = this.enabled
+      ? snapshotOf({ ...emptySnapshot, isLoading: true })
+      : emptySnapshot;
   }
 
   /** getSnapshot returns the current snapshot, by reference and stable between changes. */
@@ -298,7 +378,9 @@ export class SessionTokenEngine {
    *
    * A fresh cycle joins the mint the park left out, where that mint has been out for less than
    * the refresh margin: the doubled effect of a development mount then costs the application's
-   * endpoint one call, and the mint is still abandoned a margin after it started.
+   * endpoint one call, and the mint is still abandoned a margin after it started. A subscriber
+   * that arrives once the application cancelled a mint starts a run of minting again, as the first
+   * one does.
    *
    * **A binding must hand its framework a stable `subscribe`.** A fresh closure per render
    * unsubscribes and re-subscribes on every one, and with the lifecycle on this method that is
@@ -310,7 +392,7 @@ export class SessionTokenEngine {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
 
-    if (this.parked && !this.disposed) {
+    if ((this.parked || this.cancelled) && !this.disposed) {
       this.parked = false;
       void this.run();
     }
@@ -334,7 +416,8 @@ export class SessionTokenEngine {
    * asking at once, to one call to the application's endpoint: the mint on its way answers every
    * one of them. The current token stays readable until the new one arrives, so a consumer
    * holding a client built from it keeps working across the call rather than losing its
-   * credential for the duration of a round trip. A no-op while disabled or parked.
+   * credential for the duration of a round trip. A no-op while disabled or parked; once the
+   * application cancelled a mint, it is what mints again.
    *
    * Deliberately not a backoff reset. A retry button is exactly what a user presses while the
    * endpoint is handing out expired tokens, so resetting here would hand them a way to hold the
@@ -358,11 +441,12 @@ export class SessionTokenEngine {
    * clock past the deadline and the next hop still minutes away, holding a token that may have
    * expired during the sleep, and this replaces it before a request carries it. A mint already
    * out is joined: its own deadline is re-read, and it is abandoned only once it has been out
-   * longer than the margin. A no-op while disabled, parked or disposed.
+   * longer than the margin. A no-op while disabled, parked or disposed, and once the application
+   * cancelled a mint, which leaves nothing armed.
    *
    * The one deadline it does not wait for is the retry of a mint that failed or was abandoned:
    * that mint is made now. A machine that wakes offline mints and fails, and the page coming back
-   * online is the moment the mint can succeed, a margin before the retry would have tried it.
+   * online is the moment the mint can succeed, before the retry would have tried it.
    */
   checkNow(): void {
     const deadline = this.deadline;
@@ -390,7 +474,7 @@ export class SessionTokenEngine {
    *
    * @throws `MountayaConfigurationError` for a `mint` that is not a function.
    */
-  setMint(mint: () => Promise<Session>): void {
+  setMint(mint: (call: AbortController) => Promise<Session>): void {
     assertMint(mint);
     this.mintFn = mint;
   }
@@ -541,7 +625,7 @@ export class SessionTokenEngine {
   private reportResting(): void {
     const onItsWay = this.enabled && !this.disposed && this.snapshot.token === undefined;
     if (this.snapshot.isLoading !== onItsWay) {
-      this.commit({ ...this.snapshot, isLoading: onItsWay });
+      this.commit(snapshotOf({ ...this.snapshot, isLoading: onItsWay }));
     }
   }
 
@@ -598,18 +682,19 @@ export class SessionTokenEngine {
   }
 
   /**
-   * startCall calls the application's mint and holds the call until it answers. A mint that
-   * throws rather than rejecting is read as one that rejected.
+   * startCall calls the application's mint with the controller the call runs under, and holds the
+   * call until it answers. A mint that throws rather than rejecting is read as one that rejected.
    */
   private startCall(): MintCall {
+    const controller = new AbortController();
     let answer: Promise<unknown>;
     try {
-      answer = Promise.resolve(this.mintFn());
+      answer = Promise.resolve(this.mintFn(controller));
     } catch (cause) {
       answer = Promise.reject(cause);
     }
 
-    const call: MintCall = { answer, startedAt: Date.now() };
+    const call: MintCall = { answer, controller, startedAt: Date.now() };
     this.call = call;
 
     const settle = (): void => {
@@ -624,8 +709,8 @@ export class SessionTokenEngine {
 
   /**
    * abandon gives up on the mint of `generation`, still out a margin after it started: it is
-   * retired so a late answer writes nothing, the failure is recorded, and a mint is tried again a
-   * margin later, as after one that failed outright.
+   * retired so a late answer writes nothing, the failure is recorded, and a mint is tried again
+   * as after one that failed outright, the abandoned mint counting in the same run.
    *
    * The margin is the bound because it is the headroom a token is refreshed with: a mint out for
    * longer has cost the token that headroom, and one that never settles would otherwise hold the
@@ -638,16 +723,20 @@ export class SessionTokenEngine {
 
     this.retire();
     this.call = undefined;
+    this.backoff += 1;
+    const delayMs = refreshSchedule({ consecutiveSpent: this.backoff }).delayMs;
     // Armed before the commit, so a listener that refreshes from inside it starts a run that
     // replaces this schedule rather than one this schedule replaces.
-    this.armRefresh(REFRESH_MARGIN_MS, true);
-    this.commit({
-      ...this.snapshot,
-      error: new MountayaConnectionError(
-        `mint: no answer within ${REFRESH_MARGIN_MS} ms, so the mint is abandoned and tried again in ${REFRESH_MARGIN_MS} ms. Check that the endpoint it calls answers.`,
-      ),
-      isLoading: false,
-    });
+    this.armRefresh(delayMs, true);
+    this.commit(
+      snapshotOf({
+        ...this.snapshot,
+        error: new MountayaConnectionError(
+          `mint: no answer within ${REFRESH_MARGIN_MS} ms, so the mint is abandoned and tried again in ${delayMs} ms. Check that the endpoint it calls answers.`,
+        ),
+        isLoading: false,
+      }),
+    );
   }
 
   /** run mints once and schedules the next attempt from what came back. */
@@ -659,6 +748,7 @@ export class SessionTokenEngine {
       return;
     }
 
+    this.cancelled = false;
     this.generation += 1;
     const generation = this.generation;
     const isCurrent = (): boolean => this.generation === generation;
@@ -675,7 +765,7 @@ export class SessionTokenEngine {
       },
       retriesFailure: false,
     });
-    this.commit({ ...this.snapshot, isLoading: true });
+    this.commit(snapshotOf({ ...this.snapshot, isLoading: true }));
 
     // A listener that disabled or parked the engine from inside the commit retired this run.
     if (!isCurrent()) {
@@ -695,12 +785,29 @@ export class SessionTokenEngine {
       }
 
       this.minting = false;
-      // Retry on the margin rather than giving up: a failed mint usually means the application's
-      // endpoint was briefly unavailable, not that it never will be. Armed before the commit,
-      // so a listener that refreshes from inside it replaces this schedule rather than being
-      // replaced by it.
-      this.armRefresh(REFRESH_MARGIN_MS, true);
-      this.commit({ ...this.snapshot, error: cause, isLoading: false });
+
+      // The application ended this mint itself, so the run of minting it belonged to ends with
+      // it: nothing is armed, the bound on the mint included, so nothing mints until a refresh, a
+      // new subscriber or an enable asks. Minted again on the margin, a cancellation would be
+      // undone a minute later by the engine it was meant to stop. Lowering `isLoading` is what
+      // lets a request waiting for a first token go on at once.
+      if (isCancellation(cause) || abortedByApplication(call)) {
+        this.disarm();
+        this.cancelled = true;
+        this.commit(snapshotOf({ ...this.snapshot, error: cause, isLoading: false }));
+
+        return;
+      }
+
+      // Retry rather than give up: a failed mint usually means the application's endpoint was
+      // briefly unavailable, not that it never will be. It is one more mint of the run a spent
+      // token counts in, so the first waits the floor and each next one twice as long, up to the
+      // margin: an endpoint that blinked is asked again in seconds, and one that stays down
+      // costs a call a minute. Armed before the commit, so a listener that refreshes from inside
+      // it replaces this schedule rather than being replaced by it.
+      this.backoff += 1;
+      this.armRefresh(refreshSchedule({ consecutiveSpent: this.backoff }).delayMs, true);
+      this.commit(snapshotOf({ ...this.snapshot, error: cause, isLoading: false }));
 
       return;
     }
@@ -720,13 +827,15 @@ export class SessionTokenEngine {
     // and re-minted on the margin.
     const expiry = session.expiresAt;
 
-    this.commit({
-      error: undefined,
-      expiresAt: expiry,
-      isLoading: false,
-      token: session.token,
-      userId: session.userId,
-    });
+    this.commit(
+      snapshotOf({
+        error: undefined,
+        expiresAt: expiry,
+        isLoading: false,
+        token: session.token,
+        userId: session.userId,
+      }),
+    );
 
     // A listener that refreshed from inside the commit started a run of its own, which owns
     // the schedule and the backoff from here.

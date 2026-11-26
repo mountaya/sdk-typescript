@@ -489,4 +489,71 @@ describe("@mountaya/client never-rules", () => {
     // The control: the entry does name modules, the transport's among them.
     expect(specifiersOf(join(SRC, "browser.ts"))).toContain("./core/rules/transport.js");
   });
+
+  it("never reaches the admin unit from a core entry point", () => {
+    // The contract ships the client as two units, and an application that draws a map, edits an
+    // itinerary or reads the Data API links the core alone. Asserted on the GRAPH, through every
+    // chain of relative imports a core entry starts: none ends in the admin unit's own modules,
+    // which are its entry and rules, webhook receiving, and the two lists that name its
+    // operations and its schemas. The generated operation and schema modules hold both units
+    // whole, and each unit's list re-exports from them.
+    for (const entry of ["index.ts", "browser.ts", join("events", "index.ts")]) {
+      expect(reachedFrom(entry).filter(isAdminModule), entry).toEqual([]);
+    }
+
+    // The control: the admin entry reaches each kind of them, so the predicate finds something.
+    expect(reachedFrom(join("admin", "index.ts")).filter(isAdminModule)).toEqual([
+      "admin/index.ts",
+      "admin/rules/mountayaAdmin.ts",
+      "rest/adminOperations.gen.ts",
+      "rest/adminResources.gen.ts",
+      "webhooks/rules/constructWebhookEvent.ts",
+      "webhooks/rules/webhookEvent.ts",
+      "webhooks/rules/webhookEvents.gen.ts",
+    ]);
+  });
+
+  it("never reaches either core entry from the admin unit", () => {
+    // The admin unit takes a client and calls through its transport, so it needs the core's
+    // modules and never its entry points. A browser bundle imports the unit beside the browser
+    // entry, and an import of the default entry would put the module that publishes the
+    // secret-key credential in that bundle's graph, which `browser.ts` is kept out of above.
+    const reached = reachedFrom(join("admin", "index.ts"));
+
+    expect(reached).not.toContain("index.ts");
+    expect(reached).not.toContain("browser.ts");
+    // The control: the walk follows the unit into the core, the transport's module among it.
+    expect(reached).toContain("core/rules/transport.ts");
+  });
 });
+
+/** Whether a module, relative to `src/`, is the admin unit's own rather than the core's. */
+const isAdminModule = (module: string): boolean =>
+  module.startsWith("admin/") ||
+  module.startsWith("webhooks/") ||
+  /^rest\/admin\w*\.gen\.ts$/.test(module);
+
+/**
+ * reachedFrom answers every module an entry point's graph holds, relative to `src/` and sorted,
+ * the entry included: each module a relative specifier names, followed transitively. A type-only
+ * import counts, since its module is one the declarations a consumer reads name.
+ */
+const reachedFrom = (entry: string): string[] => {
+  const seen = new Set<string>();
+  const visit = (path: string): void => {
+    if (seen.has(path)) {
+      return;
+    }
+
+    seen.add(path);
+    for (const specifier of specifiersOf(path)) {
+      if (specifier.startsWith(".")) {
+        visit(join(path, "..", specifier.replace(/\.js$/, ".ts")));
+      }
+    }
+  };
+
+  visit(join(SRC, entry));
+
+  return [...seen].map((path) => relative(SRC, path).split("\\").join("/")).sort();
+};

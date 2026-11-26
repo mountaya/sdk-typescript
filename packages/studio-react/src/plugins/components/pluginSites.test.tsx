@@ -533,8 +533,8 @@ describe(sites["segment.menu"], () => {
     const labels = await openMenu("Segment actions");
 
     expect(labels).toContain("Send to Strava");
-    expect(labels.indexOf("Send to Strava")).toBeLessThan(labels.indexOf("Delete segment"));
-    expect(labels.at(-1)).toBe("Delete segment");
+    expect(labels.indexOf("Send to Strava")).toBeLessThan(labels.indexOf("Delete"));
+    expect(labels.at(-1)).toBe("Delete");
   });
 
   test("runs with the row's own target", async () => {
@@ -586,7 +586,7 @@ describe(sites["segment.menu"], () => {
     });
 
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Delete segment")).toBeTruthy();
+    expect(screen.getByText("Delete")).toBeTruthy();
   });
 
   test("renders nothing when the surface wired no target", async () => {
@@ -626,7 +626,7 @@ describe(sites["waypoint.menu"], () => {
     const labels = await openMenu("Waypoint actions");
 
     expect(labels).toContain("Send to Strava");
-    expect(labels.indexOf("Send to Strava")).toBeLessThan(labels.indexOf("Delete waypoint"));
+    expect(labels.indexOf("Send to Strava")).toBeLessThan(labels.indexOf("Delete"));
   });
 
   test("runs with the row's own target", async () => {
@@ -676,7 +676,7 @@ describe(sites["waypoint.menu"], () => {
     });
 
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Delete waypoint")).toBeTruthy();
+    expect(screen.getByText("Delete")).toBeTruthy();
   });
 
   test("draws a destructive row in the delete tone, and its icon beside the label", async () => {
@@ -734,7 +734,7 @@ describe(sites["zone.menu"], () => {
     menu({ plugins: [pluginFor("zone.menu")] });
     const labels = await openMenu("Zone actions");
 
-    expect(labels).toEqual(["Send to Strava", "Delete zone"]);
+    expect(labels).toEqual(["Send to Strava", "Delete"]);
     expect(document.querySelectorAll('[class*="Menu-divider"]')).toHaveLength(1);
   });
 
@@ -743,7 +743,7 @@ describe(sites["zone.menu"], () => {
     menu();
     const labels = await openMenu("Zone actions");
 
-    expect(labels).toEqual(["Delete zone"]);
+    expect(labels).toEqual(["Delete"]);
     expect(document.querySelectorAll('[class*="Menu-divider"]')).toHaveLength(0);
   });
 
@@ -772,7 +772,7 @@ describe(sites["itinerary.menu"], () => {
     const labels = await openMenu("Itinerary actions");
 
     expect(labels.indexOf("Send to Strava")).toBeGreaterThan(labels.indexOf("Duplicate"));
-    expect(labels.at(-1)).toBe("Delete itinerary");
+    expect(labels.at(-1)).toBe("Delete");
   });
 
   test("runs with the itinerary and its owning organization", async () => {
@@ -936,9 +936,6 @@ describe(`${sites["profile.header"]}, and ${sites["profile.plot"]}`, () => {
         onHover={inert}
         onSegmentSelect={inert}
         onWaypointSelect={inert}
-        organizationId={itineraryFixture.organization_id}
-        published={false}
-        segmentCount={segments.length}
         segmentOptions={[]}
         segments={segments}
         selectedSegmentId={null}
@@ -949,11 +946,12 @@ describe(`${sites["profile.header"]}, and ${sites["profile.plot"]}`, () => {
       { ...options, viewer: options.viewer ?? viewerWith({ entitlements: ["profile-insights"] }) },
     );
 
-  test("draws a header contribution beside the actions menu", () => {
+  test("draws a header contribution in the profile's header row", () => {
     profile({ plugins: [pluginFor("profile.header")] });
 
     expect(screen.getByText("Send to Strava")).toBeTruthy();
-    expect(screen.getByLabelText("Itinerary actions")).toBeTruthy();
+    // The row holds no itinerary menu of its own: the contribution stands beside the chooser.
+    expect(screen.queryByLabelText("Itinerary actions")).toBeNull();
   });
 
   test("runs with the itinerary being profiled", async () => {
@@ -968,8 +966,8 @@ describe(`${sites["profile.header"]}, and ${sites["profile.plot"]}`, () => {
   });
 
   test("renders no profile region on the embed", () => {
-    // Both regions are gated on the same `embedded` flag the actions menu is: an embed's header
-    // is the publisher's surface, and a visitor of theirs has no session to act with.
+    // The region is gated on the `embedded` flag: an embed's header is the publisher's surface,
+    // and a visitor of theirs has no session to act with.
     profile({ embedded: true, plugins: [pluginFor("profile.header")] });
 
     expect(screen.queryByText("Send to Strava")).toBeNull();

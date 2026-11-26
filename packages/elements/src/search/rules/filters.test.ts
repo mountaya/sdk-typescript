@@ -6,6 +6,7 @@ import {
   SEARCH_FILTERS,
   type SearchFilter,
   searchFilterTargets,
+  searchListState,
   sectionHasRows,
   sectionsForFilter,
 } from "./filters.js";
@@ -153,5 +154,76 @@ describe("sectionHasRows", () => {
       false,
     );
     expect(sectionHasRows(null)).toBe(false);
+  });
+});
+
+describe("searchListState", () => {
+  const failed = (id: SearchTargetName): SearchSection => ({
+    id,
+    results: [],
+    state: { kind: "error", message: `${id} failed` },
+  });
+  const loading = (id: SearchTargetName): SearchSection => ({
+    id,
+    results: [],
+    state: { kind: "loading" },
+  });
+  const titles = (rows: readonly SearchRow[]) => rows.map(({ title }) => title);
+
+  it("shows the rows of the sections the filter shows, and counts them once settled", () => {
+    const shown = searchListState(
+      snapshot([settled("itineraries", 2), settled("places", 1), settled("collections", 1)]),
+      "itineraries",
+    );
+
+    expect(titles(shown.rows)).toEqual(["itineraries-0", "itineraries-1", "collections-0"]);
+    expect(shown.status).toEqual({ count: 3, key: "resultCount" });
+    expect(shown.nothingFound).toBe(false);
+  });
+
+  it("announces a failure under the filter before anything else, a line per failed branch", () => {
+    const shown = searchListState(
+      snapshot([failed("itineraries"), settled("places", 1), failed("zones")]),
+      "all",
+    );
+
+    expect(shown.failed.map(({ id }) => id)).toEqual(["itineraries", "zones"]);
+    expect(shown.status).toEqual({ key: "error" });
+    expect(shown.nothingFound).toBe(false);
+  });
+
+  it("says nothing was found only once a round settled with no row and no failure under it", () => {
+    const round = snapshot([settled("places", 0), failed("zones")]);
+
+    expect(searchListState(round, "all").nothingFound).toBe(false);
+    expect(searchListState(round, "places")).toMatchObject({
+      failed: [],
+      nothingFound: true,
+      status: { key: "emptyTitle" },
+    });
+    // No round counted yet, or one in flight: a broadening round's first half lands here.
+    expect(
+      searchListState(snapshot([settled("places", 0)], { roundsSettled: 0 }), "all").nothingFound,
+    ).toBe(false);
+    expect(
+      searchListState(snapshot([loading("places")], { isSearching: true }), "all").nothingFound,
+    ).toBe(false);
+  });
+
+  it("announces nothing while a round is in flight with no failure, rows it keeps included", () => {
+    const shown = searchListState(
+      snapshot([settled("itineraries", 1), loading("zones")], { isSearching: true }),
+      "all",
+    );
+
+    expect(titles(shown.rows)).toEqual(["itineraries-0"]);
+    expect(shown.status).toBeNull();
+  });
+
+  it("notes a fall back from the visible area whatever else it says", () => {
+    expect(
+      searchListState(snapshot([settled("zones", 0)], { fallbackActive: true }), "all"),
+    ).toMatchObject({ fallbackNote: true, nothingFound: true, status: { key: "emptyTitle" } });
+    expect(searchListState(snapshot([settled("zones", 1)]), "all").fallbackNote).toBe(false);
   });
 });

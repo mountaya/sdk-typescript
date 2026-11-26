@@ -34,6 +34,7 @@ No bundler, no DOM, no framework: `node src/main.ts`, on Node's own TypeScript s
 <!-- example: examples/client-node/src/main.ts -->
 ```ts
 import { isMountayaApiError, Mountaya } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 
 const publishableKey = process.env.MOUNTAYA_PUBLISHABLE_KEY;
 const secretKey = process.env.MOUNTAYA_SECRET_KEY;
@@ -43,9 +44,10 @@ if (publishableKey === undefined || secretKey === undefined) {
 
 try {
   // A server holds the secret key, and mints with it the session token the Data API requires
-  // beside the publishable key on every request. The token lives minutes, not days.
+  // beside the publishable key on every request. The token lives minutes, not days. Minting is
+  // the admin unit's, which the server imports beside the client.
   const server = new Mountaya({ credential: { secretKey } });
-  const { data: session } = await server.admin.sessions.postSession({
+  const { data: session } = await new MountayaAdmin(server).sessions.postSession({
     body: { publishable_key: publishableKey },
   });
 
@@ -101,11 +103,6 @@ try {
 // Map Studio API, the map: itineraries, zones, collections, and their catalogs.
 const { data } = await mountaya.studio.itineraries.getItinerary({ itinerary_id });
 
-// Map Studio API, the organization: the settings a map renders with, and its AI provider.
-const { data: ai } = await mountaya.admin.organizations.getOrganizationAiProviderConfig({
-  organization_id,
-});
-
 // Data API: routing, search, terrain, isochrones, matrices.
 const route = await mountaya.data.directions({
   activity: "HIKING_AND_TRAIL",
@@ -118,23 +115,24 @@ const spec = await mountaya.tiles.getItinerarySpecification({ itinerary_id });
 const [template] = spec.data.sources[0].tiles;
 ```
 
-The Map Studio API arrives as `studio` and `admin` because those are two different jobs: one
-edits a route, the other configures the organization the route is rendered for. Which namespace
-an operation belongs to is declared in [the contract](https://entire.com/et/mountaya/schemas), so
-every language's client groups it the same way. Method names are the contract's `operationId`
-verbatim, and each method's doc comment names the publishable-key scope it needs, so a 403 tells
-you which scope to enable. `admin` holds the organization's publishable keys, members, invitations,
-usage and webhooks; each of those operations takes the `management` scope and a session token beside
-the key.
+The Map Studio API's map half arrives as `studio`, and the organization the map is rendered for
+is [the admin unit](#managing-an-organization)'s, imported apart: one edits a route, the other
+configures who may edit it. Which namespace and which unit an operation belongs to is declared in
+[the contract](https://entire.com/et/mountaya/schemas), so every language's client divides it the
+same way. Method names are the contract's `operationId` verbatim, and each method's doc comment
+names the publishable-key scope it needs, so a 403 tells you which scope to enable.
 
-Every resource, params and enum type on the Map Studio surface is exported from the package
-root, so you can name what an operation hands you without reaching through a namespace:
+Every resource, params and enum type of the core's Map Studio surface is exported from the package
+root, so you can name what an operation hands you without reaching through a namespace, and every
+one only the admin unit reaches is exported from `@mountaya/client/admin`:
 
 ```ts
-import type { ItineraryWithDetails, OrganizationSettings, ZoneCreateParams } from "@mountaya/client";
+import type { ItineraryWithDetails, ZoneCreateParams } from "@mountaya/client";
+import type { OrganizationSettingsPatchParams } from "@mountaya/client/admin";
 ```
 
-That list is generated from the contract, so it never lags an operation. Tile and Data API types
+Both lists are generated from the contract, which states the unit of each type, so they never lag
+an operation. Tile and Data API types
 stay behind `TileSchema` and `DataSchema`, since many of their names collide with Map Studio
 ones. `RestSchema` holds the raw `paths`, `components` and `operations` shapes for anyone
 generating on top of this package.
@@ -195,6 +193,18 @@ console.log(itinerary.etag, itineraries.length, extensions?.metadata?.pagination
 A resource a write can be made conditional on carries its `etag`, the tag a later write sends
 back as `ifMatch` ([Concurrency](#concurrency)).
 
+`MountayaResponse<T>` names the envelope, for a function written over any method's answer:
+
+```ts
+import type { MountayaResponse } from "@mountaya/client";
+
+function payloadOf<T>(response: MountayaResponse<T>): T {
+  return response.data;
+}
+
+const itinerary = payloadOf(await mountaya.studio.itineraries.getItinerary({ itinerary_id }));
+```
+
 A Data API method resolves to the operation's **own field**, with nothing around it, and an
 answer that lacks the field rejects with `MountayaDataError` where a generic GraphQL client hands
 back `undefined`:
@@ -205,6 +215,33 @@ const { routes } = await mountaya.data.directions({
   waypoints: [[6.8652, 45.9237], [6.9106, 45.9010]],
 });
 ```
+
+## Managing an organization
+
+The organization behind the map is the admin unit's: its settings, publishable keys, members,
+invitations, usage, billing and webhook endpoints, the acting user's own memberships and
+preferences, and minting a session token. It is `@mountaya/client/admin`, a subpath of this
+package, so there is nothing more to install, and an application that draws a map, edits an
+itinerary or reads the Data API never imports it. `MountayaAdmin` is built over the client, of
+either entry point, and holds its operations bound to that client's credential, retries and error
+classes:
+
+```ts
+import { MountayaAdmin } from "@mountaya/client/admin";
+
+const { data: members } = await new MountayaAdmin(mountaya).members.getOrganizationMembers({
+  organization_id,
+});
+```
+
+A method resolves to the response envelope, as a Map Studio method of the client does, and a
+second `MountayaAdmin` over the same client holds the same operations, bound once, so building one
+where it is needed costs nothing. Each method's doc comment names what it
+takes: the organization's operations the `management` scope and a session token beside the key, the
+acting user's own reads and writes under `/v1/me` the `studio-embedded` scope and a session token,
+and `postSession` the secret key alone ([Minting a session token](#minting-a-session-token)). The
+unit also receives webhooks ([Receiving webhooks](#receiving-webhooks)), and names every type only
+its operations and its events reach.
 
 ## Authentication
 
@@ -223,20 +260,21 @@ common cause of a 401.
 new Mountaya({ credential: { publishableKey: "pk_…" } });
 
 // Organization-scoped, in a browser. Mint the token on your server. Every Data API call
-// needs one, as do the `agent` operations and nearly every `admin` one.
+// needs one, as do the `agent` operations and nearly every operation of the admin unit.
 new Mountaya({ credential: { publishableKey: "pk_…", sessionToken } });
 ```
 
 The session token is also who a call acts as: your server mints it with `postSession`'s `user_id`
-set to the person signed in, and every request made with it acts as that person. No header names
-a user. An operation that acts as a member (every `studio-embedded` operation, every `management`
-write, every read under `/v1/me`) is answered with a `401` under a token minted for no user, so a
-token minted for no user reads and never writes ([The user a call acts as](#the-user-a-call-acts-as)).
+set to the person signed in, and every request made with it acts as that person. No header names a
+user. An operation that acts as a member (every `studio-embedded` operation, every `management`
+write, every read under `/v1/me`) is answered with a `401` under a token minted without `user_id`,
+so a token minted without `user_id` reads and never writes
+([The user a call acts as](#the-user-a-call-acts-as)).
 
 The client reads what each operation declares and refuses a credential that cannot meet it before
 anything is sent, with a `MountayaConfigurationError` naming the operation: a secret key anywhere
 but `postSession`, a share token where the operation accepts none, no session token where one is
-required, and a token a `SessionTokenEngine` reports as minted for no user where the operation
+required, and a token a `SessionTokenEngine` reports as minted without `user_id` where the operation
 acts as a member. The API would answer each with a `401` or a `400` that names none of those
 rules. Only a key's prefix is checked here, so a key that is well-formed but wrong reaches the API.
 
@@ -252,6 +290,7 @@ whatever origin the API is reached at.
 ```ts
 // On your server, and only there.
 import { Mountaya } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 
 const secretKey = process.env.MOUNTAYA_SECRET_KEY;
 if (secretKey === undefined) {
@@ -259,7 +298,7 @@ if (secretKey === undefined) {
 }
 
 const server = new Mountaya({ credential: { secretKey } });
-const { data } = await server.admin.sessions.postSession({
+const { data } = await new MountayaAdmin(server).sessions.postSession({
   body: { publishable_key: "pk_…", user_id: userId },
 });
 // Send data.token to the browser. It is short-lived, carries data.expires_at, and names the
@@ -285,11 +324,12 @@ minted only for a key that reaches the `studio-embedded` scope, and any other ke
 
 ```ts
 import { Mountaya } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 
 declare const server: Mountaya;
 declare const userId: string;
 
-const { data } = await server.admin.sessions.postSession({
+const { data } = await new MountayaAdmin(server).sessions.postSession({
   body: { publishable_key: "pk_…", surface: "studio-embedded", user_id: userId },
 });
 ```
@@ -332,6 +372,32 @@ failed, or minting is disabled), a call that requires a session is refused with 
 `MountayaConfigurationError` whose `cause` is the mint's error, and any other goes out under the
 key alone. In React, `useSessionToken` from `@mountaya/client-react` holds the engine for you.
 
+A mint that fails, or times out, is asked again on the engine's schedule: five seconds later, each
+failure in a row waiting twice as long as the last, up to a minute. Each mint is handed the abort
+controller it runs under: hand its `signal` to your request, and abort it to cancel the mint, with
+a reason of your own or none. A mint your application cancels so, or one that rejects with an
+`AbortError`, ends that run of minting: nothing is asked again until a `refresh()`, a new
+subscriber or `setEnabled(true)`.
+
+```ts
+import { SessionTokenEngine } from "@mountaya/client";
+
+const engine = new SessionTokenEngine({
+  mint: async (call) => {
+    const response = await fetch("/api/mountaya-session", { signal: call.signal });
+
+    return response.json();
+  },
+});
+```
+
+The credential a client keeps and a `SessionTokenEngine` snapshot print a session token, a share
+token or a secret key by its prefix alone (`sess_…`), in `JSON.stringify`, `String` and
+`console.log`, and still read it whole. A parsed answer is a plain object, so a returned `Session`,
+`WebhookEndpointWithSecret`, `SetupIntentSession` or `ShareLink` prints every member, its secret
+included: that is this SDK's divergence from the contract's rule that no SDK prints a field the
+model marks secret.
+
 `sessionToken` also takes a function, called at each read, for a token kept by other means.
 
 ### The user a call acts as
@@ -343,8 +409,8 @@ is the one its session token was minted for. The engine reports that user, from 
 ```ts
 const mountaya = new Mountaya({ credential: { publishableKey: "pk_…", sessionToken: session } });
 
-// true under a token minted for a user, false under one minted for nobody (the studio then
-// offers no writes), undefined where the client is not told.
+// true under a token minted for a user, false under one minted without `user_id` (the studio
+// then offers no writes), undefined where the client is not told.
 mountaya.transport.actsAsMember;
 ```
 
@@ -485,9 +551,11 @@ the platform's message (`getItinerary: 403 FORBIDDEN Access is forbidden.`), the
 `402`, `403`, `412` or `429`, the step to take next, and the request id where the answer named
 one. `MountayaConnectionError` is a failure with no
 answer from the API behind it: the network, an attempt with no response within `timeoutMs`, an
-event stream that delivered nothing for its stall window, a body that broke off, or a success
-whose body is not JSON, which something on the network path sent in the API's place. A call you
-abort rejects with your signal's own reason, never wrapped, wherever it was waiting.
+event stream that delivered nothing for its stall window, or a body that broke off. A success
+whose body does not decode, which something on the network path sent in the API's place, is an
+answer all the same, and raises the base `MountayaApiError` with its status, its request id and
+the parse failure as its `cause`. A call you abort rejects with your signal's own reason, never
+wrapped, wherever it was waiting.
 
 A Data API failure answered with an error status climbs the same ladder. A failure carried by a
 `200`, whose body's `errors` say the operation did not happen, raises `MountayaDataError`, which
@@ -630,9 +698,9 @@ publication included, since its read answers them all.
 The Data API and the Tile API describe the limits an answer was counted against in its
 `RateLimit-Policy` and `RateLimit` fields. `minute`, and `month`, the monthly allowance unless an
 agreement leaves it unlimited, hold the organization's own clients and, on the Tile API, Mountaya's hosted embed.
-`address` is the bound on one calling address, which on the Tile API a key with no session token,
-the hosted embed and a share token are held to, and on both APIs a session token minted for
-`studio-embedded` naming nobody. `member` and `studio-embedded` are the bounds a session token
+`address` is the bound on one client IP address, which on the Tile API a key with no session
+token, the hosted embed and a share token are held to, and on both APIs a session token minted for
+`studio-embedded` without `user_id`. `member` and `studio-embedded` are the bounds a session token
 minted for `studio-embedded` naming a member is held to, its member's and its organization's.
 `share` is the bound every share link of one organization shares, on the Tile API. The client
 reads them into `rateLimit`, a list of policies each with its `quota`, its `windowSeconds`, what
@@ -692,9 +760,10 @@ last. `paginate` reads such a listing to its end and answers its rows one at a t
 
 ```ts
 import { paginate } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 
 const members = [];
-for await (const member of paginate(mountaya.admin.members.getOrganizationMembers, {
+for await (const member of paginate(new MountayaAdmin(mountaya).members.getOrganizationMembers, {
   organization_id,
 })) {
   members.push(member);
@@ -732,7 +801,8 @@ the walk rejects with `MountayaApiError` there rather than answer part of a list
 A free function takes its transport first, so it is passed wrapped:
 
 ```ts
-import { MountayaTransport, paginate, rest } from "@mountaya/client";
+import { MountayaTransport, paginate } from "@mountaya/client";
+import { rest } from "@mountaya/client/admin";
 
 const transport = new MountayaTransport({
   credential: { publishableKey: "pk_…", sessionToken },
@@ -766,10 +836,12 @@ const { data } = await mountaya.studio.itineraries.postItineraryPreview({ body: 
 
 ## Decoding JSON you already hold
 
-A method decodes its response's timestamps as it answers. JSON that reaches your program some
-other way, a fixture baked into the bundle or a record read back from a cache, passes through no
-method, and a cast leaves every timestamp in it a string behind a type that says `Date`.
-`decodeRestSchema` gives it the decoding a response gets, by the name of the schema it holds:
+A method decodes its response's timestamps as it answers, and reads null at a member its type marks
+required and nullable that the response leaves out. JSON that reaches your program some other way, a
+fixture baked into the bundle or a record read back from a cache, passes through no method, and a
+cast leaves every timestamp in it a string behind a type that says `Date`, and every such member it
+leaves out `undefined` behind a type that says null. `decodeRestSchema` gives it the decoding a
+response gets, by the name of the schema it holds:
 
 ```ts
 import { decodeRestSchema } from "@mountaya/client";
@@ -836,16 +908,16 @@ gone, which reopening repeats.
 ## Receiving webhooks
 
 Mountaya delivers each change an organization's webhook endpoints subscribe to as a signed `POST`
-to the endpoint's URL. `constructWebhookEvent` verifies the delivery's `Mountaya-Signature` with the
-endpoint's signing secret and answers the event, typed by its `type`, so comparing the type narrows
-`data` to what it carries:
+to the endpoint's URL. `constructWebhookEvent` of the admin unit verifies the delivery's
+`Mountaya-Signature` with the endpoint's signing secret and answers the event, typed by its `type`,
+so comparing the type narrows `data` to what it carries:
 
 ```ts
 import {
   constructWebhookEvent,
   MountayaWebhookSignatureError,
   type WebhookEvent,
-} from "@mountaya/client";
+} from "@mountaya/client/admin";
 
 export const POST = async (request: Request): Promise<Response> => {
   let event: WebhookEvent;
@@ -881,8 +953,8 @@ bytes, and a body parsed and written out again is another string, which does not
 `await request.text()` hands over that body in a runtime built on `Request`; in Express,
 `express.raw({ type: "application/json" })` hands the route a `Buffer`, which is a `Uint8Array` and
 is verified as it is. The secret is the endpoint's, `whsk_` included, answered once by
-`mountaya.admin.webhooks.postOrganizationWebhookEndpoint`: keep it on the server, which is why
-`@mountaya/client/browser` does not publish this function.
+`postOrganizationWebhookEndpoint` under `webhooks` of `MountayaAdmin`: keep it on the server that
+receives the deliveries, the one place this function runs.
 
 A delivery is refused with `MountayaWebhookSignatureError`, whose `reason` says why: `missing-header`,
 `malformed-header`, `signature` where no `v1` of the header matches, and `timestamp` where the
@@ -890,23 +962,38 @@ signature verifies and was made further from your clock than the tolerance, 300 
 unless you pass `{ toleranceSeconds }`. Answer it with a `400`. While a rotated secret overlaps its
 successor the header carries a `v1` for each, and either secret verifies.
 
-The event's instants are `Date`s, as a method answers them. Mountaya delivers an event at least
-once and in no set order, so keep what you act on keyed by `event.id`, and answer with a `2xx`
-within 10 seconds, before any slow work: an attempt that is not answered in time is repeated. An
-event of a type a newer contract added is answered with the type it arrived with, which reaches
-the `default` of a `switch` over the types this release knows. `WebhookEvent<"zone.updated">` names
-the event of one type, and `RestSchema` keeps the contract's envelope, whose `type` is not tied to
-its `data`, as `getOrganizationWebhookEvents` lists it.
+Your clock is the machine's wall clock unless you pass `{ now }`, the instant to judge the
+timestamp by: a receiver that keeps a clock of its own hands it over, and a test pins the time
+with it rather than faking the system's.
 
-Endpoints, past events and their deliveries are managed under `mountaya.admin.webhooks`, which takes
-the `management` scope and a session token beside the key.
+```ts
+import { constructWebhookEvent } from "@mountaya/client/admin";
+
+// A delivery recorded at a known instant, verified at it.
+const event = await constructWebhookEvent(recordedBody, recordedSignature, webhookSecret, {
+  now: new Date("2026-11-14T09:12:49Z"),
+});
+```
+
+The event's instants are `Date`s, and a member its type marks required and nullable that the
+delivery leaves out is null, as a method answers them; `data.previous_attributes` holds only what
+was sent. Mountaya delivers an event at least once and in no set order, so keep what you act on
+keyed by `event.id`, and answer with a `2xx` within 10 seconds, before any slow work: an attempt
+that is not answered in time is repeated. An event of a type a newer contract added is answered with
+the type it arrived with, which reaches the `default` of a `switch` over the types this release
+knows. `WebhookEvent<"zone.updated">` names the event of one type, and `RestSchema` of the default
+entry keeps the contract's envelope, whose `type` is not tied to its `data`, as
+`getOrganizationWebhookEvents` lists it.
+
+Endpoints, past events and their deliveries are managed under `webhooks` of `MountayaAdmin`, which
+takes the `management` scope and a session token beside the key.
 
 ## Other options
 
 ```ts
 new Mountaya({
   credential: { publishableKey: "pk_…" },
-  language: "fr",          // Accept-Language; the platform localizes its error messages
+  language: "fr",          // Accept-Language, `*` where left out; the platform localizes its messages
   timeoutMs: 30_000,       // per attempt, until the response arrives
   baseUrls: { rest: "http://localhost:8080" },
   // A relative base is supported too: "" for same-origin, "/api" behind your own gateway.
@@ -931,8 +1018,8 @@ clone (`response.clone()`): a body already read cannot be read again.
 
 Pass `baseUrls` to point any surface somewhere else, a local stack or a proxy, one surface at a
 time. A path or `""` is read against the page's own origin, `location`, which a `<base>` element
-does not move; where no page names an `http` or `https` origin, as in Node, the path is handed to
-`fetch` as written.
+does not move; where no page names an `http` or `https` origin, as in Node, a path or `""` is
+refused with a `MountayaConfigurationError` as the client is built: pass an absolute address there.
 
 ### Persisted queries
 
@@ -945,7 +1032,8 @@ over plain HTTP, or React Native without a polyfill) the document is sent in ful
 ## Tree-shaking
 
 Every operation is also a free function, so importing one pulls in the transport and nothing
-else:
+else. The core's are `rest` of the package root, and the admin unit's are `rest` of
+`@mountaya/client/admin`:
 
 ```ts
 import { MountayaTransport, rest } from "@mountaya/client";
@@ -985,9 +1073,9 @@ message states the rule and opens with the operation it refused:
   Keep one client with `{ secretKey }` on the server that mints, and make every other call
   through a second client built with `{ publishableKey, sessionToken }`, as
   [the program above](#a-program-you-can-run) does.
-- **It "acts as the user its session token was minted for", under a token "minted for no user".**
-  The engine's last mint named no user: mint with `user_id` set to the person signed in
-  ([The user a call acts as](#the-user-a-call-acts-as)).
+- **It "acts as the user its session token was minted for", under a token "minted without
+  user_id".** The engine's last mint was made without `user_id`: mint with `user_id` set to the
+  person signed in ([The user a call acts as](#the-user-a-call-acts-as)).
 - **It names `idempotencyKey` or `ifMatch`.** The value is empty or holds a character no request
   header carries: pass the key as you drew it, and the `etag` as the API wrote it.
 - **It "answers an event stream".** A collaboration or agent stream is opened from
@@ -1014,9 +1102,9 @@ that is rotated or disabled.
 
 ### A `401` on every write, under a session token that reads fine
 
-The token was minted for no user. Every operation that acts as a member (each write, the streams,
-each read under `/v1/me`) requires a token naming one, and a token minted without `user_id` is a
-`401` there, however fresh. Mint the token with `user_id` set to the person signed in
+The token was minted without `user_id`. Every operation that acts as a member (each write, the
+streams, each read under `/v1/me`) requires a token naming one, and a token minted without `user_id`
+is a `401` there, however fresh. Mint the token with `user_id` set to the person signed in
 ([Minting a session token](#minting-a-session-token)). A `403` there is that person lacking the
 role the call asks.
 
@@ -1047,6 +1135,15 @@ it. Enable that scope on the key: `tiles`, `data` and
 `management` open the Tile API, the Data API and the account, and of the Map Studio's other
 operations a read takes `publishing` and one that acts as a member takes `studio-embedded`.
 
+A request a browser sends names its page, and the API accepts a publishable key only from a page
+the organization's allowed domains list, before it reads the key's scopes. So a `403` on every
+call of a page, whatever its scope, names the page: list its host under
+**Organization → Security** in the Mountaya app, and `localhost` with its port, such as
+`localhost:5173`, while you develop. Under an agreement, Mountaya lists the sites, so
+[tell us](https://mountaya.com/en/contact/) each host, and an owner or admin adds
+`localhost` entries there themself. A request from your server names no page
+and is never refused for it.
+
 ### A `402` on an operation whose scope the key carries
 
 The organization's agreement does not cover the product the scope belongs to, and the API checks
@@ -1064,9 +1161,12 @@ install. `isMountayaError` and `isMountayaApiError` answer the same for an error
 
 ### Constructing a client throws that a credential member holds a character no request header carries
 
-The key or the token holds a line break or another control character inside it, or a character
-outside Latin-1. A snippet's placeholder is the usual one: `"pk_…"` is written with an
-ellipsis, and the message says so where it finds one. Pass the value your organization was issued.
+A request header carries printable ASCII alone, and the key or the token holds another character:
+a line break, a tab or another control character, at either end too (a key read from a file with
+its closing line break), or a character past ASCII, a letter such as `é` included. A snippet's
+placeholder is the usual one: `"pk_…"` is written with an ellipsis, and the message says so where
+it finds one. Pass the value your organization was issued. A client's `language`, a call's
+`idempotencyKey` and its `ifMatch` are held to the same rule.
 
 ### `constructWebhookEvent` refuses every delivery with the reason `signature`
 
@@ -1096,10 +1196,11 @@ type error.
 Everything below is importable from `@mountaya/client`, which is the default entry point.
 `@mountaya/client/browser` offers the same contract with the secret-key credential removed: it
 adds `BrowserClientOptions` in its place, and declares its own `Mountaya` and
-`MountayaTransport`, which take it. It also leaves out `constructWebhookEvent` and its options,
-which take a webhook endpoint's signing secret. Every name in a table is imported from the entry point its
-heading names; the first column says where the package declares it (the kind of module, or the
-package it is republished from), not what it is and not a second import path.
+`MountayaTransport`, which take it. `@mountaya/client/admin` is the admin unit: `MountayaAdmin`,
+its operations as free functions under `rest`, every type only they and the webhook events reach,
+and webhook receiving. Every name in a table is imported from the entry point its heading names; the
+first column says where the package declares it (the kind of module, or the package it is
+republished from), not what it is and not a second import path.
 
 <!-- exports:start -->
 
@@ -1110,19 +1211,26 @@ package it is republished from), not what it is and not a second import path.
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `SessionTokenEngine` | `SessionTokenEngineOptions`, `SessionTokenSnapshot` |
-| rules | `boundFetch`, `constructWebhookEvent`, `decodeRestSchema`, `defaultBaseUrls`, `errorForStatus`, `isMountayaApiError`, `isMountayaError`, `MountayaApiError`, `MountayaAuthenticationError`, `MountayaBadRequestError`, `MountayaBillingError`, `MountayaConfigurationError`, `MountayaConflictError`, `MountayaConnectionError`, `MountayaDataError`, `MountayaError`, `MountayaForbiddenError`, `MountayaIdempotencyKeyInUseError`, `MountayaIdempotentAnswerUnavailableError`, `MountayaMethodNotAllowedError`, `MountayaNotFoundError`, `MountayaPayloadTooLargeError`, `MountayaPreconditionFailedError`, `MountayaRateLimitError`, `MountayaSelectionError`, `MountayaServerError`, `MountayaTransport`, `MountayaWebhookSignatureError`, `paginate`, `parseRateLimit`, `PAYMENT_REQUIRED_CODE`, `SCHEMA_VERSION` | `ApiErrorDetails`, `BaseUrlOverrides`, `BinaryBody`, `ClientOptions`, `ConstructWebhookEventOptions`, `CookieCredential`, `Credential`, `DataOptions`, `DataResult`, `DateMask`, `ErrorCode`, `ErrorEntry`, `ErrorMetadata`, `FieldTree`, `IdempotentAnswer`, `PagedResponse`, `PaginateOptions`, `PublishableCredential`, `RateLimitInfo`, `RateLimitPolicy`, `RequestArgs`, `RequestOptions`, `ResourceKind`, `ResourceRef`, `ResponseReport`, `RetryOptions`, `SecretCredential`, `Selected`, `Selection`, `SelectionValue`, `SessionTokenSource`, `ShareCredential`, `StreamSeam`, `Surface`, `WebhookEvent`, `WebhookSignatureFailure` |
+| rules | `boundFetch`, `decodeRestSchema`, `defaultBaseUrls`, `errorForStatus`, `isMountayaApiError`, `isMountayaError`, `MountayaApiError`, `MountayaAuthenticationError`, `MountayaBadRequestError`, `MountayaBillingError`, `MountayaConfigurationError`, `MountayaConflictError`, `MountayaConnectionError`, `MountayaDataError`, `MountayaError`, `MountayaForbiddenError`, `MountayaIdempotencyKeyInUseError`, `MountayaIdempotentAnswerUnavailableError`, `MountayaMethodNotAllowedError`, `MountayaNotFoundError`, `MountayaPayloadTooLargeError`, `MountayaPreconditionFailedError`, `MountayaRateLimitError`, `MountayaSelectionError`, `MountayaServerError`, `MountayaTransport`, `paginate`, `parseRateLimit`, `PAYMENT_REQUIRED_CODE`, `SCHEMA_VERSION` | `ApiErrorDetails`, `BaseUrlOverrides`, `BinaryBody`, `ClientOptions`, `CookieCredential`, `Credential`, `DataOptions`, `DataResult`, `DateMask`, `ErrorCode`, `ErrorEntry`, `ErrorMetadata`, `FieldTree`, `IdempotentAnswer`, `MountayaResponse`, `PagedResponse`, `PaginateOptions`, `PublishableCredential`, `RateLimitInfo`, `RateLimitPolicy`, `RequestArgs`, `RequestOptions`, `ResourceKind`, `ResourceRef`, `ResponseReport`, `RetryOptions`, `SecretCredential`, `Selected`, `Selection`, `SelectionValue`, `SessionTokenSource`, `ShareCredential`, `StreamSeam`, `Surface` |
 | `geojson` | none | `Geometry` |
-| generated from the contract | `data`, `DataSelection`, `rest`, `tiles` | `AcceptedResponse`, `Activity`, `ActivityCapabilities`, `ActivitySlug`, `Address`, `AgentAwaitingInputEvent`, `AgentBudgetDimension`, `AgentBudgetExhaustedEvent`, `AgentChecksUnmetEvent`, `AgentClientToolManifest`, `AgentCloseInput`, `AgentConfirmInput`, `AgentConfirmRequiredEvent`, `AgentDoneEvent`, `AgentErrorCode`, `AgentErrorEvent`, `AgentManifestUpdateInput`, `AgentMessageDeltaEvent`, `AgentMessageEvent`, `AgentReconnectEvent`, `AgentRun`, `AgentRunCreateParams`, `AgentRunEvent`, `AgentRunEventType`, `AgentRunFeedbackParams`, `AgentRunFeedbackRating`, `AgentRunInputParams`, `AgentRunInputType`, `AgentRunProfile`, `AgentRunReason`, `AgentToolAbandonedEvent`, `AgentToolAbandonedReason`, `AgentToolCallEvent`, `AgentToolCallTarget`, `AgentToolErrorCode`, `AgentToolResultEvent`, `AgentToolResultInput`, `AgentUserMessageInput`, `AiCredentialField`, `AiProvider`, `AiProviderCatalog`, `AiProviderConfig`, `AiProviderConfigCreateParams`, `AiProviderConfigEventObject`, `AiProviderConfigUpdateParams`, `AnalyzeGeometryResult`, `AssignableOrganizationRole`, `BadRequestResponse`, `BillingInfo`, `BillingInfoEventObject`, `BillingInfoField`, `BillingInfoTaxIdParams`, `BillingInfoUpdateParams`, `BillingInterval`, `BillingPricing`, `BillingProduct`, `BillingUnitKind`, `Boundaries`, `Capability`, `CategoryActivities`, `CategoryOverlays`, `CollabChangeAction`, `CollabChangeKind`, `CollabCollectionChangedEvent`, `CollabCursorEvent`, `CollabCursorSignal`, `CollabDraftClearEvent`, `CollabDraftClearSignal`, `CollabDraftUpdateEvent`, `CollabDraftUpdateSignal`, `CollabEntity`, `CollabEntityKind`, `CollabItineraryChangedEvent`, `CollabLock`, `CollabLockAcquiredEvent`, `CollabLockAcquireSignal`, `CollabLockReleasedEvent`, `CollabLockReleaseSignal`, `CollabLockSnapshotEvent`, `CollabMember`, `CollabPosition`, `CollabPresenceJoinEvent`, `CollabPresenceLeaveEvent`, `CollabPresenceSnapshotEvent`, `CollabReconnectEvent`, `CollabSegmentChangedEvent`, `CollabSelectionEvent`, `CollabSelectionKind`, `CollabSelectionRef`, `CollabSelectionSignal`, `CollabSignalParams`, `CollabSignalType`, `CollabStreamEvent`, `CollabStreamEventType`, `CollabWaypointChangedEvent`, `CollabZoneChangedEvent`, `Collection`, `CollectionCount`, `CollectionCreateParams`, `CollectionEventObject`, `CollectionItinerariesAddParams`, `CollectionItineraryEventObject`, `CollectionItineraryUpdateParams`, `CollectionShareLinkEventObject`, `CollectionUpdateParams`, `CollectionZoneEventObject`, `CollectionZonesAddParams`, `ConflictMetadata`, `ConflictResponse`, `CreatedResponse`, `DataSchema`, `DirectionsResult`, `Elevation`, `ElevationTileSize`, `EmbeddedStudioDefaultProps`, `EmbeddedStudioSafetyRules`, `EmbeddedStudioTheme`, `EmbeddedStudioThemeColors`, `Errors`, `ExportFormat`, `ExportItineraryResult`, `ExportVariant`, `ForbiddenResponse`, `GatewayTimeoutResponse`, `GeocodeResult`, `GeoJSONGeometry`, `GeoJSONGeometryCollection`, `GeoJSONLineString`, `GeoJSONMultiLineString`, `GeoJSONMultiPoint`, `GeoJSONMultiPolygon`, `GeoJSONPoint`, `GeoJSONPolygon`, `HTTPError`, `IdempotentReplayed`, `ImportGranularity`, `ImportProvider`, `ImportRecommendationReason`, `ImportWarning`, `InternalErrorResponse`, `Invoice`, `InvoiceEventObject`, `InvoiceStatus`, `IsochronesResult`, `Itinerary`, `ItineraryCount`, `ItineraryCreateParams`, `ItineraryDirectionsStep`, `ItineraryDuplicateParams`, `ItineraryEventObject`, `ItineraryImportConfirmParams`, `ItineraryImportConfirmSegment`, `ItineraryImportConfirmWaypoint`, `ItineraryImportPreview`, `ItineraryOrigin`, `ItineraryPace`, `ItineraryPaceSegment`, `ItineraryResult`, `ItinerarySegment`, `ItinerarySegmentEventObject`, `ItinerarySegmentGroup`, `ItinerarySegmentGroupEventObject`, `ItineraryShareLinkEventObject`, `ItineraryStatus`, `ItineraryUpdateParams`, `ItineraryWaypoint`, `ItineraryWaypointEventObject`, `ItineraryWithDetails`, `Language`, `Layers`, `LimitKey`, `ListMetadata`, `LocaleMap`, `Locales`, `ManeuverType`, `MatrixResult`, `Membership`, `MeterDimension`, `NotFoundResponse`, `NotificationPreference`, `NotificationPreferences`, `NotificationPreferencesUpdateParams`, `NotificationPreferenceUpdate`, `NotificationType`, `OkResponse`, `Organization`, `OrganizationBillingPaymentMethodParams`, `OrganizationBillingProvisionParams`, `OrganizationCreateParams`, `OrganizationEntitlementsEventObject`, `OrganizationEventObject`, `OrganizationInvitation`, `OrganizationInvitationCreateParams`, `OrganizationInvitationEventObject`, `OrganizationLookupParams`, `OrganizationMember`, `OrganizationMemberDeletionReason`, `OrganizationMemberEventObject`, `OrganizationMemberUpdateParams`, `OrganizationRole`, `OrganizationSettings`, `OrganizationSettingsEventObject`, `OrganizationSettingsPatchParams`, `OrganizationSubscription`, `OrganizationSubscriptionEventObject`, `OrganizationSubscriptionItem`, `OrganizationSubscriptionSummary`, `OrganizationUpdateParams`, `Overlay`, `OverlayCapabilities`, `OverlayContentType`, `OverlaySupportedCapabilities`, `PaginationMetadata`, `PayloadTooLargeResponse`, `PaymentMethod`, `PaymentMethodCard`, `PaymentMethodEventObject`, `PaymentMethodSepaDebit`, `PaymentRequiredResponse`, `PoisResult`, `Preferences`, `PreferencesUpdateParams`, `PromotionCodePreview`, `ProposedCandidate`, `ProposedSegment`, `ProposedWaypoint`, `PublishableKey`, `PublishableKeyCreateParams`, `PublishableKeyEventObject`, `PublishableKeyScope`, `PublishableKeyUpdateParams`, `RangeType`, `ReadSurface`, `RelationToUser`, `ResponseMetadataCreatedPart`, `ResponseMetadataIdempotentAnswer`, `ResponseMetadataLimitReached`, `ResponseMetadataLockConflict`, `ResponseMetadataPatchCollection`, `ResponseMetadataPatchItinerary`, `ResponseMetadataPatchZone`, `ResponseMetadataPostCollection`, `ResponseMetadataPostItinerary`, `ResponseMetadataPostOrganizationInvitation`, `ResponseMetadataPostZone`, `RestSchema`, `ReverseGeocodeResult`, `RoadAccessInfo`, `RoadAccessRestrictionType`, `SearchResult`, `SecretKeyEventObject`, `SegmentConvertParams`, `SegmentCreateParams`, `SegmentGroupCreateParams`, `SegmentGroupUpdateParams`, `SegmentMode`, `SegmentSplitParams`, `SegmentUpdateParams`, `ServiceUnavailableResponse`, `Session`, `SessionCreateParams`, `SessionSurface`, `SetupIntentSession`, `ShareLink`, `SlopeInfo`, `SpeedInfo`, `StreamReconnectReason`, `StudioEntitlement`, `SubscriptionCollectionMethod`, `SubscriptionDiscount`, `SubscriptionStatus`, `SuccessExtensions`, `SuggestionsResult`, `SurfaceInfo`, `SurfaceType`, `TaxId`, `Terrain`, `TerrainGridResult`, `TerrainProfileResult`, `TerrainSamplesResult`, `TerrainTileSize`, `TerrainVariant`, `TerrainVariantAsStyle`, `TerrainVariantAsTiles`, `TerrainVariantConfig`, `TerrainVariants`, `Theme`, `TileLayer`, `TileLayerType`, `TileLegend`, `TileLegendKind`, `TileLegendStep`, `TileSchema`, `TileSource`, `TileSourceSize`, `TileSourceType`, `TooManyRequestsResponse`, `TrailDifficultyInfo`, `TrailDifficultyType`, `UnauthorizedResponse`, `UnitLegend`, `UnitLength`, `UnitPace`, `UnitSlope`, `UnitTemperature`, `UsageDataPoint`, `UsageDataResourceType`, `UsageDataSurface`, `UsageMetric`, `UsageStatusClass`, `UsageTilePoint`, `UsageTileResourceType`, `UsageTileSurface`, `UserInvitation`, `WaypointAmenity`, `WaypointContact`, `WaypointCreateParams`, `WaypointIcon`, `WaypointLink`, `WaypointMedia`, `WaypointMode`, `WaypointPhoto`, `WaypointProperty`, `WaypointPropertyFormat`, `WaypointTiming`, `WaypointUpdateParams`, `WayType`, `WayTypeInfo`, `WebhookAttemptOutcome`, `WebhookDelivery`, `WebhookDeliveryAttempt`, `WebhookDeliveryCreateParams`, `WebhookDeliveryOutcome`, `WebhookDeliveryRecipient`, `WebhookDeliveryTestParams`, `WebhookDeliveryTrigger`, `WebhookDeliveryTriggerKind`, `WebhookDeliveryWithAttempts`, `WebhookDestinationKind`, `WebhookEndpoint`, `WebhookEndpointCreateParams`, `WebhookEndpointDisabledReason`, `WebhookEndpointEventObject`, `WebhookEndpointStatus`, `WebhookEndpointUpdateParams`, `WebhookEndpointWithSecret`, `WebhookEventActor`, `WebhookEventActorType`, `WebhookEventCatalogEntry`, `WebhookEventData`, `WebhookEventObject`, `WebhookEventRelatedObject`, `WebhookEventRequest`, `WebhookEventType`, `WebhookEventWithDeliveries`, `WebhookFailureClass`, `WebhookFailureKind`, `WebhookHealth`, `WebhookHealthDestination`, `WebhookHealthFailure`, `WebhookHealthFigures`, `WebhookHealthGranularity`, `WebhookHealthPoint`, `WebhookHealthWindow`, `Zone`, `ZoneCreateParams`, `ZoneEventObject`, `ZoneFeature`, `ZoneLevel`, `ZoneMode`, `ZoneSource`, `ZoneSourceKind`, `ZoneStatus`, `ZoneUpdateParams` |
+| generated from the contract | `data`, `DataSelection`, `rest`, `tiles` | `AcceptedResponse`, `Activity`, `ActivityCapabilities`, `ActivitySlug`, `AgentAwaitingInputEvent`, `AgentBudgetDimension`, `AgentBudgetExhaustedEvent`, `AgentChecksUnmetEvent`, `AgentClientToolManifest`, `AgentCloseInput`, `AgentConfirmInput`, `AgentConfirmRequiredEvent`, `AgentDoneEvent`, `AgentErrorCode`, `AgentErrorEvent`, `AgentManifestUpdateInput`, `AgentMessageDeltaEvent`, `AgentMessageEvent`, `AgentReconnectEvent`, `AgentRun`, `AgentRunCreateParams`, `AgentRunEvent`, `AgentRunEventType`, `AgentRunFeedbackParams`, `AgentRunFeedbackRating`, `AgentRunInputParams`, `AgentRunInputType`, `AgentRunProfile`, `AgentRunReason`, `AgentToolAbandonedEvent`, `AgentToolAbandonedReason`, `AgentToolCallEvent`, `AgentToolCallTarget`, `AgentToolErrorCode`, `AgentToolResultEvent`, `AgentToolResultInput`, `AgentUserMessageInput`, `AnalyzeGeometryResult`, `BadRequestResponse`, `Boundaries`, `CategoryActivities`, `CategoryOverlays`, `CollabChangeAction`, `CollabChangeKind`, `CollabCollectionChangedEvent`, `CollabCursorEvent`, `CollabCursorSignal`, `CollabDraftClearEvent`, `CollabDraftClearSignal`, `CollabDraftUpdateEvent`, `CollabDraftUpdateSignal`, `CollabEntity`, `CollabEntityKind`, `CollabItineraryChangedEvent`, `CollabLock`, `CollabLockAcquiredEvent`, `CollabLockAcquireSignal`, `CollabLockReleasedEvent`, `CollabLockReleaseSignal`, `CollabLockSnapshotEvent`, `CollabMember`, `CollabPosition`, `CollabPresenceJoinEvent`, `CollabPresenceLeaveEvent`, `CollabPresenceSnapshotEvent`, `CollabReconnectEvent`, `CollabSegmentChangedEvent`, `CollabSelectionEvent`, `CollabSelectionKind`, `CollabSelectionRef`, `CollabSelectionSignal`, `CollabSignalParams`, `CollabSignalType`, `CollabStreamEvent`, `CollabStreamEventType`, `CollabWaypointChangedEvent`, `CollabZoneChangedEvent`, `Collection`, `CollectionCount`, `CollectionCreateParams`, `CollectionItinerariesAddParams`, `CollectionItineraryUpdateParams`, `CollectionUpdateParams`, `CollectionZonesAddParams`, `ConflictMetadata`, `ConflictResponse`, `CreatedResponse`, `DataSchema`, `DirectionsResult`, `Elevation`, `ElevationTileSize`, `EmbeddedStudioDefaultProps`, `EmbeddedStudioSafetyRules`, `EmbeddedStudioTheme`, `EmbeddedStudioThemeColors`, `Errors`, `ExportFormat`, `ExportItineraryResult`, `ExportVariant`, `ForbiddenResponse`, `GatewayTimeoutResponse`, `GeocodeResult`, `GeoJSONGeometry`, `GeoJSONGeometryCollection`, `GeoJSONLineString`, `GeoJSONMultiLineString`, `GeoJSONMultiPoint`, `GeoJSONMultiPolygon`, `GeoJSONPoint`, `GeoJSONPolygon`, `HTTPError`, `IdempotentReplayed`, `ImportGranularity`, `ImportProvider`, `ImportRecommendationReason`, `ImportWarning`, `InternalErrorResponse`, `IsochronesResult`, `Itinerary`, `ItineraryCount`, `ItineraryCreateParams`, `ItineraryDirectionsStep`, `ItineraryDuplicateParams`, `ItineraryImportConfirmParams`, `ItineraryImportConfirmSegment`, `ItineraryImportConfirmWaypoint`, `ItineraryImportPreview`, `ItineraryPace`, `ItineraryPaceSegment`, `ItineraryResult`, `ItinerarySegment`, `ItinerarySegmentGroup`, `ItineraryStatus`, `ItineraryUpdateParams`, `ItineraryWaypoint`, `ItineraryWithDetails`, `Language`, `Layers`, `LimitKey`, `ListMetadata`, `LocaleMap`, `Locales`, `ManeuverType`, `MatrixResult`, `NotFoundResponse`, `OkResponse`, `Organization`, `OrganizationLookupParams`, `OrganizationRole`, `OrganizationSettings`, `Overlay`, `OverlayCapabilities`, `OverlayContentType`, `OverlaySupportedCapabilities`, `PaginationMetadata`, `PayloadTooLargeResponse`, `PaymentRequiredResponse`, `PoisResult`, `ProposedCandidate`, `ProposedSegment`, `ProposedWaypoint`, `RangeType`, `ReadSurface`, `RelationToUser`, `ResponseMetadataCreatedPart`, `ResponseMetadataIdempotentAnswer`, `ResponseMetadataLimitReached`, `ResponseMetadataLockConflict`, `ResponseMetadataPatchCollection`, `ResponseMetadataPatchItinerary`, `ResponseMetadataPatchZone`, `ResponseMetadataPostCollection`, `ResponseMetadataPostItinerary`, `ResponseMetadataPostZone`, `RestSchema`, `ReverseGeocodeResult`, `RoadAccessInfo`, `RoadAccessRestrictionType`, `SearchResult`, `SegmentConvertParams`, `SegmentCreateParams`, `SegmentGroupCreateParams`, `SegmentGroupUpdateParams`, `SegmentMode`, `SegmentSplitParams`, `SegmentUpdateParams`, `ServiceUnavailableResponse`, `Session`, `SessionSurface`, `ShareLink`, `SlopeInfo`, `SpeedInfo`, `StreamReconnectReason`, `StudioEntitlement`, `SuccessExtensions`, `SuggestionsResult`, `SurfaceInfo`, `SurfaceType`, `Terrain`, `TerrainGridResult`, `TerrainProfileResult`, `TerrainSamplesResult`, `TerrainTileSize`, `TerrainVariant`, `TerrainVariantAsStyle`, `TerrainVariantAsTiles`, `TerrainVariantConfig`, `TerrainVariants`, `Theme`, `TileLayer`, `TileLayerType`, `TileLegend`, `TileLegendKind`, `TileLegendStep`, `TileSchema`, `TileSource`, `TileSourceSize`, `TileSourceType`, `TooManyRequestsResponse`, `TrailDifficultyInfo`, `TrailDifficultyType`, `UnauthorizedResponse`, `UnitLegend`, `UnitLength`, `UnitPace`, `UnitSlope`, `UnitTemperature`, `WaypointAmenity`, `WaypointContact`, `WaypointCreateParams`, `WaypointIcon`, `WaypointLink`, `WaypointMedia`, `WaypointMode`, `WaypointPhoto`, `WaypointProperty`, `WaypointPropertyFormat`, `WaypointTiming`, `WaypointUpdateParams`, `WayType`, `WayTypeInfo`, `Zone`, `ZoneCreateParams`, `ZoneFeature`, `ZoneLevel`, `ZoneMode`, `ZoneSource`, `ZoneSourceKind`, `ZoneStatus`, `ZoneUpdateParams` |
 | the entry point | `Mountaya` | none |
+
+#### `@mountaya/client/admin`
+
+| Declared under | Values | Types |
+| --- | --- | --- |
+| rules | `constructWebhookEvent`, `MountayaAdmin`, `MountayaWebhookSignatureError` | `ConstructWebhookEventOptions`, `WebhookEvent`, `WebhookSignatureFailure` |
+| generated from the contract | `rest` | `Address`, `AiCredentialField`, `AiProvider`, `AiProviderCatalog`, `AiProviderConfig`, `AiProviderConfigCreateParams`, `AiProviderConfigEventObject`, `AiProviderConfigUpdateParams`, `AssignableOrganizationRole`, `BillingInfo`, `BillingInfoEventObject`, `BillingInfoField`, `BillingInfoTaxIdParams`, `BillingInfoUpdateParams`, `BillingInterval`, `BillingPricing`, `BillingProduct`, `BillingUnitKind`, `Capability`, `CollectionEventObject`, `CollectionItineraryEventObject`, `CollectionShareLinkEventObject`, `CollectionZoneEventObject`, `Invoice`, `InvoiceEventObject`, `InvoiceStatus`, `ItineraryEventObject`, `ItineraryOrigin`, `ItinerarySegmentEventObject`, `ItinerarySegmentGroupEventObject`, `ItineraryShareLinkEventObject`, `ItineraryWaypointEventObject`, `Membership`, `MeterDimension`, `NotificationPreference`, `NotificationPreferences`, `NotificationPreferencesUpdateParams`, `NotificationPreferenceUpdate`, `NotificationType`, `OrganizationBillingPaymentMethodParams`, `OrganizationBillingProvisionParams`, `OrganizationCreateParams`, `OrganizationEntitlementsEventObject`, `OrganizationEventObject`, `OrganizationInvitation`, `OrganizationInvitationCreateParams`, `OrganizationInvitationEventObject`, `OrganizationMember`, `OrganizationMemberDeletionReason`, `OrganizationMemberEventObject`, `OrganizationMemberUpdateParams`, `OrganizationSettingsEventObject`, `OrganizationSettingsPatchParams`, `OrganizationSubscription`, `OrganizationSubscriptionEventObject`, `OrganizationSubscriptionItem`, `OrganizationSubscriptionSummary`, `OrganizationUpdateParams`, `PaymentMethod`, `PaymentMethodCard`, `PaymentMethodEventObject`, `PaymentMethodSepaDebit`, `Preferences`, `PreferencesUpdateParams`, `PromotionCodePreview`, `PublishableKey`, `PublishableKeyCreateParams`, `PublishableKeyEventObject`, `PublishableKeyScope`, `PublishableKeyUpdateParams`, `ResponseMetadataPostOrganizationInvitation`, `SecretKeyEventObject`, `SessionCreateParams`, `SetupIntentSession`, `SubscriptionCollectionMethod`, `SubscriptionDiscount`, `SubscriptionStatus`, `TaxId`, `UsageDataPoint`, `UsageDataResourceType`, `UsageDataSurface`, `UsageMetric`, `UsageStatusClass`, `UsageTilePoint`, `UsageTileResourceType`, `UsageTileSurface`, `UserInvitation`, `WebhookAttemptOutcome`, `WebhookDelivery`, `WebhookDeliveryAttempt`, `WebhookDeliveryCreateParams`, `WebhookDeliveryOutcome`, `WebhookDeliveryRecipient`, `WebhookDeliveryTestParams`, `WebhookDeliveryTrigger`, `WebhookDeliveryTriggerKind`, `WebhookDeliveryWithAttempts`, `WebhookDestinationKind`, `WebhookEndpoint`, `WebhookEndpointCreateParams`, `WebhookEndpointDisabledReason`, `WebhookEndpointEventObject`, `WebhookEndpointStatus`, `WebhookEndpointUpdateParams`, `WebhookEndpointWithSecret`, `WebhookEventActor`, `WebhookEventActorType`, `WebhookEventCatalogEntry`, `WebhookEventData`, `WebhookEventObject`, `WebhookEventRelatedObject`, `WebhookEventRequest`, `WebhookEventType`, `WebhookEventWithDeliveries`, `WebhookFailureClass`, `WebhookFailureKind`, `WebhookHealth`, `WebhookHealthDestination`, `WebhookHealthFailure`, `WebhookHealthFigures`, `WebhookHealthGranularity`, `WebhookHealthPoint`, `WebhookHealthWindow`, `ZoneEventObject` |
 
 #### `@mountaya/client/browser`
 
 | Declared under | Values | Types |
 | --- | --- | --- |
 | engines | `SessionTokenEngine` | `SessionTokenEngineOptions`, `SessionTokenSnapshot` |
-| rules | `boundFetch`, `decodeRestSchema`, `defaultBaseUrls`, `errorForStatus`, `isMountayaApiError`, `isMountayaError`, `MountayaApiError`, `MountayaAuthenticationError`, `MountayaBadRequestError`, `MountayaBillingError`, `MountayaConfigurationError`, `MountayaConflictError`, `MountayaConnectionError`, `MountayaDataError`, `MountayaError`, `MountayaForbiddenError`, `MountayaIdempotencyKeyInUseError`, `MountayaIdempotentAnswerUnavailableError`, `MountayaMethodNotAllowedError`, `MountayaNotFoundError`, `MountayaPayloadTooLargeError`, `MountayaPreconditionFailedError`, `MountayaRateLimitError`, `MountayaSelectionError`, `MountayaServerError`, `MountayaWebhookSignatureError`, `paginate`, `parseRateLimit`, `PAYMENT_REQUIRED_CODE`, `SCHEMA_VERSION` | `ApiErrorDetails`, `BaseUrlOverrides`, `BinaryBody`, `CookieCredential`, `DataOptions`, `DataResult`, `DateMask`, `ErrorCode`, `ErrorEntry`, `ErrorMetadata`, `FieldTree`, `IdempotentAnswer`, `PagedResponse`, `PaginateOptions`, `PublishableCredential`, `RateLimitInfo`, `RateLimitPolicy`, `RequestArgs`, `RequestOptions`, `ResourceKind`, `ResourceRef`, `ResponseReport`, `RetryOptions`, `Selected`, `Selection`, `SelectionValue`, `SessionTokenSource`, `ShareCredential`, `StreamSeam`, `Surface`, `WebhookEvent`, `WebhookSignatureFailure` |
+| rules | `boundFetch`, `decodeRestSchema`, `defaultBaseUrls`, `errorForStatus`, `isMountayaApiError`, `isMountayaError`, `MountayaApiError`, `MountayaAuthenticationError`, `MountayaBadRequestError`, `MountayaBillingError`, `MountayaConfigurationError`, `MountayaConflictError`, `MountayaConnectionError`, `MountayaDataError`, `MountayaError`, `MountayaForbiddenError`, `MountayaIdempotencyKeyInUseError`, `MountayaIdempotentAnswerUnavailableError`, `MountayaMethodNotAllowedError`, `MountayaNotFoundError`, `MountayaPayloadTooLargeError`, `MountayaPreconditionFailedError`, `MountayaRateLimitError`, `MountayaSelectionError`, `MountayaServerError`, `paginate`, `parseRateLimit`, `PAYMENT_REQUIRED_CODE`, `SCHEMA_VERSION` | `ApiErrorDetails`, `BaseUrlOverrides`, `BinaryBody`, `CookieCredential`, `DataOptions`, `DataResult`, `DateMask`, `ErrorCode`, `ErrorEntry`, `ErrorMetadata`, `FieldTree`, `IdempotentAnswer`, `MountayaResponse`, `PagedResponse`, `PaginateOptions`, `PublishableCredential`, `RateLimitInfo`, `RateLimitPolicy`, `RequestArgs`, `RequestOptions`, `ResourceKind`, `ResourceRef`, `ResponseReport`, `RetryOptions`, `Selected`, `Selection`, `SelectionValue`, `SessionTokenSource`, `ShareCredential`, `StreamSeam`, `Surface` |
 | `geojson` | none | `Geometry` |
-| generated from the contract | `data`, `DataSelection`, `rest`, `tiles` | `AcceptedResponse`, `Activity`, `ActivityCapabilities`, `ActivitySlug`, `Address`, `AgentAwaitingInputEvent`, `AgentBudgetDimension`, `AgentBudgetExhaustedEvent`, `AgentChecksUnmetEvent`, `AgentClientToolManifest`, `AgentCloseInput`, `AgentConfirmInput`, `AgentConfirmRequiredEvent`, `AgentDoneEvent`, `AgentErrorCode`, `AgentErrorEvent`, `AgentManifestUpdateInput`, `AgentMessageDeltaEvent`, `AgentMessageEvent`, `AgentReconnectEvent`, `AgentRun`, `AgentRunCreateParams`, `AgentRunEvent`, `AgentRunEventType`, `AgentRunFeedbackParams`, `AgentRunFeedbackRating`, `AgentRunInputParams`, `AgentRunInputType`, `AgentRunProfile`, `AgentRunReason`, `AgentToolAbandonedEvent`, `AgentToolAbandonedReason`, `AgentToolCallEvent`, `AgentToolCallTarget`, `AgentToolErrorCode`, `AgentToolResultEvent`, `AgentToolResultInput`, `AgentUserMessageInput`, `AiCredentialField`, `AiProvider`, `AiProviderCatalog`, `AiProviderConfig`, `AiProviderConfigCreateParams`, `AiProviderConfigEventObject`, `AiProviderConfigUpdateParams`, `AnalyzeGeometryResult`, `AssignableOrganizationRole`, `BadRequestResponse`, `BillingInfo`, `BillingInfoEventObject`, `BillingInfoField`, `BillingInfoTaxIdParams`, `BillingInfoUpdateParams`, `BillingInterval`, `BillingPricing`, `BillingProduct`, `BillingUnitKind`, `Boundaries`, `Capability`, `CategoryActivities`, `CategoryOverlays`, `CollabChangeAction`, `CollabChangeKind`, `CollabCollectionChangedEvent`, `CollabCursorEvent`, `CollabCursorSignal`, `CollabDraftClearEvent`, `CollabDraftClearSignal`, `CollabDraftUpdateEvent`, `CollabDraftUpdateSignal`, `CollabEntity`, `CollabEntityKind`, `CollabItineraryChangedEvent`, `CollabLock`, `CollabLockAcquiredEvent`, `CollabLockAcquireSignal`, `CollabLockReleasedEvent`, `CollabLockReleaseSignal`, `CollabLockSnapshotEvent`, `CollabMember`, `CollabPosition`, `CollabPresenceJoinEvent`, `CollabPresenceLeaveEvent`, `CollabPresenceSnapshotEvent`, `CollabReconnectEvent`, `CollabSegmentChangedEvent`, `CollabSelectionEvent`, `CollabSelectionKind`, `CollabSelectionRef`, `CollabSelectionSignal`, `CollabSignalParams`, `CollabSignalType`, `CollabStreamEvent`, `CollabStreamEventType`, `CollabWaypointChangedEvent`, `CollabZoneChangedEvent`, `Collection`, `CollectionCount`, `CollectionCreateParams`, `CollectionEventObject`, `CollectionItinerariesAddParams`, `CollectionItineraryEventObject`, `CollectionItineraryUpdateParams`, `CollectionShareLinkEventObject`, `CollectionUpdateParams`, `CollectionZoneEventObject`, `CollectionZonesAddParams`, `ConflictMetadata`, `ConflictResponse`, `CreatedResponse`, `DataSchema`, `DirectionsResult`, `Elevation`, `ElevationTileSize`, `EmbeddedStudioDefaultProps`, `EmbeddedStudioSafetyRules`, `EmbeddedStudioTheme`, `EmbeddedStudioThemeColors`, `Errors`, `ExportFormat`, `ExportItineraryResult`, `ExportVariant`, `ForbiddenResponse`, `GatewayTimeoutResponse`, `GeocodeResult`, `GeoJSONGeometry`, `GeoJSONGeometryCollection`, `GeoJSONLineString`, `GeoJSONMultiLineString`, `GeoJSONMultiPoint`, `GeoJSONMultiPolygon`, `GeoJSONPoint`, `GeoJSONPolygon`, `HTTPError`, `IdempotentReplayed`, `ImportGranularity`, `ImportProvider`, `ImportRecommendationReason`, `ImportWarning`, `InternalErrorResponse`, `Invoice`, `InvoiceEventObject`, `InvoiceStatus`, `IsochronesResult`, `Itinerary`, `ItineraryCount`, `ItineraryCreateParams`, `ItineraryDirectionsStep`, `ItineraryDuplicateParams`, `ItineraryEventObject`, `ItineraryImportConfirmParams`, `ItineraryImportConfirmSegment`, `ItineraryImportConfirmWaypoint`, `ItineraryImportPreview`, `ItineraryOrigin`, `ItineraryPace`, `ItineraryPaceSegment`, `ItineraryResult`, `ItinerarySegment`, `ItinerarySegmentEventObject`, `ItinerarySegmentGroup`, `ItinerarySegmentGroupEventObject`, `ItineraryShareLinkEventObject`, `ItineraryStatus`, `ItineraryUpdateParams`, `ItineraryWaypoint`, `ItineraryWaypointEventObject`, `ItineraryWithDetails`, `Language`, `Layers`, `LimitKey`, `ListMetadata`, `LocaleMap`, `Locales`, `ManeuverType`, `MatrixResult`, `Membership`, `MeterDimension`, `NotFoundResponse`, `NotificationPreference`, `NotificationPreferences`, `NotificationPreferencesUpdateParams`, `NotificationPreferenceUpdate`, `NotificationType`, `OkResponse`, `Organization`, `OrganizationBillingPaymentMethodParams`, `OrganizationBillingProvisionParams`, `OrganizationCreateParams`, `OrganizationEntitlementsEventObject`, `OrganizationEventObject`, `OrganizationInvitation`, `OrganizationInvitationCreateParams`, `OrganizationInvitationEventObject`, `OrganizationLookupParams`, `OrganizationMember`, `OrganizationMemberDeletionReason`, `OrganizationMemberEventObject`, `OrganizationMemberUpdateParams`, `OrganizationRole`, `OrganizationSettings`, `OrganizationSettingsEventObject`, `OrganizationSettingsPatchParams`, `OrganizationSubscription`, `OrganizationSubscriptionEventObject`, `OrganizationSubscriptionItem`, `OrganizationSubscriptionSummary`, `OrganizationUpdateParams`, `Overlay`, `OverlayCapabilities`, `OverlayContentType`, `OverlaySupportedCapabilities`, `PaginationMetadata`, `PayloadTooLargeResponse`, `PaymentMethod`, `PaymentMethodCard`, `PaymentMethodEventObject`, `PaymentMethodSepaDebit`, `PaymentRequiredResponse`, `PoisResult`, `Preferences`, `PreferencesUpdateParams`, `PromotionCodePreview`, `ProposedCandidate`, `ProposedSegment`, `ProposedWaypoint`, `PublishableKey`, `PublishableKeyCreateParams`, `PublishableKeyEventObject`, `PublishableKeyScope`, `PublishableKeyUpdateParams`, `RangeType`, `ReadSurface`, `RelationToUser`, `ResponseMetadataCreatedPart`, `ResponseMetadataIdempotentAnswer`, `ResponseMetadataLimitReached`, `ResponseMetadataLockConflict`, `ResponseMetadataPatchCollection`, `ResponseMetadataPatchItinerary`, `ResponseMetadataPatchZone`, `ResponseMetadataPostCollection`, `ResponseMetadataPostItinerary`, `ResponseMetadataPostOrganizationInvitation`, `ResponseMetadataPostZone`, `RestSchema`, `ReverseGeocodeResult`, `RoadAccessInfo`, `RoadAccessRestrictionType`, `SearchResult`, `SecretKeyEventObject`, `SegmentConvertParams`, `SegmentCreateParams`, `SegmentGroupCreateParams`, `SegmentGroupUpdateParams`, `SegmentMode`, `SegmentSplitParams`, `SegmentUpdateParams`, `ServiceUnavailableResponse`, `Session`, `SessionCreateParams`, `SessionSurface`, `SetupIntentSession`, `ShareLink`, `SlopeInfo`, `SpeedInfo`, `StreamReconnectReason`, `StudioEntitlement`, `SubscriptionCollectionMethod`, `SubscriptionDiscount`, `SubscriptionStatus`, `SuccessExtensions`, `SuggestionsResult`, `SurfaceInfo`, `SurfaceType`, `TaxId`, `Terrain`, `TerrainGridResult`, `TerrainProfileResult`, `TerrainSamplesResult`, `TerrainTileSize`, `TerrainVariant`, `TerrainVariantAsStyle`, `TerrainVariantAsTiles`, `TerrainVariantConfig`, `TerrainVariants`, `Theme`, `TileLayer`, `TileLayerType`, `TileLegend`, `TileLegendKind`, `TileLegendStep`, `TileSchema`, `TileSource`, `TileSourceSize`, `TileSourceType`, `TooManyRequestsResponse`, `TrailDifficultyInfo`, `TrailDifficultyType`, `UnauthorizedResponse`, `UnitLegend`, `UnitLength`, `UnitPace`, `UnitSlope`, `UnitTemperature`, `UsageDataPoint`, `UsageDataResourceType`, `UsageDataSurface`, `UsageMetric`, `UsageStatusClass`, `UsageTilePoint`, `UsageTileResourceType`, `UsageTileSurface`, `UserInvitation`, `WaypointAmenity`, `WaypointContact`, `WaypointCreateParams`, `WaypointIcon`, `WaypointLink`, `WaypointMedia`, `WaypointMode`, `WaypointPhoto`, `WaypointProperty`, `WaypointPropertyFormat`, `WaypointTiming`, `WaypointUpdateParams`, `WayType`, `WayTypeInfo`, `WebhookAttemptOutcome`, `WebhookDelivery`, `WebhookDeliveryAttempt`, `WebhookDeliveryCreateParams`, `WebhookDeliveryOutcome`, `WebhookDeliveryRecipient`, `WebhookDeliveryTestParams`, `WebhookDeliveryTrigger`, `WebhookDeliveryTriggerKind`, `WebhookDeliveryWithAttempts`, `WebhookDestinationKind`, `WebhookEndpoint`, `WebhookEndpointCreateParams`, `WebhookEndpointDisabledReason`, `WebhookEndpointEventObject`, `WebhookEndpointStatus`, `WebhookEndpointUpdateParams`, `WebhookEndpointWithSecret`, `WebhookEventActor`, `WebhookEventActorType`, `WebhookEventCatalogEntry`, `WebhookEventData`, `WebhookEventObject`, `WebhookEventRelatedObject`, `WebhookEventRequest`, `WebhookEventType`, `WebhookEventWithDeliveries`, `WebhookFailureClass`, `WebhookFailureKind`, `WebhookHealth`, `WebhookHealthDestination`, `WebhookHealthFailure`, `WebhookHealthFigures`, `WebhookHealthGranularity`, `WebhookHealthPoint`, `WebhookHealthWindow`, `Zone`, `ZoneCreateParams`, `ZoneEventObject`, `ZoneFeature`, `ZoneLevel`, `ZoneMode`, `ZoneSource`, `ZoneSourceKind`, `ZoneStatus`, `ZoneUpdateParams` |
+| generated from the contract | `data`, `DataSelection`, `rest`, `tiles` | `AcceptedResponse`, `Activity`, `ActivityCapabilities`, `ActivitySlug`, `AgentAwaitingInputEvent`, `AgentBudgetDimension`, `AgentBudgetExhaustedEvent`, `AgentChecksUnmetEvent`, `AgentClientToolManifest`, `AgentCloseInput`, `AgentConfirmInput`, `AgentConfirmRequiredEvent`, `AgentDoneEvent`, `AgentErrorCode`, `AgentErrorEvent`, `AgentManifestUpdateInput`, `AgentMessageDeltaEvent`, `AgentMessageEvent`, `AgentReconnectEvent`, `AgentRun`, `AgentRunCreateParams`, `AgentRunEvent`, `AgentRunEventType`, `AgentRunFeedbackParams`, `AgentRunFeedbackRating`, `AgentRunInputParams`, `AgentRunInputType`, `AgentRunProfile`, `AgentRunReason`, `AgentToolAbandonedEvent`, `AgentToolAbandonedReason`, `AgentToolCallEvent`, `AgentToolCallTarget`, `AgentToolErrorCode`, `AgentToolResultEvent`, `AgentToolResultInput`, `AgentUserMessageInput`, `AnalyzeGeometryResult`, `BadRequestResponse`, `Boundaries`, `CategoryActivities`, `CategoryOverlays`, `CollabChangeAction`, `CollabChangeKind`, `CollabCollectionChangedEvent`, `CollabCursorEvent`, `CollabCursorSignal`, `CollabDraftClearEvent`, `CollabDraftClearSignal`, `CollabDraftUpdateEvent`, `CollabDraftUpdateSignal`, `CollabEntity`, `CollabEntityKind`, `CollabItineraryChangedEvent`, `CollabLock`, `CollabLockAcquiredEvent`, `CollabLockAcquireSignal`, `CollabLockReleasedEvent`, `CollabLockReleaseSignal`, `CollabLockSnapshotEvent`, `CollabMember`, `CollabPosition`, `CollabPresenceJoinEvent`, `CollabPresenceLeaveEvent`, `CollabPresenceSnapshotEvent`, `CollabReconnectEvent`, `CollabSegmentChangedEvent`, `CollabSelectionEvent`, `CollabSelectionKind`, `CollabSelectionRef`, `CollabSelectionSignal`, `CollabSignalParams`, `CollabSignalType`, `CollabStreamEvent`, `CollabStreamEventType`, `CollabWaypointChangedEvent`, `CollabZoneChangedEvent`, `Collection`, `CollectionCount`, `CollectionCreateParams`, `CollectionItinerariesAddParams`, `CollectionItineraryUpdateParams`, `CollectionUpdateParams`, `CollectionZonesAddParams`, `ConflictMetadata`, `ConflictResponse`, `CreatedResponse`, `DataSchema`, `DirectionsResult`, `Elevation`, `ElevationTileSize`, `EmbeddedStudioDefaultProps`, `EmbeddedStudioSafetyRules`, `EmbeddedStudioTheme`, `EmbeddedStudioThemeColors`, `Errors`, `ExportFormat`, `ExportItineraryResult`, `ExportVariant`, `ForbiddenResponse`, `GatewayTimeoutResponse`, `GeocodeResult`, `GeoJSONGeometry`, `GeoJSONGeometryCollection`, `GeoJSONLineString`, `GeoJSONMultiLineString`, `GeoJSONMultiPoint`, `GeoJSONMultiPolygon`, `GeoJSONPoint`, `GeoJSONPolygon`, `HTTPError`, `IdempotentReplayed`, `ImportGranularity`, `ImportProvider`, `ImportRecommendationReason`, `ImportWarning`, `InternalErrorResponse`, `IsochronesResult`, `Itinerary`, `ItineraryCount`, `ItineraryCreateParams`, `ItineraryDirectionsStep`, `ItineraryDuplicateParams`, `ItineraryImportConfirmParams`, `ItineraryImportConfirmSegment`, `ItineraryImportConfirmWaypoint`, `ItineraryImportPreview`, `ItineraryPace`, `ItineraryPaceSegment`, `ItineraryResult`, `ItinerarySegment`, `ItinerarySegmentGroup`, `ItineraryStatus`, `ItineraryUpdateParams`, `ItineraryWaypoint`, `ItineraryWithDetails`, `Language`, `Layers`, `LimitKey`, `ListMetadata`, `LocaleMap`, `Locales`, `ManeuverType`, `MatrixResult`, `NotFoundResponse`, `OkResponse`, `Organization`, `OrganizationLookupParams`, `OrganizationRole`, `OrganizationSettings`, `Overlay`, `OverlayCapabilities`, `OverlayContentType`, `OverlaySupportedCapabilities`, `PaginationMetadata`, `PayloadTooLargeResponse`, `PaymentRequiredResponse`, `PoisResult`, `ProposedCandidate`, `ProposedSegment`, `ProposedWaypoint`, `RangeType`, `ReadSurface`, `RelationToUser`, `ResponseMetadataCreatedPart`, `ResponseMetadataIdempotentAnswer`, `ResponseMetadataLimitReached`, `ResponseMetadataLockConflict`, `ResponseMetadataPatchCollection`, `ResponseMetadataPatchItinerary`, `ResponseMetadataPatchZone`, `ResponseMetadataPostCollection`, `ResponseMetadataPostItinerary`, `ResponseMetadataPostZone`, `RestSchema`, `ReverseGeocodeResult`, `RoadAccessInfo`, `RoadAccessRestrictionType`, `SearchResult`, `SegmentConvertParams`, `SegmentCreateParams`, `SegmentGroupCreateParams`, `SegmentGroupUpdateParams`, `SegmentMode`, `SegmentSplitParams`, `SegmentUpdateParams`, `ServiceUnavailableResponse`, `Session`, `SessionSurface`, `ShareLink`, `SlopeInfo`, `SpeedInfo`, `StreamReconnectReason`, `StudioEntitlement`, `SuccessExtensions`, `SuggestionsResult`, `SurfaceInfo`, `SurfaceType`, `Terrain`, `TerrainGridResult`, `TerrainProfileResult`, `TerrainSamplesResult`, `TerrainTileSize`, `TerrainVariant`, `TerrainVariantAsStyle`, `TerrainVariantAsTiles`, `TerrainVariantConfig`, `TerrainVariants`, `Theme`, `TileLayer`, `TileLayerType`, `TileLegend`, `TileLegendKind`, `TileLegendStep`, `TileSchema`, `TileSource`, `TileSourceSize`, `TileSourceType`, `TooManyRequestsResponse`, `TrailDifficultyInfo`, `TrailDifficultyType`, `UnauthorizedResponse`, `UnitLegend`, `UnitLength`, `UnitPace`, `UnitSlope`, `UnitTemperature`, `WaypointAmenity`, `WaypointContact`, `WaypointCreateParams`, `WaypointIcon`, `WaypointLink`, `WaypointMedia`, `WaypointMode`, `WaypointPhoto`, `WaypointProperty`, `WaypointPropertyFormat`, `WaypointTiming`, `WaypointUpdateParams`, `WayType`, `WayTypeInfo`, `Zone`, `ZoneCreateParams`, `ZoneFeature`, `ZoneLevel`, `ZoneMode`, `ZoneSource`, `ZoneSourceKind`, `ZoneStatus`, `ZoneUpdateParams` |
 | the entry point | `Mountaya`, `MountayaTransport` | `BrowserClientOptions`, `MountayaTransport` |
 
 #### `@mountaya/client/events`
@@ -1136,7 +1244,7 @@ package it is republished from), not what it is and not a second import path.
 ## Contributing
 
 This package is generated into and published from
-[`mountayaapp/sdk-typescript`](https://entire.com/et/mountaya/sdk-typescript). Its
+[`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript). Its
 `*.gen.ts` files come from the public OpenAPI bundles: open an issue against the schema
 rather than a pull request against generated output.
 

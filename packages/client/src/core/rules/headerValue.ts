@@ -1,34 +1,34 @@
 /**
- * What a request header carries: the rule a credential's members and a client's `language` are
- * held to where the client is built, since each of them is sent as a header's value.
+ * What a request header carries: the rule a credential's members, a client's `language` and the
+ * headers a call names are held to before any request, since each of them is sent as a header's
+ * value.
  *
- * A value outside it never reaches the API. The runtime's `fetch` refuses the request, and with
- * no rule here the refusal surfaces from the first call as a connection failure, retried and
- * reported with a next step about the network.
+ * A header carries printable ASCII alone, U+0020 to U+007E, in every Mountaya SDK. A value outside
+ * it never reaches the API: the runtimes a client sends through do not carry one alike, some
+ * refusing the request and some writing the value as bytes a server reads as other letters, and a
+ * request the runtime's `fetch` refuses surfaces from the first call as a connection failure,
+ * retried and reported with a next step about the network.
  *
- * It is HTTP's rule and nobody's format: it says nothing of what a key or a language tag looks
- * like, so it refuses nothing the API would have accepted.
+ * It is a rule of the headers and nobody's format: it says nothing of what a key or a language tag
+ * looks like.
  */
 
 /** Matches the whitespace a runtime's `fetch` takes off either end of a header's value. */
 const edgeWhitespacePattern = /^[\t\n\r ]+|[\t\n\r ]+$/g;
 
-/**
- * Matches what an HTTP field value holds between its ends: a tab, a space, visible ASCII, and a
- * byte from 0x80 to 0xFF, which is how a character of Latin-1 travels.
- */
-const fieldValuePattern = /^[\t\x20-\x7e\x80-\xff]*$/;
+/** Matches a value of printable ASCII alone, U+0020 to U+007E, the space included. */
+const printableAsciiPattern = /^[\x20-\x7e]*$/;
 
 /**
- * isHeaderValue reports whether a request can carry `value` as a header's value.
+ * isHeaderValue reports whether a request can carry `value` as a header's value: every character
+ * of it is printable ASCII, U+0020 to U+007E.
  *
- * Whitespace at either end is no part of the question: a runtime sends the value without it, so
- * a key read from a file with its closing line break is carried. What no request carries is a
- * line break, a NUL or another control character inside the value, and a character past Latin-1,
- * the ellipsis of a placeholder among them.
+ * A line break, a tab, NUL, DEL and every other control character are none, wherever they stand,
+ * either end included, so a key read from a file with its closing line break is refused rather
+ * than carried. Neither is a character past ASCII: a letter of Latin-1 such as `é`, a no-break
+ * space, or the ellipsis of a placeholder.
  */
-export const isHeaderValue = (value: string): boolean =>
-  fieldValuePattern.test(value.replace(edgeWhitespacePattern, ""));
+export const isHeaderValue = (value: string): boolean => printableAsciiPattern.test(value);
 
 /**
  * isEmptyHeaderValue reports whether a request would carry `value` as a header with nothing in

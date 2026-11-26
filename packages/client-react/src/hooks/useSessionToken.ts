@@ -48,16 +48,20 @@ export interface UseSessionTokenOptions {
    * minted for that member: the endpoint adds `user_id`, the user your own sign-in vouches for,
    * and returns the `user_id` the session answers beside the token. It reads that user from its
    * own session and never from the request. The token is then the whole statement of who acts:
-   * a call that acts as a member under a token naming no user is refused before it is sent. A
-   * change of person is a new session: mount the hook under a `key` naming the user, so the
+   * a call that acts as a member under a token minted without `user_id` is refused before it is
+   * sent. A change of person is a new session: mount the hook under a `key` naming the user, so the
    * token minted for the last person is never sent on the next one's behalf.
    *
    * A client an Embedded Studio runs on, the editor and its read-only viewer alike, needs a token
    * minted for the studio's own surface: the endpoint adds `surface: "studio-embedded"`, which
    * every `studio-embedded` operation requires and which keeps what the studio asks of the Data
    * API and the Tile API out of the organization's limits, allowances and invoice.
+   *
+   * Each mint is handed `call`, the controller it runs under: hand its `signal` to the request,
+   * and abort it to cancel the mint, which ends that run of minting whatever reason you give, but
+   * for one named `TimeoutError`, a timeout you set, which is a failed mint.
    */
-  readonly mint: () => Promise<Session>;
+  readonly mint: (call: AbortController) => Promise<Session>;
 }
 
 /**

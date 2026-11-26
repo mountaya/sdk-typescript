@@ -173,6 +173,7 @@ const overRunEngine = () => {
   const run = new VideoRunEngine(
     map as unknown as ConstructorParameters<typeof VideoRunEngine>[0],
     { on: () => () => {} } as unknown as MapEventEngine,
+    () => Promise.resolve({ white_label: false }),
   );
   const parked: RecordingCamera[] = [];
   const flightMap: VideoFlightMap = {
@@ -239,6 +240,7 @@ const overRecorderLoop = (options: { failsAt?: number; frame?: Promise<void> } =
       recordPoses({
         map: recordingMap,
         markers: record.markers,
+        organization: () => Promise.resolve({ white_label: false }),
         onProgress: record.onProgress,
         output,
         poses,

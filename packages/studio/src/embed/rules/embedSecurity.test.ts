@@ -40,12 +40,13 @@ const defaultProps: EmbeddedStudioDefaultProps = {
 };
 
 /**
- * unrestrictedRules is an organization's safety-rules slice that locks nothing down: every
+ * ungatedRules is an organization's safety-rules slice that gates no field of the embed: every
  * gated embed-permission boolean is present and true, and the overlay cap holds the wildcard,
- * since an EMPTY cap would refuse every overlay. A test that needs a specific restriction
- * flips one flag false from this baseline.
+ * since an EMPTY cap would refuse every overlay. Its empty `domains` lets no site but Mountaya's
+ * own use the key, which no clamp reads. A test that needs a specific restriction flips one flag
+ * false from this baseline.
  */
-const unrestrictedRules: EmbedSafetyRules = {
+const ungatedRules: EmbedSafetyRules = {
   domains: [],
   require_session_token: false,
   with_collection_itineraries: true,
@@ -130,7 +131,7 @@ test("clampEmbedConfigToSecurity forces a safety-restricted control off after an
     itineraryId: "itin-9",
     overrides: { withOverlaysControl: true },
   };
-  const rules: EmbedSafetyRules = { ...unrestrictedRules, with_overlays_control: false };
+  const rules: EmbedSafetyRules = { ...ungatedRules, with_overlays_control: false };
 
   const next = clampEmbedConfigToSecurity(applyEmbedOverrides(baseConfig, content), rules);
 
@@ -143,7 +144,7 @@ test("clampEmbedConfigToSecurity holds the overlay to the organization's enforce
   const config: EmbedConfig = { ...baseConfig, enrichments: ["snow"], overlay: "temperature" };
 
   const next = clampEmbedConfigToSecurity(applyEmbedOverrides(config, content), {
-    ...unrestrictedRules,
+    ...ungatedRules,
     with_overlays: ["slopes"],
   });
 
@@ -153,7 +154,7 @@ test("clampEmbedConfigToSecurity holds the overlay to the organization's enforce
 test("clampEmbedConfigToSecurity offers no overlay under a cap that refuses every one", () => {
   const config: EmbedConfig = { ...baseConfig, enrichments: ["snow"], overlay: "temperature" };
 
-  const next = clampEmbedConfigToSecurity(config, { ...unrestrictedRules, with_overlays: [] });
+  const next = clampEmbedConfigToSecurity(config, { ...ungatedRules, with_overlays: [] });
 
   // The overlays are dropped; the time slider is its own rule, which this one does not touch.
   expect(next).toMatchObject({ enrichments: [], overlay: null });
@@ -166,14 +167,14 @@ test("clampEmbedConfigToSecurity holds the time slider to the time control alone
   const config: EmbedConfig = { ...baseConfig, overlay: "slopes", withOverlaysControl: true };
 
   const noHistory = clampEmbedConfigToSecurity(config, {
-    ...unrestrictedRules,
+    ...ungatedRules,
     with_overlays: ["*"],
     with_overlays_control: false,
   });
   expect(noHistory).toMatchObject({ overlay: "slopes", withOverlaysControl: false });
 
   const history = clampEmbedConfigToSecurity(config, {
-    ...unrestrictedRules,
+    ...ungatedRules,
     with_overlays: [],
     with_overlays_control: true,
   });
@@ -192,17 +193,14 @@ test("clampEmbedConfigToSecurity switches a dependent field off when an override
     },
   };
 
-  const next = clampEmbedConfigToSecurity(
-    applyEmbedOverrides(baseConfig, content),
-    unrestrictedRules,
-  );
+  const next = clampEmbedConfigToSecurity(applyEmbedOverrides(baseConfig, content), ungatedRules);
 
   expect(next).toMatchObject({ withProfileAnalysis: false, withProfilePaceControl: false });
 });
 
 test("clampEmbedConfigToSecurity switches a dependent field off when a safety rule hides what it needs", () => {
   const next = clampEmbedConfigToSecurity(baseConfig, {
-    ...unrestrictedRules,
+    ...ungatedRules,
     with_profile_elevation: false,
   });
 

@@ -2,7 +2,10 @@ import type { LineString, Polygon } from "geojson";
 import { describe, expect, test } from "vitest";
 
 import type { ItinerarySegment, RestSchema } from "@mountaya/client";
-import { ENRICHMENT_CATEGORY_SLUG } from "@mountaya/elements/layers";
+import {
+  ENRICHMENT_CATEGORY_SLUG,
+  timestampedSources as elementsTimestampedSources,
+} from "@mountaya/elements/layers";
 
 import { makeItinerary, makeSegment } from "../../../test/itineraryTestHelpers.js";
 import { type CollabPeerDraft, collabPeerColor } from "../../collab/stores/collab.js";
@@ -758,161 +761,8 @@ describe("poiLayerVisibility", () => {
 });
 
 describe("timestampedSources", () => {
-  const instant = new Date("2026-01-01T12:00:00.000Z");
-
-  /** activeManifest builds a manifest whose only classic overlay is `temperature`. */
-  const activeManifest = (tiles: string[], timestamped = true): Layers =>
-    manifest([
-      category("weather", [
-        overlay("temperature", { sources: [tileSource("temperature-src", tiles)], timestamped }),
-      ]),
-    ]);
-
-  test("stamps each tile url of the active overlay with the instant, placeholders intact", () => {
-    expect(
-      timestampedSources(
-        activeManifest(["https://t.test/{z}/{x}/{y}.png"]),
-        "temperature",
-        instant,
-        true,
-      ),
-    ).toEqual([
-      {
-        sourceId: "temperature-src",
-        tiles: ["https://t.test/{z}/{x}/{y}.png?timestamp=2026-01-01T12%3A00%3A00.000Z"],
-      },
-    ]);
-  });
-
-  test("replaces a timestamp the url already carries and keeps its other parameters", () => {
-    const [source] = timestampedSources(
-      activeManifest(["https://t.test/{z}/{x}/{y}?key=pk_1&timestamp=2020-01-01T00%3A00%3A00Z"]),
-      "temperature",
-      instant,
-      true,
-    );
-
-    expect(source?.tiles).toEqual([
-      "https://t.test/{z}/{x}/{y}?key=pk_1&timestamp=2026-01-01T12%3A00%3A00.000Z",
-    ]);
-  });
-
-  test("passes a tile address that is no url through as it is", () => {
-    const [source] = timestampedSources(
-      activeManifest(["not a url"]),
-      "temperature",
-      instant,
-      true,
-    );
-
-    expect(source?.tiles).toEqual(["not a url"]);
-  });
-
-  test("answers none for an overlay the server does not timestamp", () => {
-    expect(
-      timestampedSources(
-        activeManifest(["https://t.test/{z}/{x}/{y}"], false),
-        "temperature",
-        instant,
-        true,
-      ),
-    ).toEqual([]);
-  });
-
-  test("answers none with no active overlay, or one the manifest does not hold", () => {
-    const layers = activeManifest(["https://t.test/{z}/{x}/{y}"]);
-
-    expect(timestampedSources(layers, null, instant, true)).toEqual([]);
-    expect(timestampedSources(layers, "wind", instant, true)).toEqual([]);
-  });
-
-  test("never answers the zones slot, which is styled by time on the client", () => {
-    const layers: Layers = {
-      ...activeManifest([]),
-      zones: overlay("zones", {
-        sources: [tileSource("zones-src", ["https://z.test/{z}/{x}/{y}"])],
-        timestamped: true,
-      }),
-    };
-
-    expect(timestampedSources(layers, "zones", instant, true)).toEqual([]);
-  });
-
-  test("answers none for an instant that is no date, where stamping it would throw", () => {
-    expect(
-      timestampedSources(
-        activeManifest(["https://t.test/{z}/{x}/{y}.png"]),
-        "temperature",
-        new Date("tomorrow"),
-        true,
-      ),
-    ).toEqual([]);
-  });
-
-  test("keeps every other parameter byte for byte, an encoded percent included", () => {
-    const [source] = timestampedSources(
-      activeManifest([
-        "https://t.test/{z}/{x}/{y}?sig=a%25b&q=one%20two&plus=a+b&timestamp=2020-01-01T00%3A00%3A00Z&brace=%7Bz%7D&empty=&flag#frag",
-      ]),
-      "temperature",
-      instant,
-      true,
-    );
-
-    expect(source?.tiles).toEqual([
-      "https://t.test/{z}/{x}/{y}?sig=a%25b&q=one%20two&plus=a+b&timestamp=2026-01-01T12%3A00%3A00.000Z&brace=%7Bz%7D&empty=&flag#frag",
-    ]);
-  });
-
-  test("a url that carries the parameter twice is left with one, where the first stood", () => {
-    const [source] = timestampedSources(
-      activeManifest(["https://t.test/{z}/{x}/{y}?timestamp=1&key=pk_1&timestamp=2"]),
-      "temperature",
-      instant,
-      true,
-    );
-
-    expect(source?.tiles).toEqual([
-      "https://t.test/{z}/{x}/{y}?timestamp=2026-01-01T12%3A00%3A00.000Z&key=pk_1",
-    ]);
-  });
-
-  test("an empty pair, a stray ampersand, is dropped and its neighbours are kept", () => {
-    const [source] = timestampedSources(
-      activeManifest(["https://t.test/{z}/{x}/{y}?&key=pk_1&&flag&"]),
-      "temperature",
-      instant,
-      true,
-    );
-
-    expect(source?.tiles).toEqual([
-      "https://t.test/{z}/{x}/{y}?key=pk_1&flag&timestamp=2026-01-01T12%3A00%3A00.000Z",
-    ]);
-  });
-
-  test("a parameter that only ends in the word is another parameter, and is kept", () => {
-    const [source] = timestampedSources(
-      activeManifest(["https://t.test/{z}/{x}/{y}?mytimestamp=1"]),
-      "temperature",
-      instant,
-      true,
-    );
-
-    expect(source?.tiles).toEqual([
-      "https://t.test/{z}/{x}/{y}?mytimestamp=1&timestamp=2026-01-01T12%3A00%3A00.000Z",
-    ]);
-  });
-  test("answers none for a viewer who does not hold map-overlays", () => {
-    // The overlay is not drawn for such a viewer, so its sources are not mounted and there are no
-    // tiles to fetch again.
-    expect(
-      timestampedSources(
-        activeManifest(["https://t.test/{z}/{x}/{y}.png"]),
-        "temperature",
-        instant,
-        false,
-      ),
-    ).toEqual([]);
+  test("is the elements' own, which stamps the classic overlay alone", () => {
+    expect(timestampedSources).toBe(elementsTimestampedSources);
   });
 });
 

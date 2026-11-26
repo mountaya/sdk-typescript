@@ -8,6 +8,7 @@ import type {
   Surface,
 } from "@mountaya/client";
 import { data, MountayaConfigurationError, rest, tiles } from "@mountaya/client";
+import { rest as adminRest } from "@mountaya/client/admin";
 
 import {
   mountayaKeys,
@@ -135,8 +136,16 @@ export const keepPreviousDataWithinScope =
       ? previousData
       : undefined;
 
-/** The generated operations behind each transport surface, as `new Mountaya` binds them. */
-const operations: Readonly<Record<Surface, object>> = { data, rest, tiles };
+/**
+ * The generated operations behind each transport surface, the modules that hold them in the order
+ * they are searched: the REST surface's are the core's, which `new Mountaya` binds, and the admin
+ * unit's, which `new MountayaAdmin(mountaya)` binds.
+ */
+const operations: Readonly<Record<Surface, readonly object[]>> = {
+  data: [data],
+  rest: [rest, adminRest],
+  tiles: [tiles],
+};
 
 /**
  * TAKES_NO_ARGUMENTS is how many parameters a generated operation declares when it takes no
@@ -163,7 +172,9 @@ const callOperation = async (
   options: object,
 ): Promise<unknown> => {
   const operation: unknown = Object.hasOwn(operations, surface)
-    ? Reflect.get(operations[surface], operationId)
+    ? operations[surface]
+        .map((module) => Reflect.get(module, operationId))
+        .find((found) => found !== undefined)
     : undefined;
 
   if (typeof operation !== "function" || operationId === "bind") {

@@ -94,6 +94,10 @@ const targetOf = (shown?: () => string | null) => {
       calls.push(["removeEnrichment", slug]);
       refuseIfAsked("removeEnrichment");
     },
+    setInstant: async (instant) => {
+      calls.push(["setInstant", instant === null ? null : instant.toISOString()]);
+      refuseIfAsked("setInstant");
+    },
     setOverlay: async (slug) => {
       calls.push(["setOverlay", slug]);
       refuseIfAsked("setOverlay");
@@ -561,6 +565,55 @@ describe("LayersSelectionEngine", () => {
     expect(map.reads()).toBe(1);
   });
 
+  test("asks the map it drives for its manifest again where its read failed, the failure standing until the next lands", async () => {
+    // Handing the same map again is how a host retries a failed read, as the next resume does.
+    const map = targetOf(() => "topo");
+    const engine = new LayersSelectionEngine({ map: map.target });
+    const failure = new Error("offline");
+    engine.subscribe(() => undefined);
+
+    // A read in flight is joined, not asked again.
+    engine.configure({ map: map.target });
+    expect(map.reads()).toBe(1);
+
+    map.read(0).reject(failure);
+    await flush();
+    const failed = engine.getSnapshot();
+    expect(failed.error).toBe(failure);
+
+    engine.configure({ map: map.target });
+    expect(map.reads()).toBe(2);
+    // The same map changes nothing else: the selection stays, and the failure with it.
+    expect(engine.getSnapshot()).toBe(failed);
+
+    engine.configure({ map: map.target });
+    expect(map.reads()).toBe(2);
+
+    map.read(1).resolve(layersOf());
+    await flush();
+
+    const landed = engine.getSnapshot();
+    expect(landed.manifest).not.toBeNull();
+    expect(landed.terrain).toBe("topo");
+    expect(landed.error).toBeNull();
+  });
+
+  test("reads nothing for the map handed again while nothing subscribes, and reads it on the next subscribe", async () => {
+    const map = targetOf();
+    const engine = new LayersSelectionEngine({ map: map.target });
+    const stop = engine.subscribe(() => undefined);
+    map.read(0).reject(new Error("offline"));
+    await flush();
+    stop();
+
+    // A parked engine reads nothing, whatever it is handed.
+    engine.configure({ map: map.target });
+    expect(map.reads()).toBe(1);
+
+    engine.subscribe(() => undefined);
+    expect(map.reads()).toBe(2);
+  });
+
   test("without a map, records the selection, drives nothing and reads nothing", () => {
     // Every element renders before the map exists. A picker that threw here would take the whole
     // control stack down for the first frame of every page load.
@@ -609,6 +662,122 @@ describe("LayersSelectionEngine", () => {
     vi.unstubAllGlobals();
   });
 
+  describe("the pinned instant", () => {
+    const NOON = "2026-03-15T12:00:00.000Z";
+
+    test("is held and asked of the map at once, and none is pinned to start with", async () => {
+      const { engine, map } = await readyEngine();
+
+      expect(engine.getSnapshot().instant).toBeNull();
+
+      engine.setInstant(new Date(NOON));
+
+      expect(engine.getSnapshot().instant).toEqual(new Date(NOON));
+      expect(map.calls).toEqual([["setInstant", NOON]]);
+
+      engine.setInstant(null);
+
+      expect(engine.getSnapshot().instant).toBeNull();
+      expect(map.calls).toEqual([
+        ["setInstant", NOON],
+        ["setInstant", null],
+      ]);
+    });
+
+    test("pins none for an Invalid Date, which names no instant", async () => {
+      const { engine, map } = await readyEngine();
+
+      engine.setInstant(new Date(NOON));
+      engine.setInstant(new Date("tomorrow"));
+
+      expect(engine.getSnapshot().instant).toBeNull();
+      expect(map.calls.at(-1)).toEqual(["setInstant", null]);
+    });
+
+    test("asks the map again for the instant already pinned, keeping the snapshot", async () => {
+      const { engine, map } = await readyEngine();
+      engine.setInstant(new Date(NOON));
+      const pinned = engine.getSnapshot();
+
+      engine.setInstant(new Date(NOON));
+
+      expect(engine.getSnapshot()).toBe(pinned);
+      expect(map.calls).toEqual([
+        ["setInstant", NOON],
+        ["setInstant", NOON],
+      ]);
+    });
+
+    test("keeps a pin the map refused and reports it, until a later command settles", async () => {
+      const { engine, map } = await readyEngine();
+      const refusal = new Error("the map refused the instant");
+      map.refuse("setInstant", refusal);
+
+      engine.setInstant(new Date(NOON));
+      await flush();
+
+      expect(engine.getSnapshot().instant).toEqual(new Date(NOON));
+      expect(engine.getSnapshot().error).toBe(refusal);
+
+      engine.setOverlay("snow-depth");
+      await flush();
+
+      expect(engine.getSnapshot().error).toBeNull();
+      expect(engine.getSnapshot().instant).toEqual(new Date(NOON));
+    });
+
+    test("stands through the overlay commands", async () => {
+      const { engine } = await readyEngine();
+
+      engine.setInstant(new Date(NOON));
+      engine.setOverlay("snow-depth");
+      engine.setOverlay("snow-depth");
+      engine.toggleEnrichment("hillshade");
+
+      expect(engine.getSnapshot().instant).toEqual(new Date(NOON));
+    });
+
+    test("is cleared by a replaced map, telling neither map", async () => {
+      const { engine, map } = await readyEngine();
+      const other = targetOf();
+
+      engine.setInstant(new Date(NOON));
+      engine.configure({ map: other.target });
+
+      expect(engine.getSnapshot().instant).toBeNull();
+      expect(map.calls).toEqual([["setInstant", NOON]]);
+      expect(other.calls).toEqual([]);
+    });
+
+    test("is held with no map, and drives nothing", () => {
+      const engine = new LayersSelectionEngine();
+
+      engine.setInstant(new Date(NOON));
+
+      expect(engine.getSnapshot().instant).toEqual(new Date(NOON));
+    });
+
+    test("is the selection's own date, and the map is handed a date of its own", async () => {
+      const handed: Array<Date | null> = [];
+      const map = targetOf();
+      const engine = new LayersSelectionEngine({
+        map: {
+          ...map.target,
+          setInstant: async (instant) => {
+            handed.push(instant);
+          },
+        },
+      });
+      const asked = new Date(NOON);
+
+      engine.setInstant(asked);
+      asked.setTime(0);
+      handed[0]?.setTime(0);
+
+      expect(engine.getSnapshot().instant).toEqual(new Date(NOON));
+    });
+  });
+
   test("goes inert on dispose: no command, no answer and no listener reaches it", async () => {
     const map = targetOf();
     const engine = new LayersSelectionEngine({ map: map.target });
@@ -620,6 +789,7 @@ describe("LayersSelectionEngine", () => {
     engine.dispose();
     map.read(0).resolve(layersOf());
     engine.setOverlay("slopes");
+    engine.setInstant(new Date(0));
     engine.subscribe(listener);
     await flush();
 

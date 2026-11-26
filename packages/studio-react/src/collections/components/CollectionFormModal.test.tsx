@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { MantineProvider } from "@mantine/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -401,7 +401,12 @@ test("a submit that is refused hands the X and Escape back", async () => {
   });
   expect(onClose).not.toHaveBeenCalled();
 
+  // The way out is the reader's again. The form still holds the name they typed, so it asks
+  // before dropping it, and the answer that discards is what closes.
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(within(question).getByRole("button", { name: "Discard & leave" }));
 
   expect(onClose).toHaveBeenCalledTimes(1);
 });
@@ -447,10 +452,22 @@ test("a submit that rejects hands the ways out back, and reads as a refusal in t
     process.off("unhandledRejection", record);
   }
 
+  // Both ways out answer again, and each asks before dropping the name the form still holds.
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Unsaved changes" })).getByRole("button", {
+      name: "Continue editing",
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Unsaved changes" })).getByRole("button", {
+      name: "Discard & leave",
+    }),
+  );
 
-  expect(onClose).toHaveBeenCalledTimes(2);
+  expect(onClose).toHaveBeenCalledTimes(1);
   expect(screen.getByText(formError.internal)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save" }).getAttribute("data-loading")).toBeNull();
   expect(unhandled).toEqual([]);
@@ -614,3 +631,41 @@ test("a refusal that lands while the dialog is closed is not shown at its next o
 
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test.each([
+  ["Cancel", () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }))],
+  ["the close button", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ["Escape", () => fireEvent.keyDown(document.body, { key: "Escape" })],
+] as const)(
+  "%s closes an untouched form at once, and asks over a changed one",
+  async (_name, leave) => {
+    const onClose = vi.fn();
+    renderModal(
+      <CollectionFormModal
+        copy={copy}
+        formError={formError}
+        initial={{ description: "", isPrivate: true, name: "Alps" }}
+        onClose={onClose}
+        onSubmit={vi.fn(async () => success)}
+        opened
+      />,
+    );
+
+    // Every way out is one dismissal: none of them is the one that skips the question.
+    fireEvent.change(nameInput(), { target: { value: "Pyrenees" } });
+    leave();
+    const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole("button", { name: "Continue editing" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull(),
+    );
+
+    // Back to how it opened, it holds nothing to ask about.
+    fireEvent.change(nameInput(), { target: { value: "Alps" } });
+    leave();
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull();
+  },
+);

@@ -9,7 +9,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { maplibregl } from "@mountaya/elements";
 import { elementsStrings } from "@mountaya/elements/i18n";
 import { WAYPOINT_AMENITIES } from "@mountaya/elements/icons";
-import { SLOPE_COLOR_STOPS } from "@mountaya/elements/profile";
+import { defaultUnits, SLOPE_COLOR_STOPS } from "@mountaya/elements/profile";
+import { preferenceChoices } from "@mountaya/elements/units";
 
 import packageJson from "../package.json" with { type: "json" };
 import {
@@ -1871,6 +1872,12 @@ describe("@mountaya/elements-react never-rules", () => {
         // amenities are: a code added to the taxonomy is covered the day it exists, and a
         // sentence left behind by one that was removed is reported rather than excused.
         ...toolErrorCodes.map((code) => `failure.${code}`),
+        // The map's readout reads an aspect's word by the eighth of the compass `readoutRows`
+        // names, and a zone level's by the level the tile states, each through its record.
+        ...Object.keys(elementsStrings.en.readout.aspects).map((key) => `readout.aspects.${key}`),
+        ...Object.keys(elementsStrings.en.readout.zoneLevels).map(
+          (key) => `readout.zoneLevels.${key}`,
+        ),
       ]);
 
       // The row menu's disabled hints are the same indirection: two records typed
@@ -1963,16 +1970,24 @@ describe("@mountaya/elements-react never-rules", () => {
       // rather than a choice. `<PreferencesPanel>` publishes a `preferences` PROP (the
       // noun-symmetric pair with `onPreferencesChange`), so the section cannot be destructured
       // under its own name without shadowing the value it renders. It resolves to a local
-      // `words`, exactly as the card does, and is asserted here key by key against the one
-      // module that draws it.
+      // `words`, which the panel reads by key: each choice's heading by the field
+      // `preferenceChoices` names (`words[field]`) and each unit option by its word
+      // (`words[label.word]`). So the keys it reaches are derived from that rule, as the amenities
+      // are from theirs, and every key of the section has to be one of them.
       const panelSource = code(join(SRC, "panels", "components", "PreferencesPanel.tsx"));
+      const reachedByThePanel = new Set<string>(
+        preferenceChoices(defaultUnits).flatMap(({ field, options }) => [
+          field,
+          ...options.flatMap(({ label }) => ("word" in label ? [label.word] : [])),
+        ]),
+      );
 
-      for (const key of Object.keys(elementsStrings.en.preferences)) {
-        expect(
-          new RegExp(String.raw`\bwords\.${key}\b`).test(panelSource),
-          `preferences.${key} is declared and the panel does not draw it`,
-        ).toBe(true);
-      }
+      expect(panelSource).toMatch(/\bwords\[field\]/);
+      expect(panelSource).toMatch(/\bwords\[label\.word\]/);
+      expect(
+        Object.keys(elementsStrings.en.preferences).filter((key) => !reachedByThePanel.has(key)),
+        "preferences words declared and the panel does not draw",
+      ).toEqual([]);
 
       const resolvedLocally: readonly (keyof ElementsStrings)[] = ["preferences"];
 

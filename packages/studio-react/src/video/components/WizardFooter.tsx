@@ -1,4 +1,4 @@
-import { Box, Button, Group, Text, Tooltip } from "@mantine/core";
+import { Box, Button, Group, Tooltip } from "@mantine/core";
 
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { Glyph } from "../../internal/components/Glyph.js";
@@ -9,13 +9,12 @@ import { RecordProgressBar } from "./RecordProgress.js";
 const SECTIONS = ["publish", "video"] as const;
 
 /**
- * WizardFooterProps carry the active step index (driving the Back disable + the
- * step counter + the Next-vs-Record split), the `directing` flag that locks the
- * controls while the director drives the camera, the Back/Next handlers, the
- * `onRecord` the review-step primary fires, the `recordDisabled` flag that stands the
- * Record action down when there is nothing publishable to capture, the `recording`
- * flag that puts the Record button in its loading state, and the total `stepCount`
- * the step counter reads.
+ * WizardFooterProps carry the active step index (driving the Back disable and the
+ * Next-vs-Record split), the `directing` flag that locks the controls while the director
+ * drives the camera, the Back/Next handlers, the `onRecord` the review-step primary fires,
+ * the `recordDisabled` flag that stands the Record action down when there is nothing
+ * publishable to capture, the `recording` flag that puts the Record button in its loading
+ * state, and the total `stepCount`, which says which step is the last.
  */
 interface WizardFooterProps {
   activeIndex: number;
@@ -36,10 +35,10 @@ interface WizardFooterProps {
 
 /**
  * WizardFooter is the editor-style bottom bar of the export-as-video wizard: a Back
- * button, a step counter shown only in a studio narrower than the small breakpoint (where
- * the header Stepper is hidden), the live record-progress bar (on the review step, left of
- * the primary action; it self-subscribes to the recording status, so it needs no prop and
- * shows only while a record runs, taking the counter's place then), and the primary action. The
+ * button, the live record-progress bar (on the review step, left of the primary action; it
+ * self-subscribes to the recording status, so it needs no prop and shows only while a record
+ * runs), and the primary action. Where the wizard stands in its steps is said by the list
+ * of them, which every width of the studio draws, so the bar restates none of it. The
  * primary is Next on every step but the last, and the Record
  * action on the review step: pressing Record fires onRecord, which the shell owns
  * (it dispatches studio.video.record and lifts the terminal outcome), and the button
@@ -74,14 +73,6 @@ export const WizardFooter = ({
         >
           {words.video.footer.back}
         </Button>
-
-        {/* The narrow studio's step counter yields to the record progress bar while a
-            recording runs, so the two never fight for the footer's narrow middle. */}
-        {!recording ? (
-          <Text c="dimmed" className={"mtya-studio-hidden-from-sm"} size="xs">
-            {words.video.steps.progress(activeIndex + 1, stepCount)}
-          </Text>
-        ) : null}
 
         {/* On the review step the live record progress sits left of Record: it
             self-subscribes to the recording status and renders nothing until a record

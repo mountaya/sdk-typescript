@@ -1,10 +1,10 @@
 // GENERATED FILE. DO NOT EDIT.
 //
-// The mountayaapp/schemas tag this client was generated from, read from that
+// The mountaya/schemas tag this client was generated from, read from that
 // repository's VERSION at generation time.
 
 /**
- * SCHEMA_VERSION is the `mountayaapp/schemas` tag this client was generated from.
+ * SCHEMA_VERSION is the `mountaya/schemas` tag this client was generated from.
  *
  * It answers "which contract is this client speaking" without inspecting the package
  * version, which moves for reasons of its own.
@@ -13,4 +13,4 @@
  * without importing the package root: the root reaches the secret-key credential, and
  * the browser entry's guarantee is that nothing in its module graph does.
  */
-export const SCHEMA_VERSION = "v0.8.0";
+export const SCHEMA_VERSION = "v0.9.0";

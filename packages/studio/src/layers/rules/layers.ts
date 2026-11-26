@@ -25,7 +25,7 @@
  */
 
 import type { RestSchema } from "@mountaya/client";
-import { findOverlay, isEnrichmentCategory } from "@mountaya/elements/layers";
+import { findOverlay, isEnrichmentCategory, POIS_OVERLAY_SLUG } from "@mountaya/elements/layers";
 import { BASEMAP_ATTRIBUTION } from "@mountaya/elements/style";
 
 import { allowlistUnrestricted } from "../../embed/rules/safetyRules.js";
@@ -35,14 +35,9 @@ type Layers = RestSchema.Layers;
 type Overlay = RestSchema.Overlay;
 type Terrain = RestSchema.Terrain;
 
-/**
- * POIS_OVERLAY_SLUG names the points-of-interest enrichment.
- *
- * It is a real enrichment and toggles like one, but applications commonly drive it
- * programmatically (from a place picker, say) rather than offering it as a manual switch
- * beside hillshade. Named here so a picker can omit it without hardcoding the string.
- */
-export const POIS_OVERLAY_SLUG = "pois";
+// The points-of-interest enrichment's slug is the elements' own: a picker leaves it out of its
+// switches, since the points-of-interest picker drives it.
+export { POIS_OVERLAY_SLUG } from "@mountaya/elements/layers";
 
 /**
  * HILLSHADE_OVERLAY_SLUG names the hillshade enrichment: the relief shading whose sun follows

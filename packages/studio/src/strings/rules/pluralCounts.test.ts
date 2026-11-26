@@ -69,8 +69,8 @@ describe("the count rules of the copy", () => {
     expect(french.length).toBeGreaterThan(5);
     expect(english.map((rule) => rule.path)).toContain("collab.roster.overflow");
     expect(french.map((rule) => rule.path)).toContain("collab.roster.overflow");
-    // A rule that states no figure is still found: its words follow the count. The bundles
-    // hold none today, so the walk is held on one planted here.
+    // A rule that states no figure is still found: its words follow the count. The walk is
+    // held on one planted here, so it is proved whatever the bundles hold.
     const planted = countRulesOf(
       { detail: (count: number): string => (count === 1 ? "It keeps." : "They keep.") },
       "",

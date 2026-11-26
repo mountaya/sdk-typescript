@@ -9,13 +9,13 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  activePointAt,
-  amenityName,
+  amenityFilter,
+  cursorMarkerIds,
   type ItineraryWaypointRow,
-  numberFormat,
   type ProfileInput,
   type UnitFormatOptions,
   type Waypoint,
+  waypointRowCursor,
 } from "@mountaya/elements/profile";
 
 import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
@@ -57,7 +57,7 @@ import { ItineraryWaypointTableToolbar } from "./ItineraryWaypointTableToolbar.j
  * and remove the other's pin. A MAP marker, not a waypoint: MapLibre's own object at the hovered
  * place.
  */
-export const ITINERARY_WAYPOINT_TABLE_MARKER_ID = "mtya-waypoint-table-cursor";
+export const ITINERARY_WAYPOINT_TABLE_MARKER_ID = cursorMarkerIds.waypointTable;
 
 /** Hoisted so an omitted list keeps one identity across renders, not a fresh `[]`. */
 const NO_WAYPOINTS: readonly Waypoint[] = [];
@@ -91,7 +91,10 @@ const columnHeading = (spec: ItineraryWaypointTableColumnSpec, table: TableStrin
 
 /**
  * useAmenityFilter resolves the services the table can be filtered by, and the rows a filter
- * leaves.
+ * leaves, as `amenityFilter` states them.
+ *
+ * Collated in the provider's locale and never the runtime's own, so the order is the reader's and
+ * a server render agrees with the browser that hydrates it.
  */
 const useAmenityFilter = (
   rows: readonly ItineraryWaypointRow[],
@@ -100,40 +103,7 @@ const useAmenityFilter = (
 ) => {
   const locale = useMountayaLocale();
 
-  // The amenities this itinerary actually offers, sorted by the name a reader sees rather than by
-  // where they first appear along the route: a filter row that reshuffled itself between
-  // itineraries would be unlearnable.
-  //
-  // Collated in the provider's locale and never the runtime's own, so the order is the reader's and
-  // a server render agrees with the browser that hydrates it.
-  const available = useMemo(() => {
-    const present = new Set(rows.flatMap((row) => row.details?.amenities ?? []));
-    // The tag this package's formatters read the provider's language as. `Intl` refuses a
-    // string that is no tag with a `RangeError`, which a collation handed the provider's own
-    // string would throw out of this render: `fr_CA` collates as `fr-CA`, as it formats.
-    const collation = numberFormat(locale).resolvedOptions().locale;
-
-    return [...present].sort((a, b) =>
-      amenityName(names, a).localeCompare(amenityName(names, b), collation),
-    );
-  }, [locale, names, rows]);
-
-  // Filtering is an AND, not an OR: a reader picking `water` and `hot-meal` is asking where they
-  // can do both, which is the question a race roadbook is read with. An OR would answer "places
-  // that have at least one of these", which is almost always the whole table.
-  const shown = useMemo(
-    () =>
-      filter.length === 0
-        ? rows
-        : rows.filter((row) => {
-            const offered = row.details?.amenities ?? [];
-
-            return filter.every((amenity) => offered.includes(amenity));
-          }),
-    [filter, rows],
-  );
-
-  return { available, shown };
+  return useMemo(() => amenityFilter(rows, filter, names, locale), [filter, locale, names, rows]);
 };
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
@@ -207,13 +177,14 @@ export interface ItineraryWaypointTableProps {
   /** Called with the next filter when a chip is pressed. Unset leaves the chips out entirely. */
   readonly onFilterChange?: ((amenities: readonly string[]) => void) | undefined;
   /**
-   * Writes a cut-off's instant, an ISO 8601 string, in the `cutoff` column.
+   * Writes a cut-off's instant in the `cutoff` column, handed the instant the cut-off names; one
+   * that names no instant is written as it stands.
    *
    * Without it the column is empty: an instant needs a locale and a time zone, which are the
    * application's. `<ItineraryProfile>` and `<WaypointCard>` take the same function. A new
    * function renders every row again: hold it stable.
    */
-  readonly formatCutoffAt?: ((iso: string) => string) | undefined;
+  readonly formatCutoffAt?: ((instant: Date) => string) | undefined;
   /**
    * Called as the pointer moves across rows, with `null` on leave and, once, when the table is
    * disabled over a pointed row.
@@ -303,8 +274,8 @@ const ItineraryWaypointTableRoot = ({
   const driving = !disabled && onHover === undefined;
 
   // At the place itself, not at the end of a leg: this table's row IS the place.
-  const cursorPoint = driving && hovered !== null ? activePointAt(series.points, hovered.to) : null;
-  useProfileMarker(cursorPoint, { color: markerColor, markerId });
+  const { marker } = waypointRowCursor(series.points, driving ? hovered : null);
+  useProfileMarker(marker, { color: markerColor, markerId });
 
   // One handler for the table's life, reading the caller's at each call: a host that keeps the
   // hovered row in state renders at every hover, and a handler written inline is a new function

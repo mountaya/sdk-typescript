@@ -18,9 +18,9 @@
 /**
  * RateLimitPolicy is one limit an answer was counted against. `minute`, a limit per minute, and
  * `month`, the monthly allowance unless an agreement leaves it unlimited, hold the organization's
- * own clients and, on the Tile API, Mountaya's hosted embed. `address` is the bound on one calling
- * address: on the Tile API a key sent with no session token, the hosted embed and a share token
- * are held to it, and on both APIs a session token minted for `studio-embedded` naming nobody.
+ * own clients and, on the Tile API, Mountaya's hosted embed. `address` is the bound on one client
+ * IP address: on the Tile API a key sent with no session token, the hosted embed and a share token
+ * are held to it, and on both APIs a session token minted for `studio-embedded` without `user_id`.
  * `member` and `studio-embedded` are the bounds a session token minted for `studio-embedded` naming
  * a member is held to, its member's and its organization's. `share` is the bound every share link
  * of one organization shares, on the Tile API.
@@ -438,7 +438,8 @@ const policyName = (member: Member): string | undefined =>
  *
  * One policy per String member of `RateLimit-Policy`, in the order it lists them, each with its
  * name, its quota `q` and its window `w`, and with the remaining figure `r` and the reset `t` of
- * the `RateLimit` member of the same name. A figure the answer does not state is undefined. A
+ * the first `RateLimit` member of the same name, so a policy listed twice is kept twice, each read
+ * from that one member. A figure the answer does not state is undefined. A
  * member that is no String, or whose `q` is no whole number of zero or more, is left out, and so
  * is a `RateLimit` member naming no policy the other field lists, since its quota is unknown; a
  * parameter this client does not know is ignored; and a field that does not parse as a Structured
@@ -478,7 +479,8 @@ export const parseRateLimit = (headers: Pick<Headers, "get">): RateLimitInfo | u
   const states = new Map<string, Member>();
   for (const member of (stateField === null ? undefined : parseList(stateField)) ?? []) {
     const name = policyName(member);
-    if (name !== undefined) {
+    // A name given twice is read from its first member, as every SDK reads it.
+    if (name !== undefined && !states.has(name)) {
       states.set(name, member);
     }
   }

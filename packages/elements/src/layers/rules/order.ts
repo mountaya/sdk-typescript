@@ -54,8 +54,8 @@ export const poiSourceLayers: ReadonlySet<string> = new Set<string>(POI_SOURCE_L
  * the values are spaced rather than consecutive so a band added between two neighbours takes
  * a number between them instead of renumbering everything above it. A rank is any number, so a
  * consumer's own band is written as the number it sits at:
- * `layerRanks: { my_overlay: LayerRank.ITINERARY_LINE + 2 }` reads the same as `52`, between the
- * itinerary line and its restricted stretches.
+ * `layerRanks: { my_overlay: LayerRank.POI + 2 }` reads the same as `82`, between the points of
+ * interest and the itinerary's waypoints.
  *
  * This is the single most valuable convention in the package, because it is the one an
  * integrator would otherwise rediscover as a bug report: layers added in the order the user
@@ -63,7 +63,10 @@ export const poiSourceLayers: ReadonlySet<string> = new Set<string>(POI_SOURCE_L
  *
  * `ZONE` bands the zones overlay (each polygon and its outline) between the Street View
  * coverage and itinerary line ranks, so zones draw above terrain and generic overlays but
- * beneath routed segments and waypoint symbols. `ITINERARY_RESTRICTION` bands the restricted
+ * beneath routed segments and waypoint symbols. `ITINERARY_FOCUS` bands the geometry a map
+ * draws over its itinerary lines from data, an itinerary being planned and the leg a reader points
+ * at, just above the lines and beneath their restricted stretches, so the order the calls arrive
+ * in never stacks it under the route it lights. `ITINERARY_RESTRICTION` bands the restricted
  * stretches of a route (the stripes drawn along a stretch that follows a way restricting who may
  * pass) directly over the itinerary lines they mark, and below the direction indicator, so a
  * restriction is never painted under the line it qualifies and the arrows still read across it.
@@ -95,6 +98,7 @@ export enum LayerRank {
   STREETVIEW_COVERAGE = 30,
   ZONE = 40,
   ITINERARY_LINE = 50,
+  ITINERARY_FOCUS = 52,
   ITINERARY_RESTRICTION = 55,
   ITINERARY_DIRECTION = 60,
   STREETVIEW_CORRIDOR = 70,

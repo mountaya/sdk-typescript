@@ -3,12 +3,15 @@ import { expect, test } from "vitest";
 import { ROAD_ACCESS_KINDS } from "../../data/rules/roadAccess.js";
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
 import { ITINERARY_LINE_WIDTH_STOPS } from "../../layers/rules/itineraries.js";
+import { LayerRank } from "../../layers/rules/order.js";
+import type { TileLayer, TileSource } from "../../rules/types.js";
 import { zoomInterpolatedWidth } from "./itineraryLine.js";
 import { roadAccessColors, roadAccessGlyph } from "./roadAccessColors.js";
 import {
   ROAD_ACCESS_STRIPE_OPACITY,
   roadAccessIconImageId,
   roadAccessIconSpec,
+  roadAccessLayersOf,
   roadAccessStripeImageId,
   roadAccessStripeSpec,
 } from "./roadAccessLine.js";
@@ -99,4 +102,86 @@ test("a warning icon is drawn as large as a waypoint's marker", () => {
   const spec = roadAccessIconSpec({ id: "icons", source: "live" });
 
   expect(spec.layout?.["icon-size"]).toBe(0.7);
+});
+
+/** A layer of an itinerary source, as the Tile API's specification lists it. */
+const tileLayer = (
+  id: string,
+  sourceLayer: string,
+  type: string,
+  extra: Partial<TileLayer> = {},
+): TileLayer =>
+  ({
+    id,
+    key: id,
+    layout: null,
+    paint: null,
+    source_layer: sourceLayer,
+    type,
+    zoom_max: 22,
+    zoom_min: 0,
+    ...extra,
+  }) as TileLayer;
+
+/** An itinerary source holding the layers given. */
+const sourceOf = (...layers: TileLayer[]): TileSource =>
+  ({
+    id: "itinerary",
+    layers,
+    tiles: ["https://tiles.test/itinerary/{z}/{x}/{y}"],
+    type: "vector",
+    zoom_max: 22,
+    zoom_min: 0,
+  }) as TileSource;
+
+test("a source's stretches are one pair beside its first line that is no casing", () => {
+  const layers = roadAccessLayersOf(
+    sourceOf(
+      tileLayer("line-a-casing", "itinerary_lines", "line"),
+      tileLayer("line-a", "itinerary_lines", "line", {
+        paint: { "line-width": 4 },
+        zoom_min: 6,
+      }),
+      tileLayer("line-a-dashed", "itinerary_lines", "line"),
+      tileLayer("point-a", "itinerary_points", "symbol", { zoom_min: 11 }),
+    ),
+  );
+
+  expect(layers.map(({ layer, rank }) => [layer.id, rank])).toEqual([
+    ["line-a__road-access-stripe", LayerRank.ITINERARY_RESTRICTION],
+    ["line-a__road-access-icon", LayerRank.ITINERARY_POINT],
+  ]);
+  const [stripes, icons] = layers;
+  // The stripes take the line's width and zoom window, the icons the waypoints'.
+  expect(stripes?.layer).toMatchObject({ minzoom: 6, paint: { "line-width": 4 } });
+  expect(icons?.layer).toMatchObject({ maxzoom: 22, minzoom: 11 });
+});
+
+test("a line that states no width has stripes one pixel wide, and icons in its zoom window", () => {
+  const [stripes, icons] = roadAccessLayersOf(
+    sourceOf(tileLayer("line-a", "itinerary_lines", "line", { zoom_max: 18, zoom_min: 5 })),
+  );
+
+  expect(stripes?.layer).toMatchObject({ paint: { "line-width": 1 } });
+  expect(icons?.layer).toMatchObject({ maxzoom: 18, minzoom: 5 });
+});
+
+test("a source that draws no itinerary line draws no stretch", () => {
+  expect(roadAccessLayersOf(sourceOf(tileLayer("zone-fill", "fills", "fill")))).toEqual([]);
+  expect(
+    roadAccessLayersOf(sourceOf(tileLayer("line-a-casing", "itinerary_lines", "line"))),
+  ).toEqual([]);
+});
+
+test("hidden stretches are born hidden, and a layer hidden by id alone", () => {
+  const source = sourceOf(tileLayer("line-a", "itinerary_lines", "line"));
+  const visibility = (options: Parameters<typeof roadAccessLayersOf>[1]) =>
+    roadAccessLayersOf(source, options).map(({ layer }) => layer.layout?.visibility);
+
+  expect(visibility({})).toEqual([undefined, undefined]);
+  expect(visibility({ visible: false })).toEqual(["none", "none"]);
+  expect(visibility({ hidden: new Set(["line-a__road-access-icon"]) })).toEqual([
+    undefined,
+    "none",
+  ]);
 });

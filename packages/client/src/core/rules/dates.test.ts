@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type DateMask, parseJsonWithDates } from "./dates.js";
+import { MountayaError } from "./errors.js";
 
 /**
  * A response decodes a string to a `Date` only where its mask declares an instant, and there only
@@ -40,13 +41,24 @@ describe("a field the mask declares an instant", () => {
     ["a date with no time", "2026-08-25"],
     ["a time with no zone, which is ambiguous", "2026-08-25T12:34:56"],
     ["a space separator instead of T", "2026-08-25 12:34:56Z"],
+    ["a lowercase t", "2026-08-25t12:34:56Z"],
+    ["a lowercase z", "2026-08-25T12:34:56z"],
+    ["an offset without its colon", "2026-08-25T12:34:56+0200"],
+    ["a zone name after the offset", "2026-08-25T12:34:56+02:00[Europe/Paris]"],
+    ["a line break after the zone", "2026-08-25T12:34:56Z\n"],
     ["a timestamp with anything before it", "updated 2026-08-25T12:34:56Z"],
     ["a timestamp with anything after it", "2026-08-25T12:34:56Z (UTC)"],
+    ["a duration", "P1DT12H"],
     ["a slug that starts with digits", "2026-08-25-tour-du-mont-blanc"],
     ["an identifier", "itn_01JC8Z2Q4N7X"],
     ["an empty string", ""],
-  ])("leaves %s a string", (_label, value) => {
-    expect(decodedAt(value)).toBe(value);
+  ])("fails the decode of %s, naming the field", (_label, value) => {
+    // The contract declares an instant there, so a string that names none is no value the field
+    // can hold: kept, it would reach a caller as a string behind a type that says `Date`.
+    expect(() => decodedAt(value)).toThrow(MountayaError);
+    expect(() => decodedAt(value)).toThrow(
+      "at, which the contract declares an instant, holds a string that names none: an instant is a full ISO 8601 timestamp carrying its zone.",
+    );
   });
 
   it.each([
@@ -59,11 +71,27 @@ describe("a field the mask declares an instant", () => {
     ["a minute of 60", "2026-01-01T00:60:00Z"],
     ["a second of 60, which a Date cannot hold", "2026-12-31T23:59:60Z"],
     ["an offset of twenty-four hours", "2026-01-01T00:00:00+24:00"],
-  ])("leaves a timestamp naming no instant a Date can hold a string: %s", (_label, value) => {
+  ])("fails the decode of a timestamp naming no instant a Date can hold: %s", (_label, value) => {
     // The shape matches and the calendar does not. `new Date` reads the first case as the
     // second of March, a different instant from the one the value names, and reads others as
-    // an Invalid Date. Neither is an instant the API wrote, so the value is left as it came.
-    expect(decodedAt(value)).toBe(value);
+    // an Invalid Date. Neither is an instant the API wrote.
+    expect(() => decodedAt(value)).toThrow(MountayaError);
+  });
+
+  it("reads the edges of the calendar it accepts: an offset of 23:59, and -00:00 as UTC", () => {
+    expect(decodedAt("2026-03-15T09:25:53+23:59")).toEqual(new Date("2026-03-14T09:26:53.000Z"));
+    expect(decodedAt("2026-03-14T09:26:53-00:00")).toEqual(new Date("2026-03-14T09:26:53.000Z"));
+  });
+
+  it("names the nearest field of a refused value inside a list, and the answer at the root", () => {
+    expect(() =>
+      parseJsonWithDates(JSON.stringify({ data: { stops: ["2026-02-30T00:00:00Z"] } }), {
+        data: { stops: [true] },
+      }),
+    ).toThrow(/^stops, which the contract declares an instant/);
+    expect(() => parseJsonWithDates(JSON.stringify("2026-02-30T00:00:00Z"), true)).toThrow(
+      /^the answer, which the contract declares an instant/,
+    );
   });
 
   it("leaves a declared value that is not a string as it arrived", () => {
@@ -87,10 +115,10 @@ describe("a field the mask declares an instant", () => {
 
   it("rejects a long string whose eleventh character is not T without matching it", () => {
     // The guard's other half: an encoded geometry declared where an instant goes costs the
-    // same two comparisons however long it is.
+    // same two comparisons however long it is, and names no instant.
     const polyline = "_p~iF~ps|U_ulLnnqC_mqNvxq`@_p~iF~ps|U_ulLnnqC";
 
-    expect(decodedAt(polyline)).toBe(polyline);
+    expect(() => decodedAt(polyline)).toThrow(MountayaError);
   });
 });
 

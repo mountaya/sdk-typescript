@@ -1,5 +1,6 @@
 import type { UiGlyph } from "@mountaya/elements/icons";
 import { type GlyphComponent, uiGlyphIcon } from "@mountaya/elements-react";
+import { REACHABILITY_GLYPH } from "@mountaya/studio";
 
 /**
  * menuActionGlyphs is the one place that pairs each contextual-menu action with
@@ -16,7 +17,8 @@ import { type GlyphComponent, uiGlyphIcon } from "@mountaya/elements-react";
  *
  * Canonical action order, shared by every contextual menu so they read the same
  * top to bottom: rename first, then the actions that open an editor, re-shape the
- * chain, or relocate the resource (edit, insert, split, merge, engine, move), then any other
+ * chain, or relocate the resource (edit, reachability, insert, split, merge, engine,
+ * move), then any other
  * actions (group, export, manage collections, set speed, duplicate, publish), then a
  * `Menu.Divider`, then `unpublish` alone, then a second divider, then delete last and
  * `color="red"`. A menu only
@@ -35,6 +37,9 @@ import { type GlyphComponent, uiGlyphIcon } from "@mountaya/elements-react";
  * than one list: the delete divider is the last of a set, not the only one.
  *
  * - `edit` is the glyph used to open an editor for the resource.
+ * - `reachability` is the glyph for opening the zone editor on a reachability area measured from
+ *   where the resource stands (a waypoint): `REACHABILITY_GLYPH` of `@mountaya/studio`, the
+ *   studio's one mark for a reachability area, so the item reads as the map's right-click does.
  * - `rename` is the glyph the inline-rename rows show, from the same UI table as every other
  *   entry: a menu item's glyph has to exist in the 18-unit table the published components
  *   resolve through, and a 24-unit glyph cannot join a table that declares one viewBox, so a
@@ -110,6 +115,7 @@ export const menuActionGlyphs = {
   mergePrevious: "action-merge-previous",
   move: "action-move",
   publish: "action-publish",
+  reachability: REACHABILITY_GLYPH,
   rename: "action-rename",
   setSpeed: "action-set-speed",
   shareLink: "share",

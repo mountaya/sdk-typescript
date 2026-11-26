@@ -63,3 +63,9 @@ test("the paint tables are typed read-only, since every reader in the page share
   expectTypeOf(poiCategoryStyles).toEqualTypeOf<Readonly<typeof poiCategoryStyles>>();
   expectTypeOf(zoneLevelColors).toEqualTypeOf<Readonly<typeof zoneLevelColors>>();
 });
+
+test("folds the ASCII capitals alone, so a Kelvin sign is no capital K", () => {
+  // `toLowerCase` reads U+212A as a `k`, which would resolve a category the tile never named.
+  expect(omtCategoryToPoiEnum("PAR\u212AING")).toBeNull();
+  expect(omtCategoryToPoiEnum("PARKING")).toBe("PARKING");
+});

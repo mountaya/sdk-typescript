@@ -40,6 +40,15 @@ export {
   type ZoomBounds,
 } from "./rules/camera.js";
 export { distanceToSegmentMeters, metersToRoute, routeLines } from "./rules/corridor.js";
+export {
+  decodeElevation,
+  type ElevationEncoding,
+  type ElevationSource,
+  type ElevationTile,
+  elevationTilesAt,
+  type TerrainReading,
+  terrainFromElevationTiles,
+} from "./rules/elevationTiles.js";
 export { formatLngLat } from "./rules/formatLngLat.js";
 export { EARTH_RADIUS_METERS, haversineMeters } from "./rules/geodesy.js";
 export {
@@ -70,6 +79,8 @@ export {
   SEGMENT_MIN_VIAS,
 } from "./rules/segmentGeometry.js";
 export {
+  type AspectCardinal,
+  aspectCardinal,
   type SlopeAspect,
   slopeAspectFromNeighbours,
   type TerrainNeighbours,

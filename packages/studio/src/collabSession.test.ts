@@ -125,7 +125,7 @@ const failingBodyResponse = (error: Error): Response => {
   return response;
 };
 
-/** seededViewer builds a viewer naming the local user, or naming nobody when there is none. */
+/** seededViewer builds a viewer naming the local user, or one with no user when there is none. */
 const seededViewer = (userId: string | null): FakeViewer => {
   const viewer = fakeViewer();
   viewer.setUserId(userId);

@@ -1,7 +1,6 @@
+import { type AspectCardinal, aspectCardinal } from "@mountaya/elements/geo";
 import type { OverlayFeature, ProfileMarkerIcon } from "@mountaya/elements/map-client";
 import {
-  type AspectCardinal,
-  aspectCardinal,
   bandValueAt,
   distanceToFraction,
   type ElevationPoint,

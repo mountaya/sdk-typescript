@@ -7,7 +7,8 @@
  * points publishes directly, and a member of a namespace re-export (`DataSchema.GeocodeResult`)
  * is no such name. So every bound method is handed on here with no return type and compiled
  * under `declaration: true`, against the packages' source, for both entry points that hold the
- * class. The `node` leg of `scripts/consumer-install.mjs` compiles the same module against the
+ * class, and every method the admin unit binds to that class, through `new MountayaAdmin(client)`.
+ * The `node` leg of `scripts/consumer-install.mjs` compiles the same module against the
  * declarations a tarball ships, where the build has laid the types out in other files.
  */
 
@@ -17,6 +18,7 @@ import ts from "@typescript/typescript6";
 import { expect, test } from "vitest";
 
 import { Mountaya } from "@mountaya/client";
+import { MountayaAdmin } from "@mountaya/client/admin";
 import { Mountaya as BrowserMountaya } from "@mountaya/client/browser";
 
 import { boundMethodPaths, inferredAnswersModule } from "./inferredAnswers.js";
@@ -124,6 +126,30 @@ test("the walk takes every namespace a client holds, in the order of their names
   ]);
 });
 
+test("the module hands an admin unit's method on through MountayaAdmin, and refuses one with no unit to import", () => {
+  const bound = (): undefined => undefined;
+  const text = inferredAnswersModule(
+    "@mountaya/client",
+    [
+      ["studio", "itineraries", "getItinerary"],
+      ["admin", "sessions", "postSession"],
+    ],
+    "@mountaya/client/admin",
+  );
+
+  expect(text).toContain('import { MountayaAdmin } from "@mountaya/client/admin";');
+  expect(text).toContain(
+    'export const admin_sessions_postSession = (client: Mountaya, args: Parameters<MountayaAdmin["sessions"]["postSession"]>[0]) =>\n  new MountayaAdmin(client).sessions.postSession(args);',
+  );
+  expect(text).toContain("  client.studio.itineraries.getItinerary(args);");
+  expect(boundMethodPaths({ admin: { sessions: { postSession: bound } } })).toEqual([
+    ["admin", "sessions", "postSession"],
+  ]);
+  expect(() => inferredAnswersModule("@mountaya/client", [["admin", "keys", "read"]])).toThrow(
+    "A method of the admin unit is handed on with no admin entry point to import.",
+  );
+});
+
 test("the walk refuses a client that would hand on nothing", () => {
   expect(() => boundMethodPaths({ transport: { request: () => undefined } })).toThrow(
     "The client holds no namespace.",
@@ -137,6 +163,8 @@ test("every bound method's answer is named by a declaration file, with no annota
   const client = new Mountaya({ credential });
   const paths = boundMethodPaths(client);
   const browserPaths = boundMethodPaths(new BrowserMountaya({ credential }));
+  // The admin unit's methods, under the namespace the module writes through `MountayaAdmin`.
+  const adminPaths = boundMethodPaths({ admin: new MountayaAdmin(client) });
 
   // The walk's control: a client that bound nothing would hand on nothing, and compile. Every
   // member the class holds beside its transport is a namespace the walk reached.
@@ -148,16 +176,26 @@ test("every bound method's answer is named by a declaration file, with no annota
       .sort(),
   );
   expect(browserPaths).toEqual(paths);
+  expect(adminPaths.map((method) => method.join("."))).toContain("admin.sessions.postSession");
+  expect(paths.filter(([namespace]) => namespace === "admin")).toEqual([]);
 
   const verdict = declarationVerdict({
-    "browser.ts": inferredAnswersModule("@mountaya/client/browser", browserPaths),
-    "root.ts": inferredAnswersModule("@mountaya/client", paths),
+    "browser.ts": inferredAnswersModule(
+      "@mountaya/client/browser",
+      [...browserPaths, ...adminPaths],
+      "@mountaya/client/admin",
+    ),
+    "root.ts": inferredAnswersModule(
+      "@mountaya/client",
+      [...paths, ...adminPaths],
+      "@mountaya/client/admin",
+    ),
   });
 
   expect(
     verdict["root.ts"]?.map(({ message }) => message),
-    "an answer of @mountaya/client is published under no name of its own: export its type by " +
-      "name from the package root",
+    "an answer of @mountaya/client or of its admin unit is published under no name of its own: " +
+      "export its type by name from the entry point of its unit",
   ).toEqual([]);
   expect(
     verdict["browser.ts"]?.map(({ message }) => message),

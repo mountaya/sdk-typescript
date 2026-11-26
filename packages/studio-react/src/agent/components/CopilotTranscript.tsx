@@ -1,18 +1,26 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type { TranscriptEntry } from "@mountaya/elements/agent";
+import type { SuggestionCandidate } from "@mountaya/studio";
 
 import { useShallowSelector } from "../../headless/hooks/useShallowSelector.js";
 import { useStudioApi } from "../../headless/hooks/useStudioApi.js";
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";
 import { useUiStore } from "../../headless/hooks/useUiStore.js";
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
+import { useSuggestionPin } from "../../itinerary/hooks/useSuggestionPin.js";
 import { useAgentThreads, useAgentThreadsStore } from "../providers/AgentThreadsProvider.js";
 import { ChatTranscript } from "./ChatTranscript.js";
 import type { MessageRating } from "./MessageFeedback.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = ["prompt"] as const;
+
+/**
+ * NO_CANDIDATES is what the suggest-session read answers with no session open: one array for
+ * the mount, so the pins built from it keep their identity and the suggestions slot holds still.
+ */
+const NO_CANDIDATES: readonly SuggestionCandidate[] = [];
 
 /**
  * CopilotTranscript is the co-pilot's conversation view, connected to the studio's store: the
@@ -76,6 +84,20 @@ export const CopilotTranscript = () => {
   const suggestionsStaging = useUiStore(
     (state) => state.suggestSession?.status.kind === "generating",
   );
+
+  // The pins the suggestions card shows, off the same live session the suggestions panel
+  // pins in: a pin in either place is the one `studio.itinerary.suggest.toggleKeep` flips, so
+  // the next batch keeps it whichever surface asks for it. The session's candidate list keeps
+  // its identity across a hover (a preview moves only the selected seed), so the map is built
+  // again only when a pin or a batch lands.
+  const sessionCandidates = useUiStore(
+    (state) => state.suggestSession?.candidates ?? NO_CANDIDATES,
+  );
+  const suggestionPins = useMemo(
+    () => new Map(sessionCandidates.map((candidate) => [candidate.seed, candidate.kept])),
+    [sessionCandidates],
+  );
+  const toggleSuggestionPin = useSuggestionPin();
 
   // The suggestions card's quiet footer action: ask the run for a different batch
   // without the user having to type it. It travels the ordinary submit path, so
@@ -154,6 +176,8 @@ export const CopilotTranscript = () => {
         onPreview={previewCandidate}
         onRequestMore={requestMoreSuggestions}
         onSelect={chooseSuggestion}
+        onToggle={toggleSuggestionPin}
+        pins={suggestionPins}
         previewedSeed={previewedSeed}
         staging={suggestionsStaging}
         unitFormat={unitFormat}

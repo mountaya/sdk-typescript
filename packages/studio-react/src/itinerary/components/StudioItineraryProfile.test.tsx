@@ -208,8 +208,6 @@ type ProfileOverrides = Partial<{
   collapsed: boolean;
   embedded: boolean;
   withInsights: boolean;
-  published: boolean;
-  segmentCount: number;
   segmentOptions: SegmentOption[];
   segments: ItinerarySegment[];
   onPaceKmhChange: (speedKmh: number | null) => void;
@@ -254,9 +252,6 @@ const profileTree = (
             onHover={inert}
             onSegmentSelect={inert}
             onWaypointSelect={inert}
-            organizationId={itineraryFixture.organization_id}
-            published={false}
-            segmentCount={segments.length}
             segmentOptions={segmentOptions}
             segments={segments}
             selectedSegmentId={null}
@@ -273,7 +268,7 @@ const profileTree = (
 
 /**
  * renderProfile mounts the pure StudioItineraryProfile under the theme + copy + studio
- * providers (the header's actions menu dispatches) with an active itinerary
+ * providers (a host's header chrome dispatches) with an active itinerary
  * carrying elevation + analysis data. withInsights defaults to true so the analysis section
  * is eligible; the section flags are the props under test, and each defaults to true,
  * matching the in-app studio mount that passes none.
@@ -290,11 +285,11 @@ const renderProfile = (
 test("renders the always-on sections by default; the analysis bars are hover-gated", () => {
   const { container } = renderProfile();
 
-  // Characteristics row: the activity badge, the segment chooser, and the itinerary actions
-  // menu all mount.
+  // Characteristics row: the activity badge and the segment chooser mount, and no itinerary
+  // menu: the editor's header carries the one the itinerary has.
   expect(container.querySelector(".mtya-activity-badge")).toBeTruthy();
   expect(container.querySelector('[aria-label="Segment"]')).toBeTruthy();
-  expect(screen.getByLabelText("Itinerary actions")).toBeTruthy();
+  expect(screen.queryByLabelText("Itinerary actions")).toBeNull();
 
   // Elevation: the chart commits its SVG root.
   expect(container.querySelector(".mtya-profile")).toBeTruthy();
@@ -572,13 +567,12 @@ test("showCharacteristics false drops the whole first row (activity icon and sta
   const { container } = renderProfile({ showCharacteristics: false });
 
   // The first row is the characteristics row: the activity badge plus the key-figures
-  // summary plus the segment chooser plus the actions menu. With characteristics off the
-  // whole row drops, so the activity icon and the stat labels are both gone.
+  // summary plus the segment chooser. With characteristics off the whole row drops, so the
+  // activity icon and the stat labels are both gone.
   expect(container.querySelector('[style*="2.25rem"]')).toBeNull();
   expect(screen.queryByText("Distance")).toBeNull();
   expect(screen.queryByText("Ascent")).toBeNull();
   expect(container.querySelector('[aria-label="Segment"]')).toBeNull();
-  expect(screen.queryByLabelText("Itinerary actions")).toBeNull();
 
   // The chart still renders, so the panel is not empty (the analysis bars are hover-gated
   // and stay collapsed until the profile is hovered).
@@ -613,37 +607,16 @@ test("showAnalysis gates the section independently of the withInsights enrichmen
   expect(screen.queryByText("Way type")).toBeNull();
 });
 
-test("embed mode renders no three-dot actions menu beside the segment chooser", () => {
-  const { container } = renderProfile({ embedded: true });
+test("the header holds no itinerary menu, in the studio or on an embed", () => {
+  // The itinerary's one menu stands in the editor's header; a second beside the segment
+  // chooser offered the same verbs twice. The embed never had one.
+  for (const embedded of [false, true]) {
+    const { container, unmount } = renderProfile({ embedded });
 
-  // The public embed shows no owner-only actions menu (its download lives in a top-right
-  // map control, not in the profile header); the segment chooser stands alone.
-  expect(screen.queryByLabelText("Itinerary actions")).toBeNull();
-  expect(container.querySelector('[aria-label="Segment"]')).toBeTruthy();
-});
-
-test("the actions menu offers Unpublish for a published itinerary, exactly as the sidenav does", async () => {
-  // The profile mounts the SHARED itinerary menu, and the menu renders no item it cannot
-  // answer for, so the profile has to answer the publication question: otherwise the one
-  // verb that withdraws the published copy would be missing from the surface a reader is
-  // most likely looking at.
-  renderProfile({ published: true });
-
-  fireEvent.click(screen.getByRole("button", { name: "Itinerary actions" }));
-  const labels = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-
-  expect(labels).toContain("Unpublish itinerary");
-});
-
-test("a DRAFT still offers no Unpublish: there is nothing to withdraw", async () => {
-  renderProfile({ published: false });
-
-  fireEvent.click(screen.getByRole("button", { name: "Itinerary actions" }));
-  const labels = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-
-  expect(labels).not.toContain("Unpublish itinerary");
-  // The rest of the menu is untouched: this gates one item, not the band around it.
-  expect(labels).toContain("Delete itinerary");
+    expect(screen.queryByLabelText("Itinerary actions")).toBeNull();
+    expect(container.querySelector('[aria-label="Segment"]')).toBeTruthy();
+    unmount();
+  }
 });
 
 test("embed mode hover-gates the analysis bars (hidden until the profile is hovered)", () => {
@@ -922,8 +895,8 @@ test("an overlay that names no segment of this itinerary changes nothing", () =>
 
 test("the pace control renders in the characteristics row, beside the segment chooser", () => {
   // Where it lives is part of what it is. The profile keeps the things a reader OPERATES
-  // in the characteristics row's right-hand control group (the segment chooser, the
-  // actions menu), and the figures the rate moves are in that same row. A band of its own
+  // in the characteristics row's right-hand control group (beside the segment chooser),
+  // and the figures the rate moves are in that same row. A band of its own
   // below the header would read as a form stapled to a panel.
   const { container } = renderProfile({
     onPaceKmhChange: inert,

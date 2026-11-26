@@ -10,6 +10,7 @@ import {
 } from "@mountaya/studio";
 import { type FormErrorCopy, mapToolError } from "@mountaya/studio/strings";
 
+import { useUnsavedEditsGuard } from "../../guards/hooks/useUnsavedEditsGuard.js";
 import { AppModal } from "../../modals/components/AppModal.js";
 import { ModalFooter } from "../../modals/components/ModalFooter.js";
 import { FormErrorAlert } from "../../primitives/components/FormErrorAlert.js";
@@ -21,13 +22,6 @@ import { PrivacyControl } from "../../primitives/components/PrivacyControl.js";
  * collection instead.
  */
 const emptyValues: CollectionFormValues = { description: "", isPrivate: true, name: "" };
-
-/**
- * holdOpen is what the dialog's own ways out do while its submit is in flight: nothing. The
- * footer holds Cancel for the same span, so the X, Escape and a press on the overlay are held
- * with it.
- */
-const holdOpen = (): void => {};
 
 /**
  * CollectionFormCopy is every localized string the collection form modal renders.
@@ -100,8 +94,10 @@ interface CollectionFormModalProps {
  * description field, and the shared private/public control. It owns the form state,
  * validates it against collectionFormSchema (a name breach shows on the name
  * field), holds the in-flight `pending` state around `onSubmit`, and interprets the
- * result. While the submit is in flight no way out of the dialog is taken, and a
- * landing closes the dialog only where it is still the one open: a host that closed
+ * result. Cancel, the close button, Escape and the overlay are one dismissal: over a form
+ * that differs from the one it opened on it asks first, in the words the studio asks in
+ * wherever leaving would drop unsaved work, and while the submit is in flight it is not
+ * taken. A landing closes the dialog only where it is still the one open: a host that closed
  * or replaced it meanwhile hears no `onClose` from it, and one that closed it and opened it
  * again on the same mount keeps what that opening holds. The hold ends with the flight however
  * it ends: an `onSubmit` that rejects is read as a refusal coded `internal`, so the ways out
@@ -226,51 +222,59 @@ export const CollectionFormModal = ({
     [copy.nameError, description, formError, isPrivate, name, onClose, onSubmit, openedRef, seed],
   );
 
+  // What a dismissal would drop: the form as it stands against the one it opened on.
+  const changed =
+    name !== seed.name || description !== seed.description || isPrivate !== seed.isPrivate;
+  const guard = useUnsavedEditsGuard({ changed, onClose, pending });
+
   return (
-    <AppModal
-      closeLabel={copy.close}
-      description={subject ?? copy.subtitle}
-      footer={
-        <ModalFooter
-          cancelLabel={copy.cancel}
-          confirmLabel={copy.submit}
-          onCancel={onClose}
-          pending={pending}
-        />
-      }
-      icon={icon}
-      onClose={pending ? holdOpen : onClose}
-      onSubmit={(event) => void submit(event)}
-      opened={opened}
-      title={copy.title}
-    >
-      {/* The shell wraps the body and the footer in the form, so the footer's confirm
+    <>
+      <AppModal
+        closeLabel={copy.close}
+        description={subject ?? copy.subtitle}
+        footer={
+          <ModalFooter
+            cancelLabel={copy.cancel}
+            confirmLabel={copy.submit}
+            onCancel={guard.dismiss}
+            pending={pending}
+          />
+        }
+        icon={icon}
+        onClose={guard.dismiss}
+        onSubmit={(event) => void submit(event)}
+        opened={opened}
+        title={copy.title}
+      >
+        {/* The shell wraps the body and the footer in the form, so the footer's confirm
           submits it from the action row where every other dialog puts its primary. */}
-      <TextInput
-        data-autofocus
-        error={nameError}
-        label={copy.nameLabel}
-        mb={0}
-        mt={0}
-        onChange={(event) => {
-          setName(event.currentTarget.value);
-          setNameError(null);
-        }}
-        placeholder={copy.namePlaceholder}
-        required
-        value={name}
-      />
-      <Textarea
-        autosize
-        label={copy.descriptionLabel}
-        maxLength={DESCRIPTION_MAX_LENGTH}
-        maxRows={4}
-        minRows={2}
-        onChange={(event) => setDescription(event.currentTarget.value)}
-        value={description}
-      />
-      <PrivacyControl onChange={setIsPrivate} resource="collection" value={isPrivate} />
-      <FormErrorAlert message={errorMessage} />
-    </AppModal>
+        <TextInput
+          data-autofocus
+          error={nameError}
+          label={copy.nameLabel}
+          mb={0}
+          mt={0}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            setNameError(null);
+          }}
+          placeholder={copy.namePlaceholder}
+          required
+          value={name}
+        />
+        <Textarea
+          autosize
+          label={copy.descriptionLabel}
+          maxLength={DESCRIPTION_MAX_LENGTH}
+          maxRows={4}
+          minRows={2}
+          onChange={(event) => setDescription(event.currentTarget.value)}
+          value={description}
+        />
+        <PrivacyControl onChange={setIsPrivate} resource="collection" value={isPrivate} />
+        <FormErrorAlert message={errorMessage} />
+      </AppModal>
+      {guard.question}
+    </>
   );
 };

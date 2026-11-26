@@ -14,7 +14,7 @@ import type {
   TranscriptEntry,
 } from "@mountaya/elements/agent";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
-import { createUiStore } from "@mountaya/studio";
+import { createUiStore, type SuggestionCandidate } from "@mountaya/studio";
 import type { AgentThreadsState, ThreadState } from "@mountaya/studio/agent";
 
 import { StudioProvider } from "../../headless/providers/studio.js";
@@ -67,6 +67,13 @@ const choose = vi.hoisted(() => ({ fn: vi.fn() }));
 // Captures submit so a test can assert the suggestions card's footer action
 // sends the "different options" request as an ordinary message.
 const send = vi.hoisted(() => ({ fn: vi.fn() }));
+
+// Captures the pin so a test can assert a suggestions-card pin flips its candidate through the
+// handler the suggestions panel's rows pin with; that handler's own dispatch is the panel row
+// suite's to assert.
+const pin = vi.hoisted(() => ({ fn: vi.fn() }));
+
+vi.mock("../../itinerary/hooks/useSuggestionPin.js", () => ({ useSuggestionPin: () => pin.fn }));
 
 vi.mock("../providers/AgentThreadsProvider.js", () => ({
   useAgentThreads: () => ({
@@ -133,6 +140,7 @@ beforeEach(() => {
   preview.fn.mockClear();
   choose.fn.mockClear();
   send.fn.mockClear();
+  pin.fn.mockClear();
   uiStore = createUiStore();
 
   vi.stubGlobal(
@@ -639,10 +647,9 @@ test("the previewed row reads emphasized off the live suggest session", () => {
   snapshot.transcript = [suggestions()];
   render(<CopilotTranscript />, { wrapper });
 
-  expect(
-    screen.getByRole("button", { name: "Route 1" }).getAttribute("data-previewed"),
-  ).not.toBeNull();
-  expect(screen.getByRole("button", { name: "Route 2" }).getAttribute("data-previewed")).toBeNull();
+  // The row the button sits in carries the edge, the way the panel's selected row does.
+  expect(screen.getByRole("button", { name: "Route 1" }).closest("[data-selected]")).not.toBeNull();
+  expect(screen.getByRole("button", { name: "Route 2" }).closest("[data-selected]")).toBeNull();
 });
 
 test("the picked row carries the loader while its pick applies, and the other rows go inert", () => {
@@ -657,12 +664,13 @@ test("the picked row carries the loader while its pick applies, and the other ro
 
   // The tapped row alone reads busy, so the loader points at the route being applied
   // rather than at the card as a whole.
-  expect(screen.getByRole("button", { name: "Route 2" }).getAttribute("data-loading")).toBe("true");
+  expect(screen.getByRole("button", { name: "Route 2" }).getAttribute("aria-busy")).toBe("true");
 
   // Every other row is inert for the duration: a second pick while the first is landing
   // would apply two routes to one itinerary.
   const other = screen.getByRole("button", { name: "Route 1" });
-  expect(other.getAttribute("data-loading")).toBeNull();
+  expect(other.getAttribute("aria-busy")).toBeNull();
+  expect(other.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(other);
   expect(choose.fn).not.toHaveBeenCalled();
 
@@ -681,7 +689,7 @@ test("an idle suggest session leaves every row pickable", () => {
   snapshot.transcript = [suggestions()];
   render(<CopilotTranscript />, { wrapper });
 
-  expect(screen.getByRole("button", { name: "Route 2" }).getAttribute("data-loading")).toBeNull();
+  expect(screen.getByRole("button", { name: "Route 2" }).getAttribute("aria-busy")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Route 1" }));
   expect(choose.fn).toHaveBeenCalledWith("call-g1:card", 7, expect.stringContaining("route 1"));
@@ -698,6 +706,65 @@ test("a settled suggestions card is inert and keeps the pick marked", () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Route 2" }));
   expect(choose.fn).not.toHaveBeenCalled();
+});
+
+/**
+ * sessionCandidate is one candidate of the live suggest session, the full shape the session
+ * holds; the card reads only its seed and its pin.
+ */
+const sessionCandidate = (seed: number, kept: boolean): SuggestionCandidate => ({
+  analysis: {
+    slopeInfo: [],
+    speedInfo: [],
+    surfaceInfo: [],
+    trailDifficultyInfo: [],
+    wayTypeInfo: [],
+  },
+  ascentMeters: 480,
+  color: "#e8590c",
+  descentMeters: 480,
+  distanceMeters: 12300,
+  durationSeconds: 11100,
+  elevation: {
+    altitudeMax: 0,
+    altitudeMin: 0,
+    ascent: 480,
+    descent: 480,
+    gradientMax: 0,
+    gradientMin: 0,
+  },
+  geometry: { coordinates: [], type: "MultiLineString" },
+  kept,
+  seed,
+  summary: "",
+});
+
+test("the card's pins read the live suggest session and flip through the panel's pin", () => {
+  // The pins are the session's own, the ones the suggestions panel shows: a pin set in either
+  // place is the one the next batch keeps.
+  uiStore.getState().openSuggest({ picking: null });
+  uiStore
+    .getState()
+    .setSuggestionCandidates([sessionCandidate(7, true), sessionCandidate(9, false)], [7, 9]);
+  snapshot.transcript = [suggestions()];
+  render(<CopilotTranscript />, { wrapper });
+
+  const pins = screen.getAllByRole("checkbox", { name: "Pin this route" }) as HTMLInputElement[];
+  expect(pins.map((entry) => entry.checked)).toEqual([true, false]);
+
+  fireEvent.click(pins[1] as HTMLInputElement);
+
+  expect(pin.fn).toHaveBeenCalledWith(9);
+  expect(choose.fn).not.toHaveBeenCalled();
+});
+
+test("with no suggest session open, the card's pins take no change", () => {
+  // The batch on the card is not the session's, so there is nothing a pin could keep.
+  snapshot.transcript = [suggestions()];
+  render(<CopilotTranscript />, { wrapper });
+
+  const pins = screen.getAllByRole("checkbox") as HTMLInputElement[];
+  expect(pins.map((entry) => entry.disabled)).toEqual([true, true]);
 });
 
 test("the footer action asks for different options through the ordinary send path", () => {

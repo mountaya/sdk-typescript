@@ -111,15 +111,6 @@ vi.mock("./ProfileBar.js", async (importOriginal) => {
   };
 });
 
-vi.mock("./ItineraryActionsMenu.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./ItineraryActionsMenu.js")>();
-
-  return {
-    ...actual,
-    ItineraryActionsMenu: tally.counted("ItineraryActionsMenu", actual.ItineraryActionsMenu),
-  };
-});
-
 // The wrapper reads its header region once per render and nothing else does, so the read counts
 // the wrapper's own renders.
 vi.mock("../../headless/hooks/usePluginSlot.js", async (importOriginal) => {
@@ -235,7 +226,7 @@ const POSITIONS = 60;
 const SCRUB_WRAPPER_BUDGET = 0;
 
 /** The surfaces a scrub leaves as they were: none of them reads the hovered point. */
-const UNMOVED = ["WaypointMarkers", "SegmentSelect", "SpeedInput", "ItineraryActionsMenu"] as const;
+const UNMOVED = ["WaypointMarkers", "SegmentSelect", "SpeedInput"] as const;
 
 /** The vertices one leg of the route carries. */
 const LEG_VERTICES = 161;
@@ -327,9 +318,6 @@ const renderProfile = ({ analysis = false }: { readonly analysis?: boolean } = {
               onPaceKmhChange={inert}
               onSegmentSelect={inert}
               onWaypointSelect={inert}
-              organizationId={itineraryFixture.organization_id}
-              published={false}
-              segmentCount={segments.length}
               segmentOptions={segmentOptions}
               segments={segments}
               selectedSegmentId={null}

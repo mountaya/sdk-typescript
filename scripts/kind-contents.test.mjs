@@ -49,7 +49,7 @@ import { describe, expect, it } from "vitest";
  * ## Why a gate of its own
  *
  * `lint-file-structure.mjs` is a declared twin of `frontend/scripts/lint-file-structure.mjs` in
- * `mountayaapp/platform`, recorded as such in `vendoring.test.mjs`, and it promises never to read a
+ * `mountaya/platform`, recorded as such in `vendoring.test.mjs`, and it promises never to read a
  * file's contents. Both rules here read nothing else. Written into the twin they would break the
  * promise and the pairing at once, so the layout gate decides where a file is from its name, and
  * this one decides whether what the file holds matches where it is.
@@ -624,7 +624,7 @@ const staleEntries = (list, violations) => {
  * How long a walk over the tree may take.
  *
  * It parses every source file in every package, which takes about a second alone, and
- * `mountayaapp/platform`'s `make test` runs these suites concurrently with its own. The ceiling
+ * `mountaya/platform`'s `make test` runs these suites concurrently with its own. The ceiling
  * catches a walk that never terminates, not one running slowly under load.
  */
 const KIND_SCAN_TIMEOUT_MS = 60_000;

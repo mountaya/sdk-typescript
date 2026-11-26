@@ -64,7 +64,7 @@ import {
 
 // The package being checked, which is the directory npm ran this from, NOT the directory
 // this file sits in. One copy of this script serves every package in the workspace and the
-// documentation application in mountayaapp/platform, and `import.meta.dirname` would name the
+// documentation application in mountaya/platform, and `import.meta.dirname` would name the
 // place the script lives rather than the package whose README is under test. `npm run` sets
 // the working directory to the package root in both places, so the two callers agree without
 // either of them passing a path.

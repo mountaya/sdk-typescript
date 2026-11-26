@@ -817,3 +817,94 @@ test("a zone's add failing after a successful create is reported, not swallowed"
   // somewhere to render instead of the dialog collapsing back to the list.
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeNull());
 });
+
+/** openCreateForm opens the inline create and answers its name field. */
+const openCreateForm = async (): Promise<HTMLInputElement> => {
+  fireEvent.click(screen.getByRole("button", { name: "Create a new collection" }));
+
+  return (await screen.findByRole("textbox", { name: "Name" })) as HTMLInputElement;
+};
+
+/** manageCloses counts the dispatches that close the dialog. */
+const manageCloses = (): number =>
+  dispatch.mock.calls.filter((call) => (call as unknown[])[0] === "studio.collection.manage.close")
+    .length;
+
+test("the inline create opens on its name, where the button that opened it stood", async () => {
+  collectionsResult.current = [];
+  renderModal();
+  // The dialog places its opening focus a moment after it mounts: the form opens after that,
+  // as it does under a reader's hand.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" })),
+  );
+
+  const name = await openCreateForm();
+
+  // The button is gone with the list, and the focus it held would fall to the page's body.
+  expect(document.activeElement).toBe(name);
+});
+
+test("a name typed into the inline create is asked about before the dialog drops it", async () => {
+  collectionsResult.current = [];
+  dispatch.mockClear();
+  renderModal();
+  fireEvent.change(await openCreateForm(), { target: { value: "Weekend loops" } });
+
+  // The dialog's own dismissal: Escape, the close button and the overlay are one.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  expect(manageCloses()).toBe(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Discard & leave" }));
+
+  expect(manageCloses()).toBe(1);
+});
+
+test("the inline create's Cancel asks too, and discarding goes back to the list with the draft cleared", async () => {
+  collectionsResult.current = [
+    collection("col-shared", "Shared club routes", "contributor", false),
+  ];
+  dispatch.mockClear();
+  renderModal();
+  fireEvent.change(await openCreateForm(), { target: { value: "Weekend loops" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  // Staying keeps the form and what it holds.
+  fireEvent.click(screen.getByRole("button", { name: "Continue editing" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
+  expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe(
+    "Weekend loops",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  fireEvent.click(screen.getByRole("button", { name: "Discard & leave" }));
+
+  // The exit that was asked for is the one taken: the list, with the dialog still open.
+  await waitFor(() =>
+    expect(screen.getByRole("checkbox", { name: "Shared club routes" })).toBeTruthy(),
+  );
+  expect(manageCloses()).toBe(0);
+  expect((await openCreateForm()).value).toBe("");
+});
+
+test("Escape over the inline create's question answers it, and never asks a second one", async () => {
+  collectionsResult.current = [];
+  dispatch.mockClear();
+  renderModal();
+  fireEvent.change(await openCreateForm(), { target: { value: "Weekend loops" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  // The dialog under the question hears this key too: it must not be taken as a second ask,
+  // nor turn the answer that follows into a close of the whole dialog.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
+  expect(manageCloses()).toBe(0);
+  expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe(
+    "Weekend loops",
+  );
+});

@@ -199,10 +199,14 @@ const buildHarness = (options?: { failCaptureBlackFirstFrame?: boolean }): Recor
   };
 };
 
+/** The organization most runs record for: one without white label, whose frames carry the mark. */
+const plainOrganization = () => Promise.resolve({ white_label: false });
+
 describe("recordPoses orchestration", () => {
   it("encodes one frame per pose", async () => {
     const harness = buildHarness();
     const result = await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(5),
@@ -226,6 +230,7 @@ describe("recordPoses orchestration", () => {
     };
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(4),
@@ -240,6 +245,7 @@ describe("recordPoses orchestration", () => {
   it("awaits the render of each frame before capturing it", async () => {
     const harness = buildHarness();
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(3),
@@ -264,6 +270,7 @@ describe("recordPoses orchestration", () => {
     const harness = buildHarness();
     const progress: VideoProgress[] = [];
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       onProgress: (value) => progress.push(value),
       output,
@@ -285,6 +292,7 @@ describe("recordPoses orchestration", () => {
   it("encodes the poses in order", async () => {
     const harness = buildHarness();
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(4),
@@ -320,6 +328,7 @@ describe("recordPoses orchestration", () => {
     };
 
     const result = await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(6),
@@ -341,6 +350,7 @@ describe("recordPoses orchestration", () => {
     controller.abort();
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(3),
@@ -366,6 +376,7 @@ describe("recordPoses orchestration", () => {
     };
 
     await recordPoses({
+      organization: plainOrganization,
       map: second.map,
       output,
       poses: makePoses(3),
@@ -384,6 +395,7 @@ describe("recordPoses orchestration", () => {
       // still reads black: the preserveDrawingBuffer failure mode. Fake timers fast-
       // forward the between-retry settle delays so the test does not wait real time.
       const run = recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: makePoses(4),
@@ -433,6 +445,7 @@ describe("recordPoses orchestration", () => {
       };
 
       const run = recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: makePoses(5),
@@ -483,6 +496,7 @@ describe("recordPoses orchestration", () => {
       };
 
       const run = recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: makePoses(5),
@@ -507,6 +521,7 @@ describe("recordPoses orchestration", () => {
     harness.map.isDrawingBufferPreserved = () => false;
 
     const result = await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(3),
@@ -525,6 +540,7 @@ describe("recordPoses orchestration", () => {
     const markers: [number, number][] = makePoses(4).map((pose) => pose.center);
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       markers,
       output,
@@ -556,6 +572,7 @@ describe("recordPoses orchestration", () => {
     const harness = buildHarness();
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(4),
@@ -579,6 +596,7 @@ describe("recordPoses orchestration", () => {
     expect("setMarker" in harness.map).toBe(false);
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       markers,
       output,
@@ -594,6 +612,7 @@ describe("recordPoses orchestration", () => {
     const harness = buildHarness();
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(5),
@@ -610,6 +629,7 @@ describe("recordPoses orchestration", () => {
     const harness = buildHarness();
 
     const result = await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(3),
@@ -639,6 +659,7 @@ describe("recordPoses orchestration", () => {
     };
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(2),
@@ -656,6 +677,7 @@ describe("recordPoses orchestration", () => {
     const harness = buildHarness();
 
     await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output: { ...output, fps: 24 },
       poses: makePoses(2),
@@ -668,40 +690,30 @@ describe("recordPoses orchestration", () => {
     expect(harness.surfaceFps).toEqual([24]);
   });
 
-  it("threads a suppressed watermark to the surface builder", async () => {
-    const harness = buildHarness();
+  it.each([
+    ["an organization without white label", () => Promise.resolve({ white_label: false }), true],
+    ["an organization holding white label", () => Promise.resolve({ white_label: true }), false],
+    ["a read of the organization that fails", () => Promise.reject(new Error("refused")), true],
+  ] as const)(
+    "hands the surface builder the mark %s answers",
+    async (_name, organization, mark) => {
+      // `geo.organization.watermark`: the organization decides, once, at the surface builder, so
+      // the per-frame composite stays a draw; a read that fails keeps the mark, the direction it
+      // is safe to be wrong in, since a file once exported cannot be un-exported.
+      const harness = buildHarness();
 
-    await recordPoses({
-      map: harness.map,
-      output,
-      poses: makePoses(2),
-      seams: harness.seams,
-      signal: new AbortController().signal,
-      watermark: false,
-    });
+      await recordPoses({
+        map: harness.map,
+        organization,
+        output,
+        poses: makePoses(2),
+        seams: harness.seams,
+        signal: new AbortController().signal,
+      });
 
-    // The white-label path. The suppression is decided by the caller and resolved once, at
-    // the surface builder, so the per-frame composite stays a draw.
-    expect(harness.surfaceWatermarks).toEqual([false]);
-  });
-
-  it("says nothing about the watermark when the caller does not, so the default stands", async () => {
-    const harness = buildHarness();
-
-    await recordPoses({
-      map: harness.map,
-      output,
-      poses: makePoses(2),
-      seams: harness.seams,
-      signal: new AbortController().signal,
-    });
-
-    // The direction it is safe to be wrong in: an omitted option forwards `undefined` and the
-    // builder's own `= true` default applies. A recorder that forwarded `false` here would
-    // strip the mark from every run that never asked, and a file once exported cannot be
-    // un-exported.
-    expect(harness.surfaceWatermarks).toEqual([undefined]);
-  });
+      expect(harness.surfaceWatermarks).toEqual([mark]);
+    },
+  );
 });
 
 /**
@@ -710,6 +722,7 @@ describe("recordPoses orchestration", () => {
  */
 const recordWith = (harness: RecorderHarness): Promise<VideoRecordingResult> =>
   recordPoses({
+    organization: plainOrganization,
     map: harness.map,
     output,
     poses: makePoses(3),
@@ -868,6 +881,7 @@ describe("recordPoses refusals", () => {
 
     expect(
       await recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: [],
@@ -898,6 +912,7 @@ describe("recordPoses refusals", () => {
 
     expect(
       await recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: makePoses(3),
@@ -916,6 +931,7 @@ describe("recordPoses refusals", () => {
 
     expect(
       await recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: [],
@@ -937,6 +953,7 @@ describe("recordPoses refusals", () => {
 
     expect(
       await recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: makePoses(3),
@@ -955,6 +972,7 @@ describe("recordPoses seams", () => {
     const harness = buildHarness();
 
     const result = await recordPoses({
+      organization: plainOrganization,
       map: harness.map,
       output,
       poses: makePoses(1),
@@ -981,6 +999,7 @@ describe("recordPoses seams", () => {
       const harness = buildHarness();
 
       const result = await recordPoses({
+        organization: plainOrganization,
         map: harness.map,
         output,
         poses: makePoses(3),

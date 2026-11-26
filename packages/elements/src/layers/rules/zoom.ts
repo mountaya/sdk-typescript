@@ -36,3 +36,42 @@ export const paintZoomRange = (
 
   return Number.isFinite(minzoom) && Number.isFinite(maxzoom) ? { maxzoom, minzoom } : null;
 };
+
+/**
+ * zoomIntoRange answers the zoom a camera moves to so that a window of zooms paints, or null where
+ * it stays where it is.
+ *
+ * A layer outside its zoom window paints nothing and reports nothing, so a camera below the window
+ * moves up to its floor and one above it down to its ceiling: the nearer edge, the shortest move
+ * that shows the content. A camera inside the window, its edges included, stays, and so does any
+ * camera before a window with an end that is no finite number or a floor above its ceiling, which
+ * no move satisfies.
+ *
+ * @param zoom The camera's zoom.
+ * @param window The zoom window a specification paints across ({@link paintZoomRange}), or one a
+ *   layer states.
+ * @returns The zoom to move to, or null to stay.
+ *
+ * @example
+ * ```ts
+ * import { zoomIntoRange } from "@mountaya/elements/layers";
+ *
+ * zoomIntoRange(6, { maxzoom: 14, minzoom: 10 }); // 10
+ * zoomIntoRange(12, { maxzoom: 14, minzoom: 10 }); // null
+ * ```
+ */
+export const zoomIntoRange = (
+  zoom: number,
+  window: { readonly maxzoom: number; readonly minzoom: number },
+): number | null => {
+  const { maxzoom: max, minzoom: min } = window;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+    return null;
+  }
+
+  if (zoom >= min && zoom <= max) {
+    return null;
+  }
+
+  return zoom < min ? min : max;
+};

@@ -1038,3 +1038,36 @@ describe("slopeDegAtFraction", () => {
     }
   });
 });
+
+describe("pointAtMeters on a line that names no place", () => {
+  test("answers no position where no vertex names a place, or for a distance that is no number", () => {
+    const nowhere: LngLat[] = [
+      [Number.NaN, 45.9237],
+      [6.9271, Number.NaN],
+    ];
+
+    expect(pointAtMeters(nowhere, 1000)).toEqual([Number.NaN, Number.NaN]);
+    expect(pointAtMeters(nowhere, 0)).toEqual([Number.NaN, Number.NaN]);
+    expect(
+      pointAtMeters(
+        [
+          [6.8652, 45.9237],
+          [6.9271, 45.9682],
+        ],
+        Number.NaN,
+      ),
+    ).toEqual([Number.NaN, Number.NaN]);
+  });
+
+  test("reads the vertices that name a place, as the line's length bridges the rest", () => {
+    // The first vertex names no place, so the start of the line is the first one that does.
+    const line: LngLat[] = [
+      [Number.NaN, 45.9237],
+      [6.8652, 45.9237],
+      [6.9271, 45.9682],
+    ];
+
+    expect(pointAtMeters(line, 0)).toEqual([6.8652, 45.9237]);
+    expect(pointAtMeters(line, 10_000_000)).toEqual([6.9271, 45.9682]);
+  });
+});

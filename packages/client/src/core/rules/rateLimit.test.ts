@@ -65,6 +65,21 @@ describe("parseRateLimit", () => {
     expect(parseRateLimit(answer('"minute";q=?1;w=60'))).toBeUndefined();
   });
 
+  it("reads a state named twice from its first member, for every policy of that name", () => {
+    // A name the state field gives twice has one reading, the first, whichever policy asks it:
+    // a policy listed twice is kept twice, each with that same remaining figure and reset.
+    expect(
+      parseRateLimit(
+        answer('"minute";q=60;w=60, "minute";q=600;w=600', '"minute";r=59;t=42, "minute";r=0;t=17'),
+      ),
+    ).toStrictEqual({
+      policies: [
+        { name: "minute", quota: 60, remaining: 59, resetSeconds: 42, windowSeconds: 60 },
+        { name: "minute", quota: 600, remaining: 59, resetSeconds: 42, windowSeconds: 600 },
+      ],
+    });
+  });
+
   it("drops a state member naming no listed policy, since its quota is unknown", () => {
     expect(
       parseRateLimit(answer('"minute";q=60;w=60', '"minute";r=59;t=42, "hour";r=3;t=900')),

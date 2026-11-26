@@ -160,6 +160,9 @@ export {
 // reimplementation gets it wrong: the write happens as the render commits, so a render React
 // throws away never reaches a handler.
 export { useLatestRef } from "./headless/hooks/useLatestRef.js";
+// Republished with the rest of `./headless`, so the root stays a superset of the entry a
+// consumer reaches for when they mount no map.
+export { useOpenerFocus } from "./headless/hooks/useOpenerFocus.js";
 // Published because `@mountaya/studio-react`'s own provider resolves a bundle the same way, and
 // a second copy of it would be a second place for the language comparison to be forgotten.
 // `sameOverrides` travels with it for the same reason: the studio's scoped fold compares the
@@ -177,6 +180,7 @@ export {
   MountayaElementsProvider,
   type MountayaElementsProviderProps,
   useMountayaClient,
+  useMountayaClock,
   useMountayaControlIcons,
   useMountayaLanguage,
   useMountayaLocale,
@@ -269,7 +273,6 @@ export type {
   Translations,
 } from "./rules/strings.js";
 export {
-  SEARCH_RESULT_MARKER_ID,
   SearchControl,
   type SearchControlProps,
   type SearchControlStrings,

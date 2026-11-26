@@ -25,11 +25,12 @@
 import { type CameraPlanner, synchronousCameraPlanner } from "@mountaya/elements/camera";
 import {
   browserGeolocation,
+  type Clock,
   type GeolocationSeam,
   inertGeolocation,
+  systemClock,
 } from "@mountaya/elements/seams";
 
-import { type Clock, systemClock } from "./clock.js";
 import { createIntlFormatters, type StudioFormatters } from "./formatters.js";
 import { type StudioIds, systemStudioIds } from "./ids.js";
 import { googleMapsLinks, inertStudioLinks, type StudioLinks } from "./links.js";

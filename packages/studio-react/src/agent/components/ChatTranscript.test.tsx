@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { MantineProvider } from "@mantine/core";
+import { MantineProvider, rem } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -9,6 +9,7 @@ import type { QuestionEntry, SuggestionsEntry, TranscriptEntry } from "@mountaya
 import type { UnitFormatOptions } from "@mountaya/elements/profile";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
 
+import { SWATCH_SIZE } from "../../rules/sizing.js";
 import {
   ChatTranscript,
   type QuestionsSlotProps,
@@ -210,6 +211,12 @@ const ENTRIES: TranscriptEntry[] = [
 ];
 
 /**
+ * noPins is a live suggest session holding no candidate, declared once so a re-render hands the
+ * suggestions slot the same reference.
+ */
+const noPins: ReadonlyMap<number, boolean> = new Map();
+
+/**
  * suggestionsSlot mounts the route-suggestion capability, taking only the handlers a test drives;
  * the rest ride {@link inert}, so a re-render hands the card the same references throughout.
  */
@@ -218,6 +225,8 @@ const suggestionsSlot = (onSelect: () => void, onPreview: () => void = inert) =>
     onPreview={onPreview}
     onRequestMore={inert}
     onSelect={onSelect}
+    onToggle={inert}
+    pins={noPins}
     previewedSeed={null}
     staging={false}
     unitFormat={unitFormat}
@@ -591,6 +600,181 @@ test("a decided suggestions row neither re-stages its route nor previews it agai
 
   expect(onPreview).not.toHaveBeenCalled();
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+/** openSuggestions is the batch above before any pick: the card a reader can still act on. */
+const openSuggestions: SuggestionsEntry = {
+  ...settledSuggestions,
+  chosenSeed: null,
+  id: "suggestions-open",
+  settled: false,
+};
+
+/** openCard renders an open suggestions card, its slot overridden where a case drives it. */
+const openCard = (overrides: Partial<SuggestionsSlotProps> = {}) =>
+  render(
+    <Providers>
+      <ChatTranscript entries={[openSuggestions]} running={false}>
+        <ChatTranscript.Suggestions
+          onPreview={inert}
+          onRequestMore={inert}
+          onSelect={inert}
+          onToggle={inert}
+          pins={noPins}
+          previewedSeed={null}
+          staging={false}
+          unitFormat={unitFormat}
+          {...overrides}
+        />
+      </ChatTranscript>
+    </Providers>,
+  );
+
+/** rowOf is the row a candidate's metric line sits in, by the line's accessible name. */
+const rowOf = (name: string): HTMLElement => {
+  const row = screen.getByRole("button", { name }).closest<HTMLElement>(".mantine-Group-root");
+  if (row === null) {
+    throw new Error(`no row holds ${name}`);
+  }
+
+  return row;
+};
+
+test("a suggestions card offers its candidates in the suggestions panel's frame and row", () => {
+  // The panel and the conversation offer the same candidates, so they draw them through one
+  // frame and one row: the dimmed label with the hint behind its info mark, the count, and a
+  // bordered box with one row per candidate, each anchored by the editor rows' swatch.
+  const { container } = openCard();
+
+  expect(screen.getByText("Suggested routes")).not.toBeNull();
+  expect(screen.getByText("3")).not.toBeNull();
+  expect(
+    screen.getByRole("img", { name: "Pin up to three to carry them into the next set." }),
+  ).not.toBeNull();
+  // The hint rides the tooltip, never a line of the card's chrome.
+  expect(screen.queryByText("Pin up to three to carry them into the next set.")).toBeNull();
+
+  const box = container.querySelector(".mtya-suggestion-list-box") as HTMLElement;
+  expect(box.children).toHaveLength(openSuggestions.candidates.length);
+
+  const swatches = [...box.querySelectorAll<HTMLElement>(".mantine-ColorSwatch-root")];
+  expect(swatches).toHaveLength(openSuggestions.candidates.length);
+  for (const swatch of swatches) {
+    expect(swatch.style.getPropertyValue("--cs-size")).toBe(rem(SWATCH_SIZE));
+  }
+});
+
+test("the previewed row takes the selected edge and bolder metrics, and only that row", () => {
+  openCard({ previewedSeed: 2 });
+
+  expect(rowOf("Route 2").hasAttribute("data-selected")).toBe(true);
+  expect(rowOf("Route 1").hasAttribute("data-selected")).toBe(false);
+  // The metric line reads bolder on the selected row, the panel's emphasis.
+  const metric = rowOf("Route 2").querySelector<HTMLElement>(".mantine-Text-root");
+  expect(metric?.style.fontWeight).toBe("600");
+});
+
+test("hovering or focusing a row previews it, and a click on its metric line picks it", () => {
+  const onPreview = vi.fn();
+  const onSelect = vi.fn();
+  openCard({ onPreview, onSelect });
+
+  // mouseOver, not mouseEnter: React synthesizes onMouseEnter off the delegated mouseover.
+  fireEvent.mouseOver(screen.getByRole("button", { name: "Route 2" }));
+  expect(onPreview).toHaveBeenLastCalledWith(2);
+
+  fireEvent.focusIn(screen.getByRole("button", { name: "Route 3" }));
+  expect(onPreview).toHaveBeenLastCalledWith(3);
+
+  // The conversation has no footer to commit from, so the click is the pick, carrying the
+  // label the reply will read back.
+  fireEvent.click(screen.getByRole("button", { name: "Route 1" }));
+  expect(onSelect).toHaveBeenCalledWith(
+    "suggestions-open",
+    1,
+    expect.stringContaining("I picked route 1"),
+  );
+});
+
+test("an open card pins through its slot, off the pins the live session holds", () => {
+  const onSelect = vi.fn();
+  const onToggle = vi.fn();
+  openCard({
+    onSelect,
+    onToggle,
+    pins: new Map([
+      [1, true],
+      [2, false],
+      [3, false],
+    ]),
+  });
+
+  const pins = screen.getAllByRole("checkbox", { name: "Pin this route" }) as HTMLInputElement[];
+  expect(pins.map((pin) => pin.checked)).toEqual([true, false, false]);
+
+  fireEvent.click(pins[1] as HTMLInputElement);
+
+  // Pinning is not picking: the pin is a sibling of the metric line, so its click reaches
+  // the pin alone.
+  expect(onToggle).toHaveBeenCalledWith(2);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test("focusing a pin previews nothing", () => {
+  const onPreview = vi.fn();
+  openCard({ onPreview, pins: new Map([[2, false]]) });
+
+  // Focus bubbles to the row, which previews on focus; a Tab onto the pin must not repaint
+  // the map with a route the reader only meant to pin.
+  fireEvent.focusIn(screen.getAllByRole("checkbox")[1] as HTMLElement);
+
+  expect(onPreview).not.toHaveBeenCalled();
+});
+
+test("an unpinned pin is held once the session keeps a full set, and a pinned one stays free", () => {
+  // Seed 9 is pinned in the session but not on this card: the cap counts the session's pins.
+  openCard({
+    pins: new Map([
+      [1, true],
+      [2, true],
+      [3, false],
+      [9, true],
+    ]),
+  });
+
+  const pins = screen.getAllByRole("checkbox") as HTMLInputElement[];
+  expect(pins.map((pin) => pin.disabled)).toEqual([false, false, true]);
+});
+
+test("a row of a batch the live session no longer holds takes no pin change", () => {
+  // The session moved on (a regenerate in the panel, a discard): only seed 1 is still in it.
+  openCard({ pins: new Map([[1, false]]) });
+
+  const pins = screen.getAllByRole("checkbox") as HTMLInputElement[];
+  expect(pins.map((pin) => pin.disabled)).toEqual([false, true, true]);
+});
+
+test("a settled card drops its pins, keeps its pick singled out and dims the rest", () => {
+  render(
+    <Providers>
+      <ChatTranscript entries={[settledSuggestions]} running={false}>
+        {suggestionsSlot(inert)}
+      </ChatTranscript>
+    </Providers>,
+  );
+
+  expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  // The check marks the pick in place of the pin.
+  expect(glyphs.check).toHaveBeenCalledTimes(1);
+
+  expect(rowOf("Route 1").hasAttribute("data-selected")).toBe(true);
+  expect(rowOf("Route 2").hasAttribute("data-selected")).toBe(false);
+  for (const name of ["Route 1", "Route 2", "Route 3"]) {
+    expect(rowOf(name).hasAttribute("data-inert")).toBe(true);
+  }
+
+  // The caption and the request for more belong to an open card.
+  expect(screen.queryByText("Show different options")).toBeNull();
 });
 
 test("deciding an approval returns focus to the conversation", () => {

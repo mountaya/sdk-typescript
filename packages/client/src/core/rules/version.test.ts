@@ -6,7 +6,7 @@ import { SCHEMA_VERSION } from "./version.gen.js";
  * The contract tag this client claims to speak, checked as far as this repository can see.
  *
  * The package's own semver moves for its own reasons (a bug fix, a new hook) and says
- * nothing about which version of `mountayaapp/schemas` the generated surfaces came from.
+ * nothing about which version of `mountaya/schemas` the generated surfaces came from.
  * SCHEMA_VERSION is the answer to "against which contract".
  *
  * It is generated into version.gen.ts by the same script that writes the schema files, and read

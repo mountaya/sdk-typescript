@@ -89,19 +89,25 @@ const EXEMPT = {
     "The platform's twin of this rule over the agent's authored YAML, named as the decision this " +
     "one follows rather than a second one.",
   "AGENTS.md sdk/SPEC.md":
-    "The behaviour every SDK implements, in mountayaapp/schemas's sdk/ tree, which is cloned " +
+    "The behaviour every SDK implements, in mountaya/schemas's sdk/ tree, which is cloned " +
     "beside this repository rather than into it.",
+  "AGENTS.md sdk/elements/glyphs.json":
+    "The contract's glyph table, in mountaya/schemas's sdk/ tree, which the elements' glyph generator prints from the sibling checkout.",
+  "AGENTS.md sdk/elements/tokens.json":
+    "The contract's design tokens, in mountaya/schemas's sdk/ tree, which scripts/generate-elements-data.mjs prints from the sibling checkout.",
+  "AGENTS.md sdk/elements/words.json":
+    "The contract's words, in mountaya/schemas's sdk/ tree, which scripts/generate-elements-data.mjs prints from the sibling checkout.",
   "scripts/lint-naming.mjs sdk/SPEC.md":
-    "The naming law every SDK holds, in mountayaapp/schemas's sdk/ tree, named as the statement " +
+    "The naming law every SDK holds, in mountaya/schemas's sdk/ tree, named as the statement " +
     "this gate enforces here.",
   "scripts/lint-naming.test.mjs sdk/SPEC.md":
-    "The naming law every SDK holds, in mountayaapp/schemas's sdk/ tree, named as the boundary " +
+    "The naming law every SDK holds, in mountaya/schemas's sdk/ tree, named as the boundary " +
     "the case under it pins.",
   "scripts/conformance.test.mjs SPEC.md":
-    "The behaviour this runner proves, in mountayaapp/schemas's sdk/ tree, which it reads from " +
+    "The behaviour this runner proves, in mountaya/schemas's sdk/ tree, which it reads from " +
     "the sibling checkout.",
   "scripts/conformance.test.mjs PARITY.md":
-    "The parity report mountayaapp/schemas derives from each SDK's conformance run, in that " +
+    "The parity report mountaya/schemas derives from each SDK's conformance run, in that " +
     "repository's sdk/ tree.",
   "scripts/lib/conformanceWords.mjs BadRequestError":
     "The contract's own name for a 400, as a conformance fixture spells it; this SDK publishes " +
@@ -190,7 +196,7 @@ const EXEMPT = {
  *
  * It parses every module in the repository for its declarations and reads the declaration files
  * of every dependency a package declares, which takes several seconds alone, and
- * `mountayaapp/platform`'s `make test` runs these suites next to its own. The ceiling catches a
+ * `mountaya/platform`'s `make test` runs these suites next to its own. The ceiling catches a
  * walk that never terminates, not one running slowly under load.
  */
 const REFERENCE_SCAN_TIMEOUT_MS = 120_000;

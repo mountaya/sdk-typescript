@@ -3884,9 +3884,30 @@ test("studio.zone.open over an armed edit answers edit-in-progress and leaves th
   expect(ctx.ui.getState().zoneCreateMethod).toBeNull();
 });
 
-test("studio.zone.createBegin over an armed edit answers edit-in-progress and seeds no create", async () => {
+test("studio.zone.createBegin from the co-pilot over an armed edit answers edit-in-progress and seeds no create", async () => {
   const bus = studioToolBus();
-  const ctx = makeCtx();
+  const confirm = vi.fn(async () => true);
+  const ctx: StudioToolContext = { ...makeCtx(), confirm };
+  await bus.dispatch(ctx, "studio.zone.openForEdit", { zoneId: "zone-1" });
+  // Unsaved, so a person would be asked: a run answers no dialog and is refused instead.
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
+
+  const result = await bus.dispatch({ ...ctx, origin: "agent" }, "studio.zone.createBegin", {
+    method: "reachability",
+    origin: [6, 45],
+  });
+
+  expect(result).toMatchObject({ code: "edit-in-progress", ok: false });
+  expect(confirm).not.toHaveBeenCalled();
+  expect(ctx.ui.getState().activeZone?.id).toBe("zone-1");
+  expect(ctx.ui.getState().zoneEditSession?.zoneId).toBe("zone-1");
+  expect(ctx.ui.getState().zoneCreateOrigin).toBeNull();
+});
+
+test("studio.zone.createBegin over an edit with nothing changed closes it unasked and begins the create", async () => {
+  const bus = studioToolBus();
+  const confirm = vi.fn(async () => false);
+  const ctx: StudioToolContext = { ...makeCtx(), confirm };
   await bus.dispatch(ctx, "studio.zone.openForEdit", { zoneId: "zone-1" });
 
   const result = await bus.dispatch(ctx, "studio.zone.createBegin", {
@@ -3894,9 +3915,95 @@ test("studio.zone.createBegin over an armed edit answers edit-in-progress and se
     origin: [6, 45],
   });
 
-  expect(result).toMatchObject({ code: "edit-in-progress", ok: false });
+  // As closing the editor closes an untouched edit: nothing would be lost, so nothing is asked.
+  expect(result.ok).toBe(true);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(ctx.ui.getState().zoneEditSession).toBeNull();
+  expect(ctx.ui.getState().activeZone).toBeNull();
+  expect(ctx.ui.getState().openContent).toBe("zone");
+  expect(ctx.ui.getState().zoneCreateOrigin).toEqual([6, 45]);
+});
+
+test("studio.zone.createBegin over unsaved work asks the shared prompt, and a yes drops the edit for the create", async () => {
+  const bus = studioToolBus();
+  const confirm = vi.fn(async () => true);
+  const ctx: StudioToolContext = { ...makeCtx(), confirm };
+  await bus.dispatch(ctx, "studio.zone.openForEdit", { zoneId: "zone-1" });
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
+
+  const input = { method: "reachability", origin: [6, 45] } as const;
+  const result = await bus.dispatch(ctx, "studio.zone.createBegin", input);
+
+  expect(result.ok).toBe(true);
+  // The same question, in the same words, as closing the editor asks.
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({
+      cancelLabel: "editor.unsavedEdits.continue",
+      confirmLabel: "editor.unsavedEdits.discard",
+      descriptionLabel: "editor.unsavedEdits.body",
+      input,
+      name: "studio.zone.createBegin",
+      titleLabel: "editor.unsavedEdits.title",
+    }),
+  );
+  expect(ctx.ui.getState().zoneEditSession).toBeNull();
+  expect(ctx.ui.getState().zoneCreateMethod).toBe("reachability");
+  expect(ctx.ui.getState().zoneCreateOrigin).toEqual([6, 45]);
+});
+
+test("studio.zone.createBegin over the itinerary editor's unsaved form asks before the create opens over it", async () => {
+  const bus = studioToolBus();
+  const confirm = vi.fn(async () => true);
+  const ctx: StudioToolContext = { ...makeCtx(), confirm };
+  // The itinerary's details hold what the reader typed, with no engine armed on the map.
+  ctx.ui.getState().setFormUnsaved("itinerary", true);
+
+  const result = await bus.dispatch(ctx, "studio.zone.createBegin", {
+    method: "reachability",
+    origin: [6, 45],
+  });
+
+  expect(result.ok).toBe(true);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(ctx.ui.getState().openContent).toBe("zone");
+});
+
+test("studio.zone.createBegin over unsaved work the reader keeps answers confirmation-denied and changes nothing", async () => {
+  const bus = studioToolBus();
+  const confirm = vi.fn(async () => false);
+  const ctx: StudioToolContext = { ...makeCtx(), confirm };
+  await bus.dispatch(ctx, "studio.zone.openForEdit", { zoneId: "zone-1" });
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
+
+  const result = await bus.dispatch(ctx, "studio.zone.createBegin", {
+    method: "reachability",
+    origin: [6, 45],
+  });
+
+  expect(result).toMatchObject({ code: "confirmation-denied", ok: false });
+  expect(ctx.ui.getState().zoneEditSession?.draft).toEqual(otherPolygon);
   expect(ctx.ui.getState().activeZone?.id).toBe("zone-1");
   expect(ctx.ui.getState().zoneCreateOrigin).toBeNull();
+});
+
+test("studio.zone.createBegin over unsaved work under a confirm gate that throws keeps the work", async () => {
+  const bus = studioToolBus();
+  const confirm = vi.fn(async (): Promise<boolean> => {
+    throw new Error("no dialog mounted");
+  });
+  const ctx: StudioToolContext = { ...makeCtx(), confirm };
+  await bus.dispatch(ctx, "studio.zone.openForEdit", { zoneId: "zone-1" });
+  ctx.ui.getState().pushZoneDraft(otherPolygon);
+
+  const result = await bus.dispatch(ctx, "studio.zone.createBegin", {
+    method: "reachability",
+    origin: [6, 45],
+  });
+
+  // A question nobody answered is not consent.
+  expect(result).toMatchObject({ code: "confirmation-denied", ok: false });
+  expect(ctx.ui.getState().zoneEditSession?.draft).toEqual(otherPolygon);
 });
 
 test("studio.zone.editPropose naming the zone that is open proposes a reshape of it, which the save updates", async () => {

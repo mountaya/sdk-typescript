@@ -29,3 +29,15 @@ describe("waypointIconImageId", () => {
     expect(waypointIconImageId("hut", "#1c7ed6").startsWith(WAYPOINT_ICON_PREFIX)).toBe(true);
   });
 });
+
+describe("waypointIconImageId reading a colour written otherwise", () => {
+  it("drops one leading hash alone, and keeps a hash inside the colour", () => {
+    expect(waypointIconImageId("hut", "3b#82f6")).toBe("section-icon-hut-3b#82f6");
+    expect(waypointIconImageId("hut", "##3b82f6")).toBe("section-icon-hut-#3b82f6");
+  });
+
+  it("folds the ASCII capitals alone, so a capital outside ASCII is kept as written", () => {
+    expect(waypointIconImageId("hut", "#\u00C4BC123")).toBe("section-icon-hut-\u00C4bc123");
+    expect(waypointIconImageId("hut", "#\u03013B82F6")).toBe("section-icon-hut-\u03013b82f6");
+  });
+});

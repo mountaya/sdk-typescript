@@ -111,60 +111,60 @@ Try again when they're done.`,
     confirm: "Confirm",
     delete: "Delete",
     deleteCollection: {
-      body: "You are about to permanently delete this collection. Only the collection is removed: the itineraries and zones inside it are not deleted, and they stay in every other collection they belong to.",
+      body: "Delete this collection? Only the collection is removed: the itineraries and zones inside it are not deleted, and they stay in every other collection they belong to. This cannot be undone.",
       title: "Delete collection",
     },
     deleteCollectionAcknowledge:
       "I understand this permanently deletes the collection and breaks any share link or embed that points at it.",
     deleteItinerary: {
-      body: "You are about to permanently delete this itinerary.",
+      body: "Delete this itinerary? Its segments and waypoints are deleted with it, and every share link and every embed pointing at it stops showing it. This cannot be undone.",
       title: "Delete itinerary",
     },
     deleteItineraryAcknowledge:
       "I understand this permanently deletes the itinerary and all its segments and waypoints.",
     deleteZone: {
-      body: "You are about to permanently delete this zone.",
+      body: "Delete this zone? Every collection embed and every collection share link that shows it stops showing it. This cannot be undone.",
       title: "Delete zone",
     },
     deleteZoneAcknowledge: "I understand this permanently deletes the zone.",
     merge: "Merge",
     mergeSegments: {
       body: (first: string, second: string): string =>
-        `“${first}” and “${second}” become a single segment named “${first}”. Their via points are combined and the route is recalculated from end to end. Unlike grouping, which only presents segments together, merging removes the boundary between them for good. This cannot be undone.`,
-      title: "Merge these two segments",
+        `Merge “${first}” and “${second}”? They become a single segment named “${first}”. Their via points are combined and the route is recalculated from end to end. Unlike grouping, which only presents segments together, merging removes the boundary between them for good. This cannot be undone.`,
+      title: "Merge segments",
     },
     removeSegment: {
-      body: "You are about to delete this segment from the itinerary.",
+      body: "Delete this segment? It is removed from the itinerary, with the stretch of route it draws. This cannot be undone.",
       title: "Delete segment",
     },
     removeSegmentAcknowledge: "I understand this removes the segment from the itinerary.",
     removeWaypoint: {
-      body: "You are about to delete this waypoint from the itinerary.",
+      body: "Delete this waypoint? It is removed from the itinerary, with everything it records. This cannot be undone.",
       title: "Delete waypoint",
     },
     removeWaypointAcknowledge: "I understand this removes the waypoint from the itinerary.",
     serverToolFallback: (name: string): string => `Run the “${name}” action?`,
     setSegmentMode: {
-      body: "Switching the routing engine recomputes this segment's line. Its current shape and via points may change. This cannot be undone.",
+      body: "Change this segment's routing engine? Its line is recomputed, so its current shape and via points may change. This cannot be undone.",
       confirm: "Change engine",
-      title: "Change the routing engine",
+      title: "Change routing engine",
     },
     split: "Split",
     splitSegment: {
       body: (name: string, distance: string): string =>
-        `“${name}” is cut ${distance} from its start and becomes two segments. Both keep the color, speed, and group of the original. This cannot be undone.`,
-      title: "Split this segment",
+        `Split “${name}” ${distance} from its start? It becomes two segments, and both keep the color, speed, and group of the original. This cannot be undone.`,
+      title: "Split segment",
     },
     title: "Confirm action",
     unpublish: "Unpublish",
     unpublishItinerary: {
-      body: "You are about to withdraw this itinerary's publication. Every share link and every embed pointing at it stops showing it. Your draft keeps all its segments, waypoints, and groups, and you can publish it again at any time.",
+      body: "Unpublish this itinerary? Every share link and every embed pointing at it stops showing it. Your draft keeps all its segments, waypoints, and groups, and you can publish it again at any time.",
       title: "Unpublish itinerary",
     },
     unpublishItineraryAcknowledge:
       "I understand this stops every share link and every embed from showing this itinerary.",
     unpublishZone: {
-      body: "You are about to withdraw this zone's publication. Every collection embed and every collection share link that shows it stops showing it. Your draft keeps its shape and its details, and you can publish it again at any time.",
+      body: "Unpublish this zone? Every collection embed and every collection share link that shows it stops showing it. Your draft keeps its shape and its details, and you can publish it again at any time.",
       title: "Unpublish zone",
     },
     unpublishZoneAcknowledge:
@@ -192,12 +192,15 @@ Try again when they're done.`,
     googleMaps: "Open in Google Maps",
     overlayRange: (min: string, max: string): string => `Between ${min} and ${max}`,
     overlayTime: "As of",
-    reachability: "Reachability from here…",
+    reachability: "Reachability from here",
+    reachabilityFailed: "The zone editor could not be opened.",
     streetview: "Open in Street View",
     zoneLabel: "Zone",
     zoneWindowFrom: (start: string): string => `Active from ${start}`,
     zoneWindowRange: (start: string, end: string): string => `Active ${start} to ${end}`,
     zoneWindowUntil: (end: string): string => `Active until ${end}`,
+    /** Where the map is too far out for a right-click to name a precise place. */
+    zoomInForDetails: "Zoom in to see more details.",
   },
   controls: {
     layers: "Layers",
@@ -282,8 +285,35 @@ Try again when they're done.`,
     emptyHint:
       "Describe the shots you want and I'll stage them on the preview: orbits, reveals, holds, and the pacing.",
     errorNoOrganization: "The itinerary is still loading. Try again in a moment.",
+    /** The heading the video wizard's Camera step draws over the assistant, under its styles. */
+    heading: "Assistant",
     placeholder: "Describe the camera moves you want…",
     stop: "Stop",
+  },
+  /**
+   * The dialog `studio.itinerary.directions.open` opens, and the printable sheet it generates.
+   *
+   * `legTo` captions a maneuver with the distance to the next one, and `subtitle` is printed under
+   * the itinerary's name at the top of the sheet. Every other word is the dialog's own.
+   */
+  directions: {
+    body: "Every maneuver is listed with its running distance and time, and the waypoints you pass are marked along the route.",
+    description: "Generate a printable turn-by-turn directions sheet for this itinerary.",
+    descriptionSegment: "Generate a printable turn-by-turn directions sheet for this segment.",
+    empty:
+      "This itinerary has no turn-by-turn directions yet. Add a routed segment to generate them.",
+    error: "The directions could not be generated. Please try again.",
+    errorTitle: "Directions failed",
+    generate: "Print directions",
+    legTo: (distance: string): string => `then ${distance}`,
+    loadError: "This itinerary could not be loaded. Please try again.",
+    scope: {
+      label: "What to include",
+      whole: "Whole itinerary",
+    },
+    subtitle: "Turn-by-turn directions",
+    title: "Print directions",
+    titleSegment: "Print segment directions",
   },
   draftProvenance: {
     import: {
@@ -448,10 +478,40 @@ Try again when they're done.`,
       specific: "Specific",
       terrainsPlaceholder: "Select terrains…",
     },
+    /**
+     * The words of the section an embed's code is read in: each step of putting the element
+     * on a site, in the order a developer takes them.
+     */
     code: {
+      component: {
+        description:
+          "A React module of its own: it imports the stylesheet, builds a client on your publishable key and renders the table.",
+        title: "Add the component",
+      },
       copied: "Copied",
       copy: "Copy code",
+      copyCommand: "Copy command",
+      domainsTitle: "Check your allowed domains",
+      iframe: {
+        description:
+          "Paste it into your page's HTML, where the map should appear. The width and the height are yours to set.",
+        title: "Paste the iframe",
+      },
       iframeTitle: (name: string): string => `${name} - Mountaya`,
+      install: {
+        description:
+          "The tables are React components and need React 19. Keep every @mountaya package at the same version: they are released together.",
+        title: "Install the packages",
+      },
+      keyTitle: "Choose a publishable key",
+      /** Where a developer who does not write React finds the same rows. */
+      otherFrameworks:
+        "Not using React? @mountaya/elements/profile derives the same rows, for markup of your own.",
+      /**
+       * A step's place in the list, read before its title and ending on the mark that parts
+       * the two, which is the language's to write.
+       */
+      step: (position: number): string => `Step ${position}:`,
     },
     collection: {
       pickerDescription:
@@ -459,8 +519,37 @@ Try again when they're done.`,
       pickerEmpty: "This itinerary is not in any collection yet.",
       pickerLabel: "Collection",
       pickerPlaceholder: "No collection",
-      privateNotice:
-        'This collection is private, so the embed will render blank for visitors. Open the collection\'s menu in the sidebar and choose "Edit collection" to make it public.',
+    },
+    /**
+     * What each column of a table states, under the name the table itself heads it with, and
+     * the waypoint table's service filter.
+     */
+    columns: {
+      filter: {
+        description:
+          "Let visitors narrow the table to the waypoints that offer every service they pick.",
+        heading: "Filter",
+        label: "Filter by service",
+      },
+      /** Said of the column that names each row, which a table always carries. */
+      locked: "Always shown: it names each row.",
+      segment: {
+        altitude: "The lowest and the highest altitude of the segment.",
+        difficulty: "The segment's difficulty, as the itinerary states it.",
+        distance: "The segment's length, then the distance covered so far.",
+        duration: "The time the segment takes.",
+        elevation: "The segment's ascent and descent, then the ascent so far.",
+        profile: "The itinerary's profile, with the segment lit.",
+      },
+      waypoint: {
+        altitude: "The altitude at the waypoint.",
+        amenities: "The services the waypoint offers.",
+        cutoff: "The time by which the waypoint must be left.",
+        distance: "The distance from the start.",
+        elevation: "The ascent and descent since the previous waypoint.",
+        profile: "The itinerary's profile, with the stretch that reaches the waypoint lit.",
+        properties: "The waypoint's custom fields.",
+      },
     },
     defaultView: {
       bearingLabel: "Bearing",
@@ -469,6 +558,77 @@ Try again when they're done.`,
       help: "Frame the preview the way you want it to open, then capture it. Visitors land on exactly this view.",
       pitchLabel: "Pitch",
       zoomLabel: "Zoom",
+    },
+    /**
+     * What the organization's allowed domains mean for the element at hand, in the words the
+     * organization's own security page and the documentation say them in: allowed domains,
+     * embedded maps, the publishable key, a listed site.
+     *
+     * The list answers two questions, and an empty one answers both alike. An embedded map
+     * loads only on a listed site, and a table calls the API from the page with the publishable
+     * key, which the API accepts only from a listed site. So with no domain listed neither works
+     * on any site but Mountaya's own, and each element is warned in its own words.
+     *
+     * An embed is published under an agreement, which keeps the organization's sites Mountaya's
+     * to list, while its owners and admins add the local addresses they develop on themselves
+     * (not counted toward the limit). So every sentence that says what to do says both, as the
+     * security page's agreement copy does: tell us each site, add localhost yourself. A list
+     * holding local addresses alone (`isLoopbackDomain`) is warned as an empty one is: the element
+     * works there while the publisher develops, and on no live site yet.
+     */
+    domains: {
+      embedListed: (domains: string): string =>
+        `This embedded map loads only on a listed site: ${domains}. Mountaya keeps your sites under your agreement: tell us any other site that shows it. While you develop, add localhost with its port to your allowed domains yourself: it does not count toward your limit.`,
+      embedLocalOnly: {
+        body: (domains: string): string =>
+          `Only local addresses are listed: ${domains}. This embedded map loads there while you develop, but on no live site yet. Mountaya keeps your sites under your agreement: tell us each site you embed it on.`,
+        title: "This embedded map loads on no live site yet",
+      },
+      embedNone: {
+        body: "An embedded map loads only on a listed site. With no domain listed it loads on no site but Mountaya's own. Mountaya keeps your sites under your agreement: tell us each site you embed it on. While you develop, add localhost with its port to your allowed domains yourself, such as localhost:5173: it does not count toward your limit.",
+        title: "This embedded map loads on none of your sites yet",
+      },
+      embedUnknown:
+        "An embedded map loads only on a site listed in your organization's allowed domains. Mountaya keeps your sites under your agreement: tell us each site you embed it on. While you develop, add localhost with its port to your allowed domains yourself: it does not count toward your limit.",
+      manage: "Manage allowed domains",
+      /** Joins the domains a sentence names. */
+      separator: ", ",
+      tableListed: (domains: string): string =>
+        `The API accepts your publishable key only from a listed site: ${domains}. Mountaya keeps your sites under your agreement: tell us any other site that shows the table. While you develop, add localhost with its port to your allowed domains yourself: it does not count toward your limit.`,
+      tableLocalOnly: {
+        body: (domains: string): string =>
+          `Only local addresses are listed: ${domains}. The table works there while you develop, but on no live site yet, since the API accepts your publishable key only from a listed site. Mountaya keeps your sites under your agreement: tell us each site that shows the table.`,
+        title: "No live site can use your publishable key yet",
+      },
+      tableNone: {
+        body: "The API accepts your publishable key only from a listed site, so with no domain listed the table works on none of your sites. Mountaya keeps your sites under your agreement: tell us each site that shows the table. While you develop, add localhost with its port to your allowed domains yourself, such as localhost:5173: it does not count toward your limit.",
+        title: "No site can use your publishable key yet",
+      },
+      tableUnknown:
+        "The API accepts your publishable key only from a site listed in your organization's allowed domains. Mountaya keeps your sites under your agreement: tell us each site that shows the table. While you develop, add localhost with its port to your allowed domains yourself: it does not count toward your limit.",
+    },
+    /**
+     * What an itinerary can be embedded as. `caption` is the line under the switcher, saying how
+     * the open element reaches a site; `description` is what its row of the list says.
+     */
+    elements: {
+      label: "Element",
+      map: {
+        caption: "An iframe, for any website.",
+        description: "The interactive map and its elevation profile, in an iframe.",
+        name: "Embedded map",
+      },
+      "segment-table": {
+        caption: "A React component.",
+        description: "The itinerary's segments, one per row, as a React component.",
+        name: "Segment table",
+      },
+      switcherLabel: "Switch element",
+      "waypoint-table": {
+        caption: "A React component.",
+        description: "The itinerary's waypoints and their services, as a React component.",
+        name: "Waypoint table",
+      },
     },
     fields: {
       preferred_language: "Language",
@@ -515,9 +675,17 @@ Try again when they're done.`,
     },
     gated: {
       noKey: {
-        description: "Select or create a publishable key to copy the embed snippet.",
+        description: "Select or create a publishable key to copy the embed code.",
         title: "Select a publishable key",
       },
+    },
+    /** The picker of the itinerary a table lists, where the wizard is open on a collection. */
+    itinerary: {
+      pickerDescription:
+        "A table lists one itinerary. Choose which of this collection's itineraries it shows.",
+      pickerEmpty: "This collection holds no itinerary yet.",
+      pickerLabel: "Itinerary",
+      pickerPlaceholder: "Choose an itinerary",
     },
     key: {
       createCta: "Create a publishable key",
@@ -529,6 +697,9 @@ Try again when they're done.`,
       sessionToken:
         "This organization requires a session token for Map Publishing. The snippet's script asks your page for one each time the embed needs it: set its endpoint to the one on your server that mints a token with a secret key. Or relax the requirement in security settings.",
       sessionTokenLink: "Open security settings",
+      /** The same requirement, said of a table: its code keeps the token, not a script. */
+      sessionTokenTable:
+        "This organization requires a session token for Map Publishing. The code asks your own endpoint for one and keeps it fresh: set its address to the one on your server that mints a token with a secret key. Or relax the requirement in security settings.",
     },
     notEmbeddable:
       "This itinerary cannot be embedded. Only itineraries owned by an organization can be embedded in a website.",
@@ -549,9 +720,15 @@ Try again when they're done.`,
     },
     overlaysOther: "Other",
     preview: {
+      /** Said in a table's place when its published itinerary could not be read. */
+      loadFailed: "The published itinerary could not be loaded. Reload the page and try again.",
       title: (name: string): string => `${name} preview`,
     },
     reset: {
+      columns: {
+        description: "Show the table's default columns again.",
+        title: "Reset columns",
+      },
       defaultView: {
         description: "Clear the default view and open at the route.",
         title: "Reset default view",
@@ -568,18 +745,57 @@ Try again when they're done.`,
     requiresFieldSeparator: " and ",
     safetyRestricted:
       "Your organization has disabled this capability for Map Publishing. Adjust it in your security settings.",
+    /**
+     * What stands at the end of a section's row: how far it stands from the defaults, and what
+     * withholds the code.
+     */
+    sectionChanges: (count: number): string =>
+      count === 1 ? "1 change from the defaults" : `${count} changes from the defaults`,
+    /** The sentence each section opens on, under its name. */
+    sectionHelp: {
+      appearance: "The language, the units and the look the map opens with.",
+      appearanceTable: "The language and the units the table is written in.",
+      code: "What a site needs to show this map.",
+      codeTable: "What a React app needs to show this table.",
+      columns: "What the table states about each row.",
+      controls: "The buttons visitors get on the map.",
+      general: "Who may embed this itinerary, and what it is shown with.",
+      generalCollection: "Which of this collection's itineraries the table lists.",
+      layers: "The terrains and the overlays visitors can switch between.",
+      profile: "What the panel under the map shows.",
+    },
     sections: {
       appearance: "Appearance",
+      code: "Code",
       collection: "Collection",
-      controls: "Map Controls",
-      defaultView: "Default View",
+      columns: "Columns",
+      controls: "Map controls",
+      defaultView: "Default view",
+      general: "General",
       layers: "Layers",
-      profile: "Profile Panel",
+      profile: "Profile panel",
+    },
+    /** The name of the list of sections: what these are sections of. */
+    sectionsLabel: "Embed sections",
+    /** The stage's own name: the landmark a reader moves to, whichever element it previews. */
+    stageLabel: "Preview",
+    /**
+     * The line beside the wizard's one action: what the code is, or what stands between the
+     * reader and it.
+     */
+    status: {
+      map: "An iframe: paste it where the map should appear.",
+      noLiveSite: "This embedded map loads on no live site yet: see Code.",
+      noSite: "This embedded map loads on none of your sites yet: see Code.",
+      table: "A React component: the install steps are under Code.",
+      tableNoLiveSite: "No live site can use your publishable key yet: see Code.",
+      tableNoSite: "No site can use your publishable key yet: see Code.",
+      unpublished: "Publish this itinerary to embed it.",
     },
     /** What the wizard says of a target it could not read, which is no refusal to embed it. */
     targetLoadFailed:
       "This could not be loaded, so it cannot be embedded yet. Reload the page and try again.",
-    title: "Embed in your website",
+    title: "Embed in my website",
   },
   export: {
     description: "Choose a format to download this itinerary.",
@@ -714,7 +930,7 @@ Try again when they're done.`,
   },
   geolocate: {
     deniedNote: "Your browser blocks location access. Open site settings to enable it.",
-    enable: "Enable",
+    enable: "Share location",
     modalDescription: "We use your location to center the map and show nearby routes.",
     modalTitle: "Share your location",
   },
@@ -790,6 +1006,20 @@ Try again when they're done.`,
       routeDeviates: "Routing differs from your track here.",
       routeFailed: "Couldn't be routed for this activity.",
     },
+    /**
+     * The import review above the proposed segments: how many the routing found no route for at
+     * all, which keep the recording whatever the reader chooses, and the heading over what the
+     * preview noticed about the file.
+     */
+    review: {
+      unroutableDetail: (count: number): string =>
+        count === 1
+          ? "No trail network covers it, so it keeps your recording."
+          : "No trail network covers them, so they keep your recording.",
+      unroutableTitle: (count: number): string =>
+        count === 1 ? "1 segment can't be routed" : `${count} segments can't be routed`,
+      warningsTitle: "Heads up",
+    },
     segmentMode: {
       exactTooltip: "Keep exact track",
       snapTooltip: "Snap to trails",
@@ -811,11 +1041,11 @@ Try again when they're done.`,
    */
   itineraryActions: {
     collections: "Manage collections",
-    delete: "Delete itinerary",
+    delete: "Delete",
     directions: "Print directions",
-    duplicate: "Duplicate itinerary",
+    duplicate: "Duplicate",
     embedInWebsite: "Embed in my website",
-    export: "Download itinerary",
+    export: "Download",
     exportAsVideo: "Export as video",
     // Why Export as video stands down over a personal itinerary, and all the video wizard shows
     // when reached over one: no video is made of one. A sentence of its own, beside the outputs
@@ -828,8 +1058,8 @@ Try again when they're done.`,
     // near-identical sentence per item is how the wording drifts apart.
     personalScopeHint:
       "This itinerary is personal. Only an organization's itineraries can be published, downloaded, or shared.",
-    rename: "Rename itinerary",
-    share: "Share itinerary",
+    rename: "Rename",
+    share: "Share",
   },
   itineraryForm: {
     activityGuide: {
@@ -904,6 +1134,8 @@ Try again when they're done.`,
     },
     create: "Create and draw on map",
     createDraft: "Create itinerary",
+    /** The map alert's opening when a staged draft's Create is refused before it is sent. */
+    createFailed: "This itinerary could not be created.",
     createFromSuggestion: "Create itinerary",
     /**
      * A generated name, written from one word of `nameAdjectives` and one of `nameNouns`: the
@@ -953,8 +1185,6 @@ Try again when they're done.`,
   },
   layers: {
     baseMapLocked: "Finish editing the segment to switch the terrain.",
-    hillshade: "Hillshade",
-    none: "None",
     /**
      * Shown beside the overlay, enrichment and time sections a viewer who does not hold the
      * overlays sees locked: their personal space, or an organization whose agreement does not
@@ -962,7 +1192,6 @@ Try again when they're done.`,
      */
     overlaysWithheld:
       "Overlays, enrichments and the time come with Map Studio. Switch to an organization whose agreement includes it to use them.",
-    pois: "Points of interest",
     sections: {
       enrichment: "Enrichment",
       overlays: "Overlays",
@@ -1050,6 +1279,8 @@ Try again when they're done.`,
     unknownPlain: "Continue",
     uturn: (name: string): string => `Make a U-turn onto ${name}`,
     uturnPlain: "Make a U-turn",
+    waypoint: (name: string): string => `Pass ${name}`,
+    waypointPlain: "Pass the waypoint",
   },
   map: {
     ariaLabel: "Interactive map",
@@ -1062,16 +1293,12 @@ Try again when they're done.`,
     namePlaceholder: "My collection",
     subtitle:
       "A collection groups the itineraries and zones of one organization, and every member of that organization sees it. A collection in your personal space is yours alone.",
-    title: "New collection",
+    title: "Create collection",
   },
   /**
-   * The words the full-screen place editor's own chrome says, on top of the section names and
-   * field labels it takes from `waypointDetails`.
-   *
-   * **Mostly disposable.** The editor's layouts are under evaluation, and what stays is whatever
-   * the chosen one still says. It is a section rather than English written into the layouts so
-   * that a layout judged in French reads in French: a design round where a third of the words
-   * are in the wrong language is a round that measures the language.
+   * The words the full-screen waypoint editor's own chrome says, on top of the section names
+   * and field labels it takes from `waypointDetails`: what its rail says while a move to another
+   * waypoint is held, and the heading of the summary beside its stage.
    */
   placeEditor: {
     moveBlocked: "Save or cancel to move to another waypoint.",
@@ -1162,15 +1389,15 @@ Try again when they're done.`,
     confirm: {
       toPrivate: {
         acknowledge: "I understand other organizations will lose Map Publishing access.",
-        body: "Making this itinerary private means only your organization will be able to embed it. Any other organization that embeds it today, with a publishable key, will lose access, and their embeds will stop loading it.",
+        body: "Make this itinerary private? Only your organization will be able to embed it. Any other organization that embeds it today, with a publishable key, will lose access, and their embeds will stop loading it.",
         confirm: "Make private",
-        title: "Make this itinerary private",
+        title: "Make itinerary private",
       },
       toPublic: {
         acknowledge: "I understand any organization with a key will be able to embed it.",
-        body: "Making this itinerary public lets any organization embed it with a publishable key. Anyone holding the link can view it. It stays out of other organizations' libraries and search.",
+        body: "Make this itinerary public? Any organization will be able to embed it with a publishable key, and anyone holding the link can view it. It stays out of other organizations' libraries and search.",
         confirm: "Make public",
-        title: "Make this itinerary public",
+        title: "Make itinerary public",
       },
     },
     embedScope: "Saved to the itinerary and applied to all its embeds",
@@ -1188,15 +1415,15 @@ Try again when they're done.`,
       confirm: {
         toPrivate: {
           acknowledge: "I understand collection embeds will stop showing this zone.",
-          body: "Making this zone private takes it out of every collection embed, listing and search a publishable key reads, at once and whether or not it is published. A share link to a collection that holds it still shows its published version.",
+          body: "Make this zone private? It leaves every collection embed, listing and search a publishable key reads, at once and whether or not it is published. A share link to a collection that holds it still shows its published version.",
           confirm: "Make private",
-          title: "Make this zone private",
+          title: "Make zone private",
         },
         toPublic: {
           acknowledge: "I understand anonymous visitors will see this zone once it is published.",
-          body: "Making this zone public lets a publishable key serve its published version: a collection embed that holds it draws it, and the Tile and Data APIs render it to anonymous visitors. Anyone holding its address can open it read-only. It stays out of other organizations' libraries and search.",
+          body: "Make this zone public? A publishable key can then serve its published version: a collection embed that holds it draws it, and the Tile and Data APIs render it to anonymous visitors. Anyone holding its address can open it read-only. It stays out of other organizations' libraries and search.",
           confirm: "Make public",
-          title: "Make this zone public",
+          title: "Make zone public",
         },
       },
       privateHint:
@@ -1344,11 +1571,13 @@ Try again when they're done.`,
     questionCaption: "Choose one, or reply in your own words.",
     send: "Send",
     suggestionsCaption: "Hover to preview on the map. Pick one to start editing.",
+    suggestionsHint: "Pin up to three to carry them into the next set.",
     suggestionsMore: "Show different options",
     suggestionsMoreMessage: "Show me different route options.",
     suggestionsPickMessage: (index: number, metrics: string): string =>
       `I picked route ${index} (${metrics}).`,
     suggestionsPickMessageBare: (index: number): string => `I picked route ${index}.`,
+    suggestionsPinAria: "Pin this route",
     suggestionsRowAria: (index: number): string => `Route ${index}`,
     suggestionsStageError:
       "That route couldn't be prepared for editing. Pick another one or try again.",
@@ -1393,7 +1622,7 @@ Try again when they're done.`,
     published: "Published",
     publishedAt: (when: string): string => `Last published ${when}.`,
     unavailable: "Unavailable",
-    unpublish: "Unpublish itinerary",
+    unpublish: "Unpublish",
     upToDate: "Up to date",
     /**
      * The words a zone's publication band and menu say where an itinerary's would name an
@@ -1406,7 +1635,7 @@ Try again when they're done.`,
       draftHint: "Not shown in any collection embed or collection share link.",
       failed: "This zone could not be published.",
       personalHint: "Only an organization's zones can be published.",
-      unpublish: "Unpublish zone",
+      unpublish: "Unpublish",
     },
   },
   roadAccess: {
@@ -1601,14 +1830,14 @@ Try again when they're done.`,
   segmentGroup: {
     alreadyGrouped: (name: string): string => `Already in “${name}”`,
     colorLabel: "Color",
-    create: "Create group",
+    create: "Group segments",
     createFailed: "This group could not be created.",
     explainerBody:
       "Grouping gives a run of neighboring segments one name and one color. Every segment stays intact: this is not merging.",
     extendDown: "Add the segment below",
     extendUp: "Add the segment above",
     minMembers: "A group needs at least two segments.",
-    modalTitleCreate: "Group segments under one name",
+    modalTitleCreate: "Group segments",
     modalTitleEdit: "Edit group",
     nameError: "Name must be between 2 and 30 characters.",
     nameLabel: "Group name",
@@ -1621,7 +1850,7 @@ Try again when they're done.`,
     rangeLabel: "Segments in this group",
     rangeSummary: (count: number): string =>
       count === 1 ? `${count} segment` : `${count} segments`,
-    save: "Save group",
+    save: "Save changes",
     saveFailed: "This group could not be saved.",
     shrinkDown: "Remove the last segment",
     shrinkUp: "Remove the first segment",
@@ -1643,10 +1872,10 @@ Try again when they're done.`,
     groupDisabledHint:
       "Grouping needs at least two neighboring segments that are not already grouped.",
     menuChangeEngine: "Change engine",
-    menuDelete: "Delete segment",
-    menuEdit: "Edit segment",
+    menuDelete: "Delete",
+    menuEdit: "Edit",
     menuEditGroup: "Edit group",
-    menuExport: "Download segment",
+    menuExport: "Download",
     menuGroup: "Group segments",
     menuGroupSection: "Group",
     menuInsertAfter: "Insert segment after",
@@ -1655,9 +1884,9 @@ Try again when they're done.`,
     menuMergeNext: "Merge with next segment",
     menuMergePrevious: "Merge with previous segment",
     menuRemoveFromGroup: "Remove from group",
-    menuRename: "Rename segment",
-    menuSetSpeed: "Set segment speed",
-    menuSplit: "Split segment",
+    menuRename: "Rename",
+    menuSetSpeed: "Set speed",
+    menuSplit: "Split",
     menuSplitMerge: "Split & merge",
     removeDisabledHint:
       "Only the first or last segment of a group can be removed, so the group stays continuous.",
@@ -1725,7 +1954,7 @@ Try again when they're done.`,
     disable: "Disable link",
     disableConfirm: {
       body: "Disable this share link? Every existing link will stop working and anyone using one will lose access.",
-      confirm: "Disable link",
+      confirm: "Disable",
       title: "Disable share link",
     },
     disableError: "We couldn't disable this share link. Please try again.",
@@ -1760,7 +1989,7 @@ Try again when they're done.`,
     rotate: "Reset link",
     rotateConfirm: {
       body: "Reset this share link? The current link will stop working and anyone using it will lose access.",
-      confirm: "Reset link",
+      confirm: "Reset",
       title: "Reset share link",
     },
     rotateError: "We couldn't reset this share link. Please try again.",
@@ -1871,7 +2100,7 @@ Try again when they're done.`,
           description: "Set the container, resolution, frame rate, quality, and aspect yourself.",
           title: "Custom",
         },
-        groupLabel: "Video format",
+        groupLabel: "Preset",
         specs: (resolution: string, aspect: string, fps: number, bitrate: number): string =>
           `${resolution} · ${aspect} · ${fps} fps · ${bitrate} Mbps`,
         square: {
@@ -1923,6 +2152,8 @@ Try again when they're done.`,
     preview: {
       empty: "This itinerary has no route to fly.",
       error: "This itinerary could not be loaded.",
+      /** The stage's own name: the landmark a reader moves to. */
+      label: "Preview",
       loading: "Preparing the flight…",
       loop: "Loop preview",
       pause: "Pause preview",
@@ -2010,47 +2241,59 @@ Try again when they're done.`,
       title: "Shot list",
       zoom: "Zoom",
     },
+    /** Each step's name in the wizard's list, and the sentence the step opens on. */
     steps: {
       camera: {
+        description: "How the camera follows the route.",
         label: "Camera",
       },
       format: {
+        description: "The shape of the frame and the length of the video.",
         label: "Format",
       },
       profile: {
+        description: "Live figures drawn over the video as it plays.",
         label: "Overlay",
       },
-      progress: (current: number, total: number): string => `Step ${current} of ${total}`,
       review: {
+        description: "Check every setting, then record.",
         label: "Review",
       },
     },
+    /** The heading drawn over the list of steps. */
+    stepsHeading: "Steps",
+    /** The name of the list of steps: what these are steps of. */
+    stepsLabel: "Video export steps",
     title: "Export as video",
   },
   waypointDetails: {
+    addLink: "Add link",
+    addPhoto: "Add photo",
+    addProperty: "Add field",
     addressLabel: "Address",
     addressPlaceholder: "Street, postcode, town",
-    addRow: "Add",
-    addRowFull: "Limit reached",
     amenitiesHelp:
       "Everything a visitor finds once they get here. Pick every service the place offers.",
     amenitiesSection: "Services",
-    appearanceSection: "Appearance",
-    arrivalCard: "On site",
-    arrivalHelp: "How long to allow at the place, on top of the time it takes to reach it.",
+    appearanceHelp: "What this waypoint is called and how it is marked on the map.",
+    appearanceSection: "General",
     bookingUrlLabel: "Booking page",
     contactHelp: "How to reach the place before setting off. Every line here is shown as written.",
     contactSection: "Contact",
     cutoffAtLabel: "Cut-off time",
-    cutoffCard: "Cut-off",
-    cutoffHelp: "The instant the place has to be left by. Leave it empty if there is no cut-off.",
+    cutoffHelp: "The latest time to leave the place. Leave it empty if there is no cut-off.",
     descriptionInvalid: "A description must be 100 characters or fewer.",
     descriptionLabel: "Description",
     descriptionPlaceholder: "What is here, in one line.",
     emailInvalid: "Not a valid email address.",
     emailLabel: "Email",
+    emailPlaceholder: "name@example.com",
     emptyDescription: "Services, opening hours, photos and your own fields all show here.",
     emptyTitle: "Nothing recorded yet",
+    fieldFormat: "Format",
+    fieldKey: "Key",
+    fieldLabel: "Label",
+    fieldValue: "Value",
     formats: {
       date: "Date",
       distance: "Distance",
@@ -2062,14 +2305,19 @@ Try again when they're done.`,
     identityCard: "Identity",
     identityHelp: "What the waypoint is called, and the line a reader gets under that name.",
     keyInvalid: "Lowercase letters, digits and hyphens.",
+    limitReached: (limit: number): string =>
+      `Limit of ${limit} reached. Remove one to add another.`,
     linkLabel: (position: number): string => `Label of link ${position}`,
     linkLabelPlaceholder: "Label",
-    linksEmpty: "No links yet.",
-    linksHelp: "Anything a reader should be able to open: a booking page, a live tracker, a plan.",
+    linksEmpty: "No links yet",
+    linksHelp:
+      "Anything a reader should be able to open: a booking page, a live tracker, a plan. A link needs an address and a label.",
     linksLabel: "Links",
     linkUrl: (position: number): string => `Address of link ${position}`,
-    markCard: "Mark",
-    markHelp: "The disc this waypoint wears on the map, in the list beside it, and on the card.",
+    markCard: "Marker",
+    markHelp:
+      "The pin this waypoint shows on the map, in the waypoint list and on the elevation profile.",
+    mediaHelp: "Photos and web pages shown with this waypoint.",
     mediaSection: "Photos and links",
     menuItem: "Edit details",
     metersSuffix: " m",
@@ -2079,40 +2327,52 @@ Try again when they're done.`,
     nameLabel: "Name",
     openingHoursLabel: "Opening hours",
     openingHoursPlaceholder: "Mon–Fri 8:00–18:00",
+    opensInNewTab: "opens in a new tab",
     phoneInvalid: "Use digits, spaces and + - . ( ) /",
     phoneLabel: "Phone",
+    phonePlaceholder: "+33 4 50 12 34 56",
     photoCaption: (position: number): string => `Caption of photo ${position}`,
     photoCaptionPlaceholder: "Caption",
-    photosEmpty: "No photos yet.",
-    photosHelp: "Shown with the waypoint, in the order they are added.",
+    photoOpen: (position: number): string => `Open photo ${position}`,
+    photosEmpty: "No photos yet",
+    photosHelp: "Add each photo by its web address. Photos are shown in this order.",
     photosLabel: "Photos",
     photoUrl: (position: number): string => `Address of photo ${position}`,
-    propertiesEmpty: "No fields yet.",
-    propertiesHelp: "Your own fields, kept alongside this waypoint everywhere it is read.",
-    propertiesLabel: "Fields",
-    propertiesSection: "Custom",
+    position: (index: number, total: number): string => `Waypoint ${index} of ${total}`,
+    propertiesEmpty: "No custom fields yet",
+    propertiesHelp:
+      "Your own labelled values, such as a bib check or a number of beds. The key is how a field is matched across waypoints, in tables and in the API.",
+    propertiesSection: "Custom fields",
     propertyDatePlaceholder: "Pick a date and time",
     propertyDistancePlaceholder: "Meters",
     propertyFormat: (position: number): string => `Format of field ${position}`,
     propertyKey: (position: number): string => `Key of field ${position}`,
-    propertyKeyPlaceholder: "field-key",
+    propertyKeyPlaceholder: "bib-check",
     propertyLabel: (position: number): string => `Label of field ${position}`,
-    propertyLabelPlaceholder: "Label",
+    propertyLabelPlaceholder: "Bib check",
     propertyNumberPlaceholder: "Number",
     propertyValue: (position: number): string => `Value of field ${position}`,
-    propertyValuePlaceholder: "Value",
+    propertyValuePlaceholder: "Mandatory",
     removeLink: (position: number): string => `Remove link ${position}`,
     removePhoto: (position: number): string => `Remove photo ${position}`,
     removeProperty: (position: number): string => `Remove field ${position}`,
-    save: "Save",
+    save: "Save changes",
     saveFailed: "Could not save this waypoint's details.",
+    sectionAttention: "A field needs attention",
+    sectionItems: (count: number): string => (count === 1 ? "1 item" : `${count} items`),
+    sectionsLabel: "Waypoint sections",
     stopHelp: "Time spent at the place itself, on top of the time it takes to reach it.",
     stopLabel: "Planned stop",
+    switcherLabel: "Switch waypoint",
+    timingHelp: "When the place can be used, and how long to allow there.",
     timingSection: "Timing",
     title: "Edit waypoint details",
     urlInvalid: "Must be a full http:// or https:// address.",
     urlPlaceholder: "https://…",
     valueFormatInvalid: "Does not match the format chosen beside it.",
+    viewEmptyDescription:
+      "This waypoint has no services, timing, contact details, photos or custom fields yet.",
+    viewEmptyTitle: "No details yet",
     websiteLabel: "Website",
   },
   waypointEditor: {
@@ -2190,7 +2450,7 @@ Try again when they're done.`,
     inheritedFrom: (name: string): string => `From “${name}”`,
     levelLabel: "Severity",
     deleteFailed: "This zone could not be deleted.",
-    menuDelete: "Delete zone",
+    menuDelete: "Delete",
     menuLabel: "Zone actions",
     levels: {
       danger: "Danger",
@@ -2229,8 +2489,8 @@ Try again when they're done.`,
     reshapeByHand: "Reshape by hand",
     reshapeConfirmAction: "Reshape by hand",
     reshapeConfirmBody:
-      "This zone's shape is computed from its reachability query. Reshaping it by hand replaces that query with the shape you draw, and it can't be refreshed afterwards.",
-    reshapeConfirmTitle: "Reshape this zone by hand",
+      "Reshape this zone by hand? Its shape is computed from its reachability query. The shape you draw replaces that query, and it can't be refreshed afterwards.",
+    reshapeConfirmTitle: "Reshape zone by hand",
     save: "Save zone",
     /**
      * Why the zone surface takes no write, by the reason the host's scope seam gives: the

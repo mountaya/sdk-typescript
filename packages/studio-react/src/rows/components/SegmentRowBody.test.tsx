@@ -172,7 +172,7 @@ test("a peer-locked body neither reshapes nor renames", () => {
 
 test("a nameless lock sentence still explains the lock", () => {
   // The caller's member read can be pending, or the holder can have left the organization,
-  // so the sentence it resolves may name nobody. The row renders whatever it is handed,
+  // so the sentence it resolves may name no one. The row renders whatever it is handed,
   // which is the point of taking a sentence: the row still says WHY it is inert rather than
   // falling silent, and deciding what to say when nobody is known is the caller's call.
   renderBody({ kind: "peerLocked", reason: NAMELESS_SENTENCE });

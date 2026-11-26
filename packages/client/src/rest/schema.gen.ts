@@ -1,9 +1,9 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // Types for the public 'api' surface, generated from
-// the mountayaapp/schemas contract (openapi/api.yaml).
+// the mountaya/schemas contract (openapi/api.yaml).
 //
-// Edit the spec in mountayaapp/schemas, not this file.
+// Edit the spec in mountaya/schemas, not this file.
 
 import type * as GeoJSON from "geojson";
 export interface paths {
@@ -22,14 +22,14 @@ export interface paths {
          *     comes back at once.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it, or a share token: a share view
@@ -67,14 +67,14 @@ export interface paths {
          *     in either, the ones the Tile API does not draw in that scope included.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it, or a share token: a share view
@@ -345,10 +345,10 @@ export interface paths {
          *     token, each open also counts toward the 1200 reads a minute each user is
          *     allowed and the 6000 each organization is allowed.
          *
-         *     At most 20 streams are held open at once for each user, 50 for each calling
-         *     address and 1,000 for each organization, counted across every event stream.
-         *     An open past any of them is a `429` with `Retry-After`, and no stream
-         *     starts; a stream gives its place back when it ends.
+         *     At most 20 streams are held open at once for each user, 50 for each client
+         *     IP address and 1,000 for each organization, counted across every event
+         *     stream. An open past any of them is a `429` with `Retry-After`, and no
+         *     stream starts; a stream gives its place back when it ends.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, the member who started
@@ -443,7 +443,8 @@ export interface paths {
          *     credential fields it requires. The catalog is the same for every caller (no
          *     per-organization data) and is safe to cache. It asks no member role, so a
          *     session token is answered alike whoever it names, or, minted for `api`, with
-         *     no user at all; one minted for `studio-embedded` naming nobody is a `401`.
+         *     no user at all; one minted for `studio-embedded` without `user_id` is a
+         *     `401`.
          *
          *     It is the vocabulary `postOrganizationAiProviderConfig` and
          *     `patchOrganizationAiProviderConfig` check a configuration against: the
@@ -452,9 +453,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -496,27 +498,29 @@ export interface paths {
          *     agreement does not include Map Publishing. The same key with a session token
          *     naming a member of the organization lists its private ones and its
          *     unpublished ones as well, and serves the draft of each; a session token
-         *     naming nobody, whatever surface it was minted for, lists and serves what the
-         *     key alone does, and so does one naming a user whose invitation is still
-         *     pending or a member removed since it was minted, membership being checked
-         *     again on every request. A caller that finds its own itineraries missing is
-         *     almost always sending the key without a session naming a member.
-         *     There is no "current user" on this read: whether the session names a
-         *     member decides the tier, and which member it names decides nothing, the
-         *     scope being the organization and the privacy of each itinerary, never the
-         *     identity of whoever holds the key. A share token does not open this listing:
-         *     a collection's link lists what it holds through `getCollectionItineraries`,
-         *     and an itinerary's link names one itinerary and lists nothing.
+         *     minted without `user_id`, whatever surface it was minted for, lists and
+         *     serves what the key alone does, and so does one naming a user whose
+         *     invitation is still pending or a member removed since it was minted,
+         *     membership being checked again on every request. A caller that finds its own
+         *     itineraries missing is almost always sending the key without a session
+         *     naming a member. There is no "current user" on this read: whether the
+         *     session names a member decides the tier, and which member it names decides
+         *     nothing, the scope being the organization and the privacy of each itinerary,
+         *     never the identity of whoever holds the key. A share token does not open
+         *     this listing: a collection's link lists what it holds through
+         *     `getCollectionItineraries`, and an itinerary's link names one itinerary and
+         *     lists nothing.
          *
          *     The filters narrow that set and never widen it, and they combine: an
          *     itinerary is listed only when it matches every one sent. `status` and
          *     `is_private` read each itinerary as it is served, so under a key alone,
-         *     and under a session token naming nobody, `status=draft` and
+         *     and under a session token minted without `user_id`, `status=draft` and
          *     `is_private=true` list nothing. `in_collection` counts only the
-         *     collections this credential lists: under a key alone, or a token naming
-         *     nobody, that is the organization's public collections, so an itinerary
-         *     filed only in a private one is listed by `in_collection=false`; with a
-         *     token naming a member every collection of the organization counts. `getCollectionItineraries` lists
+         *     collections this credential lists: under a key alone, or a token minted
+         *     without `user_id`, that is the organization's public collections, so an
+         *     itinerary filed only in a private one is listed by
+         *     `in_collection=false`; with a token naming a member every collection of
+         *     the organization counts. `getCollectionItineraries` lists
          *     the itineraries of one collection.
          *
          *     The listing is paged by cursor. Send the `next_cursor` a page reports, with
@@ -528,11 +532,11 @@ export interface paths {
          *     order: past the cursor it is served again, and behind it, not at all.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization, and a key with a session token naming a user to
-         *     1200 per user the token names and then 6000 per organization, counted apart
-         *     from the reads made under the key alone. Past any of them the read is a
-         *     `429` carrying `Retry-After`.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization, and a key with a session token
+         *     naming a user to 1200 per user the token names and then 6000 per
+         *     organization, counted apart from the reads made under the key alone. Past
+         *     any of them the read is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it.
@@ -742,20 +746,20 @@ export interface paths {
          *     alone, and a share token, are served the last PUBLISHED snapshot; the same
          *     key with a session token naming a member is served its own organization's
          *     DRAFT, which is what the studio edits, unless it passes
-         *     `surface=published`. A session token naming nobody, such as the one a
-         *     read-only viewer runs on, is served what the key alone is, the published
-         *     snapshot and never the draft, whatever surface it was minted for. Another
-         *     organization's public itinerary is served as it was last published
-         *     whatever the credential. Whenever the published snapshot is what a request
-         *     is served, an itinerary that has never been published, or has been taken
-         *     down, answers 404, and so does one whose organization's agreement does not
-         *     include Map Publishing, which withdraws what the organization published
-         *     rather than refusing it; a share token of such an organization does not
-         *     resolve at all and answers `401`. A bare publishable key, and the key with
-         *     a session token naming nobody, reaches its own organization's itineraries
-         *     whether public or private, and another organization's public one; a share
-         *     token reaches only what its link names. See the read tiers in the API
-         *     description.
+         *     `surface=published`. A session token minted without `user_id`, such as the
+         *     one a read-only viewer runs on, is served what the key alone is, the
+         *     published snapshot and never the draft, whatever surface it was minted
+         *     for. Another organization's public itinerary is served as it was last
+         *     published whatever the credential. Whenever the published snapshot is what
+         *     a request is served, an itinerary that has never been published, or has
+         *     been taken down, answers 404, and so does one whose organization's
+         *     agreement does not include Map Publishing, which withdraws what the
+         *     organization published rather than refusing it; a share token of such an
+         *     organization does not resolve at all and answers `401`. A bare publishable
+         *     key, and the key with a session token minted without `user_id`, reaches
+         *     its own organization's itineraries whether public or private, and another
+         *     organization's public one; a share token reaches only what its link names.
+         *     See the read tiers in the API description.
          *
          *     Refused with 403 when `surface=published` names a PERSONAL itinerary, that
          *     is, one owned by no organization. The published-surface opt-in is how the
@@ -779,14 +783,14 @@ export interface paths {
          *     make that write conditional on nobody having changed it since.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -1694,9 +1698,9 @@ export interface paths {
          *     owning organization naming a member all read the live publication this
          *     sets. Only that organization's key with a session token naming a member
          *     exports the draft instead, unless it passes `surface=published`; a token
-         *     naming nobody reads as the key alone does. Publishing charges nothing and
-         *     raises no invoice: how many itineraries an organization may have published
-         *     at once is set by its agreement with Mountaya.
+         *     minted without `user_id` reads as the key alone does. Publishing charges
+         *     nothing and raises no invoice: how many itineraries an organization may
+         *     have published at once is set by its agreement with Mountaya.
          *
          *     Refused with 402 for one of three reasons. The first is the one every
          *     `studio-embedded` operation shares: the organization does not hold
@@ -1843,12 +1847,11 @@ export interface paths {
          *     getItinerary. A publishable key alone, and a share token, export the last
          *     PUBLISHED snapshot; the same key with a session token naming a member
          *     exports its own organization's DRAFT unless it passes
-         *     `surface=published`, and a session token naming nobody exports the
-         *     published snapshot as the key alone does.
-         *     Whenever the published snapshot is what a request is served, an itinerary
-         *     that has never been published answers 404, and so does one that has been
-         *     taken down, before any refusal below is reached, exactly as getItinerary
-         *     answers it. A
+         *     `surface=published`, and a session token minted without `user_id` exports
+         *     the published snapshot as the key alone does. Whenever the published
+         *     snapshot is what a request is served, an itinerary that has never been
+         *     published answers 404, and so does one that has been taken down, before any
+         *     refusal below is reached, exactly as getItinerary answers it. A
          *     `format` or `variant` that is not one of its values is a `400` before that,
          *     since the request is validated before the itinerary is looked up; a
          *     `variant` sent with a format it does not apply to is refused only once the
@@ -1885,22 +1888,23 @@ export interface paths {
          *     refusal, the `404` of a surface not served included.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     An export is held to a limit of its own beside them, at the figure the
          *     signed download URL of the same file is held to: 60 exports a minute per
-         *     calling address under a publishable key sent without a session token or
-         *     with one naming nobody, and under a share token, and 60 exports a minute
-         *     per user under a key with a session token naming a user. It is checked
-         *     before the read limits, so an export it refuses spends nothing of them,
-         *     and past it the export is a `429` carrying `Retry-After` as well.
+         *     client IP address under a publishable key sent without a session token
+         *     or with one minted without `user_id`, and under a share token, and 60
+         *     exports a minute per user under a key with a session token naming a
+         *     user. It is checked before the read limits, so an export it refuses
+         *     spends nothing of them, and past it the export is a `429` carrying
+         *     `Retry-After` as well.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -1957,20 +1961,20 @@ export interface paths {
          *     getItinerary. A publishable key alone, and a share token, re-time the last
          *     PUBLISHED snapshot; the same key with a session token naming a member
          *     re-times its own organization's DRAFT unless it passes
-         *     `surface=published`, and a session token naming nobody re-times the
-         *     published snapshot as the key alone does.
+         *     `surface=published`, and a session token minted without `user_id`
+         *     re-times the published snapshot as the key alone does.
          *     Whenever the published snapshot is what a request is served, an itinerary
          *     that has never been published answers 404.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -2272,10 +2276,10 @@ export interface paths {
          *     open is refused with **429** and `Retry-After`, and no stream starts. A
          *     reopen after a `reconnect` event counts as an open.
          *
-         *     At most 20 streams are held open at once for each user, 50 for each calling
-         *     address and 1,000 for each organization, counted across every event stream.
-         *     An open past any of them is a `429` with `Retry-After`, and no stream
-         *     starts; a stream gives its place back when it ends.
+         *     At most 20 streams are held open at once for each user, 50 for each client
+         *     IP address and 1,000 for each organization, counted across every event
+         *     stream. An open past any of them is a `429` with `Retry-After`, and no
+         *     stream starts; a stream gives its place back when it ends.
          *
          *     The `studio-embedded` scope is NOT the scope the resource itself reads
          *     under. `getItinerary` takes `publishing`, and holding `publishing` does not
@@ -2396,12 +2400,12 @@ export interface paths {
          *     down, is absent, and so is every zone while the organization's agreement
          *     does not include Map Publishing. The same key with a session token naming
          *     a member lists its private ones and its unpublished ones as well, and
-         *     serves the draft of each; a session token naming nobody, whatever surface
-         *     it was minted for, lists and serves what the key alone does. A caller that
-         *     finds its own zones missing is almost always sending the key without a
-         *     session naming a member. A share token does not open this listing: the
-         *     zones a collection link reaches are listed with `getCollectionZones`. See
-         *     the read tiers in the API description.
+         *     serves the draft of each; a session token minted without `user_id`,
+         *     whatever surface it was minted for, lists and serves what the key alone
+         *     does. A caller that finds its own zones missing is almost always sending
+         *     the key without a session naming a member. A share token does not open
+         *     this listing: the zones a collection link reaches are listed with
+         *     `getCollectionZones`. See the read tiers in the API description.
          *
          *     `level`, `mode` and `active_at` narrow the listing to the zones a map
          *     draws: of one severity, drawn with one tool, or in force at one instant.
@@ -2410,18 +2414,19 @@ export interface paths {
          *     one sent. They read each zone as it is served, so under a key alone a zone
          *     is matched on its last published snapshot. `status` and `is_private` read
          *     each zone as it is served too, so under a key alone, and under a session
-         *     token naming nobody, `status=draft` and `is_private=true` list nothing.
+         *     token minted without `user_id`, `status=draft` and `is_private=true` list
+         *     nothing.
          *
          *     The page is cut after authorization, so it never holds a zone the caller
          *     may not see. The listing ends at the page whose
          *     `extensions.metadata.pagination.next_cursor` is `null`.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization, and a key with a session token naming a user to
-         *     1200 per user the token names and then 6000 per organization, counted apart
-         *     from the reads made under the key alone. Past any of them the read is a
-         *     `429` carrying `Retry-After`.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization, and a key with a session token
+         *     naming a user to 1200 per user the token names and then 6000 per
+         *     organization, counted apart from the reads made under the key alone. Past
+         *     any of them the read is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it.
@@ -2509,20 +2514,20 @@ export interface paths {
          *     alone, and a share token, are served the last PUBLISHED snapshot; the same
          *     key with a session token naming a member is served its own organization's
          *     DRAFT, which is what the studio edits, unless it passes
-         *     `surface=published`. A session token naming nobody, such as the one a
-         *     read-only viewer runs on, is served what the key alone is, the published
-         *     snapshot and never the draft, whatever surface it was minted for. Another
-         *     organization's public zone is served as it was last published whatever
-         *     the credential. Whenever the published snapshot is what a request is
-         *     served, a zone that has never been published, or has been taken down,
+         *     `surface=published`. A session token minted without `user_id`, such as the
+         *     one a read-only viewer runs on, is served what the key alone is, the
+         *     published snapshot and never the draft, whatever surface it was minted
+         *     for. Another organization's public zone is served as it was last published
+         *     whatever the credential. Whenever the published snapshot is what a request
+         *     is served, a zone that has never been published, or has been taken down,
          *     answers 404, and so does one whose organization's agreement does not
          *     include Map Publishing, which withdraws what the organization published
          *     rather than refusing it; a share token of such an organization does not
          *     resolve at all and answers `401`. A bare publishable key, and the key with
-         *     a session token naming nobody, reaches its own organization's zones
-         *     whether public or private, and another organization's public one; a share
-         *     token reaches only what its link names. See the read tiers in the API
-         *     description.
+         *     a session token minted without `user_id`, reaches its own organization's
+         *     zones whether public or private, and another organization's public one; a
+         *     share token reaches only what its link names. See the read tiers in the
+         *     API description.
          *
          *     Refused with 403 when `surface=published` names a PERSONAL zone, that is,
          *     one owned by no organization, as a personal itinerary is. The published
@@ -2540,14 +2545,14 @@ export interface paths {
          *     that write conditional on nobody having changed it since.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -2683,10 +2688,10 @@ export interface paths {
          *     hosted embed, which draws a collection's published public zones, all read
          *     the live publication this sets. Only that organization's key with a
          *     session token naming a member reads the draft instead, unless it passes
-         *     `surface=published`; a token naming nobody reads as the key alone does.
-         *     A zone has no share link of its own. Publishing charges nothing and raises
-         *     no invoice: how many zones an organization may have published at once is
-         *     set by its agreement with Mountaya.
+         *     `surface=published`; a token minted without `user_id` reads as the key
+         *     alone does. A zone has no share link of its own. Publishing charges
+         *     nothing and raises no invoice: how many zones an organization may have
+         *     published at once is set by its agreement with Mountaya.
          *
          *     Refused with 402 for one of three reasons. The first is the one every
          *     `studio-embedded` operation shares: the organization does not hold
@@ -2925,10 +2930,10 @@ export interface paths {
          *     read shares; over any of them, the open is a `429` carrying `Retry-After`,
          *     and no stream starts.
          *
-         *     At most 20 streams are held open at once for each user, 50 for each calling
-         *     address and 1,000 for each organization, counted across every event stream.
-         *     An open past any of them is a `429` with `Retry-After`, and no stream
-         *     starts; a stream gives its place back when it ends.
+         *     At most 20 streams are held open at once for each user, 50 for each client
+         *     IP address and 1,000 for each organization, counted across every event
+         *     stream. An open past any of them is a `429` with `Retry-After`, and no
+         *     stream starts; a stream gives its place back when it ends.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, a member with any role,
@@ -3034,14 +3039,13 @@ export interface paths {
          *     key lists the organization's PUBLIC collections only: a private collection
          *     is never discoverable with one. The same key with a session token naming
          *     a member lists the organization's collections whole, private included,
-         *     and with a session token naming nobody lists the public ones only, as the
-         *     key alone does. Either way each collection reports the role `viewer`,
-         *     because a key holds no membership.
-         *     Another organization's public collection is read by its identifier with
-         *     `getCollection` and never appears here, and a key lists no personal
-         *     collection, owned by no organization. A share token lists no collection:
-         *     the one its link names is read with `getCollection`. See the read tiers in
-         *     the API description.
+         *     and with a session token minted without `user_id` lists the public ones
+         *     only, as the key alone does. Either way each collection reports the role
+         *     `viewer`, because a key holds no membership. Another organization's public
+         *     collection is read by its identifier with `getCollection` and never appears
+         *     here, and a key lists no personal collection, owned by no organization. A
+         *     share token lists no collection: the one its link names is read with
+         *     `getCollection`. See the read tiers in the API description.
          *
          *     `itinerary_id` and `zone_id` list only the collections holding that
          *     itinerary or that zone, which is how a client shows where something is
@@ -3055,11 +3059,11 @@ export interface paths {
          *     `extensions.metadata.pagination.next_cursor` is `null`.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization, and a key with a session token naming a user to
-         *     1200 per user the token names and then 6000 per organization, counted apart
-         *     from the reads made under the key alone. Past any of them the read is a
-         *     `429` carrying `Retry-After`.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization, and a key with a session token
+         *     naming a user to 1200 per user the token names and then 6000 per
+         *     organization, counted apart from the reads made under the key alone. Past
+         *     any of them the read is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `publishing` scope, or the
          *     `studio-embedded` scope that includes it.
@@ -3125,19 +3129,19 @@ export interface paths {
          *     member.
          *     A bare publishable key reaches its own organization's collections whether
          *     public or private, and another organization's public one, and so does the
-         *     key with a session token naming nobody, which reads as the key alone does;
-         *     a share token reaches only what its link names. See the read tiers in the
-         *     API description.
+         *     key with a session token minted without `user_id`, which reads as the key
+         *     alone does; a share token reaches only what its link names. See the read
+         *     tiers in the API description.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3233,11 +3237,10 @@ export interface paths {
          *     The listing reflects the READ TIER the credential opens. On a collection
          *     your organization owns, a publishable key alone lists its public
          *     itineraries, and the same key with a session token naming a member lists
-         *     its private ones too, while a session token naming nobody lists what the
-         *     key alone does.
-         *     Another organization's public collection is readable by id, but under your
-         *     key this lists none of its itineraries and its tiles draw none. See the
-         *     read tiers in the API description.
+         *     its private ones too, while a session token minted without `user_id` lists
+         *     what the key alone does. Another organization's public collection is
+         *     readable by id, but under your key this lists none of its itineraries and
+         *     its tiles draw none. See the read tiers in the API description.
          *
          *     A SHARE TOKEN minted for this collection reads it, and this is the operation
          *     a collection link enumerates through: list the itineraries here, then read
@@ -3251,14 +3254,14 @@ export interface paths {
          *     whose `extensions.metadata.pagination.next_cursor` is `null`.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3407,14 +3410,14 @@ export interface paths {
          *     your organization owns, a publishable key alone lists its public zones
          *     that are currently published, each as last published, and the same key
          *     with a session token naming a member lists its private and unpublished
-         *     ones too, each as its draft, while a session token naming nobody lists
-         *     what the key alone does. A share token minted for the collection lists
-         *     the zones it holds that are currently published, each as last published,
-         *     whatever their privacy. A zone never published, or taken down, is absent
-         *     from every listing served the published snapshot. Another organization's
-         *     public collection is readable by id, but under your key this lists none
-         *     of its zones and its tiles draw none. See the read tiers in the API
-         *     description.
+         *     ones too, each as its draft, while a session token minted without
+         *     `user_id` lists what the key alone does. A share token minted for the
+         *     collection lists the zones it holds that are currently published, each
+         *     as last published, whatever their privacy. A zone never published, or
+         *     taken down, is absent from every listing served the published snapshot.
+         *     Another organization's public collection is readable by id, but under
+         *     your key this lists none of its zones and its tiles draw none. See the
+         *     read tiers in the API description.
          *
          *     A SHARE TOKEN minted for this collection reads it, which is what lets a
          *     collection link draw and label the zones it carries: the tiles arrive from
@@ -3428,14 +3431,14 @@ export interface paths {
          *     `extensions.metadata.pagination.next_cursor` is `null`.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3724,12 +3727,14 @@ export interface paths {
          *       operations that need one answer as they do for an organization without
          *       one, and `postOrganizationBillingProvision` opens it at once.
          *     - The optional `website` seeds the embed domain allowlist from its host, so
-         *       a new organization starts restricted to its own site. Omit it and the
-         *       allowlist starts empty, which allows every origin to call the API with
-         *       the organization's keys, and lets no site but Mountaya's own frame its
-         *       hosted embed, until it is set: by `patchOrganizationSettings` on a
-         *       self-serve organization, and by Mountaya, as the agreement states, once
-         *       an agreement covers it.
+         *       a new organization's keys work from its own site from the start. Omit it
+         *       and the allowlist starts empty: no page but Mountaya's own can call the
+         *       API with the organization's keys from a browser, and no site but
+         *       Mountaya's own can frame its hosted embed, until it is set: by
+         *       `patchOrganizationSettings` on a self-serve organization, and by
+         *       Mountaya, as the agreement states, once an agreement covers it. Calls
+         *       from the organization's own servers, which name no page, work either
+         *       way.
          *     - A name of more than 30 characters as sent, or of fewer than 2 once leading
          *       and trailing whitespace is trimmed, is a 400.
          *     - Send an `Idempotency-Key`: a create sent again without one makes a second
@@ -3744,10 +3749,10 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with a write role, whom the request acts as. A
-         *     session token naming no user is refused with **401**, and a publishable key
-         *     without a session token is not accepted here: a key written to be shipped in
-         *     a browser cannot be sufficient on its own to read or change an
-         *     organization's account.
+         *     session token minted without `user_id` is refused with **401**, and a
+         *     publishable key without a session token is not accepted here: a key written
+         *     to be shipped in a browser cannot be sufficient on its own to read or change
+         *     an organization's account.
          */
         post: operations["postOrganization"];
         delete?: undefined;
@@ -3796,9 +3801,9 @@ export interface paths {
          *     answer the plain `402` `PAYMENT_REQUIRED` while it does not. So a `200`
          *     says the key can open an embed, not that the embed will draw.
          *
-         *     It is limited to 60 requests a minute per calling address rather than per
-         *     organization, since there is no organization until it answers, an IPv6
-         *     address counted by its `/64` prefix. Every request counts, a `404`
+         *     It is limited to 60 requests a minute per client IP address rather than
+         *     per organization, since there is no organization until it answers, an
+         *     IPv6 address counted by its `/64` prefix. Every request counts, a `404`
          *     included, and one past the limit is a `429` carrying `Retry-After`, the
          *     seconds left in the minute. The limit is best effort.
          */
@@ -3851,14 +3856,14 @@ export interface paths {
          *     rather than an id.
          *
          *     Reads are limited per minute. A publishable key sent without a session
-         *     token, or with one naming nobody, is held to 600 per calling address and
-         *     then 6000 per organization; a key with a session token naming a user to 1200
-         *     per user the token names and then 6000 per organization, counted apart from
-         *     the reads made under the key alone; and a share token to 600 per calling
-         *     address and then 6000 per organization that owns the link. Past any of them
-         *     the read is a `429` carrying `Retry-After`. A share token not resolved
-         *     moments earlier is refused the same way when its calling address has had
-         *     60 unknown share tokens refused within the minute.
+         *     token, or with one minted without `user_id`, is held to 600 per client IP
+         *     address and then 6000 per organization; a key with a session token naming a
+         *     user to 1200 per user the token names and then 6000 per organization,
+         *     counted apart from the reads made under the key alone; and a share token to
+         *     600 per client IP address and then 6000 per organization that owns the link.
+         *     Past any of them the read is a `429` carrying `Retry-After`. A share token
+         *     not resolved moments earlier is refused the same way when its client IP
+         *     address has had 60 unknown share tokens refused within the minute.
          *
          *     A publishable key needs the `publishing` scope, or the `studio-embedded`
          *     scope that includes it. A share token carries its own authority and needs
@@ -3890,7 +3895,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -3921,12 +3926,12 @@ export interface paths {
          *     visitor can never exceed. Read it against the same object the PATCH beside
          *     it replaces: this is the whole of what that operation writes, and nothing
          *     else.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user is a member of the organization, in any role, and is a 403 otherwise.
-         *       Changing the settings takes the owner or admin role, which is why the
-         *       PATCH needs a session token naming a user and this read does not.
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user is a member of the organization, in any role, and is a 403
+         *       otherwise. Changing the settings takes the owner or admin role, which is
+         *       why the PATCH needs a session token naming a user and this read does not.
          *     - The settings carry an `etag` of their own, versioned apart from the
          *       organization's: a settings change moves it and leaves the
          *       organization's alone, and a rename moves the organization's and leaves
@@ -3934,9 +3939,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -3964,19 +3970,23 @@ export interface paths {
          *     - Three safety rules are set by Mountaya, and a request sends them as they
          *       stand: `safety_rules.with_overlays` and
          *       `safety_rules.with_overlays_control` on every organization, and
-         *       `safety_rules.domains` on an organization covered by an agreement. A
-         *       `safety_rules` group that changes any of them is a `403` whose entry
-         *       names that field, and nothing is changed. `with_overlays` is compared as a
-         *       set, so the order of its slugs changes nothing, and `domains` is
-         *       compared once each entry is normalized the way it is stored. A
-         *       self-serve organization's administrators set its `domains` themselves.
-         *     - `safety_rules.domains` holds as many entries as the organization's
-         *       agreement allows, 1 unless it says otherwise: a request that would leave
-         *       more, and more than the list holds now, is refused at `allowed-domains`,
-         *       a `429` coded `LIMIT_REACHED` with no `Retry-After`, and nothing is
-         *       changed. Remove one first, or agree a higher limit. A list holding more
-         *       than a lowered limit is kept: its entries may be edited or removed, and
-         *       none added until it holds fewer than the limit.
+         *       the sites of `safety_rules.domains` on an organization covered by an
+         *       agreement. A `safety_rules` group that changes any of them is a `403`
+         *       whose entry names that field, and nothing is changed. `with_overlays` is
+         *       compared as a set, so the order of its slugs changes nothing, and the
+         *       sites of `domains` are compared as a set once each entry is normalized
+         *       the way it is stored, its loopback entries (`localhost`, a name under
+         *       `.localhost`, `127.0.0.0/8`, `[::1]`) left out: an administrator adds and
+         *       removes those on any organization. A self-serve organization's
+         *       administrators set its `domains` whole.
+         *     - `safety_rules.domains` holds as many counted entries as the
+         *       organization's agreement allows, 1 unless it says otherwise, a loopback
+         *       entry never counting: a request that would leave more, and more than the
+         *       list counts now, is refused at `allowed-domains`, a `429` coded
+         *       `LIMIT_REACHED` with no `Retry-After`, and nothing is changed. Remove one
+         *       first, or agree a higher limit. A list counting more than a lowered limit
+         *       is kept: its entries may be edited or removed, and no counted entry
+         *       added until it counts fewer than the limit.
          *     - The organization's limits, the per-minute rate limits and monthly
          *       allowances among them, are not settings and are not here: they are the
          *       organization's agreement's, and a caller that exhausts one is refused by
@@ -3984,7 +3994,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -4016,10 +4026,11 @@ export interface paths {
          *     those, and an invited person appears here once they accept. A member whose
          *     account cannot be resolved at that moment is listed without `name` and
          *     `email`.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user is a member of the organization, in any role, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user is a member of the organization, in any role, and is a 403
+         *       otherwise.
          *     - The writes beside it act as the user the session token names:
          *       `patchOrganizationMember` changes a member's role, and
          *       `deleteOrganizationMember` removes a member or lets one leave. The
@@ -4033,9 +4044,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -4067,10 +4079,10 @@ export interface paths {
                 /**
                  * @description Identifier of the member the operation acts on, the `user_id` a member
                  *     listing carries. Naming the user the session token names is how a member
-                 *     acts on their own membership. An identifier naming nobody who has joined the
-                 *     organization is answered as each operation says, alike whether or not an
-                 *     account carries it, so no status tells a caller which user identifiers
-                 *     exist.
+                 *     acts on their own membership. An identifier that matches no member who
+                 *     has joined the organization is answered as each operation says, alike
+                 *     whether or not an account carries it, so no status tells a caller which
+                 *     user identifiers exist.
                  * @example 7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1
                  */
                 user_id: components["parameters"]["UserIdPath"];
@@ -4098,7 +4110,7 @@ export interface paths {
          *       to another member there first; the former owner is then an admin, who
          *       leaves or is removed there.
          *     - Removing is an act on a membership rather than on a resource: for an
-         *       owner or admin, a `user_id` naming nobody who has joined the
+         *       owner or admin, a `user_id` that matches no member who has joined the
          *       organization answers 200 and changes nothing, whether or not an account
          *       carries it, so a removal sent again, or racing another, is not an error.
          *       An invitation is not a membership and is not withdrawn here:
@@ -4138,10 +4150,10 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member of any role, whom the request acts as. A session
-         *     token naming no user is refused with **401**, and a publishable key without
-         *     a session token is not accepted here: a key written to be shipped in a
-         *     browser cannot be sufficient on its own to read or change an organization's
-         *     account.
+         *     token minted without `user_id` is refused with **401**, and a publishable
+         *     key without a session token is not accepted here: a key written to be
+         *     shipped in a browser cannot be sufficient on its own to read or change an
+         *     organization's account.
          */
         delete: operations["deleteOrganizationMember"];
         options?: undefined;
@@ -4164,8 +4176,8 @@ export interface paths {
          *       is a 409. Ownership moves only in Mountaya's web application, where the
          *       owner hands it to another member and becomes an admin. `owner` is not a
          *       value this takes, so asking for it is a 400.
-         *     - A `user_id` naming nobody who has joined the organization is a 404,
-         *       whether or not an account carries it, and whether or not an invitation
+         *     - A `user_id` that matches no member who has joined the organization is a
+         *       404, whether or not an account carries it, and whether or not an invitation
          *       to that person is waiting. An invitation's role is not changed here:
          *       withdraw it with `deleteOrganizationInvitation` and invite again.
          *     - Sending the role the member already holds changes nothing and answers the
@@ -4176,7 +4188,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -4210,11 +4222,11 @@ export interface paths {
          *     invitation listed holds a seat.
          *     - It names addresses and never accounts: whether an account carries an
          *       address is not part of the answer.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user is a member of the organization, in any role, and is a 403 otherwise.
-         *       Inviting and withdrawing take the owner or admin role.
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user is a member of the organization, in any role, and is a 403
+         *       otherwise. Inviting and withdrawing take the owner or admin role.
          *     - The listing pages by cursor. `role` narrows it to the invitations
          *       granting one role, and `sort` orders it by `created_at`, newest first
          *       unless asked otherwise. Follow
@@ -4223,9 +4235,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -4287,7 +4300,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -4331,16 +4344,18 @@ export interface paths {
          *     when it lapses. Once the person accepts or declines it, or it is withdrawn
          *     or lapses, it is gone and its identifier is a 404; a person who accepted
          *     is a member `getOrganizationMembers` lists.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user is a member of the organization, in any role, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user is a member of the organization, in any role, and is a 403
+         *       otherwise.
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -4367,7 +4382,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -4487,10 +4502,10 @@ export interface paths {
          *     read shares; over any of them, the open is a `429` carrying `Retry-After`,
          *     and no stream starts.
          *
-         *     At most 20 streams are held open at once for each user, 50 for each calling
-         *     address and 1,000 for each organization, counted across every event stream.
-         *     An open past any of them is a `429` with `Retry-After`, and no stream
-         *     starts; a stream gives its place back when it ends.
+         *     At most 20 streams are held open at once for each user, 50 for each client
+         *     IP address and 1,000 for each organization, counted across every event
+         *     stream. An open past any of them is a `429` with `Retry-After`, and no
+         *     stream starts; a stream gives its place back when it ends.
          *
          *     Requires a publishable key with the `studio-embedded` scope AND a session
          *     token minted for `studio-embedded` naming a user, a member with any role,
@@ -4607,8 +4622,8 @@ export interface paths {
          *     user into every organization they are a member of. They shape rendering
          *     only: no operation returns different figures because of them, and a client
          *     formats what it is given. A user changes their own preferences and nobody
-         *     else's, so this names nobody: it writes those of the user the session
-         *     token names.
+         *     else's, so the operation takes no user id: it writes those of the user the
+         *     session token names.
          *
          *     Any role changes them, a viewer's included, since they change nothing the
          *     organization holds.
@@ -4825,8 +4840,8 @@ export interface paths {
          * Turn the acting user's notification emails for an organization on or off.
          * @description Turns notification emails about the organization on or off for the user the session
          *     token names, and answers them all afterwards. A notification left out keeps its
-         *     setting. A user changes their own and nobody else's, so this names nobody: it writes
-         *     those of the user the session token names.
+         *     setting. A user changes their own and nobody else's, so the operation takes no user
+         *     id: it writes those of the user the session token names.
          *     - A security notification, `member-role-changed` or `member-removed`, is always
          *       sent: naming one is a `400` naming it, and nothing is changed. So is naming
          *       `invitation`, which no member is sent, or a webhook endpoint's notification as a
@@ -4869,16 +4884,18 @@ export interface paths {
          *     An organization with no configuration is not a missing resource: it
          *     answers 200 with `data: null`, which is the state a client renders a setup
          *     prompt from, and which `postOrganizationAiProviderConfig` leaves.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user is a member of the organization, in any role, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user is a member of the organization, in any role, and is a 403
+         *       otherwise.
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -4907,7 +4924,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -4931,7 +4948,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -4973,7 +4990,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -5004,10 +5021,10 @@ export interface paths {
          *     presented it. The key value itself is returned in full: a publishable key is
          *     meant to be seen, which is what distinguishes it from the secret key that
          *     mints sessions.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user holds the owner or admin role in the organization, and is a 403
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user holds the owner or admin role in the organization, and is a 403
          *       otherwise. Creating, changing and revoking keys take the same role, held
          *       by the user the session token names, which a write requires.
          *     - A revoked key carries `revoked_at` and stays in the listing, so an audit
@@ -5021,9 +5038,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -5076,7 +5094,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -5118,10 +5136,10 @@ export interface paths {
          *     revoked key is still returned, so the key a `Location` or an audit names
          *     can always be read back. The key value itself is returned in full, as on
          *     every read.
-         *     - A session token minted for `api` without a user is asked for no member
-         *       role on this read; one minted for `studio-embedded` without a user is the
-         *       `401` a key alone gets. One that names a user is answered only while that
-         *       user holds the owner or admin role in the organization, and is a 403
+         *     - A session token minted for `api` without `user_id` is asked for no member
+         *       role on this read; one minted for `studio-embedded` without `user_id` is
+         *       the `401` a key alone gets. One that names a user is answered only while
+         *       that user holds the owner or admin role in the organization, and is a 403
          *       otherwise.
          *     - The answer's `ETag` is the key's `etag`. Send it as `If-Match` on
          *       `patchOrganizationPublishableKey` or `deleteOrganizationPublishableKey`
@@ -5129,9 +5147,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -5166,7 +5185,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -5222,7 +5241,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -5251,10 +5270,10 @@ export interface paths {
          * @description Returns the organization's webhook endpoints, enabled and disabled, each with the
          *     event types it is sent, its status and when its run of failed deliveries began. A
          *     secret is never answered: `postOrganizationWebhookEndpoint` answers it once.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - The listing is paged, 50 endpoints a page unless `limit` says otherwise, oldest
          *       first. An organization holds 2 unless its agreement says otherwise, 6 at most, so
          *       one page holds them all. Send the page's `next_cursor` back as `cursor` for the
@@ -5262,9 +5281,9 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5310,9 +5329,10 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token naming a
          *     user, a member with the owner or admin role, whom the request acts as. A session
-         *     token naming no user is refused with **401**, and a publishable key without a
-         *     session token is not accepted here: a key written to be shipped in a browser cannot
-         *     be sufficient on its own to read or change an organization's account.
+         *     token minted without `user_id` is refused with **401**, and a publishable key
+         *     without a session token is not accepted here: a key written to be shipped in a
+         *     browser cannot be sufficient on its own to read or change an organization's
+         *     account.
          */
         post: operations["postOrganizationWebhookEndpoint"];
         delete?: undefined;
@@ -5348,19 +5368,19 @@ export interface paths {
          * Retrieve a webhook endpoint.
          * @description Returns one of the organization's webhook endpoints, as
          *     `getOrganizationWebhookEndpoints` lists it. Its secret is never answered.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - The answer's `ETag` is the endpoint's `etag`. Send it as `If-Match` on
          *       `patchOrganizationWebhookEndpoint` or `deleteOrganizationWebhookEndpoint` to make
          *       the change conditional on nobody having changed the endpoint since.
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5389,9 +5409,10 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token naming a
          *     user, a member with the owner or admin role, whom the request acts as. A session
-         *     token naming no user is refused with **401**, and a publishable key without a
-         *     session token is not accepted here: a key written to be shipped in a browser cannot
-         *     be sufficient on its own to read or change an organization's account.
+         *     token minted without `user_id` is refused with **401**, and a publishable key
+         *     without a session token is not accepted here: a key written to be shipped in a
+         *     browser cannot be sufficient on its own to read or change an organization's
+         *     account.
          */
         delete: operations["deleteOrganizationWebhookEndpoint"];
         options?: undefined;
@@ -5419,9 +5440,10 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token naming a
          *     user, a member with the owner or admin role, whom the request acts as. A session
-         *     token naming no user is refused with **401**, and a publishable key without a
-         *     session token is not accepted here: a key written to be shipped in a browser cannot
-         *     be sufficient on its own to read or change an organization's account.
+         *     token minted without `user_id` is refused with **401**, and a publishable key
+         *     without a session token is not accepted here: a key written to be shipped in a
+         *     browser cannot be sufficient on its own to read or change an organization's
+         *     account.
          */
         patch: operations["patchOrganizationWebhookEndpoint"];
         trace?: undefined;
@@ -5449,10 +5471,10 @@ export interface paths {
          *     Mountaya recorded, before any endpoint subscribes. Each is the envelope a delivery
          *     carries, exactly. It is how a receiver that was down past the retries reconciles:
          *     list from the last event it processed, and redeliver or read what it missed.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - The filters combine. `type` keeps one type and `family` every type of one family;
          *       `related_object_id` the events about one object; `request_id` the events one API
          *       request recorded, by the `X-Request-Id` its answer carried; `actor_type` and
@@ -5466,9 +5488,9 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5516,17 +5538,17 @@ export interface paths {
          *     - `delivery_count` is how many deliveries were made of the event, and `deliveries`
          *       carries them all up to 100. Past that it carries the 100 most recently started:
          *       `getOrganizationWebhookDeliveries` pages every one of them by `event_id`.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - An event is kept 13 months; one older is a `404`.
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5564,10 +5586,10 @@ export interface paths {
          *     deliveries are kept: to its endpoints, and the notification emails its events
          *     caused, each with where it stands and its last attempt. An email delivery names its
          *     recipient and its notification, never what the email said.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - The filters combine: `webhook_endpoint_id` one endpoint, `event_id` one event,
          *       `destination` endpoints or emails, `outcome` where a delivery stands,
          *       `failure_class` and `failure_kind` how its last attempt failed, `event_type` the
@@ -5580,9 +5602,9 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5620,9 +5642,10 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token naming a
          *     user, a member with the owner or admin role, whom the request acts as. A session
-         *     token naming no user is refused with **401**, and a publishable key without a
-         *     session token is not accepted here: a key written to be shipped in a browser cannot
-         *     be sufficient on its own to read or change an organization's account.
+         *     token minted without `user_id` is refused with **401**, and a publishable key
+         *     without a session token is not accepted here: a key written to be shipped in a
+         *     browser cannot be sufficient on its own to read or change an organization's
+         *     account.
          */
         post: operations["postOrganizationWebhookDelivery"];
         delete?: undefined;
@@ -5660,17 +5683,17 @@ export interface paths {
          *     it ended and whose a failure was, and for an endpoint the status it answered and the
          *     first 2 KiB of its answer. A notification email's delivery names its recipient and
          *     its notification, never what the email said.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - A delivery is kept 13 months; one older is a `404`.
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5708,10 +5731,10 @@ export interface paths {
          *     as totals, as a series of hours or days, and one line per destination. It keeps
          *     Mountaya's service availability apart from each endpoint's success, since every
          *     failed attempt is classed as the receiver's or as Mountaya's.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the organization, and is a 403 otherwise.
          *     - `window` asks for the last 24 hours or 7 days, an hour at a time, or the last 30
          *       days, a day at a time, ending at the hour the request is answered in. Omitted with
          *       no range, it is `24h`.
@@ -5727,9 +5750,9 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5758,17 +5781,17 @@ export interface paths {
          *     members of `WebhookEventType`, which an endpoint's `enabled_events` names. The
          *     catalog is the same for every organization, and this document's `webhooks` describes
          *     each type's payload.
-         *     - A session token minted for `api` without a user is asked for no member role on
-         *       this read; one minted for `studio-embedded` without a user is the `401` a key
-         *       alone gets. One that names a user is answered only while that user holds the owner
-         *       or admin role in the key's organization, and is a 403 otherwise.
+         *     - A session token minted for `api` without `user_id` is asked for no member role
+         *       on this read; one minted for `studio-embedded` without `user_id` is the `401`
+         *       a key alone gets. One that names a user is answered only while that user holds
+         *       the owner or admin role in the key's organization, and is a 403 otherwise.
          *     - The catalog is a set of a size Mountaya decides, so it is not paged.
          *
          *     Like every read made with a session token naming a user, it is limited to 1200 a
          *     minute per user the token names and then to 6000 a minute per organization, and one
-         *     made with a session token naming nobody is held as the key alone is, to 600 a minute
-         *     per calling address and then 6000 per organization; past either, the answer is a
-         *     `429` carrying `Retry-After`.
+         *     made with a session token minted without `user_id` is held as the key alone is, to
+         *     600 a minute per client IP address and then 6000 per organization; past either, the
+         *     answer is a `429` carrying `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token. A
          *     publishable key without a session token is not accepted here: a key written to be
@@ -5818,12 +5841,12 @@ export interface paths {
          *     answered `500` and counted as a `5xx`. A combination with usage anywhere
          *     in the range carries a figure for every day of it, `0` on the days it had
          *     none.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - Omit `start_at` and `end_at` and the range is the current month plus the
          *       three complete months before it. A lone `start_at` runs to the end of the
          *       current month, or to a year after it when that comes first, and a lone
@@ -5850,9 +5873,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -5911,12 +5935,12 @@ export interface paths {
          *     unreachable or what stands in front of it answering in its place, is
          *     counted as a `5xx` on the `mcp` surface; one it could get no session for
          *     names no organization, and is counted nowhere.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - Omit `start_at` and `end_at` and the range is the current month plus the
          *       three complete months before it. A lone `start_at` runs to the end of the
          *       current month, or to a year after it when that comes first, and a lone
@@ -5950,9 +5974,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -5989,8 +6014,8 @@ export interface paths {
          *     not in the catalog.
          *     - The catalog is the same for every organization, and it asks no member
          *       role, so a session token is answered alike whoever it names, or, minted
-         *       for `api`, with no user at all; one minted for `studio-embedded` naming
-         *       nobody is a `401`. A product with no price set is left out rather than
+         *       for `api`, with no user at all; one minted for `studio-embedded` without
+         *       `user_id` is a `401`. A product with no price set is left out rather than
          *       returned without one, so an entry that is here is one that can be bought.
          *       A product whose prices cannot be read from the payment provider at the
          *       moment is still listed, with `prices` empty: read that as an amount
@@ -6000,9 +6025,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -6089,7 +6115,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6132,12 +6158,12 @@ export interface paths {
          *     `postOrganizationBillingProvision`, `postOrganizationBillingPaymentMethodSetup`
          *     or `postOrganizationBillingPaymentMethod` means exactly that: billing is
          *     settled by the agreement, and no card is asked for.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - `data` is null for an organization that has never held a subscription,
          *       which is where an organization stands until its first card opens its
          *       Data API subscription: opening billing opens none, and a card that is
@@ -6147,9 +6173,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization; past either, the answer is a `429` carrying `Retry-After`.
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization; past either, the answer is a `429` carrying
+         *     `Retry-After`.
          *
          *     Requires a publishable key with the `management` scope AND a session token.
          *     A publishable key without a session token is not accepted here: a key
@@ -6236,7 +6263,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6273,7 +6300,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6306,22 +6333,22 @@ export interface paths {
          *     address when one is on file, and the tax identifier when one is registered.
          *     Read it against the same object `patchOrganizationBillingInfo` writes: this
          *     is the whole of what that operation changes.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - `data` is null for an organization that has no billing account yet,
          *       which `postOrganizationBillingProvision` opens: there is nothing to
          *       address an invoice to until then.
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization. The payment provider answers it as it is asked, so it is also
-         *     limited, together with `getOrganizationBillingPaymentMethods`,
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization. The payment provider answers it as it is asked, so it
+         *     is also limited, together with `getOrganizationBillingPaymentMethods`,
          *     `getOrganizationBillingInvoices`, `getOrganizationBillingPromotionCode` and
          *     `postOrganizationBillingProvision`, to 60 a minute per user the token names
          *     and then to 300 a minute per organization. Past any of these, the answer is
@@ -6375,7 +6402,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6405,12 +6432,12 @@ export interface paths {
          *     number, date, total, what is still owed, and the links a payer follows to
          *     view or download it. Amounts are in the currency's minor unit and are
          *     reported as the payment provider holds them: nothing here is recomputed.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - The organization must already have a billing account, which
          *       creating the organization opens, or `postOrganizationBillingProvision` when
          *       it comes first. One that does not answers 404.
@@ -6437,10 +6464,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization. The payment provider answers it as it is asked, so it is also
-         *     limited, together with `getOrganizationBillingPaymentMethods`,
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization. The payment provider answers it as it is asked, so it
+         *     is also limited, together with `getOrganizationBillingPaymentMethods`,
          *     `getOrganizationBillingInfo`, `getOrganizationBillingPromotionCode` and
          *     `postOrganizationBillingProvision`, to 60 a minute per user the token names
          *     and then to 300 a minute per organization. Past any of these, the answer is
@@ -6482,12 +6509,12 @@ export interface paths {
          *     whether it is the one invoices and subscriptions charge. Only display detail
          *     is carried: a card's brand, last four digits and expiry, or a mandate's last
          *     four and country. No card number and no IBAN passes through this contract.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - The organization must already have a billing account, which
          *       creating the organization opens, or `postOrganizationBillingProvision` when
          *       it comes first. One that does not answers 404.
@@ -6499,10 +6526,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization. The payment provider answers it as it is asked, so it is also
-         *     limited, together with `getOrganizationBillingInvoices`,
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization. The payment provider answers it as it is asked, so it
+         *     is also limited, together with `getOrganizationBillingInvoices`,
          *     `getOrganizationBillingInfo`, `getOrganizationBillingPromotionCode` and
          *     `postOrganizationBillingProvision`, to 60 a minute per user the token names
          *     and then to 300 a minute per organization. Past any of these, the answer is
@@ -6640,7 +6667,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6699,7 +6726,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6774,7 +6801,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6853,7 +6880,7 @@ export interface paths {
          *
          *     Requires a publishable key with the `management` scope AND a session token
          *     naming a user, a member with the owner or admin role, whom the request acts
-         *     as. A session token naming no user is refused with **401**, and a
+         *     as. A session token minted without `user_id` is refused with **401**, and a
          *     publishable key without a session token is not accepted here: a key written
          *     to be shipped in a browser cannot be sufficient on its own to read or change
          *     an organization's account.
@@ -6899,12 +6926,12 @@ export interface paths {
          *     not been recorded or applied to anything. A code discounts the first Data
          *     API subscription only, opened by the organization's first card, and no
          *     operation puts one on a subscription that is already running.
-         *     - A session token minted for `api` without a user is what authorizes this
+         *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
-         *       `studio-embedded` without a user is the `401` a key alone gets. One that
-         *       names a user is answered only while that user holds the owner or admin
-         *       role in the organization, and is a 403 otherwise. The path names the key's
-         *       own organization: another is a 403, whether or not it exists.
+         *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
+         *       that names a user is answered only while that user holds the owner or
+         *       admin role in the organization, and is a 403 otherwise. The path names the
+         *       key's own organization: another is a 403, whether or not it exists.
          *     - A code that is unrestricted is valid for anyone. One restricted to a
          *       customer is valid only for that customer.
          *     - An unknown code, an expired one, and one restricted to somebody else all
@@ -6916,10 +6943,10 @@ export interface paths {
          *
          *     Like every read made with a session token naming a user, it is limited to
          *     1200 a minute per user the token names and then to 6000 a minute per
-         *     organization, and one made with a session token naming nobody is held as the
-         *     key alone is, to 600 a minute per calling address and then 6000 per
-         *     organization. The payment provider answers it as it is asked, so it is also
-         *     limited, together with `getOrganizationBillingPaymentMethods`,
+         *     organization, and one made with a session token minted without `user_id` is
+         *     held as the key alone is, to 600 a minute per client IP address and then
+         *     6000 per organization. The payment provider answers it as it is asked, so it
+         *     is also limited, together with `getOrganizationBillingPaymentMethods`,
          *     `getOrganizationBillingInvoices`, `getOrganizationBillingInfo` and
          *     `postOrganizationBillingProvision`, to 60 a minute per user the token names
          *     and then to 300 a minute per organization. Past any of these, the answer is
@@ -6967,10 +6994,10 @@ export interface paths {
          *     for a publishable key that reaches the `studio-embedded` scope, and a key
          *     that does not is a `403`, and only for an organization that holds
          *     Embedded Studio, one that does not being the `402` a `studio-embedded`
-         *     operation answers. It names a member for the editor, or nobody for a
-         *     viewer, which acts as nobody and, like every token naming nobody, reads
-         *     what the publishable key alone does. A viewer that must show drafts takes
-         *     a token naming the member who looks. A token
+         *     operation answers. It names a member for the editor, or is minted without
+         *     `user_id` for a viewer, which acts as nobody and, like every token minted
+         *     without `user_id`, reads what the publishable key alone does. A viewer
+         *     that must show drafts takes a token naming the member who looks. A token
          *     already minted stays valid for its whole life whatever the organization
          *     holds, but what it reaches on the Data API and the Tile API while the
          *     organization does not hold Embedded Studio is recorded and counted as
@@ -6986,10 +7013,10 @@ export interface paths {
          *     - A token naming a user is what acting as a user requires. Every operation
          *       whose `x-acting-user` is `required`, which is every `studio-embedded`
          *       operation, every `management` write and every operation under `/v1/me`,
-         *       refuses a token naming no user with a `401`, and acts as the user the
-         *       token names, answered only while that user holds the role it asks. A
-         *       user whose invitation is still pending holds no role, and reaches only
-         *       the operations under `/v1/me` marked `x-pending-invitee`.
+         *       refuses with a `401` a token minted without `user_id`, and acts as the
+         *       user the token names, answered only while that user holds the role it
+         *       asks. A user whose invitation is still pending holds no role, and
+         *       reaches only the operations under `/v1/me` marked `x-pending-invitee`.
          *     - The session acts as that member with at most an admin's say over the
          *       organization's members. Any admin can create the secret key that mints a
          *       session, and the session can name any member, so the owner's own acts,
@@ -6997,15 +7024,16 @@ export interface paths {
          *       leaving and handing the organization on, are refused under any session
          *       with a `403`, a session naming the owner included: the owner makes them
          *       signed in to Mountaya's web application.
-         *     - A token naming no user reads what the publishable key alone does,
-         *       whatever surface it was minted for: the last published snapshot and
-         *       never a draft, and public-only listings, and a backend that must read
-         *       drafts mints for a member. It reaches no operation that acts as a user.
-         *       Minted for `api` against a key that carries `management`, it reaches
-         *       every `management` read with no member role asked, so such a token stays
-         *       on your own backend; a token you hand to an anonymous visitor is minted
-         *       for a key without `management`. Minted for `studio-embedded`, the
-         *       `management` reads answer it the `401` a key alone gets.
+         *     - A token minted without `user_id` reads what the publishable key alone
+         *       does, whatever surface it was minted for: the last published snapshot
+         *       and never a draft, and public-only listings, and a backend that must
+         *       read drafts mints for a member. It reaches no operation that acts as a
+         *       user. Minted for `api` against a key that carries `management`, it
+         *       reaches every `management` read with no member role asked, so such a
+         *       token stays on your own backend; a token you hand to an anonymous
+         *       visitor is minted for a key without `management`. Minted for
+         *       `studio-embedded`, the `management` reads answer it the `401` a key
+         *       alone gets.
          *     - On a `management` read, a token naming a user is answered only while
          *       that user holds the role the read asks of a member of the organization,
          *       and is otherwise the `403` a member without that role gets.
@@ -7025,7 +7053,7 @@ export interface paths {
          *
          *     Five limits hold this operation, and each is answered `429` with
          *     `Retry-After`, the seconds left in the minute:
-         *     - Each calling address, an IPv6 address counted by its `/64` prefix, may
+         *     - Each client IP address, an IPv6 address counted by its `/64` prefix, may
          *       fail 60 times a minute. Only a request that fails counts toward it, so a
          *       backend minting tokens for many users from one address is never held to
          *       it while its requests succeed. A request Mountaya's MCP server forwards
@@ -13530,8 +13558,9 @@ export interface components {
          *
          *     These are the organization's own settings, with three exceptions that are
          *     Mountaya's: `with_overlays` and `with_overlays_control`, on every
-         *     organization, and `domains`, on an organization covered by an agreement. An
-         *     owner or an admin writes the rest through
+         *     organization, and the sites of `domains`, on an organization covered by an
+         *     agreement, whose owners and admins still add and remove its loopback
+         *     entries. An owner or an admin writes the rest through
          *     `PATCH /v1/organizations/{organization_id}/settings`, under `safety_rules`,
          *     and sends those three as they stand. What a
          *     *visitor* of an embed cannot do is raise them, which is the guarantee this
@@ -13582,9 +13611,10 @@ export interface components {
              * @description The pages allowed to call the API from a browser with the organization's
              *     publishable keys, and the sites allowed to frame Mountaya's hosted embed.
              *     A request is compared by its `Origin`, falling back to `Referer`, after
-             *     normalization, which ignores letter case and a leading `www.`; a match
-             *     also decides the `Access-Control-Allow-Origin` header that is echoed
-             *     back. Mountaya's own root domain is always allowed. The list is checked
+             *     normalization, which ignores letter case and a leading `www.`. Mountaya's
+             *     own pages are always allowed, whatever the list holds: its web
+             *     application, and for the API alone its documentation, whose explorer
+             *     runs the queries a reader sends with their own key. The list is checked
              *     against the page a browser names, and only then: a request naming no page,
              *     as a server sends, or as a page sends under a `no-referrer` policy that
              *     strips `Referer` from a request that carries no `Origin`, such as an
@@ -13593,13 +13623,15 @@ export interface components {
              *     key from a browser that names them, while the publishable key and, when
              *     required, the session token are what gate a request.
              *
-             *     The API and the hosted embed read an empty list differently. **On the
-             *     API, an EMPTY array means every origin is allowed**, so a freshly created
-             *     organization's keys answer from any page before it configures anything;
-             *     a non-empty list is strictly enforced and every unlisted origin is
-             *     refused with a `403`. **The hosted embed is framed only by a site this
-             *     list names**, so an empty array lets no site but Mountaya's own frame
-             *     it: an organization that embeds lists the sites it embeds on.
+             *     **An EMPTY array allows no page but Mountaya's own**, on the API and for
+             *     the hosted embed alike: a browser on any other page is refused with a
+             *     `403`, and no other site can frame the embed. An organization lists
+             *     every site that uses its keys or shows its embed, and `localhost` with
+             *     the port of its development server while it builds; a request naming no
+             *     page, from its own servers, a command line or a native app, keeps
+             *     working with an empty list. A page that names the `null` origin, a
+             *     sandboxed frame, a `data:` URL or a `file:` page, is refused, whatever
+             *     the list holds.
              *
              *     An entry is `host[:port]`: a host name, `localhost`, an IPv4 address or
              *     an IPv6 address in brackets, optionally followed by a port, such as
@@ -13615,22 +13647,30 @@ export interface components {
              *
              *     It holds as many entries as the organization's agreement allows, 1 by
              *     default: the `allowed-domains` limit, which an agreement may raise, lower
-             *     or make unlimited. A write that would leave more entries than that limit,
-             *     and more than the list holds now, is a `429` coded `LIMIT_REACHED` at
-             *     `allowed-domains`, and nothing is changed. A list holding more than a
-             *     lowered limit is kept as it is: its entries may be edited or removed, and
-             *     none added until it holds fewer than the limit.
+             *     or make unlimited. An entry naming the loopback, `localhost`, a name
+             *     under `.localhost`, an address in `127.0.0.0/8` or `[::1]`, with or
+             *     without a port, is not counted toward it: a page on a developer's own
+             *     machine is no site of the organization's. A write that would leave more
+             *     counted entries than that limit, and more than the list counts now, is a
+             *     `429` coded `LIMIT_REACHED` at `allowed-domains`, and nothing is changed.
+             *     A list counting more than a lowered limit is kept as it is: its entries
+             *     may be edited or removed, and no counted entry added until it counts
+             *     fewer than the limit.
              *
-             *     Apart from that limit, the list holds 100 entries at most, whatever the
-             *     agreement allows, since it is walked on every publishable-key request and
+             *     Apart from that limit, the list holds 100 entries at most, loopback ones
+             *     included, whatever the agreement allows, since it is walked on every
+             *     publishable-key request and
              *     sent whole in the policy that names the sites allowed to frame the hosted
              *     embed. More is a `400` naming the list.
              *
              *     Who sets it depends on how the organization is covered. On a self-serve
              *     organization, whose keys serve the Data API, it is its administrators',
              *     written with `patchOrganizationSettings`. On an organization covered by
-             *     an agreement it is set by Mountaya, as the agreement states, and a
-             *     `patchOrganizationSettings` that changes it is a `403`.
+             *     an agreement its sites are set by Mountaya, as the agreement states, and
+             *     a `patchOrganizationSettings` that adds, removes or changes a counted
+             *     entry is a `403`; its administrators still add and remove its loopback
+             *     entries themselves, so a developer lists `localhost:5173` without asking
+             *     Mountaya.
              */
             domains: string[];
             /**
@@ -13640,15 +13680,17 @@ export interface components {
              *     where that form is read: every Tile API and Data API request. When true,
              *     a request carrying only the key is
              *     refused with a `401`; when false, a valid publishable key plus an allowed
-             *     origin is enough. A new organization starts with it off, so an
-             *     organization with no backend can embed, which makes the domain allowlist
-             *     the only visitor gate in that configuration.
+             *     page, or no page named at all, is enough. A new organization starts with
+             *     it off, so an organization with no backend can embed once it lists its
+             *     sites, which makes the domain allowlist the only visitor gate in that
+             *     configuration.
              *
              *     It decides whether a request may be made, not what it reads. A token
-             *     naming nobody, which is what a backend mints for a visitor nobody signed
-             *     in, satisfies it and is served exactly what the key alone would be: the
-             *     published snapshot, public-only listings and tiles cut from published
-             *     content. Only a token naming a member reads the organization's drafts.
+             *     minted without `user_id`, which is what a backend mints for a visitor
+             *     nobody signed in, satisfies it and is served exactly what the key alone
+             *     would be: the published snapshot, public-only listings and tiles cut
+             *     from published content. Only a token naming a member reads the
+             *     organization's drafts.
              *
              *     Required on every write, with no default: a settings write that left it
              *     out would otherwise be read as turning enforcement off.
@@ -13682,8 +13724,9 @@ export interface components {
             with_collection_zones: boolean;
             /**
              * @description Slugs of the terrain overlays an embed may request. **An EMPTY array
-             *     denies every overlay**, which is the deliberate secure default and the
-             *     opposite of how `domains` and `boundaries` read an empty list. An entry
+             *     denies every overlay**, which is the deliberate secure default, as
+             *     `domains` reads an empty list and the opposite of how `boundaries` reads
+             *     one. An entry
              *     `"*"`, anywhere in the list, allows all of them. Any other list is an
              *     exact-slug allowlist, and an overlay tile for an unlisted slug is refused
              *     to a publishable key and to a share link of the organization alike. Note
@@ -16837,11 +16880,11 @@ export interface components {
         };
         /**
          * @description A new organization. The name is required. The website is optional and does
-         *     one thing: its host seeds the embed domain allowlist, so a new organization
-         *     starts restricted to its own site rather than open to every origin. Omit it
-         *     and the allowlist starts empty, which allows every origin to call the API
-         *     with the organization's keys, and lets no site but Mountaya's own frame its
-         *     hosted embed, until it is set: by `patchOrganizationSettings` on a
+         *     one thing: its host seeds the embed domain allowlist, so a new
+         *     organization's keys work from its own site from the start. Omit it and the
+         *     allowlist starts empty: no page but Mountaya's own can call the API with the
+         *     organization's keys from a browser, and no site but Mountaya's own can frame
+         *     its hosted embed, until it is set: by `patchOrganizationSettings` on a
          *     self-serve organization, and by Mountaya, as the agreement states, once an
          *     agreement covers it.
          *     `agreement_requested` says which way
@@ -22471,14 +22514,14 @@ export interface components {
              *     application. A user who is neither a member nor invited answers `403`,
              *     the same answer whether or not the user exists, and nothing is minted.
              *
-             *     Omitted, the session names no user, and no operation whose
+             *     Omitted, the session is minted without `user_id`, and no operation whose
              *     `x-acting-user` is `required` accepts it. Whatever its surface, it reads
              *     what the publishable key alone does: the last published snapshot and
              *     never a draft, and public-only listings. Minted for `api` it also makes
              *     every `management` read its key's `management` scope allows, so a
-             *     session naming nobody for a key carrying `management` stays on your own
-             *     backend, and one you hand to a page is minted for a key without
-             *     `management`; minted for `studio-embedded`, for an Embedded
+             *     session minted without `user_id` for a key carrying `management` stays
+             *     on your own backend, and one you hand to a page is minted for a key
+             *     without `management`; minted for `studio-embedded`, for an Embedded
              *     Studio's read-only viewer, it makes no `management` read, which answers
              *     it `401`. Name a member when a backend or a viewer must read drafts. A
              *     malformed value, or the nil UUID, is a `400` naming the field.
@@ -22497,10 +22540,10 @@ export interface components {
              *     `studio-embedded` scope, and a key that does not is a `403`, and only
              *     for an organization that holds Embedded Studio, one that does not being
              *     the `402` a `studio-embedded` operation answers. It may name a member,
-             *     for the editor, or nobody, for a viewer that only reads, which is then
-             *     served what the publishable key alone is: published content and never a
-             *     draft, and the organization's private resources only by their id, never
-             *     in a listing.
+             *     for the editor, or be minted without `user_id`, for a viewer that only
+             *     reads, which is then served what the publishable key alone is: published
+             *     content and never a draft, and the organization's private resources only
+             *     by their id, never in a listing.
              *
              *     `mcp` is minted only for Mountaya's MCP server, and asked for here it is
              *     a `403`.
@@ -22514,9 +22557,9 @@ export interface components {
          *     on the Data API and the Tile API, the usage surface every request it
          *     carries is recorded under, which is what decides whether that request
          *     counts toward the organization's limits, allowances and invoice. It does
-         *     not decide what a token naming nobody reads: on every surface but `mcp`,
-         *     such a token reads what the publishable key alone does, the last published
-         *     snapshot and never a draft, and public-only listings.
+         *     not decide what a token minted without `user_id` reads: on every surface
+         *     but `mcp`, such a token reads what the publishable key alone does, the
+         *     last published snapshot and never a draft, and public-only listings.
          * @example studio-embedded
          * @enum {string}
          */
@@ -24258,10 +24301,10 @@ export interface components {
         /**
          * @description Identifier of the member the operation acts on, the `user_id` a member
          *     listing carries. Naming the user the session token names is how a member
-         *     acts on their own membership. An identifier naming nobody who has joined the
-         *     organization is answered as each operation says, alike whether or not an
-         *     account carries it, so no status tells a caller which user identifiers
-         *     exist.
+         *     acts on their own membership. An identifier that matches no member who
+         *     has joined the organization is answered as each operation says, alike
+         *     whether or not an account carries it, so no status tells a caller which
+         *     user identifiers exist.
          * @example 7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1
          */
         UserIdPath: string;
@@ -24396,11 +24439,11 @@ export interface components {
          *     the path or the key's own organization. On `getItineraries`, `getZones`
          *     and `getCollections`, whose scope `organization_id` may leave implicit, it
          *     is bound as well to the tier of the credential it was issued to, a key
-         *     alone (or with a session token naming nobody, which reads as one) or a key
-         *     with a session token naming a member. The next page is asked for the same
-         *     way. A cursor sent to another operation, with different filters, a
-         *     different `sort`, another scope or, on those three, another tier of
-         *     credential, or altered in any way, is a `400` at
+         *     alone (or with a session token minted without `user_id`, which reads as
+         *     one) or a key with a session token naming a member. The next page is asked
+         *     for the same way. A cursor sent to another operation, with different
+         *     filters, a different `sort`, another scope or, on those three, another tier
+         *     of credential, or altered in any way, is a `400` at
          *     `["request", "query", "cursor"]`. On every listing, each page applies the
          *     read tier of the credential that asks for it. Paging is by position in the
          *     sort order rather than by count, so an item whose sort key does not change
@@ -25812,8 +25855,8 @@ export interface operations {
                  * @description Lists only the itineraries in this publication state: `published` those
                  *     with a live publication, `draft` those with none. Omitted, both are
                  *     listed. A key alone is served published itineraries only, and so is a
-                 *     key with a session token naming nobody, so `draft` lists nothing under
-                 *     either.
+                 *     key with a session token minted without `user_id`, so `draft` lists
+                 *     nothing under either.
                  * @example published
                  */
                 status?: (string & components["schemas"]["ItineraryStatus"]) | undefined;
@@ -25834,9 +25877,9 @@ export interface operations {
                  * @description `true` lists only the itineraries filed in at least one collection this
                  *     credential lists, and `false` only those filed in none of them. Omitted,
                  *     both are listed. A key alone lists the organization's public collections
-                 *     only, and so does a key with a session token naming nobody, so under
-                 *     either an itinerary filed only in a private collection counts as filed
-                 *     in none.
+                 *     only, and so does a key with a session token minted without `user_id`,
+                 *     so under either an itinerary filed only in a private collection counts
+                 *     as filed in none.
                  * @example false
                  */
                 in_collection?: boolean | undefined;
@@ -25875,11 +25918,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -32721,11 +32764,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -32755,7 +32798,7 @@ export interface operations {
                  * @description Lists only the zones in this publication state: `published` those with
                  *     a live publication, `draft` those with none. Omitted, both are listed. A
                  *     key alone is served published zones only, and so is a key with a session
-                 *     token naming nobody, so `draft` lists nothing under either.
+                 *     token minted without `user_id`, so `draft` lists nothing under either.
                  * @example published
                  */
                 status?: (string & components["schemas"]["ZoneStatus"]) | undefined;
@@ -34538,11 +34581,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -35510,11 +35553,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -36304,11 +36347,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -38126,10 +38169,10 @@ export interface operations {
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without a role in the organization, as a user who has left
              *     it, or whose invitation is still pending, is. Any role passes. A session
-             *     token minted for `api` without a user is asked for no role: it IS the
+             *     token minted for `api` without `user_id` is asked for no role: it IS the
              *     organization's own backend's credential, minted server-side from its
              *     secret key, so it authorizes the read without a member behind it. One
-             *     minted for `studio-embedded` without a user is the `401` a key alone
+             *     minted for `studio-embedded` without `user_id` is the `401` a key alone
              *     gets. The blanket refusal in this document's introduction, an `Origin`
              *     or `Referer` the organization does not allow, answers here as well.
              */
@@ -38309,9 +38352,10 @@ export interface operations {
              *     difference from `getOrganizationSettings`, which any member reads. A
              *     body that changes a safety rule Mountaya sets is refused here too, with
              *     an entry whose `path` names that field: `safety_rules.with_overlays` and
-             *     `safety_rules.with_overlays_control` on any organization, and
-             *     `safety_rules.domains` on an organization covered by an agreement.
-             *     Nothing is changed, and sending the value in force clears it. The
+             *     `safety_rules.with_overlays_control` on any organization, and a site
+             *     of `safety_rules.domains` on an organization covered by an agreement,
+             *     whose loopback entries its administrators still change. Nothing is
+             *     changed, and sending the value in force clears it. The
              *     blanket refusal in this document's introduction, an `Origin` or
              *     `Referer` the organization does not allow, answers here as well.
              */
@@ -38365,11 +38409,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -38462,10 +38506,10 @@ export interface operations {
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without a role in the organization, as a user who has left
              *     it, or whose invitation is still pending, is. Any role passes. A session
-             *     token minted for `api` without a user is asked for no role: it IS the
+             *     token minted for `api` without `user_id` is asked for no role: it IS the
              *     organization's own backend's credential, minted server-side from its
              *     secret key, so it authorizes the read without a member behind it. One
-             *     minted for `studio-embedded` without a user is the `401` a key alone
+             *     minted for `studio-embedded` without `user_id` is the `401` a key alone
              *     gets. The blanket refusal in this document's introduction, an `Origin`
              *     or `Referer` the organization does not allow, answers here as well.
              */
@@ -38578,10 +38622,10 @@ export interface operations {
                 /**
                  * @description Identifier of the member the operation acts on, the `user_id` a member
                  *     listing carries. Naming the user the session token names is how a member
-                 *     acts on their own membership. An identifier naming nobody who has joined the
-                 *     organization is answered as each operation says, alike whether or not an
-                 *     account carries it, so no status tells a caller which user identifiers
-                 *     exist.
+                 *     acts on their own membership. An identifier that matches no member who
+                 *     has joined the organization is answered as each operation says, alike
+                 *     whether or not an account carries it, so no status tells a caller which
+                 *     user identifiers exist.
                  * @example 7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1
                  */
                 user_id: components["parameters"]["UserIdPath"];
@@ -38650,9 +38694,9 @@ export interface operations {
              *     The two answer alike, so the path cannot be used to learn which
              *     organizations exist. Under a publishable key an identifier other than
              *     the key's organization is a `403` instead, whether or not it exists.
-             *     Never for the member in the path: a `user_id` naming nobody who has
-             *     joined the organization answers `200`, since there is no membership left
-             *     to remove.
+             *     Never for the member in the path: a `user_id` that matches no member who
+             *     has joined the organization answers `200`, since there is no membership
+             *     left to remove.
              */
             404: {
                 headers: {
@@ -38788,10 +38832,10 @@ export interface operations {
                 /**
                  * @description Identifier of the member the operation acts on, the `user_id` a member
                  *     listing carries. Naming the user the session token names is how a member
-                 *     acts on their own membership. An identifier naming nobody who has joined the
-                 *     organization is answered as each operation says, alike whether or not an
-                 *     account carries it, so no status tells a caller which user identifiers
-                 *     exist.
+                 *     acts on their own membership. An identifier that matches no member who
+                 *     has joined the organization is answered as each operation says, alike
+                 *     whether or not an account carries it, so no status tells a caller which
+                 *     user identifiers exist.
                  * @example 7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1
                  */
                 user_id: components["parameters"]["UserIdPath"];
@@ -38856,9 +38900,9 @@ export interface operations {
             };
             /**
              * @description Nobody with that identifier has joined the organization. An identifier
-             *     an account carries and one naming nobody answer alike, and so does a
-             *     person whose invitation is still waiting, so this status cannot be used
-             *     to learn which user ids exist. The path names the key's own
+             *     an account carries and one that matches no user answer alike, and so
+             *     does a person whose invitation is still waiting, so this status cannot
+             *     be used to learn which user ids exist. The path names the key's own
              *     organization: another organization is a `403`.
              */
             404: {
@@ -38932,11 +38976,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -39029,10 +39073,10 @@ export interface operations {
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without a role in the organization, as a user who has left
              *     it, or whose invitation is still pending, is. Any role passes. A session
-             *     token minted for `api` without a user is asked for no role: it IS the
+             *     token minted for `api` without `user_id` is asked for no role: it IS the
              *     organization's own backend's credential, minted server-side from its
              *     secret key, so it authorizes the read without a member behind it. One
-             *     minted for `studio-embedded` without a user is the `401` a key alone
+             *     minted for `studio-embedded` without `user_id` is the `401` a key alone
              *     gets. The blanket refusal in this document's introduction, an `Origin`
              *     or `Referer` the organization does not allow, answers here as well.
              */
@@ -39332,10 +39376,10 @@ export interface operations {
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without a role in the organization, as a user who has left
              *     it, or whose invitation is still pending, is. Any role passes. A session
-             *     token minted for `api` without a user is asked for no role: it IS the
+             *     token minted for `api` without `user_id` is asked for no role: it IS the
              *     organization's own backend's credential, minted server-side from its
              *     secret key, so it authorizes the read without a member behind it. One
-             *     minted for `studio-embedded` without a user is the `401` a key alone
+             *     minted for `studio-embedded` without `user_id` is the `401` a key alone
              *     gets. The blanket refusal in this document's introduction, an `Origin`
              *     or `Referer` the organization does not allow, answers here as well.
              */
@@ -39704,11 +39748,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -39897,8 +39941,8 @@ export interface operations {
             /**
              * @description The account the session token names does not exist, as when the
              *     person deleted it after the token was minted. The answer is the same
-             *     opaque one an identifier naming nobody gets, and nothing is read. Mint a
-             *     token for a user who exists.
+             *     opaque one an identifier that matches no user gets, and nothing is
+             *     read. Mint a token for a user who exists.
              */
             404: {
                 headers: {
@@ -40062,8 +40106,8 @@ export interface operations {
             /**
              * @description The account the session token names does not exist, as when the
              *     person deleted it after the token was minted. The answer is the same
-             *     opaque one an identifier naming nobody gets, and nothing is written. Mint a
-             *     token for a user who exists.
+             *     opaque one an identifier that matches no user gets, and nothing is
+             *     written. Mint a token for a user who exists.
              */
             404: {
                 headers: {
@@ -40097,11 +40141,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -40649,7 +40693,7 @@ export interface operations {
             /**
              * @description The account the session token names does not exist, as when the person deleted
              *     it after the token was minted. The answer is the same opaque one an identifier
-             *     naming nobody gets. Mint a token for a user who exists.
+             *     that matches no user gets. Mint a token for a user who exists.
              */
             404: {
                 headers: {
@@ -40831,7 +40875,7 @@ export interface operations {
             /**
              * @description The account the session token names does not exist, as when the person deleted
              *     it after the token was minted. The answer is the same opaque one an identifier
-             *     naming nobody gets. Mint a token for a user who exists.
+             *     that matches no user gets. Mint a token for a user who exists.
              */
             404: {
                 headers: {
@@ -40915,10 +40959,10 @@ export interface operations {
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without a role in the organization, as a user who has left
              *     it, or whose invitation is still pending, is. Any role passes. A session
-             *     token minted for `api` without a user is asked for no role: it IS the
+             *     token minted for `api` without `user_id` is asked for no role: it IS the
              *     organization's own backend's credential, minted server-side from its
              *     secret key, so it authorizes the read without a member behind it. One
-             *     minted for `studio-embedded` without a user is the `401` a key alone
+             *     minted for `studio-embedded` without `user_id` is the `401` a key alone
              *     gets. The blanket refusal in this document's introduction, an `Origin`
              *     or `Referer` the organization does not allow, answers here as well.
              */
@@ -41571,11 +41615,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -41669,12 +41713,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -41962,12 +42007,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -42442,11 +42488,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -42524,11 +42570,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -42786,11 +42833,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -43201,11 +43249,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -43336,11 +43384,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -43429,11 +43478,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -43482,11 +43532,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -43626,11 +43676,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -43930,11 +43981,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -44046,11 +44098,12 @@ export interface operations {
              *     carry the `management` scope, or the path names an organization other than the
              *     key's own, whether or not it exists, or the session token names a user without
              *     the owner or admin role in the organization. A session token minted for `api`
-             *     without a user is asked for no role: it IS the organization's own backend's
+             *     without `user_id` is asked for no role: it IS the organization's own backend's
              *     credential, minted server-side from its secret key, so it authorizes the read
-             *     without a member behind it. One minted for `studio-embedded` without a user is
-             *     the `401` a key alone gets. The blanket refusal in this document's introduction,
-             *     an `Origin` or `Referer` the organization does not allow, answers here as well.
+             *     without a member behind it. One minted for `studio-embedded` without `user_id`
+             *     is the `401` a key alone gets. The blanket refusal in this document's
+             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
+             *     here as well.
              */
             403: {
                 headers: {
@@ -44121,10 +44174,10 @@ export interface operations {
              * @description The credential is valid and this operation is not open to it: the key does not
              *     carry the `management` scope, or the session token names a user without the
              *     owner or admin role in the key's organization. A session token minted for `api`
-             *     without a user is asked for no role. One minted for `studio-embedded` without a
-             *     user is the `401` a key alone gets. The blanket refusal in this document's
-             *     introduction, an `Origin` or `Referer` the organization does not allow, answers
-             *     here as well.
+             *     without `user_id` is asked for no role. One minted for `studio-embedded`
+             *     without `user_id` is the `401` a key alone gets. The blanket refusal in this
+             *     document's introduction, an `Origin` or `Referer` the organization does not
+             *     allow, answers here as well.
              */
             403: {
                 headers: {
@@ -44254,12 +44307,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -44401,12 +44455,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -44746,12 +44801,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -45245,12 +45301,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -45511,11 +45568,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -45598,12 +45655,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -45648,11 +45706,11 @@ export interface operations {
                  *     the path or the key's own organization. On `getItineraries`, `getZones`
                  *     and `getCollections`, whose scope `organization_id` may leave implicit, it
                  *     is bound as well to the tier of the credential it was issued to, a key
-                 *     alone (or with a session token naming nobody, which reads as one) or a key
-                 *     with a session token naming a member. The next page is asked for the same
-                 *     way. A cursor sent to another operation, with different filters, a
-                 *     different `sort`, another scope or, on those three, another tier of
-                 *     credential, or altered in any way, is a `400` at
+                 *     alone (or with a session token minted without `user_id`, which reads as
+                 *     one) or a key with a session token naming a member. The next page is asked
+                 *     for the same way. A cursor sent to another operation, with different
+                 *     filters, a different `sort`, another scope or, on those three, another tier
+                 *     of credential, or altered in any way, is a `400` at
                  *     `["request", "query", "cursor"]`. On every listing, each page applies the
                  *     read tier of the credential that asks for it. Paging is by position in the
                  *     sort order rather than by count, so an item whose sort key does not change
@@ -45731,12 +45789,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -46707,12 +46766,13 @@ export interface operations {
              *     does not carry the `management` scope, or the path names an organization
              *     other than the key's own, whether or not it exists, or the session token
              *     names a user without the owner or admin role in the organization. A
-             *     session token minted for `api` without a user is asked for no role: it
-             *     IS the organization's own backend's credential, minted server-side from
-             *     its secret key, so it authorizes the read without a member behind it.
-             *     One minted for `studio-embedded` without a user is the `401` a key alone
-             *     gets. The blanket refusal in this document's introduction, an `Origin`
-             *     or `Referer` the organization does not allow, answers here as well.
+             *     session token minted for `api` without `user_id` is asked for no role:
+             *     it IS the organization's own backend's credential, minted server-side
+             *     from its secret key, so it authorizes the read without a member behind
+             *     it. One minted for `studio-embedded` without `user_id` is the `401` a
+             *     key alone gets. The blanket refusal in this document's introduction, an
+             *     `Origin` or `Referer` the organization does not allow, answers here as
+             *     well.
              */
             403: {
                 headers: {
@@ -46825,14 +46885,15 @@ export interface operations {
              *     publishable key named in the body is not one this secret key's
              *     organization issued, `surface` is `studio-embedded` and that key does
              *     not reach the `studio-embedded` scope, `surface` is `mcp`, which is
-             *     minted for Mountaya's MCP server alone, or `user_id` names nobody who
-             *     is a member of that organization or whose verified email address has a
-             *     pending invitation to it. A `user_id` naming nobody and one naming
-             *     somebody outside the organization answer alike, so this cannot be used
-             *     to learn which user ids exist. Nothing is minted. A refusal for `user_id` counts toward the
-             *     limit of that secret key and that `user_id`, one for `surface` toward
-             *     the limit of that secret key and that surface, and one for the
-             *     publishable key toward the secret key's own.
+             *     minted for Mountaya's MCP server alone, or `user_id` matches no member
+             *     of that organization and no user whose verified email address has a
+             *     pending invitation to it. A `user_id` that matches no user and one
+             *     naming somebody outside the organization answer alike, so this cannot
+             *     be used to learn which user ids exist. Nothing is minted. A refusal
+             *     for `user_id` counts toward the limit of that secret key and that
+             *     `user_id`, one for `surface` toward the limit of that secret key and
+             *     that surface, and one for the publishable key toward the secret key's
+             *     own.
              */
             403: {
                 headers: {

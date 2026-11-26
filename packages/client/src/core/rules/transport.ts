@@ -21,7 +21,8 @@ import {
   sessionUserOf,
   wantsCookies,
 } from "./auth.js";
-import { type DateMask, decodeDates } from "./dates.js";
+import { CLIENT_HEADER_VALUE } from "./clientHeader.js";
+import type { DateMask } from "./dates.js";
 import {
   answerDetailsOf,
   describeType,
@@ -34,8 +35,12 @@ import {
 } from "./errors.js";
 import { isEmptyHeaderValue, isHeaderValue } from "./headerValue.js";
 import { mintIdempotencyKey } from "./idempotencyKey.js";
+import { type NullableMask, withAbsentNulls } from "./nullMask.js";
+import { responseNulls } from "./nullMasks.gen.js";
 import type { RateLimitInfo } from "./rateLimit.js";
+import { printableCredential, printableProjection, secretDigest } from "./redaction.js";
 import {
+  decodeSuccessDates,
   isAborted,
   parseSuccessBody,
   readBytes,
@@ -59,6 +64,7 @@ import {
   sleep,
 } from "./retry.js";
 import { waitForSessionToken } from "./sessionWait.js";
+import { assertWebAddresses, bareHostPattern } from "./webAddress.js";
 
 /**
  * Default base URLs, one per surface.
@@ -94,6 +100,17 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  * still running is not abandoned for a repeat that would meet it in flight.
  */
 const SERVER_BUDGET_MARGIN_MS = 5000;
+
+/**
+ * responseNullMask answers the members the answer an operation succeeds with reads null where it
+ * leaves them out, or undefined for an operation whose answer holds none.
+ *
+ * @param operationId - The operation the answer is to.
+ */
+const responseNullMask = (operationId: string): NullableMask | undefined =>
+  // Read as the table's own member alone: an operation id that names a member every object
+  // inherits, `toString` among them, names no answer.
+  Object.hasOwn(responseNulls, operationId) ? responseNulls[operationId] : undefined;
 
 /**
  * ResponseReport is what {@link ClientOptions.onResponse} is told of each attempt an answer came
@@ -187,8 +204,9 @@ export interface ClientOptions {
    * The page's own origin is the origin of the page's address, `location`, which a `<base>`
    * element does not move: a request under a path or `""` leaves as an absolute URL at that
    * origin, never as a relative one the document's base URL could send to another host. Where
-   * no page names an `http` or `https` origin (Node, `about:blank`, a `file:` document), the
-   * path is handed to `fetch` as written.
+   * no page names an `http` or `https` origin (Node, a native application, `about:blank`, a
+   * `file:` document), a path or `""` names no place to send a request, and the client is
+   * refused with a `MountayaConfigurationError` as it is built.
    *
    * @default {@link defaultBaseUrls}, entry by entry: a surface left out keeps its own.
    */
@@ -226,16 +244,17 @@ export interface ClientOptions {
    */
   readonly onResponse?: ((report: ResponseReport) => void) | undefined;
   /**
-   * BCP 47 tag sent as `Accept-Language` (`"fr"`, `"pt-BR"`). A value that is not a string, one
-   * no request header carries (a line break inside it, a character outside Latin-1) and one that
-   * is empty or whitespace alone are each refused at construction.
+   * BCP 47 tag sent as `Accept-Language` (`"fr"`, `"pt-BR"`) on every request and every event
+   * stream's open. A value that is not a string, one no request header carries (a character
+   * outside printable ASCII: a line break, a tab, a letter of Latin-1 such as `é`) and one that is
+   * empty or whitespace alone are each refused at construction.
    *
    * Worth setting. The API localizes its validation sentences, and applications
-   * splice those into copy they have already translated: leaving it unset yields a
-   * reason in whatever language the runtime happens to prefer, and a user reads one
-   * message written half in each.
+   * splice those into copy they have already translated: leaving it unset asks for no language
+   * in particular, and a user reads one message written half in each.
    *
-   * @default no `Accept-Language` is sent.
+   * @default `"*"`, which asks for no language in particular, so the language an answer is
+   *   written in is never one the runtime's `fetch` writes for a request that names none.
    */
   readonly language?: string | undefined;
   /**
@@ -310,6 +329,10 @@ export interface RequestOptions {
  * one its operation makes: without `dates` its body decodes no `Date`, and without
  * `requiresSecretKey` or `takesNoCredential` a secret key is refused on it. No declaration
  * refuses a cookie credential, which is outside the published contract.
+ *
+ * The headers a call names are `accept`, `idempotencyKey` and `ifMatch`, and no other: the rest a
+ * request carries are the client's to write, `X-Mountaya-Client` among them, which names the SDK
+ * on every request.
  */
 export interface RequestArgs {
   /** The API the call goes to, whose base URL the path is joined onto. */
@@ -412,8 +435,8 @@ export interface RequestArgs {
    * that carries a key is repeated after a 502, a 503, a 504, a dropped connection and a 409
    * saying the key is still in use, whatever the operation declares, since the API answers a key
    * it has seen with the answer it stored, and every error the call raises carries the key it
-   * sent. One that is empty, whitespace alone, or holds a character no request header carries is
-   * refused before the first attempt.
+   * sent. One that is empty, whitespace alone, or holds a character no request header carries (a
+   * character outside printable ASCII) is refused before the first attempt.
    */
   readonly idempotencyKey?: string | undefined;
   /**
@@ -421,14 +444,15 @@ export interface RequestArgs {
    * `etag` of the resource as the API wrote it, or `*` for a resource that exists at all. The
    * client never writes one the caller did not name. A stale one is answered with a 412, a
    * `MountayaPreconditionFailedError`, which is never repeated. One that is empty, whitespace
-   * alone, or holds a character no request header carries is refused before the first attempt.
+   * alone, or holds a character no request header carries (a character outside printable ASCII)
+   * is refused before the first attempt.
    */
   readonly ifMatch?: string | undefined;
   /**
    * Whether the operation acts as the user its session token was minted for: its
    * `x-acting-user` is `required`. A generated operation states `true` there and nothing
    * elsewhere. Where it is stated, a credential whose {@link SessionTokenSource} reports a token
-   * minted for no user is refused locally, since the API would answer the call with a 401.
+   * minted without `user_id` is refused locally, since the API would answer the call with a 401.
    */
   readonly actsAsMember?: boolean | undefined;
   /**
@@ -451,12 +475,15 @@ export interface RequestArgs {
   /**
    * The request body: sent as JSON, or as it is where it is a `FormData`, whose multipart
    * boundary `fetch` writes. A body that cannot be sent as JSON is refused before the first
-   * attempt.
+   * attempt, and so is one holding a web address with no scheme in a member the contract types
+   * `format: uri` for the call's `operationId` on the Map Studio API, judged as the JSON sent.
    */
   readonly body?: unknown;
   /**
    * The `Accept` header, `application/json` where it is left out. `text/event-stream` is refused
-   * before the first attempt: a stream is opened from `@mountaya/client/events`.
+   * before the first attempt: a stream is opened from `@mountaya/client/events`. So is one that
+   * is empty, whitespace alone, or holds a character no request header carries (a character
+   * outside printable ASCII).
    */
   readonly accept?: string | undefined;
   /** Aborts the call wherever it is, as {@link RequestOptions.signal} does. */
@@ -581,6 +608,13 @@ export interface StreamSeam {
    */
   readonly sessionExpiresAt: () => Date | undefined;
   /**
+   * sessionUserId answers the user the session token an open made now names, as the credential's
+   * source reports it: a string names one, `null` names none, and undefined is a source that does
+   * not say, or a token held as a string or a function, whose user the client is not told. A
+   * collaboration stream reads it as the member the stream is read as.
+   */
+  readonly sessionUserId: () => string | null | undefined;
+  /**
    * waitForSession waits, before an open, for a session token the credential's source reports on
    * its way, as a request waits for one, bounded by {@link StreamSeam.timeoutMs} and `signal`. It
    * answers undefined where there is nothing to wait for, so the open is made at once.
@@ -700,9 +734,6 @@ export const filenameFromContentDisposition = (header: string | null): string | 
 
 /** Matches a base URL that carries its own scheme and authority. */
 const absoluteUrlPattern = /^[a-z][a-z0-9+.-]*:\/\//i;
-
-/** Matches a string that reads as a host name, with a port or a path perhaps, and no scheme. */
-const bareHostPattern = /^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)(:\d+)?(\/\S*)?$/i;
 
 /**
  * SAME_ORIGIN_BASE stands in for the current origin while a relative base URL is joined.
@@ -856,7 +887,8 @@ const joinUrl = (
 /**
  * buildUrl answers the URL a request is sent to: what {@link joinUrl} answers for an absolute
  * base, and for a relative one that path on the page's own origin, as {@link pageOrigin} reads
- * it, or the path alone where no page names an origin.
+ * it. A client is built with a relative base only where a page names one; the path alone is what
+ * is left where the page is gone since.
  *
  * The origin goes on here, after the join and never inside it: a base is judged at construction
  * by the path it joins to, and a path that resolves to `//host` opens with `//` only while no
@@ -941,15 +973,17 @@ const carriesUserinfo = (base: string): boolean => {
 
 /**
  * resolveBaseUrls lays a client's `baseUrls` over the defaults, entry by entry, refusing an
- * entry {@link isJoinableBase} rejects and one that {@link carriesUserinfo}. A refused entry that
- * holds an `@` is named and never quoted, whichever rule refuses it.
+ * entry {@link isJoinableBase} rejects, one that {@link carriesUserinfo}, and a path or `""` where
+ * no page names an origin to read it against ({@link pageOrigin}). A refused entry that holds an
+ * `@` is named and never quoted, whichever rule refuses it.
  *
  * Read entry by entry rather than spread, because a spread copies an entry written as
  * `undefined` over the default it was meant to leave alone, and the first call then throws a
  * `TypeError` while joining its URL.
  *
  * @throws `MountayaConfigurationError` for an entry that is not a joinable base, one that names a
- *   username or a password, or a `baseUrls` that is not an object.
+ *   username or a password, a path or `""` where no page names an origin, or a `baseUrls` that is
+ *   not an object.
  */
 const resolveBaseUrls = (baseUrls: BaseUrlOverrides | undefined): Record<Surface, string> => {
   if (baseUrls === undefined) {
@@ -978,6 +1012,15 @@ const resolveBaseUrls = (baseUrls: BaseUrlOverrides | undefined): Record<Surface
     }
 
     if (typeof value === "string" && isJoinableBase(value)) {
+      // A path names a place only against a page's own origin. Where no page names one, as in
+      // Node, a native application or a page at a `file:` address, it names none, and handed to
+      // fetch as written it would fail at the first call, far from the option that wrote it.
+      if (!absoluteUrlPattern.test(value) && pageOrigin() === undefined) {
+        throw new MountayaConfigurationError(
+          `baseUrls.${surface} is ${value.includes("@") ? "a path" : JSON.stringify(value)}, a path read against the page's own origin, and no page here names an http or https origin to read it against; pass an http or https URL, such as "https://maps.example.com${value.includes("@") ? "" : value}".`,
+        );
+      }
+
       return value;
     }
 
@@ -1034,16 +1077,26 @@ const resolveTimeout = (timeoutMs: number | undefined, context?: string): number
 };
 
 /**
+ * NO_LANGUAGE is the `Accept-Language` a client given no `language` sends: the wildcard, which
+ * asks for no language in particular. Sent rather than left out, so the language an answer is
+ * written in is the client's configuration and never one the runtime's `fetch` writes for a
+ * request that names none, as a browser's does from its own preferences.
+ */
+const NO_LANGUAGE = "*";
+
+/**
  * resolveLanguage reads a client's `language`, refusing one that is not a string, one no
- * request header carries (a line break or another control character inside it, or a character
- * past Latin-1) and one a request carries as nothing: an empty string, or whitespace alone.
- * {@link isHeaderValue} and {@link isEmptyHeaderValue} are the rules.
+ * request header carries (a character outside printable ASCII: a line break, a tab or another
+ * control character, at either end or inside it, or a letter past ASCII) and one a request
+ * carries as nothing: an empty string, or whitespace alone. {@link isHeaderValue} and
+ * {@link isEmptyHeaderValue} are the rules.
  *
- * Sent as it is, the runtime's `fetch` refuses the first kind of request, and the first call is
- * reported after its retries as a connection failure that tells the reader to check the network.
- * The second kind is sent as an `Accept-Language` with nothing in it, which states no language
- * while the client reports one from `requestLanguage`. A tag's own grammar is not checked: the
- * API reads the header, and falls back where it knows no such language.
+ * Sent as it is, the runtime's `fetch` refuses the first kind of request, or writes it as bytes
+ * the API reads as other letters, and a refused call is reported after its retries as a
+ * connection failure that tells the reader to check the network. The second kind is sent as an
+ * `Accept-Language` with nothing in it, which states no language while the client reports one
+ * from `requestLanguage`. A tag's own grammar is not checked: the API reads the header, and falls
+ * back where it knows no such language.
  *
  * @throws `MountayaConfigurationError` for a language that is no string, one no request header
  *   carries, or one that is empty or whitespace alone.
@@ -1062,7 +1115,7 @@ const resolveLanguage = (language: string | undefined): string | undefined => {
   throw refuseOption(
     "language",
     given,
-    'pass a BCP 47 tag such as "fr" or "pt-BR", with no line break inside it and no character outside Latin-1, or leave it out to send no Accept-Language.',
+    `pass a BCP 47 tag such as "fr" or "pt-BR", in printable ASCII with no line break around it, or leave it out to send "${NO_LANGUAGE}", which asks for no language in particular.`,
   );
 };
 
@@ -1296,14 +1349,31 @@ const attemptBudget = (
 };
 
 /**
+ * What a caller passes in place of a header a call names, by the member it passes it as.
+ */
+const callerHeaderRemedies = {
+  accept:
+    "pass the media type the call answers in, such as application/json, or leave it out for application/json.",
+  idempotencyKey:
+    "pass a key of printable ASCII, such as a UUID, or leave it out for the client to draw one.",
+  ifMatch:
+    "pass the etag the resource was read under, as the API wrote it, or leave it out for an unconditional write.",
+} as const;
+
+/**
  * assertCallerHeader refuses a value the caller passes for a request header that no request can
- * carry: one that is empty or whitespace alone, or holds a line break, another control character
- * or a character outside Latin-1. Anything else is the API's to judge.
+ * carry: one that is empty or whitespace alone, or holds a character outside printable ASCII, a
+ * line break, a tab or another control character at either end or inside it, or a letter past
+ * ASCII. Anything else is the API's to judge.
+ *
+ * Sent as it is, the runtime's `fetch` refuses the request, which the call's loop would read as a
+ * request that never arrived and repeat, or writes the value as bytes the API reads as other
+ * letters, so a write's key would no longer be the one its caller holds.
  *
  * @throws `MountayaConfigurationError` naming the call and the member, never the value.
  */
 const assertCallerHeader = (
-  member: "idempotencyKey" | "ifMatch",
+  member: keyof typeof callerHeaderRemedies,
   value: unknown,
   context: string,
 ): void => {
@@ -1316,10 +1386,7 @@ const assertCallerHeader = (
   }
 
   throw new MountayaConfigurationError(
-    `${context}: ${member} is ${typeof value === "string" ? "a string no request header carries" : describeType(value)}; ` +
-      (member === "idempotencyKey"
-        ? "pass a key of printable characters, or leave it out for the client to draw one."
-        : "pass the etag the resource was read under, as the API wrote it, or leave it out for an unconditional write."),
+    `${context}: ${member} is ${typeof value === "string" ? "a string no request header carries" : describeType(value)}; ${callerHeaderRemedies[member]}`,
   );
 };
 
@@ -1385,10 +1452,12 @@ interface SentCall {
 }
 
 /**
- * carryingKey answers a failure raised between two attempts of a call that sent a key, as the
- * same failure carrying that key: a configuration error or a connection error the client raised
- * once the first attempt was sent, which may have made the write. Anything else, a caller's
- * abort reason among it, is answered as it is.
+ * carryingKey answers a failure raised by a call that fixed a key, before its first attempt or
+ * between two attempts, as the same failure carrying that key: a configuration error or a
+ * connection error the client raised once the key was fixed, a credential the first attempt
+ * refused and a first token's wait its budget ended among them. The caller sends the same call
+ * again with that key, and the write is made once. Anything else, a caller's abort reason among
+ * it, is answered as it is.
  */
 const carryingKey = (failure: unknown, idempotencyKey: string | undefined): unknown => {
   if (idempotencyKey === undefined) {
@@ -1450,7 +1519,9 @@ export class MountayaTransport {
 
     assertCredential(options.credential);
 
-    this.credential = options.credential;
+    // Kept as a view that reads the caller's own credential and prints each secret it holds by
+    // its prefix alone, so a client logged whole prints none of them.
+    this.credential = printableCredential(options.credential);
     // Resolved once: whether this credential asks the browser to attach its own cookies. The
     // cookie credential does, and a share credential that states `cookie`. Every other
     // credential sends `omit` and never `same-origin`: a base URL may be the page's own origin
@@ -1512,6 +1583,10 @@ export class MountayaTransport {
    * tile a map asks for in that window is the anonymous one, and the tiles it asks for once the
    * token lands carry it.
    *
+   * **It prints no secret.** A log of the projection, `JSON.stringify` of it and `String` of it show
+   * a session token and a share token by their prefix alone (`sess_…`), as the credential the
+   * client keeps prints them, and each member still reads whole.
+   *
    * @throws `MountayaConfigurationError` where a session token held as a function or a source
    *   answers neither a string nor `undefined`, or a string without the `sess_` prefix.
    */
@@ -1531,21 +1606,23 @@ export class MountayaTransport {
     // Read by value, as every other reader of the credential reads it, so a member written as
     // `undefined` is as absent here as it is from the request's headers.
     if (isShareCredential(credential)) {
-      return { ...cookie, shareToken: credential.shareToken };
+      return printableProjection({ ...cookie, shareToken: credential.shareToken });
     }
 
     if (isPublishableCredential(credential)) {
       const sessionToken = sessionTokenOf(credential);
 
-      return sessionToken === undefined
-        ? { publishableKey: credential.publishableKey }
-        : { publishableKey: credential.publishableKey, sessionToken };
+      return printableProjection(
+        sessionToken === undefined
+          ? { publishableKey: credential.publishableKey }
+          : { publishableKey: credential.publishableKey, sessionToken },
+      );
     }
 
     // A secret or cookie credential. The secret cannot go to a browser at all, and
     // `wantsCookies` is false for it, so it projects nothing; the cookie credential has no
     // header to forward and projects the flag alone.
-    return cookie;
+    return printableProjection(cookie);
   }
 
   /**
@@ -1570,20 +1647,22 @@ export class MountayaTransport {
    * is the one member it always writes: `include` for a cookie credential and for a share
    * credential that states `cookie`, and `omit` for every other, so a key or a bare share token
    * never travels beside the page's cookies, whatever origin the API is reached at. The client's
-   * `language` rides as `Accept-Language`, as on every request it makes, so a stream's refusals
-   * and the names its events carry come in the language the rest of the client reads.
+   * `language` rides as `Accept-Language`, `*` where it was given none, as on every request it
+   * makes, so a stream's refusals and the names its events carry come in the language the rest of
+   * the client reads. So does `X-Mountaya-Client`, which names the SDK on every request. Both are
+   * the client's to write: a value the caller's init states for either is replaced.
    *
    * The credential is read at each call, a session token held as a function or a source
    * included, so a stream reopened after the token rotated opens with the current one. It reads
    * the token held at the call and never waits for one on its way, where a request does.
    *
    * `declaration` carries what the call's operation declares, as {@link RequestArgs} does for a
-   * request this client makes, and the same refusals read it: a secret key, which authenticates
-   * no stream, a share token where it does not state `acceptsShareToken`, a credential with no
-   * session token where it states `requiresSession`, and a session source reporting a token
-   * minted for no user where it states `actsAsMember`. Each is a configuration error thrown here,
-   * before anything is opened. The server would answer a share-token write with a 401, or a 400
-   * when validation fails first, and neither names the rule.
+   * request this client makes, and the same refusals read it: a secret key, which authenticates no
+   * stream, a share token where it does not state `acceptsShareToken`, a credential with no session
+   * token where it states `requiresSession`, and a session source reporting a token minted without
+   * `user_id` where it states `actsAsMember`. Each is a configuration error thrown here, before
+   * anything is opened. The server would answer a share-token write with a 401, or a 400 when
+   * validation fails first, and neither names the rule.
    */
   applyAuth(
     init: RequestInit = {},
@@ -1597,9 +1676,8 @@ export class MountayaTransport {
       headers.set(name, value);
     }
 
-    if (this.language !== undefined) {
-      headers.set("Accept-Language", this.language);
-    }
+    headers.set("Accept-Language", this.language ?? NO_LANGUAGE);
+    headers.set("X-Mountaya-Client", CLIENT_HEADER_VALUE);
 
     return { ...init, credentials: this.credentialsMode, headers };
   }
@@ -1636,6 +1714,7 @@ export class MountayaTransport {
         this.report(response, { operationId, surface: "rest" }, 0);
       },
       sessionExpiresAt: () => sessionExpiryOf(this.credential),
+      sessionUserId: () => sessionUserOf(this.credential),
       timeoutMs: this.timeoutMs,
       url: (path, operationId) => buildUrl(this.baseUrls.rest, path, undefined, operationId),
       waitForSession: (operationId, signal) => {
@@ -1659,21 +1738,22 @@ export class MountayaTransport {
    * AUTHORIZATION PROBE, so an entry seeded by a different credential would let a rotated
    * or foreign token resolve out of cache without ever reaching the API.
    *
-   * The share token is part of the value for exactly that reason: two successive tokens
-   * for one resource are the case the probe exists to separate, and keying on the kind
-   * alone would collapse them. A query key is process-local memory and a share token is
-   * already in the address bar of the page reading it, so this exposes nothing that was not
-   * already visible.
+   * The share token is part of the value for exactly that reason, by a digest of it: two
+   * successive tokens for one resource are the case the probe exists to separate, and keying on
+   * the kind alone would collapse them. A digest names a token without holding it, so a query key
+   * that devtools show, a cache persisted to storage or a key written to a log carries no secret,
+   * and the same token is named alike on a server and in the page it renders.
    *
    * Under a publishable key, the session is part of the value, since the session token names the
    * user a request acts as and what a member reads is theirs:
    *
    * - a token held by a source that reports the user it was minted for, as a
-   *   `SessionTokenEngine` does, is keyed by that user, `user:<id>`, or as one naming nobody, so
-   *   a page whose person signs out or switches account serves nobody what the person before
-   *   them read, and a token the source rotates for the same person keeps the entries;
-   * - a token held as a string is keyed by the token itself, since the client is not told whom
-   *   it names and it never rotates;
+   *   `SessionTokenEngine` does, is keyed by that user, `user:<id>`, or as one minted without
+   *   `user_id`, so a page whose person signs out or switches account serves nobody what the
+   *   person before them read, and a token the source rotates for the same person keeps the
+   *   entries;
+   * - a token held as a string is keyed by a digest of the token, since the client is not told
+   *   whom it names and it never rotates, and a key never holds the token itself;
    * - a token held as a function, or by a source that reports no user, is keyed by its presence
    *   alone, since its value rotates and folding it in would evict the whole cache every refresh
    *   to distinguish a credential from itself. Present means a request made now carries a token
@@ -1688,7 +1768,9 @@ export class MountayaTransport {
    * user, and {@link credentialScopePending} is true: a cache holds its reads until it turns
    * false, so each one is keyed once, under the user the token names.
    *
-   * Opaque by contract. Compare it, do not parse it.
+   * Every member is written so that no space stands inside it, a key and a user escaped and a
+   * secret digested, so the space between two members cannot come from inside one. Opaque by
+   * contract. Compare it, do not parse it.
    *
    * @throws what a session token held as a function throws, since the function is called here.
    */
@@ -1696,7 +1778,7 @@ export class MountayaTransport {
     const credential = this.credential;
 
     if (isShareCredential(credential)) {
-      return `share:${credential.shareToken}`;
+      return `share:${secretDigest(credential.shareToken)}`;
     }
 
     if (isSecretCredential(credential)) {
@@ -1709,14 +1791,14 @@ export class MountayaTransport {
       return "cookie";
     }
 
-    const key = `key:${credential.publishableKey}`;
+    const key = `key:${encodeURIComponent(credential.publishableKey)}`;
     if (!holdsSession(credential)) {
       return key;
     }
 
     const member = credential.sessionToken;
     if (typeof member === "string") {
-      return `${key} session:${member}`;
+      return `${key} session:${secretDigest(member)}`;
     }
 
     const user = sessionUserOf(credential);
@@ -1724,7 +1806,9 @@ export class MountayaTransport {
       return `${key} session nobody`;
     }
 
-    return user === undefined ? `${key} session` : `${key} session user:${user}`;
+    return user === undefined
+      ? `${key} session`
+      : `${key} session user:${encodeURIComponent(user)}`;
   }
 
   /**
@@ -1799,8 +1883,8 @@ export class MountayaTransport {
   /**
    * actsAsMember reports whether a call that acts as a member can be made under this transport's
    * credential now, as far as the client is told: `true` where its session source reports a token
-   * minted for a user, `false` where it reports one minted for nobody, and where the credential
-   * carries no session token at all (a bare publishable key, a secret key, a share token), and
+   * minted for a user, `false` where it reports one minted without `user_id`, and where the
+   * credential carries no session token at all (a bare publishable key, a secret key, a share token), and
    * undefined where the client is not told, as under a token held as a string or a function, a
    * source that reports no user, or the browser's own session.
    *
@@ -1871,7 +1955,21 @@ export class MountayaTransport {
   }
 
   /**
-   * requestLanguage is the `Accept-Language` this transport sends, or undefined.
+   * restBaseUrl is the address the Map Studio API is being reached at, as the client was given it
+   * or its default.
+   *
+   * A read shared across clients is shared only between clients that send to the same API: a
+   * client pointed at a staging stack and another at production may hold the same publishable
+   * key, and an answer one of them read is no answer for the other.
+   */
+  get restBaseUrl(): string {
+    return this.baseUrls.rest;
+  }
+
+  /**
+   * requestLanguage is the language this transport was given, which it sends as
+   * `Accept-Language`, or undefined where it was given none and sends `*`, which asks for no
+   * language in particular.
    *
    * The third member of the projection `mapCredential` and `tilesBaseUrl` belong to, and it
    * exists for the same reason they do: tile labels and legends are localized server-side,
@@ -1909,15 +2007,17 @@ export class MountayaTransport {
    *
    * @throws `MountayaConfigurationError` before the first attempt, when the call asks for
    *   `text/event-stream`, the credential cannot make it, its `retry`, `timeoutMs` or
-   *   `serverBudgetMs` is out of range, its `idempotencyKey` or `ifMatch` is one no request header
-   *   carries, its body cannot be sent as JSON, or its path leaves the base URL or holds an empty
-   *   or a dot segment, and once a wait for a session token ends with none on a call that
+   *   `serverBudgetMs` is out of range, its `accept`, `idempotencyKey` or `ifMatch` is one no
+   *   request header carries, its body cannot be sent as JSON or holds a web address with no
+   *   scheme where the operation's contract types one, or its path leaves the base URL or holds an
+   *   empty or a dot segment, and once a wait for a session token ends with none on a call that
    *   requires a session, before a repeat as before the first attempt;
    *   `MountayaConnectionError` when no response was obtained at all, saying whether the attempt
    *   timed out, or when a session token the credential's source reports on its way has not
    *   landed within the call's `timeoutMs`, else the client's; {@link abortReasonOf} the caller's
-   *   signal once it aborts, whatever `fetch` rejected with. An error raised after the first
-   *   attempt was sent carries the `idempotencyKey` the call sent, where it sent one.
+   *   signal once it aborts, whatever `fetch` rejected with. Every error raised once the call's
+   *   own arguments are accepted carries the `idempotencyKey` the call fixed, where it fixed one:
+   *   a credential its first attempt refuses and a first token's wait its budget ends included.
    */
   async requestRaw(args: RequestArgs): Promise<Response> {
     return (await this.send(args)).response;
@@ -1936,6 +2036,7 @@ export class MountayaTransport {
     // error the loop RETRIES, so a share-token write would surface as a network fault, after a
     // backoff, naming nothing. The first attempt's headers are built here for that reason, and
     // each repeat's again before it is sent.
+    assertCallerHeader("accept", args.accept, args.operationId);
     refuseEventStream(args);
     const timeoutMs = attemptBudget(this.timeoutMs, args);
     // A key rides an operation that declares the header and no other, so one a caller passes to
@@ -1949,8 +2050,13 @@ export class MountayaTransport {
     const url = buildUrl(this.baseUrls[args.surface], args.path, args.query, args.operationId);
     const retry = resolveRetry(this.retry, args.retry, args.operationId);
     // The body is the call's and the same for every attempt, so it is serialized once, and one
-    // that cannot be serialized is refused with the other local refusals.
+    // that cannot be serialized is refused with the other local refusals, as is one holding a web
+    // address with no scheme where the operation's contract types one, judged as the wire carries
+    // it.
     const body = encodeBody(args.body, args.operationId);
+    if (args.surface === "rest" && typeof body === "string") {
+      assertWebAddresses(args.operationId, body);
+    }
 
     // A request made while the credential's source holds no token and reports one on its way
     // waits for it, so it carries the session rather than going out under the key alone. Only
@@ -1973,16 +2079,24 @@ export class MountayaTransport {
             signal: args.signal,
             timeoutMs: args.timeoutMs === undefined ? this.timeoutMs : timeoutMs,
           });
-    const firstWait = waitForSession();
-    if (firstWait !== undefined) {
-      await firstWait;
-    }
 
-    // One key for the whole call, drawn once, after every refusal: a call refused locally draws
-    // none. A runtime with no cryptographic source draws none, and the call then carries none.
+    // One key for the whole call, fixed once its own arguments are accepted and before its first
+    // attempt reads the credential: a call whose arguments are refused fixes none, and every error
+    // raised from here on carries the key, a credential the first attempt refuses and a first
+    // token's wait its budget ends included, since its caller sends the same call again with it.
+    // A runtime with no cryptographic source draws none, and the call then carries none.
     const idempotencyKey = takesKey ? (args.idempotencyKey ?? mintIdempotencyKey()) : undefined;
     const keyed = idempotencyKey !== undefined;
-    let headers = this.headers(args, idempotencyKey);
+    let headers: Record<string, string>;
+    try {
+      const firstWait = waitForSession();
+      if (firstWait !== undefined) {
+        await firstWait;
+      }
+      headers = this.headers(args, idempotencyKey);
+    } catch (error) {
+      throw carryingKey(error, idempotencyKey);
+    }
     // An operation that takes no credential is sent no cookie either, whatever the credential
     // asks for, since a cookie is how the cookie credential and a signed-in share visitor
     // authenticate.
@@ -2140,10 +2254,11 @@ export class MountayaTransport {
    * the API added a field, which is a compatible change.
    *
    * @throws what {@link requestRaw} throws; the `MountayaApiError` class a non-2xx status maps
-   *   to; `MountayaConnectionError` for a body that broke off before it was complete, or for a
-   *   success whose body is not JSON; the caller's own abort reason while a body, a success's or
-   *   a failure's, is still arriving. Each error but the abort reason carries the
-   *   `idempotencyKey` the call sent, where it sent one.
+   *   to; the base `MountayaApiError` for a success whose body is not JSON, carrying the answer's
+   *   status and request id with the parser's failure as its `cause`;
+   *   `MountayaConnectionError` for a body that broke off before it was complete; the caller's
+   *   own abort reason while a body, a success's or a failure's, is still arriving. Each error but
+   *   the abort reason carries the `idempotencyKey` the call sent, where it sent one.
    */
   async request<T>(args: RequestArgs): Promise<T> {
     const { idempotencyKey, response } = await this.send(args);
@@ -2158,8 +2273,19 @@ export class MountayaTransport {
     const text = await readText(response, call);
 
     // The wire's boundary: the body is typed by the operation that asked for it, as the
-    // contract generates it, and is not validated against that type here.
-    return decodeDates(parseSuccessBody(text, response.status, call), args.dates) as T;
+    // contract generates it, and is not validated against that type here. A member that type
+    // marks required and nullable, left out, reads null, as the type says it may be.
+    const decoded = decodeSuccessDates(
+      parseSuccessBody(text, response, call),
+      args.dates,
+      response,
+      call,
+    );
+
+    return withAbsentNulls(
+      decoded,
+      args.surface === "rest" ? responseNullMask(args.operationId) : undefined,
+    ) as T;
   }
 
   /**
@@ -2197,7 +2323,8 @@ export class MountayaTransport {
    * Built for the first attempt before the retry loop, where a refusal leaves nothing sent, and
    * again for each repeat, so a session token held as a function or a source is read for every
    * attempt: a repeat carries the token the credential holds as it leaves, never one that expired
-   * during the waits before it. The call's key and its tag ride every attempt alike.
+   * during the waits before it. The call's key and its tag ride every attempt alike, and so does
+   * `X-Mountaya-Client`, whatever the credential and whatever the operation declares.
    */
   private headers(args: RequestArgs, idempotencyKey: string | undefined): Record<string, string> {
     const operation: OperationCredentials = args;
@@ -2213,9 +2340,11 @@ export class MountayaTransport {
       headers["Content-Type"] = "application/json";
     }
 
-    if (this.language !== undefined) {
-      headers["Accept-Language"] = this.language;
-    }
+    // The client's language rides every request whatever the credential, an operation that
+    // takes no credential included, and so does the SDK that made it: both are the client's and
+    // no part of the credential.
+    headers["Accept-Language"] = this.language ?? NO_LANGUAGE;
+    headers["X-Mountaya-Client"] = CLIENT_HEADER_VALUE;
 
     if (idempotencyKey !== undefined) {
       headers["Idempotency-Key"] = idempotencyKey;

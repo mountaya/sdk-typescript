@@ -1171,7 +1171,7 @@ const staleEntries = (list, live) => {
 
 /**
  * How long a walk over the tree may take. It parses the studio source and every generated module,
- * the REST schema among them, and `mountayaapp/platform`'s `make test` runs these suites
+ * the REST schema among them, and `mountaya/platform`'s `make test` runs these suites
  * concurrently with its own; the ceiling catches a walk that never terminates.
  */
 const SCAN_TIMEOUT_MS = 60_000;

@@ -190,6 +190,18 @@ test("a run its caller ended and what a device does not give each have a sentenc
   }
 });
 
+test("the map's right-click names its reachability action as a verb, and says why it names no place", () => {
+  const { en, fr } = translated;
+
+  // An action that opens an editor at once is named as one, with no ellipsis: the zone editor
+  // it opens is the step that follows, not a question asked before it.
+  expect(en.contextmenu.reachability).toBe("Reachability from here");
+  expect(fr.contextmenu.reachability).toBe("Accessibilité depuis ce point");
+  // Worded as the pegman's own zoomed-out tooltip is, since the two share the threshold.
+  expect(en.contextmenu.zoomInForDetails).toBe("Zoom in to see more details.");
+  expect(fr.contextmenu.zoomInForDetails).toBe("Zoomez pour voir plus de détails.");
+});
+
 test("a surface that reports a failure of its own has a sentence for it, in every language", () => {
   // Each of these is what a surface says of the one thing it tried, ahead of the reason the
   // failure alert adds. Without one the reader is told the reason alone, or nothing.
@@ -201,6 +213,8 @@ test("a surface that reports a failure of its own has a sentence for it, in ever
   expect(fr.segmentGroup.openFailed).toBe("Ce groupe n'a pas pu être ouvert.");
   expect(en.contextmenu.createWaypointFailed).toBe("This waypoint could not be created.");
   expect(fr.contextmenu.createWaypointFailed).toBe("Cet emplacement n'a pas pu être créé.");
+  expect(en.contextmenu.reachabilityFailed).toBe("The zone editor could not be opened.");
+  expect(fr.contextmenu.reachabilityFailed).toBe("L'éditeur de zone n'a pas pu être ouvert.");
   expect(en.search.pickFailed).toBe("This result could not be opened.");
   expect(fr.search.pickFailed).toBe("Ce résultat n'a pas pu être ouvert.");
   // A recording the map cannot make is not made by a second try: the reason that follows says

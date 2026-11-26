@@ -1,13 +1,13 @@
 /**
  * WATERMARK_URL is the brand mark composited into the top-left corner of every recorded frame,
  * as an SVG data URI held in this entry, so a recording carries the mark wherever the page that
- * makes it is served and no file has to be hosted beside it. A host that records under a mark of
- * its own hands `watermarkUrl` to `VideoRunEngine`, and a mark that cannot be decoded is skipped
+ * makes it is served and no file has to be hosted beside it. Every recording carries this mark
+ * unless the map's organization holds white label, and a mark that cannot be decoded is skipped
  * rather than failing the recording.
  *
  * A page whose Content-Security-Policy states `img-src` without `data:` refuses to load it, and
  * the recording then goes out with no mark, as for any mark that cannot be decoded. Such a page
- * adds `data:` to `img-src`, or hands `watermarkUrl` a mark served from an origin it allows.
+ * adds `data:` to `img-src`.
  */
 export const WATERMARK_URL =
   "data:image/svg+xml," +

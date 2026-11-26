@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -100,15 +100,79 @@ const facade = vi.hoisted(() => {
 
       return setterAnswer.next;
     }
+
+    loadOrganization(): Promise<unknown> {
+      // A client holding no publishable key reads none, and the map refuses the load.
+      const held = built[this.index]?.client as
+        | { transport?: { mapCredential?: { publishableKey?: string } } }
+        | undefined;
+
+      return held?.transport?.mapCredential?.publishableKey === undefined
+        ? Promise.reject(new Error("The map's client holds no publishable key."))
+        : organizationAnswer.next;
+    }
+
+    getOrganization(): null {
+      return null;
+    }
+
+    /** The container the readout is placed inside, sized as a map is. */
+    readonly raw = {
+      getContainer: () => ({ clientHeight: 400, clientWidth: 600 }),
+    };
+
+    getCamera(): { zoom: number } {
+      return { zoom: readout.zoom };
+    }
+
+    getInstant(): null {
+      return null;
+    }
+
+    project(lngLat: [number, number]): [number, number] {
+      return [lngLat[0] * 10, lngLat[1] * 10];
+    }
+
+    featuresAt(): unknown[] {
+      return [];
+    }
+
+    poisAt(): unknown[] {
+      return readout.pois;
+    }
+
+    zonesAt(): unknown[] {
+      return readout.zones;
+    }
   }
+
+  /** What a readout reads at the point pressed: the camera's zoom and the features drawn there. */
+  const readout: { zoom: number; pois: unknown[]; zones: unknown[] } = {
+    pois: [],
+    zones: [],
+    zoom: 10,
+  };
 
   /** What the next asynchronous setter answers, for the setter that fails. */
   const setterAnswer: { next: Promise<void> } = { next: Promise.resolve() };
 
+  /** What a load of the map's organization answers: by default, one that never settles. */
+  const organizationAnswer: { next: Promise<unknown> } = { next: new Promise(() => {}) };
+
   /** Every map ever constructed, in order, as the object the component holds. */
   const maps: FakeMountayaMap[] = [];
 
-  return { built, FakeMountayaMap, failure, loaders, log, maps, setterAnswer };
+  return {
+    built,
+    FakeMountayaMap,
+    failure,
+    loaders,
+    log,
+    maps,
+    organizationAnswer,
+    readout,
+    setterAnswer,
+  };
 });
 
 vi.mock("@mountaya/elements", () => ({
@@ -183,6 +247,7 @@ afterEach(() => {
   facade.log.length = 0;
   facade.maps.length = 0;
   facade.setterAnswer.next = Promise.resolve();
+  facade.organizationAnswer.next = new Promise(() => {});
 });
 
 /** What a setter of the façade was asked, in order, without the constructions around it. */
@@ -735,6 +800,125 @@ describe("what a map takes from the provider around it", () => {
 
     expect(facade.built[1]?.paint).toEqual(ownPaint);
     expect(facade.built[1]?.icons).toBe(ownIcons);
+  });
+});
+
+describe("the Mountaya watermark", () => {
+  /** A client holding a publishable key, whose map reads its organization. */
+  const keyed = {
+    transport: { mapCredential: { publishableKey: "pk_test" } },
+  } as unknown as MapViewProps["client"];
+
+  /** Settles the map's organization read with `answer`, or fails it. */
+  const answering = (answer: { white_label: boolean } | Error) => {
+    facade.organizationAnswer.next =
+      answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+  };
+
+  test("is drawn once the organization answers without white label, linking Mountaya's site", async () => {
+    answering({ white_label: false });
+    const { container } = render(<MapView client={keyed} terrain="topo" />);
+    await load();
+    await act(async () => {});
+
+    const mark = container.querySelector<HTMLAnchorElement>(".mtya-watermark");
+    expect(mark?.getAttribute("href")).toBe("https://www.mountaya.com/en/");
+    expect(mark?.getAttribute("target")).toBe("_blank");
+    expect(mark?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(mark?.textContent).toBe("Visit Mountaya");
+    // The contract's frame: 180 wide, four pixels past the map's corner on both axes.
+    expect([mark?.style.width, mark?.style.left, mark?.style.top]).toEqual([
+      "180px",
+      "-4px",
+      "-4px",
+    ]);
+  });
+
+  test("is not drawn while the read is waiting, nor for an organization holding white label", async () => {
+    const { container } = render(<MapView client={keyed} terrain="topo" />);
+    await load();
+    await act(async () => {});
+    expect(container.querySelector(".mtya-watermark")).toBeNull();
+
+    cleanup();
+    answering({ white_label: true });
+    const whiteLabel = render(<MapView client={keyed} terrain="topo" />);
+    await load(1);
+    await act(async () => {});
+    expect(whiteLabel.container.querySelector(".mtya-watermark")).toBeNull();
+  });
+
+  test("is drawn where the read fails, and at once for a client holding no publishable key", async () => {
+    answering(new Error("The lookup failed."));
+    const { container } = render(<MapView client={keyed} terrain="topo" />);
+    await load();
+    await act(async () => {});
+    expect(container.querySelector(".mtya-watermark")).not.toBeNull();
+
+    cleanup();
+    const keyless = {
+      transport: { mapCredential: { shareToken: "st_test" } },
+    } as unknown as MapViewProps["client"];
+    const shared = render(<MapView client={keyless} terrain="topo" />);
+    await load(1);
+    await act(async () => {});
+    expect(shared.container.querySelector(".mtya-watermark")).not.toBeNull();
+  });
+});
+
+describe("the readout a right-click opens", () => {
+  afterEach(() => {
+    facade.readout.zoom = 10;
+    facade.readout.pois = [];
+    facade.readout.zones = [];
+  });
+
+  /** Right-clicks the map built at `index` at a point. */
+  const rightClick = (index = 0) =>
+    act(() => {
+      facade.maps[index]?.emit("contextmenu", { lngLat: [6.86, 45.83], point: [68.6, 458.3] });
+    });
+
+  test("states the coordinates below the detail zoom, asks to zoom in, and a move closes it", async () => {
+    render(<MapView client={client} terrain="topo" />);
+    await load();
+    await rightClick();
+
+    const card = screen.getByRole("region", { name: "Coordinates" });
+    expect(card.textContent).toContain("Zoom in to see more details.");
+    expect(screen.getByRole("button", { name: "Copy coordinates" })).toBeDefined();
+
+    act(() => {
+      facade.maps[0]?.emit("move", { zoom: 10 });
+    });
+    expect(screen.queryByRole("region", { name: "Coordinates" })).toBeNull();
+  });
+
+  test("names the point of interest and the zone there at the detail zoom", async () => {
+    facade.readout.zoom = 14;
+    facade.readout.pois = [{ properties: { class: "peak", name: "Mont Blanc" } }];
+    facade.readout.zones = [
+      {
+        properties: { description: "Rockfall", end_at: null, level: "danger", name: "Couloir" },
+      },
+    ];
+    render(<MapView client={client} terrain="topo" />);
+    await load();
+    await rightClick();
+
+    const card = screen.getByRole("region", { name: "Coordinates" });
+    expect(card.textContent).toContain("Mont Blanc");
+    expect(card.textContent).toContain("Couloir");
+    expect(card.textContent).toContain("Rockfall");
+    expect(card.textContent).not.toContain("Zoom in to see more details.");
+  });
+
+  test("opens none where the host turns it off", async () => {
+    render(<MapView client={client} readout={false} terrain="topo" />);
+    await load();
+    await rightClick();
+
+    expect(screen.queryByRole("region", { name: "Coordinates" })).toBeNull();
   });
 });
 

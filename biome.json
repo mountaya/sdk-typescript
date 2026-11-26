@@ -64,7 +64,11 @@
   },
   "overrides": [
     {
-      "includes": ["packages/client/src/index.ts", "packages/client/src/browser.ts"],
+      "includes": [
+        "packages/client/src/index.ts",
+        "packages/client/src/browser.ts",
+        "packages/client/src/admin/index.ts"
+      ],
       "linter": {
         "rules": {
           "performance": {

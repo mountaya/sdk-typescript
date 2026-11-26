@@ -70,9 +70,9 @@
  * one home.
  *
  * Run by `npm run release` before `changeset publish`. Exits non-zero with the fix named; there
- * is no `--force`, because the whole value is that it cannot be waved through in a hurry. A pass
- * ends with the command that pushes the tags `changeset publish` is about to create, since it
- * creates them and pushes none, and pushing is the person's.
+ * is no `--force`, because the whole value is that it cannot be waved through in a hurry. The tags
+ * `changeset publish` creates, and pushes none of, are pushed after it by
+ * `scripts/release-push.mjs`, which then waits for the public mirror to list them.
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -324,22 +324,6 @@ export const siblingsRefusal = (siblings) => {
 };
 
 /**
- * tagPushOf answers the command that pushes the tags `changeset publish` creates, or `null` where
- * it creates none: one `<name>@<version>` tag for each package of each `fixed` group in
- * `.changeset/config.json`, at the version its manifest carries, each written as the whole ref so
- * no name can be read as anything else. `manifests` holds the name and version of each package.
- */
-export const tagPushOf = ({ config, manifests }) => {
-  const versions = new Map(manifests.map(({ name, version }) => [name, version]));
-  const refs = (Array.isArray(config?.fixed) ? config.fixed : [])
-    .flat()
-    .filter((name) => typeof name === "string" && versions.get(name) !== undefined)
-    .map((name) => `refs/tags/${name}@${versions.get(name)}`);
-
-  return refs.length === 0 ? null : `git push origin ${refs.join(" ")}`;
-};
-
-/**
  * refusalsOf answers every reason not to publish, each with its fix, from what a run read: the
  * root manifest, the text of the licence file it names (`undefined` where there is none), the
  * output of `git status --porcelain`, the entries of `.changeset`, the Node running the release
@@ -501,13 +485,6 @@ const readmes = () =>
     ),
   ].filter((file) => existsSync(join(ROOT, file)));
 
-/** The manifest of each package under `packages/`, as its name and the version it carries. */
-const packageManifests = () =>
-  (existsSync(join(ROOT, "packages")) ? readdirSync(join(ROOT, "packages")) : [])
-    .map((name) => join(ROOT, "packages", name, "package.json"))
-    .filter((file) => existsSync(file))
-    .map((file) => JSON.parse(readFileSync(file, "utf8")));
-
 /** What git printed for `args` in the repository; it throws where git failed. */
 const git = (...args) =>
   execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -651,18 +628,8 @@ if (isDirectRun(import.meta.url)) {
     process.exit(1);
   }
 
-  const config = join(ROOT, ".changeset", "config.json");
-  const tags = tagPushOf({
-    config: existsSync(config) ? JSON.parse(readFileSync(config, "utf8")) : undefined,
-    manifests: packageManifests(),
-  });
-
   process.stdout.write(
     "release-preflight: licence stated, tree clean, versions bumped, Node pinned, on main at " +
-      "origin's main, the siblings at their pins, maplibre-gl at the worker's version, the gate passed.\n" +
-      (tags === null
-        ? ""
-        : "\n`changeset publish` tags each package it publishes and pushes no tag. Once it has, " +
-          `push them:\n\n  ${tags}\n`),
+      "origin's main, the siblings at their pins, maplibre-gl at the worker's version, the gate passed.\n",
   );
 }

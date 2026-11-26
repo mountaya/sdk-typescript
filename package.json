@@ -8,7 +8,7 @@
   "homepage": "https://mountaya.com",
   "repository": {
     "type": "git",
-    "url": "https://entire.com/et/mountaya/sdk-typescript"
+    "url": "git+https://github.com/mountaya/sdk-typescript.git"
   },
   "bugs": {
     "email": "support@mountaya.com"
@@ -29,9 +29,13 @@
     "build:examples": "turbo run build --filter=\"./examples/*\"",
     "changeset": "changeset",
     "ci": "node scripts/ci.mjs",
-    "clean": "rm -rf .turbo node_modules/.cache/turbo packages/*/dist packages/*/.turbo examples/*/dist examples/*/.next examples/*/.turbo coverage tests/browser/test-results tests/browser/playwright-report",
+    "clean": "node scripts/clean.mjs --all",
     "conformance": "CONFORMANCE_REPORT=write vitest run scripts/conformance.test.mjs",
     "format": "biome check --fix .",
+    "generate:elements": "node scripts/generate-elements-data.mjs",
+    "generate:null-masks": "node scripts/generate-null-masks.mjs",
+    "generate:units": "node scripts/generate-units.mjs",
+    "generate:web-addresses": "node scripts/generate-web-addresses.mjs",
     "generate:webhooks": "node scripts/generate-webhook-events.mjs",
     "lint": "turbo run lint --filter=\"./packages/*\" && npm run lint:structure && npm run lint:naming && npm run lint:biome && npm run typecheck:consumer && npm run typecheck:browser && npm run lint:gates",
     "lint:biome": "biome check .",
@@ -40,7 +44,7 @@
     "lint:naming": "node scripts/lint-naming.mjs",
     "lint:structure": "node scripts/lint-file-structure.mjs",
     "publint": "turbo run publint --filter=\"./packages/*\"",
-    "release": "node scripts/release-preflight.mjs && npx playwright install chromium && npm run test:browser && changeset publish",
+    "release": "node scripts/release-preflight.mjs && npx playwright install chromium && npm run test:browser && changeset publish && node scripts/release-push.mjs",
     "test": "turbo run test --filter=\"./packages/*\" && npm run test:scripts && npm run test:consumer",
     "test:browser": "playwright test --config tests/browser/playwright.config.ts",
     "test:consumer": "vitest run --root tests/consumer",

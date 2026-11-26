@@ -55,8 +55,20 @@ describe("retryAfterMsOf", () => {
   });
 
   test.each([
+    ["a 429", 429],
+    ["a 503", 503],
+  ])(
+    "reads a wait of zero seconds that %s names as a wait of no milliseconds",
+    (_label, status) => {
+      // SPEC §2: a `Retry-After` replaces the schedule whatever seconds it names, so `0` is a named
+      // wait, and the draw above it is the whole wait, never the schedule's.
+      expect(retryAfterMsOf({ retryAfter: 0, status })).toBe(0);
+    },
+  );
+
+  test.each([
     ["a 429 naming no wait", { status: 429 }],
-    ["a 429 naming a wait of zero", { retryAfter: 0, status: 429 }],
+    ["a 429 naming a negative wait", { retryAfter: -1, status: 429 }],
     ["a 429 naming a wait that is no number", { retryAfter: "30", status: 429 }],
     ["a 429 naming an infinite wait", { retryAfter: Number.POSITIVE_INFINITY, status: 429 }],
     ["a 503 naming no wait", { status: 503 }],

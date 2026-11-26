@@ -23,7 +23,16 @@ import type {
 
 import { ROAD_ACCESS_KINDS, type RoadAccessKind } from "../../data/rules/roadAccess.js";
 import { waypointIconImageId } from "../../icons/rules/sprites.js";
-import { itineraryLineLayout } from "../../layers/rules/itineraries.js";
+import {
+  ITINERARY_POINT_SOURCE_LAYER,
+  ITINERARY_RESTRICTION_SOURCE_LAYER,
+  itineraryLineLayout,
+  roadAccessIconLayerId,
+  roadAccessLineLayerOf,
+  roadAccessStripeLayerId,
+} from "../../layers/rules/itineraries.js";
+import { LayerRank } from "../../layers/rules/order.js";
+import type { TileSource } from "../../rules/types.js";
 import { zoomInterpolatedWidth } from "./itineraryLine.js";
 import { defaultMapPaint } from "./paint.js";
 import { roadAccessColors, roadAccessGlyph } from "./roadAccessColors.js";
@@ -174,3 +183,85 @@ export const roadAccessIconSpec = (options: RoadAccessLayerOptions): SymbolLayer
   source: options.source,
   type: "symbol",
 });
+
+/**
+ * UNSTATED_LINE_WIDTH is the width MapLibre draws a line that states none at, in pixels: the
+ * width of the stripes over such a line, which cover the route they mark.
+ */
+const UNSTATED_LINE_WIDTH = 1;
+
+/** RoadAccessLayer is one layer a source's restricted stretches are drawn on, and its rank. */
+interface RoadAccessLayer {
+  /** The layer, as MapLibre's style specification writes it. */
+  readonly layer: LineLayerSpecification | SymbolLayerSpecification;
+  /** The band it is placed at. */
+  readonly rank: LayerRank;
+}
+
+/**
+ * roadAccessLayersOf answers the layers an itinerary source's restricted stretches are drawn on,
+ * with the rank each is placed at, or none for a source that draws no itinerary line.
+ *
+ * One pair per source, beside its first itinerary line that is no casing, over the
+ * `itinerary_restrictions` source-layer no specification declares a layer for, binding the line's
+ * own source. The stripes take the line's width, so they cover the route they mark, and its zoom
+ * window, at the restriction rank: over the lines and under the direction chevrons. The warning
+ * icons take the zoom window of the source's waypoints, the line's where it lists none, at the
+ * rank of the itinerary points, so a warning is read over the route.
+ *
+ * Shown by default. `visible: false` is a host's choice to hide every source's stretches, and
+ * `hidden` the layers a caller hid by id; either has a layer born hidden.
+ *
+ * @param source The tile source, as the Tile API's specification lists it.
+ * @param options Whether the stretches are shown, and the ids of the layers hidden.
+ * @returns The stripes then the icons, each with its rank, or an empty list.
+ */
+export const roadAccessLayersOf = (
+  source: TileSource,
+  options: {
+    readonly hidden?: ReadonlySet<string> | undefined;
+    readonly visible?: boolean | undefined;
+  } = {},
+): RoadAccessLayer[] => {
+  const line = roadAccessLineLayerOf(source);
+  if (line === undefined) {
+    return [];
+  }
+
+  const sourceId = line.source ?? source.id;
+  const points = source.layers.find((layer) => layer.source_layer === ITINERARY_POINT_SOURCE_LAYER);
+  const stripeLayerId = roadAccessStripeLayerId(line.id);
+  const iconLayerId = roadAccessIconLayerId(line.id);
+  const shown = (id: string): boolean =>
+    options.visible !== false && options.hidden?.has(id) !== true;
+
+  return [
+    {
+      layer: roadAccessStripeSpec({
+        id: stripeLayerId,
+        maxzoom: line.zoom_max,
+        minzoom: line.zoom_min,
+        source: sourceId,
+        sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+        visible: shown(stripeLayerId),
+        // The specification types a paint value as the contract's own JSON; a line's width is a
+        // number or an expression in it.
+        width:
+          (line.paint?.["line-width"] as number | ExpressionSpecification | undefined) ??
+          UNSTATED_LINE_WIDTH,
+      }),
+      rank: LayerRank.ITINERARY_RESTRICTION,
+    },
+    {
+      layer: roadAccessIconSpec({
+        id: iconLayerId,
+        maxzoom: points?.zoom_max ?? line.zoom_max,
+        minzoom: points?.zoom_min ?? line.zoom_min,
+        source: sourceId,
+        sourceLayer: ITINERARY_RESTRICTION_SOURCE_LAYER,
+        visible: shown(iconLayerId),
+      }),
+      rank: LayerRank.ITINERARY_POINT,
+    },
+  ];
+};

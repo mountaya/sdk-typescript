@@ -87,11 +87,13 @@ describe("the video entry's graph", () => {
   it("frames an overlay's curve and labels its axis without the elevation series", () => {
     // The overlay reads two rules of the scale: the domain of a stated extent and the stops of
     // a distance range. Reached through the module that also draws a series, they bring the
-    // series' maths into `./video`.
+    // series' maths into `./video`. Its labels are measurements, so the unit formatters come
+    // with them, and the table of unit patterns they write a unit in.
     expect([...reached].filter((file) => file.startsWith("profile/")).sort()).toEqual([
       "profile/rules/intl.ts",
       "profile/rules/scaleFrame.ts",
       "profile/rules/steepness.ts",
+      "profile/rules/unitPatterns.ts",
       "profile/rules/units.ts",
     ]);
   });

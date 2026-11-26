@@ -10,9 +10,15 @@ import { type PublishableKeySeam, type StudioPublishableKey, truncateKey } from 
  * is nothing in the seam to tell them apart with.
  */
 test("every way of having no key to offer is the same empty answer", () => {
-  // No member says why the list is empty: these three, and the list is the only required one.
+  // No member says why the list is empty, and the list is the only required one: every other
+  // is somewhere the host sends a publisher.
   expect(
-    holds<Same<keyof PublishableKeySeam, "createKeyHref" | "keys" | "sessionTokenHref">>(true),
+    holds<
+      Same<
+        keyof PublishableKeySeam,
+        "allowedDomainsHref" | "createKeyHref" | "keys" | "sessionTokenHref"
+      >
+    >(true),
   ).toBe(true);
   expect(holds<{ keys: readonly [] } extends PublishableKeySeam ? true : false>(true)).toBe(true);
   expect(holds<Record<never, never> extends PublishableKeySeam ? true : false>(false)).toBe(false);

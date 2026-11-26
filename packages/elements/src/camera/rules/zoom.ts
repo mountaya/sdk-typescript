@@ -162,3 +162,55 @@ export const viewportGroundSpanMeters = (
 // `geo/rules/webMercator.ts` beside the sphere it resolves pixels on, so a framing in `geo`
 // reaches it without the camera.
 export { groundMetersPerPixel } from "../../geo/rules/webMercator.js";
+
+/**
+ * ZoomLimitReached is which end of its zoom window a camera stands at: the ceiling, the floor, both
+ * (a window of one zoom), or neither.
+ */
+export type ZoomLimitReached = "both" | "ceiling" | "floor" | "none";
+
+/**
+ * zoomLimitReached answers which end of its zoom window a camera stands at.
+ *
+ * The camera stands at the ceiling at it or above it and at the floor at it or below it, the zoom
+ * read unrounded, so a camera a fraction under the ceiling stands at neither end. A renderer holds
+ * its camera within the window, and a camera found past an end stands at that end.
+ *
+ * @param zoom The camera's zoom.
+ * @param window The zoom window the camera is held to, its lowest zoom and its highest.
+ *
+ * @example
+ * ```ts
+ * import { zoomLimitReached } from "@mountaya/elements/camera";
+ *
+ * zoomLimitReached(14, { max: 14, min: 10 }); // "ceiling"
+ * zoomLimitReached(12, { max: 12, min: 12 }); // "both"
+ * ```
+ */
+export const zoomLimitReached = (
+  zoom: number,
+  window: { readonly max: number; readonly min: number },
+): ZoomLimitReached => {
+  const atCeiling = zoom >= window.max;
+  const atFloor = zoom <= window.min;
+  if (atCeiling && atFloor) {
+    return "both";
+  }
+
+  return atCeiling ? "ceiling" : atFloor ? "floor" : "none";
+};
+
+/**
+ * zoomControlsDisabled names the zoom controls disabled at each end a camera stands at: zoom in at
+ * the ceiling, zoom out at the floor, and both in a window of one zoom. A control is disabled there
+ * whoever answers its press, the map or a handler that takes the press over, since either would
+ * move the camera nowhere.
+ */
+export const zoomControlsDisabled: Readonly<
+  Record<ZoomLimitReached, readonly ("zoom-in" | "zoom-out")[]>
+> = {
+  both: ["zoom-in", "zoom-out"],
+  ceiling: ["zoom-in"],
+  floor: ["zoom-out"],
+  none: [],
+};

@@ -1,6 +1,7 @@
-import { appendGlyph } from "../../compose/rules/glyphNode.js";
+import { appendGlyph, paintAttributes } from "../../compose/rules/glyphNode.js";
 import { DEFAULT_ACCENT } from "../../editing/rules/accent.js";
 import type { IconProvider } from "../../icons/index.js";
+import { glyphPaint } from "../../icons/rules/paint.js";
 import type { ProfileMarkerIcon } from "./contract.js";
 
 /**
@@ -178,10 +179,11 @@ export const buildProfileMarkerElement = (
       svgGlyph.setAttribute("width", `${glyphSize}px`);
       svgGlyph.setAttribute("height", `${glyphSize}px`);
       // The set states how its glyphs are painted: an outline filled draws nothing or a blob,
-      // and a solid stroked doubles its weight.
-      svgGlyph.setAttribute("fill", icons.paint === "fill" ? icon.color : "none");
-      svgGlyph.setAttribute("stroke", icons.paint === "stroke" ? icon.color : "none");
-      svgGlyph.setAttribute("stroke-width", String(icons.strokeWidth));
+      // and a solid stroked doubles its weight. Its caps and joins are round, so a dot drawn as a
+      // stroke a hundredth of a unit long is a dot and not nothing.
+      for (const [name, value] of Object.entries(paintAttributes(glyphPaint(icons), icon.color))) {
+        svgGlyph.setAttribute(name, value);
+      }
       // A shape may fill with `currentColor` whatever the set's paint, the dots of a stroke set
       // for one, so the svg states the colour that keyword resolves to.
       svgGlyph.setAttribute("color", icon.color);

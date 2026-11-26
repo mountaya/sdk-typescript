@@ -9,11 +9,32 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 
 import { Mountaya } from "@mountaya/client";
 
 import {
+  fakeClient,
+  hillshade,
+  line,
+  manifest,
+  overlay,
+  polygon,
+  specification,
+} from "../../../test/clientFake.js";
+import {
+  built,
+  type FakeMap,
+  LngLatBounds,
+  MAPLIBRE_MAX_ZOOM,
+  MAPLIBRE_MIN_ZOOM,
+  pinned,
+  renderer,
+} from "../../../test/mapLibreFake.js";
+import { CLIENT_HEADER_VALUE } from "../../auth/rules/clientHeader.js";
+import { cameraForBounds } from "../../camera/rules/fit.js";
+import {
   MountayaElementsError,
   MountayaElementsNotFoundError,
   MountayaElementsRejectionError,
 } from "../../errors/rules/errors.js";
-import { maxBoundsLongitudes, paddedMaxBounds } from "../../geo/rules/camera.js";
+import { accuracyBounds, maxBoundsLongitudes, paddedMaxBounds } from "../../geo/rules/camera.js";
+import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
 import { LayersSelectionEngine } from "../../layers/engines/layersSelection.js";
 import { analysisProps } from "../../layers/rules/geoJson.js";
 import { LayerRank } from "../../layers/rules/order.js";
@@ -29,816 +50,21 @@ import type {
 } from "../rules/types.js";
 import type { MapEvents } from "./events.js";
 
-/**
- * MapLibre's own bounds, unmocked. The façade reads a pan lock through this class, and so does
- * the fake's `setMaxBounds`, so every shape `maxBounds` takes is read by both exactly as MapLibre
- * reads it.
- */
-const { LngLatBounds } = await vi.importActual<typeof import("maplibre-gl")>("maplibre-gl");
-
-/** The zoom floor MapLibre 6.10 holds every map to. */
-const MAPLIBRE_MIN_ZOOM = -2;
-
-/** The zoom ceiling MapLibre 6.10 builds a map with when it is given none. */
-const MAPLIBRE_MAX_ZOOM = 22;
-
-/** How the next stand-in is built, for the cases that need a map as MapLibre first hands it over. */
-const renderer = {
-  /**
-   * Whether the map starts before its first style has loaded, which is the state a real map is
-   * in for the tick its constructor returns in. `finishStyle` loads it.
-   */
-  startsUnloaded: false,
-};
-
-/** The part of a style document the stand-in reads: the sources it names, and its layers. */
-interface StyleSources {
-  readonly layers?: readonly { id: string }[] | undefined;
-  readonly sources?: Record<string, unknown> | undefined;
-}
-
-/** MapLibre's `transformStyle`, as far as the stand-in calls it. */
-type StyleTransform = (previous: StyleSources | undefined, next: StyleSources) => StyleSources;
-
-/**
- * A MapLibre stand-in that keeps a real ordered layer list.
- *
- * The ordering rules are the whole point of this class, and they are expressed as
- * `beforeId` arguments, so a mock that merely records calls would let a wrong anchor pass.
- * This one splices layers where the anchor says, which is what MapLibre does, so the
- * assertions can be about the resulting draw order rather than about arguments.
- */
-class FakeMap {
-  readonly layers: { id: string }[] = [];
-  readonly sources = new Map<string, unknown>();
-  readonly handlers = new Map<string, ((payload?: unknown) => void)[]>();
-  readonly setStyleCalls: unknown[] = [];
-  readonly setStyleOptions: unknown[] = [];
-
-  queryCount = 0;
-  /** How many frames the map was asked for through `triggerRepaint`. */
-  repaintCount = 0;
-  /** The features under the pointer, each on the layer that drew it, topmost first. */
-  rendered: { layer: { id: string }; properties: Record<string, unknown> }[] = [];
-  /** Every hit-test asked, with the pixel and the layers it named. */
-  readonly queries: { layers: readonly string[]; point: unknown }[] = [];
-  /** The canvas the map draws into, which the stylesheet probe reads once the map loads. */
-  canvas: HTMLCanvasElement | null = null;
-  readonly easeToCalls: { duration?: number; zoom?: number }[] = [];
-  readonly fitBoundsCalls: unknown[] = [];
-  readonly fitBoundsOptions: object[] = [];
-  readonly maxBoundsCalls: unknown[] = [];
-  readonly jumpToCalls: object[] = [];
-  readonly flyToCalls: object[] = [];
-  /** Every `addSource` made, by id, so a case can tell a rebuilt source from one kept. */
-  readonly addSourceCalls: string[] = [];
-  /** Every `addLayer` made, by id, so a case can tell a rebuilt layer from one kept. */
-  readonly addLayerCalls: string[] = [];
-  /** The camera moves asked for by name alone: `zoomIn`, `zoomOut`, `resetNorthPitch`. */
-  readonly moves: string[] = [];
-
-  /**
-   * Whether a write to the style throws while the style is not loaded, as MapLibre's
-   * `Style._checkLoaded` does. Off unless a case is about that window, since most cases are not.
-   */
-  checksLoaded = false;
-  /**
-   * How many of the next `setStyle` calls fail to fetch their document: MapLibre keeps the style
-   * it had, fires `error`, then `idle` once the map settles, and never `style.load`.
-   */
-  failingStyles = 0;
-  /**
-   * Whether `setStyle` holds the document it is asked for until the case delivers it
-   * ({@link deliverStyle}) or fails it ({@link failStyle}). Until then the style on the map is the
-   * one that was there, layers included, as MapLibre keeps it while a document is fetched.
-   */
-  holdsStyles = false;
-  removed = false;
-
-  private zoom = 12;
-  private minZoom = MAPLIBRE_MIN_ZOOM;
-  private maxZoom = MAPLIBRE_MAX_ZOOM;
-  private styleLoaded = !renderer.startsUnloaded;
-  /** The document of the style on the map: the one it was built with, then each that arrived. */
-  private shown: unknown;
-  /** The document the latest `setStyle` asked for, which is the one a held swap delivers. */
-  private asked: unknown;
-  /** The `transformStyle` the latest `setStyle` was handed, which reads that document as it lands. */
-  private askedTransform: StyleTransform | undefined;
-  /**
-   * The style kept aside while the WebGL context is lost, and null while the map holds one and
-   * where the style on the map had not loaded at the loss, which MapLibre keeps none of.
-   */
-  private lostStyle: { layers: { id: string }[]; sources: Map<string, unknown> } | null = null;
-  /** Whether the WebGL context is lost. */
-  private contextLost = false;
-  /** Whether the style set again as the context returned has yet to load. */
-  private returning = false;
-  /**
-   * Whether the map holds a style at all: none once `setStyle(null)` has dropped it, and none
-   * from the loss of the WebGL context until a style is set again or stood up for a write.
-   */
-  private held = true;
-  /**
-   * Whether no style has loaded on the map yet. MapLibre 6.10 calls a `transformStyle` once the
-   * style it holds has loaded, so under one it waits for good on a style that never does.
-   */
-  private neverLoaded = renderer.startsUnloaded;
-
-  constructor(readonly options: Record<string, unknown>) {
-    this.shown = options.style;
-  }
-
-  /** The element the map was built into, as MapLibre answers it, where its controls are drawn. */
-  getContainer(): HTMLElement {
-    return this.options.container as HTMLElement;
-  }
-
-  /**
-   * Commits the document asked for, and answers whether it changed anything of the style on the
-   * map, as MapLibre 6.10 reads it on a real canvas. It applies a swap as a diff against the
-   * style it holds, every source and layer added since included, and a diff that holds no
-   * operation changes nothing and fires nothing, `style.load` least of all. A style that never
-   * loaded has nothing to diff against and is rebuilt.
-   *
-   * A `transformStyle` reads the document first, beside the style on the map as MapLibre
-   * serializes it. A source added since that its answer names is carried over, and every other
-   * one goes with the layers. An answer that holds the serialized layers themselves is the style
-   * on the map handed back: its layers stay, and the document shown is the one that was.
-   *
-   * A `transformStyle` that throws is caught inside MapLibre's diff. MapLibre then drops the
-   * style it had, builds the next from scratch and calls the hook again on a frame of its own,
-   * where a second throw is dropped: nothing is left on the map, nothing loads and nothing is
-   * fired.
-   */
-  private commit() {
-    const previous = { layers: [...this.layers], sources: Object.fromEntries(this.sources) };
-    const next =
-      typeof this.asked === "object" && this.asked !== null ? this.asked : { sources: {} };
-    let answer: StyleSources | undefined;
-    try {
-      answer = this.askedTransform?.(previous, next);
-    } catch {
-      this.layers.length = 0;
-      this.sources.clear();
-      this.styleLoaded = false;
-
-      return false;
-    }
-
-    const named = answer?.sources ?? {};
-    const handedBack = answer?.layers === previous.layers;
-    const carried = [...this.sources].filter(([id]) => id in named);
-    const changesNothing =
-      this.styleLoaded &&
-      carried.length === this.sources.size &&
-      (handedBack || this.layers.length === 0) &&
-      (handedBack || JSON.stringify(this.asked) === JSON.stringify(this.shown));
-    if (changesNothing) {
-      return false;
-    }
-
-    if (!handedBack) {
-      this.shown = this.asked;
-      this.layers.length = 0;
-    }
-    this.sources.clear();
-    for (const [id, source] of carried) {
-      this.sources.set(id, source);
-    }
-
-    return true;
-  }
-
-  /** Refuses a write to a style that is not loaded, when the case asked for MapLibre's check. */
-  private checkLoaded() {
-    if (this.checksLoaded && !this.styleLoaded) {
-      throw new Error("Style is not done loading.");
-    }
-  }
-
-  /**
-   * Loses the WebGL context, as MapLibre 6.10 answers it: it keeps the style it shows aside,
-   * drops the style on the map, and reports the loss.
-   *
-   * It keeps a style aside only where that style has loaded. One that failed to load, one
-   * still being built and one set again a step ago by an earlier return go with the context,
-   * and nothing says so.
-   */
-  loseContext() {
-    this.lostStyle =
-      this.held && this.styleLoaded
-        ? { layers: [...this.layers], sources: new Map(this.sources) }
-        : null;
-    this.contextLost = true;
-    this.returning = false;
-    this.layers.length = 0;
-    this.sources.clear();
-    this.styleLoaded = false;
-    this.held = false;
-    this.fire("webglcontextlost", {
-      originalEvent: new Event("webglcontextlost"),
-      type: "webglcontextlost",
-    });
-  }
-
-  /**
-   * Gives the WebGL context back, as MapLibre 6.10 answers it: the style kept aside as the
-   * context was lost is set again in place of whatever was written since, the return is
-   * reported, and the style says it loaded on a later frame.
-   *
-   * Where no style was kept aside none is set again: the return is reported with no
-   * `styledataloading` ahead of it, no load follows, and the map holds the style stood up for a
-   * write made meanwhile, or none.
-   */
-  restoreContext() {
-    if (!this.contextLost) {
-      return;
-    }
-
-    this.contextLost = false;
-    const lost = this.lostStyle;
-    this.lostStyle = null;
-    if (lost === null) {
-      this.fire("webglcontextrestored", {
-        originalEvent: new Event("webglcontextrestored"),
-        type: "webglcontextrestored",
-      });
-
-      return;
-    }
-
-    this.layers.length = 0;
-    this.layers.push(...lost.layers);
-    this.sources.clear();
-    for (const [id, source] of lost.sources) {
-      this.sources.set(id, source);
-    }
-    this.styleLoaded = false;
-    this.held = true;
-    this.fire("styledataloading", { dataType: "style", type: "styledataloading" });
-    this.fire("webglcontextrestored", {
-      originalEvent: new Event("webglcontextrestored"),
-      type: "webglcontextrestored",
-    });
-    this.returning = true;
-  }
-
-  /** Loads the style set again as the context returned, on the frame MapLibre loads it on. */
-  finishRestore() {
-    if (!this.returning) {
-      return;
-    }
-
-    this.returning = false;
-    this.styleLoaded = true;
-    this.fire("style.load");
-  }
-
-  /**
-   * Builds the empty style MapLibre stands up for a source or a layer added while the map has
-   * none, which loads in the step it is built and says so.
-   */
-  private buildEmptyStyleWhenDropped() {
-    if (!this.held) {
-      this.held = true;
-      this.styleLoaded = true;
-      this.fire("style.load");
-    }
-  }
-
-  /**
-   * Drops the style on the map and starts building the next from scratch, as MapLibre does for a
-   * switch it cannot apply as a change to the style it holds: it says so with
-   * `styledataloading`, and the style under construction takes no write until it has loaded
-   * ({@link finishStyle}).
-   */
-  rebuildStyle() {
-    this.layers.length = 0;
-    this.sources.clear();
-    this.styleLoaded = false;
-    this.fire("styledataloading", { dataType: "style", type: "styledataloading" });
-  }
-
-  /**
-   * Loads the style a map built unloaded started on, and says so as MapLibre does as a document
-   * parses: `styledata` first, then `style.load`.
-   */
-  finishStyle() {
-    this.styleLoaded = true;
-    this.fire("styledata");
-    this.fire("style.load");
-  }
-
-  /**
-   * Brings in the document a held `setStyle` asked for: every source and layer of the style
-   * before it goes, and the style says it loaded.
-   */
-  deliverStyle() {
-    if (!this.commit()) {
-      return;
-    }
-
-    this.styleLoaded = true;
-    this.fire("style.load");
-  }
-
-  /**
-   * Reports a failure and lets the map settle, as MapLibre does for a document it cannot fetch
-   * and for a tile that fails while a document is still on its way: `error`, then `idle`.
-   */
-  failStyle() {
-    this.fire("error", { error: new Error("style document: 503") });
-    this.fire("idle");
-  }
-
-  getStyle() {
-    return { layers: this.layers };
-  }
-
-  getLayersOrder() {
-    // The draw-order ids, exactly as the renderer answers them: what the anchor resolver
-    // walks, where getStyle above serializes the full layer objects.
-    return this.layers.map((l) => l.id);
-  }
-
-  /**
-   * Stores a Source OBJECT, not the specification it was given.
-   *
-   * That is what MapLibre hands back from `getSource`, and a GeoJSON source's `setData` is
-   * how live data is replaced without rebuilding the layers over it. A fake that stored the
-   * bare spec turns every `setData` into a TypeError, which is a fake bug that reads
-   * exactly like a real one.
-   */
-  addSource(id: string, spec: { data?: GeoJSON.FeatureCollection; type: string }) {
-    this.buildEmptyStyleWhenDropped();
-    this.checkLoaded();
-    this.addSourceCalls.push(id);
-    const source = {
-      ...spec,
-      setData: (data: GeoJSON.FeatureCollection) => {
-        source.data = data;
-      },
-    };
-    this.sources.set(id, source);
-  }
-
-  getSource(id: string) {
-    return this.sources.get(id);
-  }
-
-  removeSource(id: string) {
-    this.checkLoaded();
-    this.sources.delete(id);
-  }
-
-  addLayer(spec: { id: string }, beforeId?: string) {
-    this.buildEmptyStyleWhenDropped();
-    this.checkLoaded();
-    this.addLayerCalls.push(spec.id);
-    const at = beforeId === undefined ? -1 : this.layers.findIndex((l) => l.id === beforeId);
-    if (at === -1) {
-      this.layers.push(spec);
-
-      return;
-    }
-
-    this.layers.splice(at, 0, spec);
-  }
-
-  getLayer(id: string) {
-    return this.layers.find((l) => l.id === id);
-  }
-
-  removeLayer(id: string) {
-    this.checkLoaded();
-    const at = this.layers.findIndex((l) => l.id === id);
-    if (at !== -1) {
-      this.layers.splice(at, 1);
-    }
-  }
-
-  /** Moves a layer to sit under `beforeId`, or on top when none is named, as MapLibre does. */
-  moveLayer(id: string, beforeId?: string) {
-    this.checkLoaded();
-    const at = this.layers.findIndex((l) => l.id === id);
-    if (at === -1) {
-      throw new Error(`moveLayer on an absent layer: ${id}`);
-    }
-
-    const [layer] = this.layers.splice(at, 1);
-    const anchor = beforeId === undefined ? -1 : this.layers.findIndex((l) => l.id === beforeId);
-    if (layer !== undefined) {
-      this.layers.splice(anchor === -1 ? this.layers.length : anchor, 0, layer);
-    }
-  }
-
-  /** Writes onto the layer, as MapLibre does, so a paint is readable back. */
-  setPaintProperty(id: string, name: string, value: unknown) {
-    this.checkLoaded();
-    const layer = this.layers.find((l) => l.id === id) as
-      | { id: string; paint?: Record<string, unknown> }
-      | undefined;
-    if (layer === undefined) {
-      throw new Error(`setPaintProperty on an absent layer: ${id}`);
-    }
-
-    layer.paint = { ...layer.paint, [name]: value };
-  }
-
-  /** Writes onto the layer, as MapLibre does, so visibility is readable back. */
-  setLayoutProperty(id: string, name: string, value: unknown) {
-    this.checkLoaded();
-    const layer = this.layers.find((l) => l.id === id) as
-      | { id: string; layout?: Record<string, unknown> }
-      | undefined;
-    if (layer === undefined) {
-      throw new Error(`setLayoutProperty on an absent layer: ${id}`);
-    }
-
-    layer.layout = { ...layer.layout, [name]: value };
-  }
-
-  on(event: string, handler: (payload?: unknown) => void) {
-    this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
-  }
-
-  /**
-   * Removes by REFERENCE, exactly as MapLibre does.
-   *
-   * That detail is the whole reason MapEventEngine exists (an anonymous handler cannot be
-   * passed back), so a fake that cleared by event name would make the leak test pass for
-   * the wrong reason.
-   */
-  off(event: string, handler: (payload?: unknown) => void) {
-    const remaining = (this.handlers.get(event) ?? []).filter((entry) => entry !== handler);
-    this.handlers.set(event, remaining);
-  }
-
-  /**
-   * Self-clearing after one firing, as MapLibre's does.
-   *
-   * Modelled rather than aliased to `on`, because the difference is load-bearing: a
-   * terrain switch registers two one-shot `style.load` listeners, and a fake that kept them
-   * would report a leak on every switch that the real map does not have.
-   */
-  once(event: string, handler: (payload?: unknown) => void) {
-    const wrapped = (payload?: unknown) => {
-      this.off(event, wrapped);
-      handler(payload);
-    };
-    this.on(event, wrapped);
-  }
-
-  /** Every listener currently attached, across all events. */
-  listenerCount() {
-    return [...this.handlers.values()].reduce((total, list) => total + list.length, 0);
-  }
-
-  fire(event: string, payload?: unknown) {
-    if (event === "style.load") {
-      this.neverLoaded = false;
-    }
-
-    // Iterating a copy: a once-listener removes itself as it fires, and mutating the array
-    // mid-loop would skip the handler after it.
-    for (const handler of [...(this.handlers.get(event) ?? [])]) {
-      handler(payload);
-    }
-  }
-
-  setStyle(style: unknown, options?: { transformStyle?: StyleTransform }) {
-    this.setStyleCalls.push(style);
-    this.setStyleOptions.push(options);
-    if (style === null) {
-      // MapLibre drops the style it holds and fires nothing.
-      this.layers.length = 0;
-      this.sources.clear();
-      this.styleLoaded = false;
-      this.held = false;
-
-      return;
-    }
-
-    // MapLibre drops the document of an earlier swap as it is asked for the next.
-    this.asked = style;
-    this.askedTransform = options?.transformStyle;
-
-    if (!this.held) {
-      // No style to diff against and none to serialize: the style is built from the document,
-      // which MapLibre says with `styledataloading` and which a `transformStyle` reads beside
-      // no style before it.
-      this.held = true;
-      this.fire("styledataloading", { dataType: "style", type: "styledataloading" });
-      if (this.failingStyles > 0) {
-        this.failingStyles -= 1;
-        // The document never arrives. The style under construction is the one the map holds
-        // and never loads, the hook is never called, and a map with no loaded style draws no
-        // frame to report `idle` from.
-        queueMicrotask(() => {
-          this.fire("error", { error: new Error("style document: 503") });
-        });
-
-        return;
-      }
-
-      options?.transformStyle?.(undefined, typeof style === "object" ? style : { sources: {} });
-      this.shown = style;
-      queueMicrotask(() => {
-        this.styleLoaded = true;
-        this.fire("style.load");
-      });
-
-      return;
-    }
-
-    if (options?.transformStyle !== undefined && this.neverLoaded) {
-      // The hook waits on a `style.load` of the style the map holds, which never loaded.
-      return;
-    }
-
-    if (this.holdsStyles) {
-      return;
-    }
-
-    if (this.failingStyles > 0) {
-      this.failingStyles -= 1;
-      // The document never arrives, so the style on the map is the one that was there. A map no
-      // style has loaded on draws no frame, so no `idle` follows the error there.
-      const drawsFrames = !this.neverLoaded;
-      queueMicrotask(() => {
-        this.fire("error", { error: new Error("style document: 503") });
-        if (drawsFrames) {
-          this.fire("idle");
-        }
-      });
-
-      return;
-    }
-
-    // MapLibre destroys everything on a style swap. Reproducing that is the only way the
-    // replay test can fail when replay is broken.
-    if (!this.commit()) {
-      return;
-    }
-
-    this.styleLoaded = false;
-
-    queueMicrotask(() => {
-      this.styleLoaded = true;
-      this.fire("style.load");
-    });
-  }
-
-  /** Answers nothing for a map that holds no style, as MapLibre does. */
-  isStyleLoaded() {
-    return this.held ? this.styleLoaded : undefined;
-  }
-
-  /** Counts the frames asked for. The stand-in draws none, and reports `idle` where a case fires it. */
-  triggerRepaint() {
-    this.repaintCount += 1;
-  }
-
-  getZoom() {
-    return this.zoom;
-  }
-
-  setZoom(zoom: number) {
-    this.zoom = zoom;
-  }
-
-  easeTo(options: { duration?: number; zoom?: number }) {
-    // A plain copy, as MapLibre merges a call's options over its defaults: a member that
-    // arrives as `undefined` is kept, and replaces the default it stands over.
-    this.easeToCalls.push({ ...options });
-    if (options.zoom !== undefined) {
-      this.zoom = options.zoom;
-    }
-  }
-
-  jumpTo(options: object) {
-    this.jumpToCalls.push({ ...options });
-  }
-
-  flyTo(options: object) {
-    this.flyToCalls.push({ ...options });
-  }
-
-  zoomIn() {
-    this.moves.push("zoomIn");
-  }
-
-  zoomOut() {
-    this.moves.push("zoomOut");
-  }
-
-  resetNorthPitch() {
-    this.moves.push("resetNorthPitch");
-  }
-
-  project(lngLat: [number, number]) {
-    return { x: lngLat[0] * 10, y: lngLat[1] * 10 };
-  }
-
-  unproject(point: [number, number]) {
-    return { lat: point[1] / 10, lng: point[0] / 10 };
-  }
-
-  fitBounds(bounds: unknown, options: object = {}) {
-    this.fitBoundsCalls.push(bounds);
-    // A plain copy, as MapLibre merges a call's options over its defaults: a member that
-    // arrives as `undefined` is kept, and replaces the default it stands over.
-    this.fitBoundsOptions.push({ ...options });
-  }
-
-  /**
-   * Refuses a lock whose longitude edges wrap onto one meridian, or whose latitude edges are one
-   * parallel, as MapLibre 6.10 does.
-   *
-   * MapLibre reads a lock through `LngLatBounds.convert`, then wraps both of its longitude edges
-   * into one world before it measures the lock, so the edges of a lock a whole turn wide meet, as
-   * do those of a lock no width at all, the lock measures nothing, and its constrain divides by
-   * that and throws a TypeError from inside the transform. It divides by the lock's height the
-   * same way, so a lock no height at all ends on the same line. The lock is read here through the
-   * same class, so a BoundingBox, a pair of corners and an `LngLatBounds` are refused alike.
-   * Modelled rather than accepting every lock, because a fake that took the whole world written
-   * as [-180, 180] would pass here the lock that throws in a browser.
-   */
-  setMaxBounds(bounds: LngLatBoundsLike | null) {
-    if (bounds !== null) {
-      const lock = LngLatBounds.convert(bounds);
-      const meridian = (lng: number) => (((lng + 180) % 360) + 360) % 360;
-      if (
-        meridian(lock.getWest()) === meridian(lock.getEast()) ||
-        lock.getSouth() === lock.getNorth()
-      ) {
-        throw new TypeError("Cannot read properties of null (reading '0')");
-      }
-    }
-
-    this.maxBoundsCalls.push(bounds);
-  }
-
-  /**
-   * Refuses a floor under MapLibre's own or above the current ceiling, in MapLibre 6.10's words.
-   * Modelled because the order two valid limits are applied in is what a fake that took any
-   * number would never see.
-   */
-  setMinZoom(minZoom: number) {
-    if (!(minZoom >= MAPLIBRE_MIN_ZOOM && minZoom <= this.maxZoom)) {
-      throw new Error(
-        `minZoom must be between ${MAPLIBRE_MIN_ZOOM} and the current maxZoom, inclusive`,
-      );
-    }
-
-    this.minZoom = minZoom;
-  }
-
-  /** Refuses a ceiling under the current floor, in MapLibre 6.10's words. */
-  setMaxZoom(maxZoom: number) {
-    if (!(maxZoom >= this.minZoom)) {
-      throw new Error("maxZoom must be greater than the current minZoom");
-    }
-
-    this.maxZoom = maxZoom;
-  }
-
-  getMinZoom() {
-    return this.minZoom;
-  }
-
-  getMaxZoom() {
-    return this.maxZoom;
-  }
-
-  getCenter() {
-    return { lat: 45.83, lng: 6.86 };
-  }
-
-  getBearing() {
-    return 0;
-  }
-
-  getPitch() {
-    return 0;
-  }
-
-  /**
-   * Counted, because "was this queried at all" is the assertion for the hover guard, and
-   * answered from {@link rendered} on the layers the query names, as the renderer scopes it.
-   */
-  queryRenderedFeatures(point?: unknown, options?: { layers?: readonly string[] }) {
-    const layers = options?.layers ?? [];
-    this.queryCount += 1;
-    this.queries.push({ layers, point });
-
-    return this.rendered.filter((feature) => layers.includes(feature.layer.id));
-  }
-
-  getCanvas() {
-    return this.canvas;
-  }
-
-  // MapLibre 6 holds the missing-sprite resolver on the map rather than taking it as a
-  // `styleimagemissing` listener, and the event engine clears it on dispose. A stand-in
-  // without it fails in teardown rather than in an assertion.
-  setMissingStyleImageResolver() {}
-
-  remove() {
-    this.removed = true;
-  }
-}
-
-const built: FakeMap[] = [];
-
-/** A marker the façade pinned, as the stand-in below recorded it. */
-interface PinnedMarker {
-  readonly element: HTMLElement | undefined;
-  lngLat: unknown;
-  /** The popup's text, when the marker was given one. */
-  label: string | undefined;
-  /** Whether the popup's text went through `setText`, which never parses markup. */
-  labelIsText: boolean;
-  removed: boolean;
-}
-
-const pinned: PinnedMarker[] = [];
-
-vi.mock("maplibre-gl", () => {
-  class Map_ extends FakeMap {
-    constructor(options: Record<string, unknown>) {
-      super(options);
-      built.push(this);
-    }
-  }
-
-  // NAMED exports, not members of a `default` object. MapLibre 6 is ESM-only and publishes
-  // no default export, so `mountayaMap.ts` imports the namespace, and a mock still shaped
-  // as `{ default: … }` resolves every one of these to undefined, which surfaces as
-  // `Map_ is not a constructor` rather than as a wrong mock.
-  return {
-    // The worker seam the façade settles before it constructs a map. `getWorkerUrl` answers
-    // truthy so `ensureMapLibreWorker` takes its "somebody already chose" path: this suite is
-    // about the façade, and the real path runs `new URL(…, import.meta.url)` against a
-    // specifier that only resolves once the package is built.
-    getVersion: () => "6.10.0",
-    getWorkerUrl: () => "https://example.test/maplibre-gl-worker.mjs",
-    setWorkerUrl: () => {},
-    LngLatBounds,
-    Map: Map_,
-    Marker: class {
-      private readonly record: PinnedMarker;
-
-      constructor(options: { element?: HTMLElement } = {}) {
-        this.record = {
-          element: options.element,
-          label: undefined,
-          labelIsText: false,
-          lngLat: undefined,
-          removed: false,
-        };
-        pinned.push(this.record);
-      }
-      setLngLat(lngLat: unknown) {
-        this.record.lngLat = lngLat;
-
-        return this;
-      }
-      addTo() {
-        return this;
-      }
-      setPopup(popup: { text?: string; viaText?: boolean }) {
-        this.record.label = popup.text;
-        this.record.labelIsText = popup.viaText === true;
-
-        return this;
-      }
-      remove() {
-        this.record.removed = true;
-      }
-    },
-    Popup: class {
-      text: string | undefined;
-      viaText = false;
-
-      setText(text: string) {
-        this.text = text;
-        this.viaText = true;
-
-        return this;
-      }
-      setHTML(html: string) {
-        this.text = html;
-
-        return this;
-      }
-    },
-  };
-});
+// The renderer is the MapLibre stand-in of `test/mapLibreFake.ts`. `vi.mock` is hoisted above
+// every import, so its factory reaches that module through an import of its own rather than
+// through the bindings above.
+vi.mock("maplibre-gl", async () =>
+  (await import("../../../test/mapLibreFake.js")).fakeMapLibreModule(),
+);
 
 const { MountayaMap } = await import("./mountayaMap.js");
-const { mapEventEngineOf } = await import("./events.js");
+const { isToldToNobody, mapEventEngineOf } = await import("./events.js");
+
+/**
+ * The headers every request the derived transform claims carries beside the credential, on a
+ * client given no language: the SDK's name, and the wildcard language the client sends itself.
+ */
+const claimedHeaders = { "Accept-Language": "*", "X-Mountaya-Client": CLIENT_HEADER_VALUE };
 
 /** The façade under test, as a type: the module is imported after the renderer is mocked. */
 type Facade = InstanceType<typeof MountayaMap>;
@@ -847,491 +73,6 @@ type Facade = InstanceType<typeof MountayaMap>;
 type FacadeMethod = {
   [K in keyof Facade]: Facade[K] extends (...args: never[]) => unknown ? K : never;
 }[keyof Facade];
-
-/**
- * specification builds a one-source specification whose layers carry the given ids.
- *
- * `zoom` is the SOURCE's window, which is the one the zoom ease reads. It defaults to the
- * full range so a test that is not about zoom never has to think about it.
- */
-const specification = (
-  sourceId: string,
-  layers: {
-    id: string;
-    sourceLayer: string;
-    type?: string;
-    zoom?: { max: number; min: number };
-  }[],
-  zoom: { max: number; min: number } = { max: 22, min: 0 },
-): TileSpecification =>
-  ({
-    sources: [
-      {
-        id: sourceId,
-        // A layer draws over the source's own window unless it says otherwise, which is the
-        // common case; the points-of-interest shape is the exception the easing tests name.
-        layers: layers.map((layer) => ({
-          id: layer.id,
-          key: layer.sourceLayer,
-          layout: null,
-          paint: null,
-          source: sourceId,
-          source_layer: layer.sourceLayer,
-          type: layer.type ?? "line",
-          zoom_max: layer.zoom?.max ?? zoom.max,
-          zoom_min: layer.zoom?.min ?? zoom.min,
-        })),
-        tiles: [`https://tiles.mountaya.com/${sourceId}/{z}/{x}/{y}`],
-        type: "vector",
-        zoom_max: zoom.max,
-        zoom_min: zoom.min,
-      },
-    ],
-  }) as unknown as TileSpecification;
-
-const overlay = {
-  id: "overlay-1",
-  slug: "slope",
-  sources: [
-    {
-      id: "slope-src",
-      layers: [
-        {
-          id: "slope-fill",
-          key: "slope",
-          layout: null,
-          paint: null,
-          source: "slope-src",
-          source_layer: "slope",
-          type: "fill",
-          zoom_max: 14,
-          zoom_min: 10,
-        },
-      ],
-      tiles: ["https://tiles.mountaya.com/slope/{z}/{x}/{y}"],
-      type: "vector",
-      zoom_max: 14,
-      zoom_min: 10,
-    },
-  ],
-};
-
-const hillshade = {
-  ...overlay,
-  id: "overlay-2",
-  slug: "hillshade",
-  sources: [
-    {
-      id: "hillshade-src",
-      layers: [
-        {
-          id: "hillshade-layer",
-          key: "hillshade",
-          layout: null,
-          paint: null,
-          source: "hillshade-src",
-          source_layer: "hillshade",
-          type: "hillshade",
-          zoom_max: 22,
-          zoom_min: 0,
-        },
-      ],
-      tiles: ["https://tiles.mountaya.com/hillshade/{z}/{x}/{y}"],
-      type: "raster-dem",
-      zoom_max: 22,
-      zoom_min: 0,
-    },
-  ],
-};
-
-/** A second classic overlay, so one can replace another. */
-const aspect = {
-  ...overlay,
-  id: "overlay-3",
-  slug: "aspect",
-  sources: [
-    {
-      id: "aspect-src",
-      layers: [
-        {
-          id: "aspect-fill",
-          key: "aspect",
-          layout: null,
-          paint: null,
-          source: "aspect-src",
-          source_layer: "aspect",
-          type: "fill",
-          zoom_max: 14,
-          zoom_min: 10,
-        },
-      ],
-      tiles: ["https://tiles.mountaya.com/aspect/{z}/{x}/{y}"],
-      type: "vector",
-      zoom_max: 14,
-      zoom_min: 10,
-    },
-  ],
-};
-
-/** A second enrichment, so two can stack. */
-const contours = {
-  ...overlay,
-  id: "overlay-4",
-  slug: "contours",
-  sources: [
-    {
-      id: "contours-src",
-      layers: [
-        {
-          id: "contours-line",
-          key: "contours",
-          layout: null,
-          paint: null,
-          source: "contours-src",
-          source_layer: "contours",
-          type: "line",
-          zoom_max: 22,
-          zoom_min: 0,
-        },
-      ],
-      tiles: ["https://tiles.mountaya.com/contours/{z}/{x}/{y}"],
-      type: "vector",
-      zoom_max: 22,
-      zoom_min: 0,
-    },
-  ],
-};
-
-/**
- * The catalogue as the API lists it: the classic overlays under a category of their own, and
- * the overlays that stack under the one keyed `enrichment`.
- */
-const manifest = {
-  itineraries: overlay,
-  overlays: [
-    { children: [overlay, aspect], id: "cat-1", locales: {}, slug: "conditions" },
-    { children: [hillshade, contours], id: "cat-2", locales: {}, slug: "enrichment" },
-  ],
-  terrains: [
-    {
-      id: "t1",
-      locales: {},
-      slug: "outdoors",
-      variants: {
-        dark: { style: { url: "https://tiles.mountaya.com/outdoors-dark.json" }, tiles: {} },
-        light: { style: { url: "https://tiles.mountaya.com/outdoors.json" }, tiles: {} },
-      },
-    },
-    {
-      id: "t2",
-      locales: {},
-      slug: "satellite",
-      variants: {
-        dark: { style: { url: "https://tiles.mountaya.com/satellite.json" }, tiles: {} },
-        light: { style: { url: "https://tiles.mountaya.com/satellite.json" }, tiles: {} },
-      },
-    },
-  ],
-  zones: overlay,
-};
-
-/** line is the geometry an itinerary's one segment holds where a case names no other. */
-const line: GeoJSON.LineString = {
-  coordinates: [
-    [6.86, 45.83],
-    [6.92, 45.88],
-  ],
-  type: "LineString",
-};
-
-const polygon: GeoJSON.Polygon = {
-  coordinates: [
-    [
-      [6.8, 45.8],
-      [6.9, 45.8],
-      [6.9, 45.9],
-      [6.8, 45.8],
-    ],
-  ],
-  type: "Polygon",
-};
-
-const fakeClient = (
-  overrides: {
-    /**
-     * The extent each collection's specification answers, by collection id, `null` for one whose
-     * tiles draw no itinerary. An id left out answers a specification that carries none.
-     */
-    collectionBounds?: Record<string, [number, number, number, number] | null>;
-    itinerary?: TileSpecification;
-    mapCredential?: Record<string, string>;
-    tilesBaseUrl?: string;
-    holdQueries?: boolean;
-    /** Holds every specification load until the test releases it by the name it was asked for. */
-    holdSpecifications?: boolean;
-    /** Holds every itinerary read until the test releases it by the id it was asked for. */
-    holdItineraries?: boolean;
-    /**
-     * The geometry each itinerary's one segment holds, by itinerary id, `null` for a segment with
-     * none yet. An id left out holds the suite's line.
-     */
-    itineraryGeometries?: Record<string, GeoJSON.Geometry | null>;
-    /** How many manifest reads fail before one answers. */
-    layersFailures?: number;
-    /** The language the client sends as `Accept-Language`. */
-    requestLanguage?: string;
-  } = {},
-) => {
-  const calls: string[] = [];
-
-  /** The specification loads held open, by the itinerary id or layer name they were asked for. */
-  const heldSpecifications = new Map<string, () => void>();
-
-  /**
-   * specificationFor answers one specification load, drawn under layer ids that name what was
-   * asked for, so a test reads off the map which answer it is looking at. A held load waits for
-   * `releaseSpecification`.
-   */
-  const specificationFor = async (
-    name: string,
-    fallback: TileSpecification,
-    signal?: AbortSignal,
-  ) => {
-    // The client rejects a read whose signal aborts, with the signal's own reason.
-    signal?.throwIfAborted();
-
-    if (overrides.holdSpecifications === true) {
-      await new Promise<void>((resolve, reject) => {
-        heldSpecifications.set(name, resolve);
-        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
-      });
-
-      return { data: specification(`spec-${name}`, [{ id: `line-${name}`, sourceLayer: name }]) };
-    }
-
-    return { data: fallback };
-  };
-
-  /** The signal each itinerary specification read was handed, in the order they were made. */
-  const specificationSignals: (AbortSignal | undefined)[] = [];
-
-  const releaseSpecification = (name: string) => {
-    heldSpecifications.get(name)?.();
-    heldSpecifications.delete(name);
-  };
-
-  /** The itinerary reads held open, by the id each was asked for. */
-  const heldItineraries = new Map<string, () => void>();
-
-  /** The signal each itinerary read was handed, in the order they were made. */
-  const itinerarySignals: (AbortSignal | undefined)[] = [];
-
-  const releaseItinerary = (id: string) => {
-    heldItineraries.get(id)?.();
-    heldItineraries.delete(id);
-  };
-
-  let layersFailures = overrides.layersFailures ?? 0;
-
-  /**
-   * Every Data API call made, with the input and the signal it was handed.
-   *
-   * The inputs are what the `edit`-merges-rather-than-replaces test asserts on: a
-   * full-replace bug draws exactly the same picture, so the map cannot show it and only the
-   * request can. The signals are what the abort test reads, so it never has to race a timer.
-   */
-  const dataCalls: {
-    op: string;
-    input: Record<string, unknown>;
-    select: unknown;
-    signal: AbortSignal;
-  }[] = [];
-
-  /** Resolvers held open, so a test can keep a query in flight while it starts another. */
-  const pending: (() => void)[] = [];
-
-  const record =
-    <R>(op: string, answer: R) =>
-    async (
-      input: Record<string, unknown>,
-      options?: { select?: unknown; signal?: AbortSignal },
-    ) => {
-      dataCalls.push({
-        input,
-        op,
-        select: options?.select,
-        signal: options?.signal as AbortSignal,
-      });
-
-      if (overrides.holdQueries === true) {
-        await new Promise<void>((resolve) => pending.push(resolve));
-      }
-
-      return answer;
-    };
-
-  const client = {
-    data: {
-      // Bare results, with no `data` envelope. That is not a shortcut: REST and tile
-      // responses are wrapped, GraphQL operations are not, so a stray `unwrap` in the
-      // façade throws "carried no data" here rather than in production.
-      directions: record("directions", {
-        routes: [{ distance: 12_000, duration: 5400, geometry: line, summary: "Via the col" }],
-      }),
-      geocode: record("geocode", {
-        count: 1,
-        places: [
-          {
-            category: "POPULATED_PLACE",
-            label: "Chamonix",
-            layer: "CITY",
-            name: "Chamonix",
-            point: [6.86, 45.92],
-          },
-        ],
-      }),
-      isochrones: record("isochrones", {
-        isochrones: [
-          { area: 1, center: [6.86, 45.83], geometry: polygon, reachFactor: 0.9, value: 900 },
-        ],
-      }),
-      matrix: record("matrix", {
-        durations: [
-          [0, 100],
-          [100, 0],
-        ],
-      }),
-      pois: record("pois", {
-        count: 1,
-        pois: [{ category: "WATER", name: "Fountain", point: [6.86, 45.92] }],
-      }),
-      search: record("search", {
-        errors: [],
-        language: "EN",
-        places: { count: 1, places: [{ name: "Chamonix", point: [6.86, 45.92] }] },
-        query: "chamonix",
-        targets: { places: true },
-      }),
-      suggestions: record("suggestions", {
-        routes: [0, 1].map((n) => ({
-          distance: 10_000,
-          duration: 3600,
-          geometry: line,
-          seed: n,
-          summary: `Itinerary ${n}`,
-        })),
-      }),
-      terrainSamples: record("terrainSamples", { samples: [{ elevation: 1834 }] }),
-    },
-    studio: {
-      itineraries: {
-        /**
-         * Answers an itinerary of one segment, as the API wraps it. The geometry is the one the
-         * case gave the id, so a case reads off the camera which itinerary was framed.
-         */
-        getItinerary: async (
-          { itinerary_id }: { itinerary_id: string },
-          options?: { signal?: AbortSignal },
-        ) => {
-          calls.push("getItinerary");
-          itinerarySignals.push(options?.signal);
-          // The client rejects a read whose signal aborts, with the signal's own reason.
-          options?.signal?.throwIfAborted();
-
-          if (overrides.holdItineraries === true) {
-            await new Promise<void>((resolve, reject) => {
-              heldItineraries.set(itinerary_id, resolve);
-              options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), {
-                once: true,
-              });
-            });
-          }
-
-          const geometries = overrides.itineraryGeometries ?? {};
-          const geojson = itinerary_id in geometries ? geometries[itinerary_id] : line;
-
-          return { data: { id: itinerary_id, segments: [{ geojson, position: 0 }] } };
-        },
-      },
-    },
-    tiles: {
-      // The layers manifest is the Tile API's own catalog, read under `tiles`. Recorded under
-      // the name every case counts it by.
-      getTileLayers: async () => {
-        calls.push("getLayers");
-        if (layersFailures > 0) {
-          layersFailures -= 1;
-
-          throw new Error("layers manifest: 503");
-        }
-
-        return { data: manifest };
-      },
-      getCollectionSpecification: async (
-        { collection_id }: { collection_id: string },
-        options?: { signal?: AbortSignal },
-      ) => {
-        const answer = await specificationFor(
-          collection_id,
-          specification("collection", []),
-          options?.signal,
-        );
-        const bbox = overrides.collectionBounds?.[collection_id];
-
-        return bbox === undefined ? answer : { data: { ...answer.data, bbox } };
-      },
-      getItinerariesSpecification: async () =>
-        specificationFor(
-          "itineraries",
-          specification("itineraries", [
-            { id: "itineraries-line", sourceLayer: "itinerary_lines" },
-          ]),
-        ),
-      getItinerarySpecification: async (
-        { itinerary_id }: { itinerary_id: string },
-        options?: { signal?: AbortSignal },
-      ) => {
-        calls.push("getItinerarySpecification");
-        specificationSignals.push(options?.signal);
-
-        return specificationFor(
-          itinerary_id,
-          overrides.itinerary ??
-            specification("itinerary", [
-              { id: "itinerary-line", sourceLayer: "itinerary_lines" },
-              { id: "itinerary-point", sourceLayer: "itinerary_points", type: "symbol" },
-            ]),
-          options?.signal,
-        );
-      },
-      getZonesSpecification: async () => ({
-        data: specification("zones", [{ id: "zone-fill", sourceLayer: "fills", type: "fill" }]),
-      }),
-    },
-    transport: {
-      mapCredential: overrides.mapCredential ?? { publishableKey: "pk_live_test" },
-      requestLanguage: overrides.requestLanguage,
-      tilesBaseUrl: overrides.tilesBaseUrl ?? "https://tiles.mountaya.com",
-    },
-  };
-
-  const releaseQueries = () => {
-    for (const resolve of pending.splice(0)) {
-      resolve();
-    }
-  };
-
-  return {
-    calls,
-    client,
-    dataCalls,
-    itinerarySignals,
-    releaseItinerary,
-    releaseQueries,
-    releaseSpecification,
-    specificationSignals,
-  };
-};
 
 /** build constructs a map with no base map, so tests control the style themselves. */
 const build = (options: Record<string, unknown> = {}) => {
@@ -1359,6 +100,9 @@ const build = (options: Record<string, unknown> = {}) => {
     client,
     dataCalls,
     fake: built.at(-1) as FakeMap,
+    // Each fit the map is asked for, its box and its options as `fitBounds` is handed them. Where
+    // the camera then lands is the contract's fit, which the cases of `fitBounds` hold.
+    fits: vi.spyOn(map, "fitBounds").mock.calls,
     itinerarySignals,
     map,
     releaseItinerary,
@@ -1379,6 +123,9 @@ const flushMicrotasks = async (): Promise<void> => {
   }
 };
 
+/** A source's description arriving, as MapLibre tells it on `sourcedata`: no tile loaded with it. */
+const sourceDescribed = { dataType: "source", sourceDataType: "metadata", sourceId: "own" };
+
 /** layerIds reads the ids of every layer on the map, in draw order. */
 const layerIds = (fake: FakeMap): string[] => fake.layers.map((layer) => layer.id);
 
@@ -1386,6 +133,166 @@ beforeEach(() => {
   built.length = 0;
   pinned.length = 0;
   renderer.startsUnloaded = false;
+});
+
+describe("marker sprites", () => {
+  test("a plain map draws the waypoint sprite its style names and does not hold, and no other image", async () => {
+    // The image decoder and the canvas a sprite is rasterized through, which the test runtime
+    // does not provide: every document decodes, and every canvas answers a blank bitmap.
+    const decode = vi
+      .spyOn(HTMLImageElement.prototype, "decode")
+      .mockImplementation(() => Promise.resolve());
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          drawImage: () => {},
+          getImageData: () => ({ data: new Uint8ClampedArray(48 * 48 * 4), height: 48, width: 48 }),
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    try {
+      const { fake } = build();
+      const resolve = fake.missingImageResolver;
+      if (resolve === null) {
+        throw new Error("the map installed no missing-image resolver");
+      }
+
+      await resolve("section-icon-hut-1c7ed6");
+      await resolve("poi-icon-camping-0b7285");
+      await resolve("some-basemap-sprite");
+      await resolve("section-icon-no-such-glyph-1c7ed6");
+
+      expect([...fake.images.keys()]).toEqual([
+        "section-icon-hut-1c7ed6",
+        "poi-icon-camping-0b7285",
+      ]);
+      expect(fake.repaintCount).toBeGreaterThan(0);
+    } finally {
+      decode.mockRestore();
+      getContext.mockRestore();
+    }
+  });
+});
+
+describe("restricted stretches", () => {
+  const STRIPES = "itinerary-line__road-access-stripe";
+  const ICONS = "itinerary-line__road-access-icon";
+
+  /** The layer the map drew under `id`, as the stand-in holds it. */
+  const drawnLayer = (fake: FakeMap, id: string) =>
+    fake.layers.find((layer) => layer.id === id) as
+      | { "source-layer"?: string; layout?: { visibility?: string }; source?: string }
+      | undefined;
+
+  test("a plain map draws an itinerary's stretches beside its line, over the stretches' own source-layer", async () => {
+    const { fake, map } = build();
+    await map.setItinerary("itin-1");
+
+    // The stripes over the line, under the points; the icons with the points, above them.
+    expect(layerIds(fake)).toEqual(["itinerary-line", STRIPES, "itinerary-point", ICONS]);
+    for (const id of [STRIPES, ICONS]) {
+      expect(drawnLayer(fake, id)?.source).toBe("itinerary");
+      expect(drawnLayer(fake, id)?.["source-layer"]).toBe("itinerary_restrictions");
+      expect(drawnLayer(fake, id)?.layout?.visibility).toBeUndefined();
+    }
+    expect(map.isAccessRestrictionsVisible()).toBe(true);
+  });
+
+  test("the stretches come off with the itinerary, ahead of the source they bind", async () => {
+    const { fake, map } = build();
+    await map.setItinerary("itin-1");
+    await map.setItinerary(null);
+
+    expect(fake.layers).toEqual([]);
+    expect(fake.sources.size).toBe(0);
+  });
+
+  test("hiding them hides both layers in place, and the choice holds for every later drawing", async () => {
+    const { fake, map } = build();
+    await map.setItinerary("itin-1");
+
+    map.setAccessRestrictionsVisibility(false);
+    expect(drawnLayer(fake, STRIPES)?.layout?.visibility).toBe("none");
+    expect(drawnLayer(fake, ICONS)?.layout?.visibility).toBe("none");
+    // The route itself is no part of the choice.
+    expect(drawnLayer(fake, "itinerary-line")?.layout?.visibility).toBeUndefined();
+
+    // A base-map switch draws them again, hidden.
+    await map.setTerrain("satellite");
+    expect(drawnLayer(fake, STRIPES)?.layout?.visibility).toBe("none");
+    expect(map.isAccessRestrictionsVisible()).toBe(false);
+
+    map.setAccessRestrictionsVisibility(true);
+    expect(drawnLayer(fake, STRIPES)?.layout?.visibility).toBe("visible");
+    expect(drawnLayer(fake, ICONS)?.layout?.visibility).toBe("visible");
+  });
+
+  test("a stretch's layer the caller hid by id stays hidden when the stretches are shown", async () => {
+    const { fake, map } = build();
+    await map.setItinerary("itin-1");
+    map.setLayerVisibility(ICONS, false);
+
+    map.setAccessRestrictionsVisibility(false);
+    map.setAccessRestrictionsVisibility(true);
+
+    expect(drawnLayer(fake, STRIPES)?.layout?.visibility).toBe("visible");
+    expect(drawnLayer(fake, ICONS)?.layout?.visibility).toBe("none");
+  });
+
+  test("a plain map draws the stripe pattern its stretches name, and no stripe of a kind it does not know", async () => {
+    // The canvas the pattern is stroked onto, which the test runtime does not provide.
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          beginPath: () => {},
+          fillRect: () => {},
+          getImageData: () => ({ data: new Uint8ClampedArray(16 * 16 * 4), height: 16, width: 16 }),
+          lineTo: () => {},
+          moveTo: () => {},
+          stroke: () => {},
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    try {
+      const { fake } = build();
+      const resolve = fake.missingImageResolver;
+      if (resolve === null) {
+        throw new Error("the map installed no missing-image resolver");
+      }
+
+      await resolve("road-access-stripe-permit");
+      await resolve("road-access-stripe-tolled");
+
+      expect([...fake.images.keys()]).toEqual(["road-access-stripe-permit"]);
+    } finally {
+      getContext.mockRestore();
+    }
+  });
+});
+
+describe("geometry slots", () => {
+  test("the highlight draws above every content band, the preview and the emphasis just above the lines", async () => {
+    const { fake, map } = build();
+    await map.setItinerary("itin-1");
+    const leg: GeoJSON.Feature = { geometry: line, properties: {}, type: "Feature" };
+
+    // Set first, so a band that followed call order would put the highlight beneath the rest.
+    map.setHighlight(leg);
+    map.setEmphasis(leg);
+    map.setPreview(line);
+
+    expect(layerIds(fake)).toEqual([
+      "itinerary-line",
+      "mountaya-emphasis-casing",
+      "mountaya-emphasis-line",
+      "mountaya-preview-casing",
+      "mountaya-preview-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+      "mountaya-highlight-casing",
+      "mountaya-highlight-line",
+      "mountaya-highlight-point",
+    ]);
+  });
 });
 
 describe("construction", () => {
@@ -1397,7 +304,7 @@ describe("construction", () => {
     // ...with the page's own cookies left out, since a key is no cookie credential.
     expect(transform("https://tiles.mountaya.com/v1/zones/1/2/3")).toEqual({
       credentials: "omit",
-      headers: { "X-API-Key": "pk_live_test" },
+      headers: { ...claimedHeaders, "X-API-Key": "pk_live_test" },
       url: "https://tiles.mountaya.com/v1/zones/1/2/3",
     });
     // ...and to nowhere else. transformRequest runs for every request MapLibre makes,
@@ -1410,6 +317,7 @@ describe("construction", () => {
     const transform = fake.options.transformRequest as (url: string) => { headers?: object };
 
     expect(transform("http://localhost:8080/v1/zones/1/2/3").headers).toEqual({
+      ...claimedHeaders,
       "X-API-Key": "pk_live_test",
     });
   });
@@ -1426,7 +334,7 @@ describe("construction", () => {
     const { fake } = build({ tilesBaseUrl });
     const transform = fake.options.transformRequest as (url: string) => { headers?: object };
 
-    expect(transform(tile).headers).toEqual({ "X-API-Key": "pk_live_test" });
+    expect(transform(tile).headers).toEqual({ ...claimedHeaders, "X-API-Key": "pk_live_test" });
   });
 
   test("keeps the credential to the path a tiles base names, on its own origin too", () => {
@@ -1529,11 +437,11 @@ describe("construction", () => {
       expect(isOpen(line)).toBe(false);
 
       line.classList.add("maplibregl-compact-show");
-      fake.fire("sourcedata");
+      fake.fire("sourcedata", sourceDescribed);
       expect(isOpen(line)).toBe(false);
 
       line.classList.add("maplibregl-compact-show");
-      fake.fire("sourcedata");
+      fake.fire("sourcedata", sourceDescribed);
       fake.fire("styledata");
       expect(isOpen(line)).toBe(true);
     });
@@ -1542,7 +450,7 @@ describe("construction", () => {
       const container = document.createElement("div");
       const line = credits(container, true);
       const { fake } = build({ compactAttribution: true, container });
-      fake.fire("sourcedata");
+      fake.fire("sourcedata", sourceDescribed);
 
       expect(isOpen(line)).toBe(true);
     });
@@ -1577,6 +485,7 @@ describe("a session token that rotates", () => {
     const { fake } = build({ client: live });
 
     expect(headersOf(fake, "https://tiles.mountaya.com/v1/zones/1/2/3")).toEqual({
+      ...claimedHeaders,
       "X-API-Key": "pk_live_test",
       "X-Session-Token": "sess_1",
     });
@@ -1584,6 +493,7 @@ describe("a session token that rotates", () => {
     current = "sess_2";
 
     expect(headersOf(fake, "https://tiles.mountaya.com/v1/zones/1/2/4")).toEqual({
+      ...claimedHeaders,
       "X-API-Key": "pk_live_test",
       "X-Session-Token": "sess_2",
     });
@@ -1606,6 +516,7 @@ describe("a session token that rotates", () => {
     current = "sess_2";
 
     expect(headersOf(fake, "https://tiles.test/v1/itineraries/abc/11/1080/740.pbf")).toEqual({
+      ...claimedHeaders,
       "X-API-Key": "pk_live_test",
       "X-Session-Token": "sess_2",
     });
@@ -1636,6 +547,275 @@ describe("a session token that rotates", () => {
   });
 });
 
+describe("a refusal of a credential the client has replaced since", () => {
+  const TILE = "https://tiles.mountaya.com/v1/overlays/slope/12/2130/1462";
+  const STYLE = "https://tiles.mountaya.com/v1/styles/own/style.json";
+
+  /**
+   * clientOf builds a client whose projection answers the session token held at each read, the
+   * key alone while none is, and answers it with the setter that replaces the token.
+   */
+  const clientOf = (first: string | undefined) => {
+    const { client } = fakeClient();
+    let token = first;
+    const live = {
+      ...client,
+      transport: {
+        get mapCredential() {
+          return token === undefined
+            ? { publishableKey: "pk_live_test" }
+            : { publishableKey: "pk_live_test", sessionToken: token };
+        },
+        requestLanguage: undefined,
+        tilesBaseUrl: "https://tiles.mountaya.com",
+      },
+    };
+
+    return {
+      live,
+      replaceToken: (next: string) => {
+        token = next;
+      },
+    };
+  };
+
+  /** send makes a request through the transform MapLibre was built with, as MapLibre does. */
+  const send = (fake: FakeMap, url: string, resourceType: string): void => {
+    (fake.options.transformRequest as (target: string, type: string) => unknown)(url, resourceType);
+  };
+
+  /** Every event a refusal could be told on, as each is told. */
+  const listen = (map: Facade): string[] => {
+    const told: string[] = [];
+    map.on("accessrequired", ({ status }) => told.push(`accessrequired ${status}`));
+    map.on("accessrestored", () => told.push("accessrestored"));
+    map.on("error", () => told.push("error"));
+
+    return told;
+  };
+
+  test.each([401, 403])(
+    "a %i of a tile that left with a token since replaced is told to nobody and stands for nothing",
+    (status) => {
+      const { live, replaceToken } = clientOf("sess_1");
+      const { fake, map } = build({ client: live });
+      fake.addSource("slope", { type: "vector" });
+      const told = listen(map);
+
+      send(fake, TILE, "Tile");
+      replaceToken("sess_2");
+      const refusal = Object.assign(new Error("refused"), { status, url: TILE });
+      fake.fire("error", { error: refusal, sourceId: "slope" });
+
+      expect(told).toEqual([]);
+      expect(map.isAccessRequired()).toBe(false);
+      // What a client over the map reads, so it tells nobody either.
+      expect(isToldToNobody(refusal)).toBe(true);
+
+      // Nothing stood, so the next tile of the source ends nothing.
+      fake.fire("sourcedata", { dataType: "source", sourceId: "slope", tile: {} });
+
+      expect(told).toEqual([]);
+    },
+  );
+
+  test("a refusal of a tile that left under the key alone, before the first token arrived, is told to nobody", () => {
+    const { live, replaceToken } = clientOf(undefined);
+    const { fake, map } = build({ client: live });
+    const told = listen(map);
+
+    send(fake, TILE, "Tile");
+    replaceToken("sess_1");
+    fake.fire("error", { error: { status: 401, url: TILE }, sourceId: "slope" });
+
+    expect(told).toEqual([]);
+    expect(map.isAccessRequired()).toBe(false);
+  });
+
+  test("a refusal of a tile under the token the client sends is told, and stands", () => {
+    // Read for the member's value, not its presence: the request left with a credential, and it
+    // is the one the client sends still.
+    const { live } = clientOf("sess_1");
+    const { fake, map } = build({ client: live });
+    const refusals: unknown[] = [];
+    map.on("accessrequired", (refusal) => refusals.push(refusal));
+
+    send(fake, TILE, "Tile");
+    const refusal = { status: 401, url: TILE };
+    fake.fire("error", { error: refusal, sourceId: "slope" });
+
+    expect(refusals).toEqual([{ status: 401, url: TILE }]);
+    expect(map.isAccessRequired()).toBe(true);
+    expect(isToldToNobody(refusal)).toBe(false);
+  });
+
+  test("a 402 of a tile that left with a token since replaced is told, and a 404 is an error", () => {
+    // A 402 refuses the organization rather than its credential, and a 404 refuses nothing.
+    const { live, replaceToken } = clientOf("sess_1");
+    const { fake, map } = build({ client: live });
+    const told = listen(map);
+
+    send(fake, TILE, "Tile");
+    replaceToken("sess_2");
+    fake.fire("error", { error: { status: 402, url: TILE }, sourceId: "slope" });
+    fake.fire("error", { error: { status: 404, url: TILE }, sourceId: "slope" });
+
+    expect(told).toEqual(["accessrequired 402", "error"]);
+    expect(map.isAccessRequired()).toBe(true);
+  });
+
+  test("a refusal of a request a transformRequest of the host's own sent is told", () => {
+    // The map cannot read what the host's transform attaches next, so it holds no refusal of one
+    // against anything.
+    let token = "sess_1";
+    const { fake, map } = build({
+      transformRequest: (url: string) => ({
+        headers: { "X-API-Key": "pk_live_test", "X-Session-Token": token },
+        url,
+      }),
+    });
+    const told = listen(map);
+
+    send(fake, TILE, "Tile");
+    token = "sess_2";
+    fake.fire("error", { error: { status: 401, url: TILE }, sourceId: "slope" });
+
+    expect(told).toEqual(["accessrequired 401"]);
+  });
+
+  test("the terrain's style refused at the map's start, under the key alone, is asked for again and drawn", async () => {
+    // The case the rule is for: the style leaves before the client's first token arrives, and
+    // the API refuses it once the token is on its way to every later request.
+    const { live, replaceToken } = clientOf(undefined);
+    const { fake, map } = build({ client: live, style: undefined });
+    fake.holdsStyles = true;
+    const told = listen(map);
+    const styleLoads = vi.fn();
+    map.on("styleload", styleLoads);
+    await flushMicrotasks();
+    const terrain = "https://tiles.mountaya.com/outdoors.json";
+
+    expect(fake.setStyleCalls).toEqual([terrain]);
+
+    send(fake, terrain, "Style");
+    replaceToken("sess_1");
+    fake.fire("error", { error: { status: 401, url: terrain } });
+    fake.fire("idle");
+    await flushMicrotasks();
+
+    // Asked for again, and nobody told of the refusal.
+    expect(fake.setStyleCalls).toEqual([terrain, terrain]);
+    expect(told).toEqual([]);
+    expect(map.getTerrain()).toBe("outdoors");
+
+    send(fake, terrain, "Style");
+    fake.deliverStyle();
+    await flushMicrotasks();
+
+    expect(styleLoads).toHaveBeenCalledOnce();
+    expect(map.getTerrain()).toBe("outdoors");
+    expect(told).toEqual([]);
+  });
+
+  test("a style refused under a token since replaced is asked for again once, and its call settles as that one lands", async () => {
+    const { live, replaceToken } = clientOf("sess_1");
+    const { fake, map } = build({ client: live });
+    fake.holdsStyles = true;
+    const told = listen(map);
+    let settled = false;
+    void map.setStyle(STYLE).then(() => {
+      settled = true;
+    });
+
+    send(fake, STYLE, "Style");
+    replaceToken("sess_2");
+    fake.fire("error", { error: { status: 403, url: STYLE } });
+    fake.fire("idle");
+    await flushMicrotasks();
+
+    expect(fake.setStyleCalls).toEqual([STYLE, STYLE]);
+    expect(settled).toBe(false);
+
+    // The document asked for again is refused under a token replaced once more: told to nobody,
+    // and asked for no third time.
+    send(fake, STYLE, "Style");
+    replaceToken("sess_3");
+    fake.fire("error", { error: { status: 401, url: STYLE } });
+    fake.fire("idle");
+    await flushMicrotasks();
+
+    expect(fake.setStyleCalls).toEqual([STYLE, STYLE]);
+    expect(told).toEqual([]);
+    expect(settled).toBe(true);
+
+    // A request of the host's own for the same style asks for it again, as any request does.
+    void map.setStyle(STYLE);
+    send(fake, STYLE, "Style");
+    replaceToken("sess_4");
+    fake.fire("error", { error: { status: 401, url: STYLE } });
+
+    expect(fake.setStyleCalls).toEqual([STYLE, STYLE, STYLE, STYLE]);
+  });
+
+  describe.each([401, 402, 403])("a %i of a style under the token the client sends", (status) => {
+    // Told once, as a refusal, and never as an error: neither as the renderer reports it nor as
+    // the switch that asked for the style gives it up on the error and the idle after it. Nor is
+    // the style asked for again.
+    test("asked for by setStyle is told once, as accessrequired alone", async () => {
+      const { live } = clientOf("sess_1");
+      const { fake, map } = build({ client: live });
+      fake.holdsStyles = true;
+      const told = listen(map);
+      let settled = false;
+      void map.setStyle(STYLE).then(() => {
+        settled = true;
+      });
+
+      send(fake, STYLE, "Style");
+      fake.fire("error", { error: { status, url: STYLE } });
+      fake.fire("idle");
+      await flushMicrotasks();
+
+      expect(settled).toBe(true);
+      expect(told).toEqual([`accessrequired ${status}`]);
+      expect(map.isAccessRequired()).toBe(true);
+      expect(fake.setStyleCalls).toEqual([STYLE]);
+    });
+
+    test("of the catalogue terrain the map is built on is told once, as accessrequired alone", async () => {
+      const { live } = clientOf("sess_1");
+      const { fake, map } = build({ client: live, style: undefined });
+      fake.holdsStyles = true;
+      const told = listen(map);
+      await flushMicrotasks();
+      const terrain = "https://tiles.mountaya.com/outdoors.json";
+
+      send(fake, terrain, "Style");
+      fake.fire("error", { error: { status, url: terrain } });
+      fake.fire("idle");
+      await flushMicrotasks();
+
+      expect(told).toEqual([`accessrequired ${status}`]);
+      expect(fake.setStyleCalls).toEqual([terrain]);
+    });
+
+    test("the map is built with is told once, as accessrequired alone", async () => {
+      // A real map has not loaded the style it is built with as its constructor returns.
+      renderer.startsUnloaded = true;
+      const { live } = clientOf("sess_1");
+      const { fake, map } = build({ client: live, style: STYLE });
+      const told = listen(map);
+
+      send(fake, STYLE, "Style");
+      fake.fire("error", { error: { status, url: STYLE } });
+      await flushMicrotasks();
+
+      expect(told).toEqual([`accessrequired ${status}`]);
+      expect(fake.setStyleCalls).toEqual([]);
+    });
+  });
+});
+
 describe("layer ordering", () => {
   test("places each layer at its rank, whatever order the specification lists them in", async () => {
     const { map, fake } = build();
@@ -1649,7 +829,12 @@ describe("layer ordering", () => {
       ]),
     );
 
-    expect(fake.layers.map((l) => l.id)).toEqual(["itinerary-line", "itinerary-point"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+    ]);
   });
 
   test("an overlay added after an itinerary draws beneath it", async () => {
@@ -1662,7 +847,12 @@ describe("layer ordering", () => {
     await map.setOverlay("slope");
 
     // The headline promise of LayerRank: add order does not decide z-order.
-    expect(fake.layers.map((l) => l.id)).toEqual(["slope-fill", "itinerary-line"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "slope-fill",
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-line__road-access-icon",
+    ]);
   });
 
   test("an enrichment stacks without displacing the classic overlay below it", async () => {
@@ -1706,7 +896,8 @@ describe("set replaces, add appends", () => {
     const { map, fake } = build();
 
     await map.setItinerary("itin-1");
-    expect(fake.layers.length).toBe(2);
+    // The line, its restricted stretches beside it, and the points.
+    expect(fake.layers.length).toBe(4);
 
     await map.setItinerary(null);
     expect(fake.layers).toEqual([]);
@@ -1750,7 +941,11 @@ describe("a specification you already hold", () => {
     // id and spends a round trip re-reading them.
     expect(calls).toEqual([]);
     expect(dataCalls).toEqual([]);
-    expect(fake.layers.map((l) => l.id)).toEqual(["cached-itinerary-layer"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "cached-itinerary-layer",
+      "cached-itinerary-layer__road-access-stripe",
+      "cached-itinerary-layer__road-access-icon",
+    ]);
   });
 
   test("lands at its rank, so it cannot cover an itinerary already drawn", async () => {
@@ -1764,7 +959,9 @@ describe("a specification you already hold", () => {
     expect(fake.layers.map((l) => l.id)).toEqual([
       "slope-layer",
       "itinerary-line",
+      "itinerary-line__road-access-stripe",
       "itinerary-point",
+      "itinerary-line__road-access-icon",
     ]);
   });
 
@@ -1780,7 +977,11 @@ describe("a specification you already hold", () => {
     // Recorded as intent rather than only as layers. `setStyle` destroys both the source and
     // the layer, and nothing errors when a layer simply is not there any more, so a slot
     // that recorded only what it mounted vanishes here and never comes back.
-    expect(fake.layers.map((l) => l.id)).toEqual(["cached-itinerary-layer"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "cached-itinerary-layer",
+      "cached-itinerary-layer__road-access-stripe",
+      "cached-itinerary-layer__road-access-icon",
+    ]);
     expect(fake.sources.has("cached-itinerary-src")).toBe(true);
   });
 
@@ -1801,7 +1002,13 @@ describe("a specification you already hold", () => {
       ]),
     );
 
-    const ranked = ["manifest-fill", "manifest-line", "manifest-points"];
+    const ranked = [
+      "manifest-fill",
+      "manifest-line",
+      "manifest-line__road-access-stripe",
+      "manifest-points",
+      "manifest-line__road-access-icon",
+    ];
     expect(fake.layers.map((l) => l.id)).toEqual(ranked);
 
     await map.setTerrain("satellite");
@@ -1821,7 +1028,11 @@ describe("a specification you already hold", () => {
 
     // What makes this safe to call on every render: a component re-rendering with fresher
     // bytes leaves one drawing, not one per render.
-    expect(fake.layers.map((l) => l.id)).toEqual(["v2-layer"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "v2-layer",
+      "v2-layer__road-access-stripe",
+      "v2-layer__road-access-icon",
+    ]);
     expect(fake.sources.has("v1-src")).toBe(false);
     expect(map.getSpecifications()).toEqual(["cached-itinerary"]);
   });
@@ -1852,7 +1063,12 @@ describe("a specification you already hold", () => {
     map.clearSpecifications();
 
     expect(map.getSpecifications()).toEqual([]);
-    expect(fake.layers.map((l) => l.id)).toEqual(["itinerary-line", "itinerary-point"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+    ]);
   });
 
   test("a name this package reserves for itself draws beside that slot, never over it", async () => {
@@ -1871,7 +1087,9 @@ describe("a specification you already hold", () => {
       "mine-a-layer",
       "mine-b-layer",
       "itinerary-line",
+      "itinerary-line__road-access-stripe",
       "itinerary-point",
+      "itinerary-line__road-access-icon",
     ]);
 
     // And this package's own sweeps do not reach them either.
@@ -1883,7 +1101,9 @@ describe("a specification you already hold", () => {
       "mine-a-layer",
       "mine-b-layer",
       "itinerary-line",
+      "itinerary-line__road-access-stripe",
       "itinerary-point",
+      "itinerary-line__road-access-icon",
     ]);
   });
 
@@ -2039,6 +1259,235 @@ describe("an overlay you already hold", () => {
   });
 });
 
+describe("the instant pinned for the overlay the server stamps", () => {
+  /** The instant the cases pin, and the stamp it writes into an address. */
+  const nine = new Date("2026-03-14T09:00:00Z");
+  const NINE_STAMP = "timestamp=2026-03-14T09%3A00%3A00.000Z";
+  const later = new Date("2026-03-15T18:30:00Z");
+  const LATER_STAMP = "timestamp=2026-03-15T18%3A30%3A00.000Z";
+
+  /**
+   * overlayOf builds an overlay of one source of one fill layer at every zoom, drawn from `tiles`,
+   * whose time the server resolves where `server` says so and the client otherwise.
+   */
+  const overlayOf = (slug: string, tiles: string[], server = true): Overlay => {
+    const [source] = specification(`${slug}-src`, [
+      { id: `${slug}-layer`, sourceLayer: slug, type: "fill" },
+    ]).sources;
+
+    return {
+      capabilities: { client: { timestamp: !server }, server: { timestamp: server } },
+      content_type: "application/x-protobuf",
+      id: `overlay-${slug}`,
+      locales: {},
+      slug,
+      sources: [{ ...source, tiles }],
+    } as unknown as Overlay;
+  };
+
+  const snowDepth = overlayOf("snow-depth", ["https://tiles.test/snow-depth/{z}/{x}/{y}?key=pk"]);
+  const wind = overlayOf("wind", ["https://tiles.test/wind/{z}/{x}/{y}"]);
+
+  /** The addresses the renderer holds for a source, as the map drew or swapped them. */
+  const tilesOf = (fake: FakeMap, id: string): unknown =>
+    (fake.getSource(id) as { tiles?: unknown } | undefined)?.tiles;
+
+  test("draws the manifest's own addresses with none pinned", async () => {
+    const { fake, map } = build();
+
+    await map.setOverlaySpecification(snowDepth);
+
+    expect(map.getInstant()).toBeNull();
+    expect(tilesOf(fake, "snow-depth-src")).toEqual([
+      "https://tiles.test/snow-depth/{z}/{x}/{y}?key=pk",
+    ]);
+  });
+
+  test("asks the overlay drawn for the instant pinned, in place, its layers where they stand", async () => {
+    const { fake, map } = build();
+    await map.setOverlaySpecification(snowDepth);
+    const layers = layerIds(fake);
+
+    await map.setInstant(nine);
+
+    expect(map.getInstant()).toEqual(nine);
+    expect(tilesOf(fake, "snow-depth-src")).toEqual([
+      `https://tiles.test/snow-depth/{z}/{x}/{y}?key=pk&${NINE_STAMP}`,
+    ]);
+    expect(fake.setTilesCalls).toEqual(["snow-depth-src"]);
+    expect(fake.addSourceCalls).toEqual(["snow-depth-src"]);
+    expect(layerIds(fake)).toEqual(layers);
+  });
+
+  test("stamps an overlay drawn under a pin as it is drawn", async () => {
+    const { fake, map } = build();
+
+    await map.setInstant(nine);
+    await map.setOverlaySpecification(wind);
+
+    expect(tilesOf(fake, "wind-src")).toEqual([
+      `https://tiles.test/wind/{z}/{x}/{y}?${NINE_STAMP}`,
+    ]);
+    expect(fake.setTilesCalls).toEqual([]);
+  });
+
+  test("asks again as the pin moves, and draws the manifest's own addresses once none is pinned", async () => {
+    const { fake, map } = build();
+    await map.setOverlaySpecification(wind);
+
+    await map.setInstant(nine);
+    await map.setInstant(later);
+
+    expect(tilesOf(fake, "wind-src")).toEqual([
+      `https://tiles.test/wind/{z}/{x}/{y}?${LATER_STAMP}`,
+    ]);
+
+    await map.setInstant(null);
+
+    expect(map.getInstant()).toBeNull();
+    expect(tilesOf(fake, "wind-src")).toEqual(["https://tiles.test/wind/{z}/{x}/{y}"]);
+    expect(fake.setTilesCalls).toEqual(["wind-src", "wind-src", "wind-src"]);
+  });
+
+  test("asks nothing again for the instant already pinned", async () => {
+    const { fake, map } = build();
+    await map.setOverlaySpecification(wind);
+
+    await map.setInstant(nine);
+    await map.setInstant(new Date(nine.getTime()));
+    await map.setInstant(null);
+    await map.setInstant(new Date("tomorrow"));
+
+    expect(fake.setTilesCalls).toEqual(["wind-src", "wind-src"]);
+  });
+
+  test("stamps an address that holds a timestamp through the rule, in the timestamp's place", async () => {
+    const { fake, map } = build();
+    const forecast = overlayOf("forecast", [
+      "https://tiles.test/forecast/{z}/{x}/{y}?timestamp=2026-01-01T00%3A00%3A00Z&scale=2",
+    ]);
+    await map.setOverlaySpecification(forecast);
+
+    await map.setInstant(nine);
+
+    expect(tilesOf(fake, "forecast-src")).toEqual([
+      `https://tiles.test/forecast/{z}/{x}/{y}?${NINE_STAMP}&scale=2`,
+    ]);
+  });
+
+  test("draws an enrichment, and a classic overlay whose time the client resolves, as written", async () => {
+    const { fake, map } = build();
+    const radar = overlayOf("radar", ["https://tiles.test/radar/{z}/{x}/{y}"]);
+    const slopes = overlayOf("slopes", ["https://tiles.test/slopes/{z}/{x}/{y}"], false);
+
+    await map.setInstant(nine);
+    await map.addEnrichmentSpecification(radar);
+    await map.setOverlaySpecification(slopes);
+    await map.setInstant(later);
+
+    expect(tilesOf(fake, "radar-src")).toEqual(["https://tiles.test/radar/{z}/{x}/{y}"]);
+    expect(tilesOf(fake, "slopes-src")).toEqual(["https://tiles.test/slopes/{z}/{x}/{y}"]);
+    expect(fake.setTilesCalls).toEqual([]);
+  });
+
+  test("holds the pin over a cleared overlay, for the next one drawn", async () => {
+    const { fake, map } = build();
+    await map.setOverlaySpecification(snowDepth);
+    await map.setInstant(nine);
+
+    await map.setOverlay(null);
+    await map.setOverlaySpecification(wind);
+
+    expect(map.getInstant()).toEqual(nine);
+    expect(tilesOf(fake, "wind-src")).toEqual([
+      `https://tiles.test/wind/{z}/{x}/{y}?${NINE_STAMP}`,
+    ]);
+  });
+
+  test("keeps the addresses asked for over a base-map switch, for the pin held as it lands", async () => {
+    const { fake, map } = build();
+    await map.setInstant(nine);
+    await map.setOverlaySpecification(wind);
+    await map.setInstant(later);
+
+    await map.setStyle("https://example.test/custom.json");
+
+    // Drawn again onto the style that landed, for the pin held then.
+    expect(fake.addSourceCalls.filter((id) => id === "wind-src")).toHaveLength(2);
+    expect(tilesOf(fake, "wind-src")).toEqual([
+      `https://tiles.test/wind/{z}/{x}/{y}?${LATER_STAMP}`,
+    ]);
+
+    await map.setInstant(null);
+    await map.setStyle("https://example.test/other.json");
+
+    expect(tilesOf(fake, "wind-src")).toEqual(["https://tiles.test/wind/{z}/{x}/{y}"]);
+  });
+
+  test("asks the overlay the style before a switch still shows, where the switch never lands", async () => {
+    const { fake, map } = build();
+    await map.setOverlaySpecification(wind);
+    fake.holdsStyles = true;
+    const switched = map.setStyle("https://example.test/custom.json").catch(() => undefined);
+    await flushMicrotasks();
+
+    await map.setInstant(nine);
+    fake.failStyle();
+    await switched;
+    await flushMicrotasks();
+
+    expect(layerIds(fake)).toContain("wind-layer");
+    expect(tilesOf(fake, "wind-src")).toEqual([
+      `https://tiles.test/wind/{z}/{x}/{y}?${NINE_STAMP}`,
+    ]);
+  });
+
+  test("tells a stamped tile refused as any refusal, at the address it was asked at", async () => {
+    const { fake, map } = build();
+    const told: unknown[] = [];
+    map.on("accessrequired", (refusal) => {
+      told.push(refusal);
+    });
+    await map.setOverlaySpecification(wind);
+    await map.setInstant(nine);
+
+    const url = `https://tiles.test/wind/3/4/5?${NINE_STAMP}`;
+    fake.fire("error", {
+      error: Object.assign(new Error("Forbidden"), { status: 403, url }),
+      sourceId: "wind-src",
+    });
+
+    expect(told).toEqual([{ status: 403, url }]);
+  });
+
+  test("pins none for an Invalid Date, and answers a date of the caller's own", async () => {
+    const { map } = build();
+
+    await map.setInstant(nine);
+    map.getInstant()?.setTime(0);
+
+    expect(map.getInstant()).toEqual(nine);
+
+    await map.setInstant(new Date("tomorrow"));
+
+    expect(map.getInstant()).toBeNull();
+  });
+
+  test("is driven by a layers selection, which holds the pin the map is asked for", async () => {
+    const { fake, map } = build();
+    const selection = new LayersSelectionEngine({ map });
+    await map.setOverlaySpecification(wind);
+
+    selection.setInstant(nine);
+    await flushMicrotasks();
+
+    expect(selection.getSnapshot().instant).toEqual(nine);
+    expect(tilesOf(fake, "wind-src")).toEqual([
+      `https://tiles.test/wind/{z}/{x}/{y}?${NINE_STAMP}`,
+    ]);
+  });
+});
+
 describe("finishing a mount", () => {
   const cached = (id: string) =>
     specification(`${id}-src`, [{ id: `${id}-layer`, sourceLayer: id, type: "fill" }]);
@@ -2138,13 +1587,110 @@ describe("finishing a mount", () => {
   });
 });
 
+describe("the search highlight", () => {
+  /** The layers the highlight drew, in draw order. */
+  const highlightLayers = (fake: FakeMap): string[] =>
+    layerIds(fake).filter((id) => id.startsWith("mountaya-search-highlight-"));
+
+  /** Waits for the drawing, which is loaded the first time a result is drawn, to draw `id`. */
+  const drawn = async (fake: FakeMap, id: string): Promise<void> => {
+    await vi.waitFor(
+      () => {
+        expect(layerIds(fake)).toContain(id);
+      },
+      { interval: 5, timeout: 10_000 },
+    );
+  };
+
+  test("draws a picked place in the accent its container is drawn under, above every band", async () => {
+    const container = document.createElement("div");
+    container.style.setProperty("--mtya-accent", "#E8590C");
+    document.body.append(container);
+    const { fake, map } = build({ container });
+    map.addLayer({ id: "route", source: "own", type: "line" } as never, LayerRank.CHROME - 1);
+
+    map.setSearchHighlight({ kind: "place", point: [6.86, 45.83] });
+    await drawn(fake, "mountaya-search-highlight-place");
+
+    expect(layerIds(fake)).toEqual(["route", "mountaya-search-highlight-place"]);
+    expect(fake.getLayer("mountaya-search-highlight-place")).toMatchObject({
+      layout: { "icon-image": "poi-icon-point-e8590c" },
+    });
+    container.remove();
+  });
+
+  test("pins the map pin where the glyph set holds no point", async () => {
+    const icons = {
+      ...lucideIconProvider,
+      has: (glyph: string) => glyph !== "point" && lucideIconProvider.has(glyph),
+    };
+    const { fake, map } = build({ icons });
+
+    map.setSearchHighlight({ anchor: [6.5, 45.5], kind: "way" });
+    await drawn(fake, "mountaya-search-highlight-place");
+
+    // A container that declares no accent is drawn under the token's own default.
+    expect(fake.getLayer("mountaya-search-highlight-place")).toMatchObject({
+      layout: { "icon-image": "poi-icon-map-pin-1c7ed6" },
+    });
+  });
+
+  test("draws one result at a time, a later call replacing what an earlier one drew or would", async () => {
+    const { fake, map } = build();
+
+    map.setSearchHighlight({ kind: "place", point: [6.86, 45.83] });
+    map.setSearchHighlight({
+      anchor: [6.85, 45.82],
+      coordinates: [
+        [6.8, 45.8],
+        [6.9, 45.85],
+      ],
+      kind: "way",
+    });
+    await drawn(fake, "mountaya-search-highlight-line");
+
+    expect(highlightLayers(fake)).toEqual([
+      "mountaya-search-highlight-halo",
+      "mountaya-search-highlight-casing",
+      "mountaya-search-highlight-line",
+      "mountaya-search-highlight-endpoints",
+    ]);
+
+    // A clear takes the result down at once, and a pick it overtook draws nothing after it.
+    map.setSearchHighlight({ kind: "place", point: [7, 46] });
+    map.setSearchHighlight(null);
+    expect(highlightLayers(fake)).toEqual([]);
+    expect(fake.getSource("mountaya-search-highlight")).toBeUndefined();
+
+    map.setSearchHighlight({ anchor: [6.5, 45.5], bounds: [6, 45, 7, 46], kind: "way" });
+    await drawn(fake, "mountaya-search-highlight-bounds");
+    expect(highlightLayers(fake)).toEqual([
+      "mountaya-search-highlight-bounds-fill",
+      "mountaya-search-highlight-bounds",
+    ]);
+  });
+
+  test("is drawn again on the base map a switch brings in", async () => {
+    const { fake, map } = build();
+
+    map.setSearchHighlight({ category: "PEAK", kind: "poi", point: [6.86, 45.83] });
+    await drawn(fake, "mountaya-search-highlight-poi");
+    await map.setTerrain("satellite");
+
+    expect(highlightLayers(fake)).toEqual(["mountaya-search-highlight-poi"]);
+    expect(fake.getLayer("mountaya-search-highlight-poi")).toMatchObject({
+      layout: { "icon-image": "poi-icon-mountain-5d4037" },
+    });
+  });
+});
+
 describe("setTerrain", () => {
   test("replays the desired content onto the new style", async () => {
     const { map, fake } = build();
 
     await map.setItinerary("itin-1");
     await map.setOverlay("slope");
-    expect(fake.layers).toHaveLength(3);
+    expect(fake.layers).toHaveLength(5);
 
     await map.setTerrain("satellite");
 
@@ -2153,6 +1699,8 @@ describe("setTerrain", () => {
     // map" report every MapLibre integrator eventually files.
     expect(fake.layers.map((l) => l.id).sort()).toEqual([
       "itinerary-line",
+      "itinerary-line__road-access-icon",
+      "itinerary-line__road-access-stripe",
       "itinerary-point",
       "slope-fill",
     ]);
@@ -2170,7 +1718,9 @@ describe("setTerrain", () => {
     expect(fake.layers.map((l) => l.id)).toEqual([
       "slope-fill",
       "itinerary-line",
+      "itinerary-line__road-access-stripe",
       "itinerary-point",
+      "itinerary-line__road-access-icon",
     ]);
   });
 
@@ -2844,6 +2394,39 @@ describe("the studio scope the manifest is read for", () => {
     expect(reads).toEqual([]);
     expect(map.getLayers()).toBeUndefined();
   });
+
+  test("a destroyed map answers the manifest it holds, and reads none", async () => {
+    const { client, map } = build();
+    const reads = heldReads(client);
+    const held = catalogue("held");
+    const first = map.loadLayers();
+    reads[0]?.resolve(held);
+    await first;
+
+    map.destroy();
+
+    await expect(map.loadLayers()).resolves.toBe(held);
+    expect(map.getLayers()).toBe(held);
+    expect(reads).toHaveLength(1);
+  });
+
+  test("a destroyed map holding no manifest refuses a load, and reads none", async () => {
+    const { client, map } = build();
+    const reads = heldReads(client);
+    const failed = map.loadLayers();
+    reads[0]?.reject(new Error("layers manifest: 503"));
+    await expect(failed).rejects.toThrow("layers manifest: 503");
+
+    map.destroy();
+    const refused = map.loadLayers();
+
+    await expect(refused).rejects.toBeInstanceOf(MountayaElementsError);
+    await expect(refused).rejects.toThrow(
+      "loadLayers: the map is destroyed and holds no layers manifest",
+    );
+    expect(map.getLayers()).toBeUndefined();
+    expect(reads).toHaveLength(1);
+  });
 });
 
 describe("zoom-range easing", () => {
@@ -3007,7 +2590,12 @@ describe("idempotence", () => {
     await map.setItinerary("itin-1");
     await map.setItinerary("itin-1");
 
-    expect(fake.layers.map((l) => l.id)).toEqual(["itinerary-line", "itinerary-point"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+    ]);
   });
 
   test("setItineraries(true) twice fetches once", async () => {
@@ -3016,7 +2604,11 @@ describe("idempotence", () => {
     await map.setItineraries(true);
     await map.setItineraries(true);
 
-    expect(fake.layers.map((l) => l.id)).toEqual(["itineraries-line"]);
+    expect(fake.layers.map((l) => l.id)).toEqual([
+      "itineraries-line",
+      "itineraries-line__road-access-stripe",
+      "itineraries-line__road-access-icon",
+    ]);
   });
 
   test("destroy is safe to call twice", () => {
@@ -3140,6 +2732,59 @@ describe("events", () => {
       { status: 403, url: "https://tiles.mountaya.com/v1/overlays/slope/8/1/2" },
     ]);
     expect(errors).toEqual([]);
+  });
+
+  test("a refusal stands for its source until a tile of it loads, and its end is told once", () => {
+    const { map, fake } = build();
+    fake.addSource("slope", { type: "vector" });
+    fake.addSource("zones", { type: "vector" });
+    const told: string[] = [];
+    map.on("accessrequired", () => told.push(`required ${String(map.isAccessRequired())}`));
+    map.on("accessrestored", () => told.push(`restored ${String(map.isAccessRequired())}`));
+    const refused = { status: 402, url: "https://tiles.mountaya.com/v1/overlays/slope/8/1/2" };
+
+    expect(map.isAccessRequired()).toBe(false);
+    fake.fire("error", { error: refused, sourceId: "slope" });
+    fake.fire("error", { error: refused, sourceId: "zones" });
+    fake.fire("sourcedata", { dataType: "source", sourceId: "slope", tile: {} });
+    expect(map.isAccessRequired()).toBe(true);
+    fake.fire("sourcedata", { dataType: "source", sourceId: "zones", tile: {} });
+    fake.fire("sourcedata", { dataType: "source", sourceId: "zones", tile: {} });
+
+    // Told as standing as it is reported, and as over as its end is.
+    expect(told).toEqual(["required true", "required true", "restored false"]);
+    expect(map.isAccessRequired()).toBe(false);
+  });
+
+  test("a refusal that names no source stands until the next style loads", () => {
+    const { map, fake } = build();
+    const restored = vi.fn();
+    map.on("accessrestored", restored);
+
+    fake.fire("error", { error: { status: 401, url: "https://tiles.mountaya.com/sprite.json" } });
+    fake.fire("sourcedata", { dataType: "source", sourceId: "slope", tile: {} });
+    expect(map.isAccessRequired()).toBe(true);
+
+    fake.fire("style.load");
+    expect(map.isAccessRequired()).toBe(false);
+    expect(restored).toHaveBeenCalledTimes(1);
+  });
+
+  test("a source that left the style takes its refusal with it at the next answer", () => {
+    const { map, fake } = build();
+    const restored = vi.fn();
+    map.on("accessrestored", restored);
+    fake.addSource("slope", { type: "vector" });
+
+    fake.fire("error", {
+      error: { status: 403, url: "https://tiles.mountaya.com/x" },
+      sourceId: "slope",
+    });
+    fake.removeSource("slope");
+    fake.fire("sourcedata", { dataType: "source", sourceId: "zones", tile: {} });
+
+    expect(map.isAccessRequired()).toBe(false);
+    expect(restored).toHaveBeenCalledTimes(1);
   });
 
   test("a genuine failure still arrives on error", () => {
@@ -3304,10 +2949,25 @@ describe("query", () => {
     // switch. MapLibre throws on an id it does not hold where it could have skipped it.
     fake.removeLayer("itinerary-point");
 
-    expect(map.featuresAt([10, 10])).toEqual([
-      { layer: { id: "itinerary-line" }, properties: { name: "ours" } },
+    // Answered as a GeoJSON feature naming the layer that drew it, never the renderer's object.
+    expect(map.featuresAt([10, 10])).toStrictEqual([
+      {
+        geometry: undefined,
+        layer: "itinerary-line",
+        properties: { name: "ours" },
+        type: "Feature",
+      },
     ]);
-    expect(fake.queries).toEqual([{ layers: ["itinerary-line"], point: [10, 10] }]);
+    expect(fake.queries).toEqual([
+      {
+        layers: [
+          "itinerary-line",
+          "itinerary-line__road-access-stripe",
+          "itinerary-line__road-access-icon",
+        ],
+        point: [10, 10],
+      },
+    ]);
   });
 
   test("featuresAt asks the renderer nothing while nothing of ours is drawn", () => {
@@ -3315,6 +2975,28 @@ describe("query", () => {
 
     expect(map.featuresAt([10, 10])).toEqual([]);
     expect(fake.queryCount).toBe(0);
+  });
+
+  test("a query asks about a layer placed again at its rank where it was, and at another rank last", () => {
+    // The layers a query names are in the order the map placed them. A layer placed again at the
+    // rank it holds was not placed anew, while one moved to another rank was.
+    const { fake, map } = build();
+    const own = (id: string) => ({ id, source: "own", type: "line" }) as never;
+    map.addLayer(own("itinerary-line"), LayerRank.ITINERARY_LINE);
+    map.addLayer(own("itinerary-point"), LayerRank.ITINERARY_POINT);
+    map.addLayer(own("hut"), LayerRank.POI);
+
+    map.addLayer(own("itinerary-line"), LayerRank.ITINERARY_LINE);
+    map.featuresAt([1, 2]);
+    map.addLayer(own("itinerary-line"), LayerRank.ITINERARY_POINT);
+    map.featuresAt([1, 2]);
+    map.itinerariesAt([1, 2]);
+
+    expect(fake.queries.map(({ layers }) => layers)).toEqual([
+      ["itinerary-line", "itinerary-point", "hut"],
+      ["itinerary-point", "hut", "itinerary-line"],
+      ["itinerary-point", "itinerary-line"],
+    ]);
   });
 
   test("poisAt and zonesAt answer for the layers of their own rank alone", async () => {
@@ -3327,9 +3009,11 @@ describe("query", () => {
     ];
 
     expect(map.zonesAt([1, 2])).toEqual([
-      { layer: { id: "zone-fill" }, properties: { kind: "zone" } },
+      { layer: "zone-fill", properties: { kind: "zone" }, type: "Feature" },
     ]);
-    expect(map.poisAt([1, 2])).toEqual([{ layer: { id: "hut" }, properties: { kind: "poi" } }]);
+    expect(map.poisAt([1, 2])).toEqual([
+      { layer: "hut", properties: { kind: "poi" }, type: "Feature" },
+    ]);
   });
 
   test("project and unproject answer pairs, read off the renderer", () => {
@@ -4599,15 +4283,83 @@ describe("layers of your own", () => {
     expect(() => map.removeLayer("never-added")).not.toThrow();
   });
 
-  test("is not replayed across a base-map switch, because its source is the caller's", async () => {
-    // The documented half of the contract. This class did not create the source the layer
-    // draws from and cannot recreate it, so re-adding is the caller's to do.
+  test("is drawn again across a base-map switch, at its rank, over the source it draws from", async () => {
+    // Carried over as the map's own content is. The source the caller registered goes into the
+    // style the switch brings in, so MapLibre keeps it rather than fetching it again, and the
+    // layer is placed again at its rank among the content drawn again.
     const { map, fake } = build();
-
+    fake.addSource("corridor-src", { type: "geojson" });
+    const source = fake.getSource("corridor-src");
+    await map.setItinerary("itin-1");
     map.addLayer(corridor, LayerRank.POI);
+
     await map.setTerrain("satellite");
 
-    expect(fake.layers.map((l) => l.id)).not.toContain("corridor");
+    expect(
+      layerIds(fake).filter((id) => ["corridor", "itinerary-line", "itinerary-point"].includes(id)),
+    ).toEqual(["itinerary-line", "corridor", "itinerary-point"]);
+    expect(fake.getSource("corridor-src")).toBe(source);
+    expect(fake.addSourceCalls.filter((id) => id === "corridor-src")).toHaveLength(1);
+    // Ranked again, so a query reads it as one of the map's.
+    map.featuresAt([1, 2]);
+    expect(fake.queries.at(-1)?.layers).toContain("corridor");
+  });
+
+  test("is drawn hidden after a base-map switch where it was hidden", async () => {
+    const { map, fake } = build();
+    fake.addSource("corridor-src", { type: "geojson" });
+    map.addLayer(corridor, LayerRank.POI);
+    map.setLayerVisibility("corridor", false);
+
+    await map.setTerrain("satellite");
+
+    expect(
+      (fake.layers.find((l) => l.id === "corridor") as { layout?: { visibility?: string } })?.layout
+        ?.visibility,
+    ).toBe("none");
+  });
+
+  test("over a source of the map's own, is drawn again over the source the map draws again", async () => {
+    // The map's own source is drawn again from what its content asks for now, and never carried
+    // as the style before held it.
+    const { map, fake } = build();
+    await map.setItinerary("itin-1");
+    const [itinerarySource] = [...fake.sources.keys()];
+    map.addLayer(
+      { id: "companion", source: itinerarySource, type: "line" } as never,
+      LayerRank.POI,
+    );
+
+    await map.setTerrain("satellite");
+
+    expect(layerIds(fake)).toContain("companion");
+    expect(fake.addSourceCalls.filter((id) => id === itinerarySource)).toHaveLength(2);
+  });
+
+  test("is not drawn again where it was removed while the switch was on its way", async () => {
+    const { map, fake } = build();
+    fake.addSource("corridor-src", { type: "geojson" });
+    map.addLayer(corridor, LayerRank.POI);
+    fake.holdsStyles = true;
+    const switching = map.setTerrain("satellite");
+    await flushMicrotasks();
+
+    map.removeLayer("corridor");
+    fake.holdsStyles = false;
+    fake.deliverStyle();
+    await switching;
+
+    expect(layerIds(fake)).not.toContain("corridor");
+  });
+
+  test("hands MapLibre no transformStyle while no layer of the caller's own is drawn", async () => {
+    const { map, fake } = build();
+    map.addLayer(corridor, LayerRank.POI);
+    map.removeLayer("corridor");
+
+    await map.setTerrain("satellite");
+
+    expect(fake.setStyleOptions.at(-1)).toBeUndefined();
   });
 });
 
@@ -5122,7 +4874,7 @@ describe("fit on a Data API drawing", () => {
 
     expect(dataCalls).toEqual([]);
     expect(fake.layers).toEqual([]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("each add names its own method in the refusal", async () => {
@@ -5164,16 +4916,17 @@ describe("fit on a Data API drawing", () => {
 
     expect(dataCalls).toHaveLength(2);
     expect(layerIds(fake)).toEqual(layersBefore);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("a fit the camera can frame with still frames the drawing once it is on the map", async () => {
-    const { fake, map } = build();
+    const { fake, fits, map } = build();
 
     await map.addIsochrones(isochronesInput as never, { fit: { duration: 0, padding: 24 } });
 
-    expect(fake.fitBoundsCalls).toHaveLength(1);
-    expect(fake.fitBoundsOptions.at(-1)).toEqual({ duration: 0, padding: 24 });
+    expect(fits).toHaveLength(1);
+    expect(fits.at(-1)?.[1]).toEqual({ duration: 0, padding: 24 });
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 
   test("a destroyed map refuses nothing", async () => {
@@ -6653,6 +6406,24 @@ describe("the language labels are drawn in", () => {
     expect(map.getLanguage()).toBe("de");
   });
 
+  test("leaves the requests the map claims asking for the client's language, the wildcard where it names none", () => {
+    // The labels follow the browser where the client names no language, and the tiles, the style,
+    // the sprite and the glyphs the map asks for ask for no language in particular, as every
+    // request the client makes itself does.
+    vi.stubGlobal("navigator", { language: "de-AT" });
+    const tile = "https://tiles.mountaya.com/v1/zones/1/2/3";
+    const headersAt = (fake: FakeMap) =>
+      (fake.options.transformRequest as (url: string) => { headers?: Record<string, string> })(tile)
+        .headers;
+
+    const unstated = build();
+    const stated = build({ requestLanguage: "fr-CA" });
+
+    expect(unstated.map.getLanguage()).toBe("de");
+    expect(headersAt(unstated.fake)?.["Accept-Language"]).toBe("*");
+    expect(headersAt(stated.fake)?.["Accept-Language"]).toBe("fr-CA");
+  });
+
   test("takes the client's even when it names a language the tiles do not carry", () => {
     // The environment is read only where the client sends no language at all. A client that sends
     // one the tiles carry no labels in reads English, as its requests are answered in that
@@ -6679,30 +6450,129 @@ describe("the language labels are drawn in", () => {
   });
 });
 
+/** The zoom window a map is built with when it is given none: MapLibre's own. */
+const builtWindow = { max: MAPLIBRE_MAX_ZOOM, min: MAPLIBRE_MIN_ZOOM };
+
+/**
+ * The canvas MapLibre lays a map out on where its container lays out at none, as the test runtime
+ * lays out every element: MapLibre's own 400 by 300 pixels.
+ */
+const unlaidCanvas: [number, number] = [400, 300];
+
 describe("fitBounds", () => {
-  test("hands MapLibre only the members a caller states", () => {
-    // MapLibre copies a call's options over its own defaults, `undefined` included. A
-    // `maxZoom` that arrives as `undefined` leaves the camera it computes with no zoom, and it
-    // throws "Invalid LngLat object: (NaN, NaN)"; a `duration` that arrives as `undefined`
-    // leaves the ease with no length. So a member a caller left out is absent, not undefined.
+  test("flies to the camera the contract's fit computes, with a duration only where one is stated", () => {
+    // A member left out, or stated as `undefined`, takes its default: no padding, the window's
+    // ceiling, and the length MapLibre gives the flight. MapLibre copies a call's options over
+    // its defaults, so the flight carries a duration only where the caller states one.
     const { fake, map } = build();
     const box: [number, number, number, number] = [6.86, 45.83, 6.91, 45.9];
+    const landed = (fit: { maxZoom?: number; padding?: number } = {}) =>
+      cameraForBounds(box, { ...fit, canvas: unlaidCanvas, window: builtWindow });
 
     map.fitBounds(box);
     map.fitBounds(box, { padding: 48 });
-    map.fitBounds(box, { maxZoom: 15, padding: 48 });
-    map.fitBounds(box, { duration: 0, maxZoom: 15, padding: 48 });
+    map.fitBounds(box, { maxZoom: 10, padding: 48 });
+    map.fitBounds(box, { duration: 0, maxZoom: 10, padding: 48 });
     // A caller compiling with `exactOptionalPropertyTypes` forwards a value it may not have.
     map.fitBounds(box, { duration: undefined, maxZoom: undefined, padding: undefined });
 
-    expect(fake.fitBoundsOptions.map((options) => Object.keys(options).sort())).toEqual([
-      [],
-      ["padding"],
-      ["maxZoom", "padding"],
-      ["duration", "maxZoom", "padding"],
-      [],
+    expect(fake.flyToCalls).toEqual([
+      landed(),
+      landed({ padding: 48 }),
+      landed({ maxZoom: 10, padding: 48 }),
+      { ...landed({ maxZoom: 10, padding: 48 }), duration: 0 },
+      landed(),
     ]);
-    expect(fake.fitBoundsOptions[3]).toEqual({ duration: 0, maxZoom: 15, padding: 48 });
+    // The control: the padding and the ceiling each move the camera, so no call reads as another.
+    expect(landed({ maxZoom: 10, padding: 48 })?.zoom).toBe(10);
+    expect(landed({ padding: 48 })?.zoom).toBeLessThan(landed()?.zoom ?? 0);
+  });
+
+  test("lands an uneven padding past the window's floor where the contract's fit lands it", () => {
+    const { fake, map } = build();
+    const box: [number, number, number, number] = [-10, 35, 30, 60];
+    const padding = { bottom: 90, left: 120, right: 20, top: 10 };
+    map.setConstraints({ zoom: { min: 6 } });
+
+    map.fitBounds(box, { padding });
+
+    const landed = cameraForBounds(box, {
+      canvas: unlaidCanvas,
+      padding,
+      window: { max: MAPLIBRE_MAX_ZOOM, min: 6 },
+    });
+    expect(fake.flyToCalls).toEqual([landed]);
+    // The control, that this is the corner: the box fits under zoom 2 and the floor holds the
+    // camera at 6. MapLibre's own fit measures the padding's shift of the centre at the zoom it
+    // computes, the fit with the floor released, and its flight keeps that centre as it stops at
+    // the floor, degrees west of the contract's.
+    const released = cameraForBounds(box, { canvas: unlaidCanvas, padding, window: builtWindow });
+    expect(released?.zoom).toBeLessThan(2);
+    expect(landed?.zoom).toBe(6);
+    expect((landed?.center[0] ?? 0) - (released?.center[0] ?? 0)).toBeGreaterThan(8);
+  });
+
+  test("lands an uneven padding under the window's ceiling where the contract's fit lands it", () => {
+    // A canvas of 800 by 600, stated, since the test runtime lays out no element.
+    const container = document.createElement("div");
+    Object.defineProperties(container, {
+      clientHeight: { value: 600 },
+      clientWidth: { value: 800 },
+    });
+    const { fake, map } = build({ container });
+    const box: [number, number, number, number] = [6.864, 45.828, 6.866, 45.8295];
+    const padding = { bottom: 160, left: 20, right: 100, top: 20 };
+    map.setConstraints({ zoom: { max: 16 } });
+
+    map.fitBounds(box, { maxZoom: 20, padding });
+
+    const landed = cameraForBounds(box, {
+      canvas: [800, 600],
+      maxZoom: 20,
+      padding,
+      window: { max: 16, min: MAPLIBRE_MIN_ZOOM },
+    });
+    expect(fake.flyToCalls).toEqual([landed]);
+    // The control, that this is the corner: the box fits past zoom 17 and the window's ceiling
+    // holds the camera at 16, under the fit's own. MapLibre's own fit measures the shift at the
+    // zoom it computes under the fit's ceiling alone, the fit with the window's released.
+    const released = cameraForBounds(box, {
+      canvas: [800, 600],
+      maxZoom: 20,
+      padding,
+      window: builtWindow,
+    });
+    expect(released?.zoom).toBeGreaterThan(17);
+    expect(landed?.zoom).toBe(16);
+    expect(landed?.center).not.toEqual(released?.center);
+  });
+
+  test("reads any other shape MapLibre takes for bounds by its corners, as MapLibre reads them", () => {
+    const { fake, map } = build();
+
+    map.fitBounds([179.5, -17, 180.5, -16]);
+    map.fitBounds([
+      [179.5, -17],
+      [180.5, -16],
+    ]);
+    // A south-west corner east of the north-east one: across the antimeridian, as MapLibre reads it.
+    map.fitBounds(new LngLatBounds([179.5, -17], [-179.5, -16]));
+
+    const across = cameraForBounds([179.5, -17, 180.5, -16], {
+      canvas: unlaidCanvas,
+      window: builtWindow,
+    });
+    expect(fake.flyToCalls).toEqual([across, across, across]);
+  });
+
+  test("moves nothing for a padding that leaves the canvas no room", () => {
+    const { fake, map } = build();
+
+    map.fitBounds([6.86, 45.83, 6.91, 45.9], {
+      padding: { bottom: 0, left: 200, right: 200, top: 0 },
+    });
+
+    expect(fake.flyToCalls).toEqual([]);
   });
 });
 
@@ -6713,10 +6583,15 @@ describe("a box across the antimeridian", () => {
     map.fitBounds([179.5, -17, 180.5, -16]);
     map.fitBounds([-180.5, -17, -179.5, -16]);
 
-    expect(fake.fitBoundsCalls).toEqual([
-      [179.5, -17, 180.5, -16],
-      [179.5, -17, 180.5, -16],
-    ]);
+    // One box a degree wide, written two ways: the camera lands on the line both times, at the
+    // zoom a degree fits, where a box read up to the line would frame the world.
+    const across = cameraForBounds([179.5, -17, 180.5, -16], {
+      canvas: unlaidCanvas,
+      window: builtWindow,
+    });
+    expect(fake.flyToCalls).toEqual([across, across]);
+    expect(across?.center[0]).toBeCloseTo(180, 9);
+    expect(across?.zoom).toBeGreaterThan(7);
   });
 
   test("setConstraints locks it across the line rather than cutting it there", () => {
@@ -6912,7 +6787,7 @@ describe("MapLibre's own options, the `maplibre` bag", () => {
     expect(fake.options.style).toBe(style);
     expect(transformed(fake, TILE)).toEqual({
       credentials: "omit",
-      headers: { "X-API-Key": "pk_live_test" },
+      headers: { ...claimedHeaders, "X-API-Key": "pk_live_test" },
       url: TILE,
     });
   });
@@ -6989,6 +6864,8 @@ describe("a layers manifest the API refuses", () => {
 
       expect(refusals).toEqual([{ status, url: "https://tiles.test/v1/tile-layers" }]);
       expect(errors).toEqual([]);
+      // The manifest names no source, as a style does: the refusal stands until one loads.
+      expect(map.isAccessRequired()).toBe(true);
     },
   );
 
@@ -7132,13 +7009,17 @@ describe("featurehover", () => {
       line: { layer: { id: "itinerary-line" }, properties: { segment_id: "seg-1" } },
       zone: { layer: { id: "zone-fill" }, properties: { zone_id: "zone-1" } },
     };
+    // The line's feature as a hover tells it: a GeoJSON feature naming the layer that drew it.
+    const told = {
+      line: { layer: "itinerary-line", properties: hits.line.properties, type: "Feature" },
+    };
 
-    return { ...built, hits };
+    return { ...built, hits, told };
   };
 
   test("reports the itinerary's features under the pointer, and none of the map's other layers", async () => {
     const frames = holdFrames();
-    const { fake, hits, map } = await drawn();
+    const { fake, hits, map, told } = await drawn();
     const heard: { features: readonly GeoJSON.Feature[] }[] = [];
     map.on("featurehover", (payload) => heard.push(payload));
 
@@ -7152,15 +7033,19 @@ describe("featurehover", () => {
     move(fake, 3, 2);
     frames.run();
 
-    expect(heard.map(({ features }) => features)).toEqual([[], [hits.line]]);
+    expect(heard.map(({ features }) => features)).toEqual([[], [told.line]]);
     for (const query of fake.queries) {
-      expect(query.layers).toEqual(["itinerary-line", "itinerary-point"]);
+      expect(query.layers).toEqual([
+        "itinerary-line",
+        "itinerary-point",
+        "itinerary-line__road-access-icon",
+      ]);
     }
   });
 
   test("a burst of pointer moves inside one frame costs featurehover one hit-test", async () => {
     const frames = holdFrames();
-    const { fake, hits, map } = await drawn();
+    const { fake, hits, map, told } = await drawn();
     const heard: { features: readonly GeoJSON.Feature[]; lngLat: [number, number] }[] = [];
     map.on("featurehover", (payload) => heard.push(payload));
     fake.rendered = [hits.line];
@@ -7172,9 +7057,12 @@ describe("featurehover", () => {
 
     expect(fake.queryCount).toBeLessThanOrEqual(HIT_TESTS_PER_FRAME);
     // The work the budget is about still happened, once, where the pointer ended the frame.
-    expect(heard).toEqual([{ features: [hits.line], lngLat: [6.86 + 9 / 1000, 45.83] }]);
+    expect(heard).toEqual([{ features: [told.line], lngLat: [6.86 + 9 / 1000, 45.83] }]);
     expect(fake.queries).toEqual([
-      { layers: ["itinerary-line", "itinerary-point"], point: [9, 2] },
+      {
+        layers: ["itinerary-line", "itinerary-point", "itinerary-line__road-access-icon"],
+        point: [9, 2],
+      },
     ]);
   });
 
@@ -7182,7 +7070,7 @@ describe("featurehover", () => {
     // No pointer move follows the one that leaves, so without a report of its own the last
     // feature stays lit in whatever follows the hover: a table row, a profile cursor.
     const frames = holdFrames();
-    const { fake, hits, map } = await drawn();
+    const { fake, hits, map, told } = await drawn();
     const heard: { features: readonly GeoJSON.Feature[]; lngLat: [number, number] }[] = [];
     map.on("featurehover", (payload) => heard.push(payload));
     fake.rendered = [hits.line];
@@ -7191,7 +7079,7 @@ describe("featurehover", () => {
 
     fake.fire("mouseout", { lngLat: { lat: 45.9, lng: 6.99 }, point: { x: 400, y: 2 } });
 
-    expect(heard.map(({ features }) => features)).toEqual([[hits.line], []]);
+    expect(heard.map(({ features }) => features)).toEqual([[told.line], []]);
     expect(heard[1]?.lngLat).toEqual([6.99, 45.9]);
   });
 
@@ -7612,6 +7500,7 @@ describe("a destroyed map", () => {
     editDirections: () => undefined,
     editHighlight: (map) => map.editHighlight({ color: "#000000" }),
     editIsochrones: (map, ids) => map.editIsochrones(ids.isochrones, {}),
+    editLayer: (map) => map.editLayer("held-line", { paint: { "line-color": "#000000" } }),
     editMarker: (map) => map.editMarker("pin", { color: "#000000" }),
     editMatrix: () => undefined,
     editPlaces: () => undefined,
@@ -7625,21 +7514,30 @@ describe("a destroyed map", () => {
     // The one read of the renderer a destroyed map still makes: the pose it ended on, held in a
     // case of its own below.
     getCamera: () => undefined,
+    getCredits: (map) => map.getCredits(),
     getEnrichments: (map) => map.getEnrichments(),
+    getGeometry: (map) => map.getGeometry("preview"),
+    getInstant: (map) => map.getInstant(),
     getLanguage: (map) => map.getLanguage(),
     getLayers: (map) => map.getLayers(),
+    getOrganization: (map) => map.getOrganization(),
     getSpecifications: (map) => map.getSpecifications(),
     getTerrain: (map) => map.getTerrain(),
     getTerrainVariant: (map) => map.getTerrainVariant(),
     // A read of the renderer too, as getCamera is: the window it ended on, held with the pose in
     // the case below.
     getZoomLimits: () => undefined,
+    isAccessRequired: (map) => map.isAccessRequired(),
+    isAccessRestrictionsVisible: (map) => map.isAccessRestrictionsVisible(),
     isKeyVisible: (map) => map.isKeyVisible("lines"),
     isLayerVisible: (map) => map.isLayerVisible("held-line"),
     itinerariesAt: (map) => map.itinerariesAt([1, 2]),
     jumpTo: (map) => map.jumpTo({ zoom: 4 }),
     layerIdsForKey: (map) => map.layerIdsForKey("lines"),
     loadLayers: () => undefined,
+    // Refused rather than inert: a closed map holding no organization refuses its load as
+    // `closed`, which `map.organization.read` holds in the conformance suite.
+    loadOrganization: () => undefined,
     locate: () => undefined,
     on: (map) => map.on("click", () => {}),
     poisAt: (map) => map.poisAt([1, 2]),
@@ -7656,11 +7554,13 @@ describe("a destroyed map", () => {
     resetNorth: (map) => map.resetNorth(),
     search: () => undefined,
     easeTo: (map) => map.easeTo({ zoom: 4 }),
+    setAccessRestrictionsVisibility: (map) => map.setAccessRestrictionsVisibility(false),
     setCollection: (map) => map.setCollection("collection-1"),
     setConstraints: (map) => map.setConstraints({ maxBounds: null, zoom: { max: 10, min: 2 } }),
     setEmphasis: (map) => map.setEmphasis(lineFeature),
     setHighlight: (map) => map.setHighlight(lineFeature),
     setItineraries: (map) => map.setItineraries(true),
+    setInstant: (map) => map.setInstant(new Date("2026-03-14T09:00:00Z")),
     setItinerary: (map) => map.setItinerary("itin-1"),
     setKeyVisibility: (map) => map.setKeyVisibility("lines", false),
     setLanguage: (map) => map.setLanguage("fr"),
@@ -7670,6 +7570,7 @@ describe("a destroyed map", () => {
     setOverlaySpecification: (map) => map.setOverlaySpecification(overlay as never),
     setPointsOfInterest: (map) => map.setPointsOfInterest({ count: 0, pois: [] } as never),
     setPreview: (map) => map.setPreview(line),
+    setSearchHighlight: (map) => map.setSearchHighlight({ kind: "place", point: [6.86, 45.83] }),
     setSpecification: (map) => map.setSpecification("late", heldSpecification),
     setStreetviewCoverage: (map) => map.setStreetviewCoverage(true),
     setStyle: (map) => map.setStyle("https://example.test/custom.json"),
@@ -7970,7 +7871,7 @@ describe("a camera pose", () => {
       expect(() => map.fitBounds(box, options)).toThrow(quoted);
     }
 
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 });
 
@@ -8425,22 +8326,21 @@ describe("a collection framed as it is drawn", () => {
   const COLLECTION_BOUNDS: [number, number, number, number] = [6.8, 45.8, 7.1, 46];
 
   test("fit frames the extent its specification states once it is drawn, and reads nothing more", async () => {
-    const { calls, fake, map } = build({ collectionBounds: { "col-1": COLLECTION_BOUNDS } });
+    const { calls, fake, fits, map } = build({ collectionBounds: { "col-1": COLLECTION_BOUNDS } });
 
     await expect(map.setCollection("col-1", { fit: true })).resolves.toEqual({ drawn: true });
 
     expect(calls).not.toContain("getItinerary");
-    expect(fake.fitBoundsCalls).toEqual([COLLECTION_BOUNDS]);
-    expect(fake.fitBoundsOptions).toEqual([{}]);
+    expect(fits).toEqual([[COLLECTION_BOUNDS, {}]]);
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 
   test("fit given as options frames with them", async () => {
-    const { fake, map } = build({ collectionBounds: { "col-1": COLLECTION_BOUNDS } });
+    const { fits, map } = build({ collectionBounds: { "col-1": COLLECTION_BOUNDS } });
 
     await map.setCollection("col-1", { fit: { duration: 0, maxZoom: 15, padding: 48 } });
 
-    expect(fake.fitBoundsCalls).toEqual([COLLECTION_BOUNDS]);
-    expect(fake.fitBoundsOptions).toEqual([{ duration: 0, maxZoom: 15, padding: 48 }]);
+    expect(fits).toEqual([[COLLECTION_BOUNDS, { duration: 0, maxZoom: 15, padding: 48 }]]);
   });
 
   test("a call that asks for no fit leaves the camera where it is", async () => {
@@ -8450,11 +8350,11 @@ describe("a collection framed as it is drawn", () => {
     await map.setCollection("col-1", { fit: false });
     await map.setCollection("col-1", { fit: undefined });
 
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("a specification in hand frames on its own extent", async () => {
-    const { fake, map } = build();
+    const { fake, fits, map } = build();
     const held = { ...specification("held", [{ id: "held-line", sourceLayer: "lines" }]) };
 
     await expect(
@@ -8462,26 +8362,26 @@ describe("a collection framed as it is drawn", () => {
     ).resolves.toEqual({ drawn: true });
 
     expect(layerIds(fake)).toEqual(["held-line"]);
-    expect(fake.fitBoundsCalls).toEqual([COLLECTION_BOUNDS]);
+    expect(fits.map(([box]) => box)).toEqual([COLLECTION_BOUNDS]);
   });
 
   test("an extent across the antimeridian, answered west past east, frames the short way", async () => {
     // Itineraries near 179.8 and -179.9 degrees: the API writes the box as RFC 7946 does. Read
     // as written it would be ordered into a box 359.7 degrees wide, the whole world.
-    const { fake, map } = build({ collectionBounds: { fiji: [179.8, -17, -179.9, -16] } });
+    const { fits, map } = build({ collectionBounds: { fiji: [179.8, -17, -179.9, -16] } });
 
     await expect(map.setCollection("fiji", { fit: true })).resolves.toEqual({ drawn: true });
 
-    expect(fake.fitBoundsCalls).toEqual([[179.8, -17, 180.1, -16]]);
+    expect(fits.map(([box]) => box)).toEqual([[179.8, -17, 180.1, -16]]);
   });
 
   test("a specification in hand across the antimeridian frames the short way too", async () => {
-    const { fake, map } = build();
+    const { fits, map } = build();
     const held = { ...specification("held", [{ id: "held-line", sourceLayer: "lines" }]) };
 
     await map.setCollection({ ...held, bbox: [179.8, -17, -179.9, -16] }, { fit: true });
 
-    expect(fake.fitBoundsCalls).toEqual([[179.8, -17, 180.1, -16]]);
+    expect(fits.map(([box]) => box)).toEqual([[179.8, -17, 180.1, -16]]);
   });
 
   test("a specification whose tiles draw no itinerary is drawn, and frames nothing", async () => {
@@ -8493,11 +8393,11 @@ describe("a collection framed as it is drawn", () => {
       drawn: true,
     });
 
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("a call a later one superseded frames nothing, and the later one frames its own extent", async () => {
-    const { fake, map, releaseSpecification } = build({
+    const { fits, map, releaseSpecification } = build({
       collectionBounds: { A: COLLECTION_BOUNDS, B: [10, 50, 11, 51] },
       holdSpecifications: true,
     });
@@ -8509,7 +8409,7 @@ describe("a collection framed as it is drawn", () => {
     releaseSpecification("A");
 
     await expect(first).resolves.toEqual({ drawn: false });
-    expect(fake.fitBoundsCalls).toEqual([[10, 50, 11, 51]]);
+    expect(fits.map(([box]) => box)).toEqual([[10, 50, 11, 51]]);
   });
 
   test("fit options the camera cannot frame with are refused by name, before anything is read or drawn", async () => {
@@ -8525,7 +8425,7 @@ describe("a collection framed as it is drawn", () => {
     }
 
     expect(fake.layers).toEqual([]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("a base-map switch replays the collection and leaves the camera where the reader moved it", async () => {
@@ -8534,7 +8434,7 @@ describe("a collection framed as it is drawn", () => {
 
     await map.setStyle("https://example.test/custom.json");
 
-    expect(fake.fitBoundsCalls).toHaveLength(1);
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 
   test("a destroyed map reads nothing and frames nothing", async () => {
@@ -8546,7 +8446,7 @@ describe("a collection framed as it is drawn", () => {
       drawn: false,
     });
 
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 });
 
@@ -8992,23 +8892,22 @@ describe("an itinerary framed as it is drawn", () => {
   };
 
   test("fit reads the itinerary beside its specification and frames its bounds once it is drawn", async () => {
-    const { calls, fake, map } = build();
+    const { calls, fake, fits, map } = build();
 
     await expect(map.setItinerary("itin-1", { fit: true })).resolves.toEqual({ drawn: true });
 
     expect(calls).toEqual(["getItinerarySpecification", "getItinerary"]);
     expect(layerIds(fake)).toContain("itinerary-line");
-    expect(fake.fitBoundsCalls).toEqual([LINE_BOUNDS]);
-    expect(fake.fitBoundsOptions).toEqual([{}]);
+    expect(fits).toEqual([[LINE_BOUNDS, {}]]);
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 
   test("fit given as options frames with them", async () => {
-    const { fake, map } = build();
+    const { fits, map } = build();
 
     await map.setItinerary("itin-1", { fit: { duration: 0, maxZoom: 15, padding: 48 } });
 
-    expect(fake.fitBoundsCalls).toEqual([LINE_BOUNDS]);
-    expect(fake.fitBoundsOptions).toEqual([{ duration: 0, maxZoom: 15, padding: 48 }]);
+    expect(fits).toEqual([[LINE_BOUNDS, { duration: 0, maxZoom: 15, padding: 48 }]]);
   });
 
   test("a call that asks for no fit reads no itinerary and leaves the camera where it is", async () => {
@@ -9019,25 +8918,26 @@ describe("an itinerary framed as it is drawn", () => {
     await map.setItinerary("itin-1", { fit: undefined });
 
     expect(calls).not.toContain("getItinerary");
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("the camera is framed as the drawing reaches the map, and not while it waits on the style", async () => {
     renderer.startsUnloaded = true;
-    const { fake, map } = build();
+    const { fake, fits, map } = build();
 
     const drawing = map.setItinerary("itin-1", { fit: true });
     await flushMicrotasks();
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
 
     fake.finishStyle();
 
     await expect(drawing).resolves.toEqual({ drawn: true });
-    expect(fake.fitBoundsCalls).toEqual([LINE_BOUNDS]);
+    expect(fits.map(([box]) => box)).toEqual([LINE_BOUNDS]);
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 
   test("a call a later one superseded frames nothing, and the later one frames its own itinerary", async () => {
-    const { fake, map, releaseItinerary, releaseSpecification } = build({
+    const { fake, fits, map, releaseItinerary, releaseSpecification } = build({
       holdItineraries: true,
       holdSpecifications: true,
       itineraryGeometries: { B: farLine },
@@ -9052,7 +8952,7 @@ describe("an itinerary framed as it is drawn", () => {
     releaseItinerary("A");
 
     await expect(first).resolves.toEqual({ drawn: false });
-    expect(fake.fitBoundsCalls).toEqual([[10, 50, 11, 51]]);
+    expect(fits.map(([box]) => box)).toEqual([[10, 50, 11, 51]]);
     expect(layerIds(fake)).toEqual(["line-B"]);
   });
 
@@ -9068,7 +8968,7 @@ describe("an itinerary framed as it is drawn", () => {
     releaseItinerary("A");
 
     await expect(drawing).resolves.toEqual({ drawn: false });
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("an aborted call frames nothing, and both of its reads are handed its signal", async () => {
@@ -9086,7 +8986,7 @@ describe("an itinerary framed as it is drawn", () => {
     controller.abort(reason);
 
     await expect(drawing).rejects.toBe(reason);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
     expect(fake.layers).toEqual([]);
   });
 
@@ -9103,7 +9003,7 @@ describe("an itinerary framed as it is drawn", () => {
 
     fake.finishStyle();
     await flushMicrotasks();
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
     expect(layerIds(fake)).toEqual([]);
   });
 
@@ -9118,7 +9018,7 @@ describe("an itinerary framed as it is drawn", () => {
     await expect(map.setItinerary("B", { fit: true })).rejects.toBe(failure);
 
     expect(layerIds(fake)).toEqual(["held-line"]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("an itinerary whose segments hold no geometry yet is drawn, and frames nothing", async () => {
@@ -9127,7 +9027,7 @@ describe("an itinerary framed as it is drawn", () => {
     await expect(map.setItinerary("blank", { fit: true })).resolves.toEqual({ drawn: true });
 
     expect(layerIds(fake)).toContain("itinerary-line");
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("an itinerary's specification in hand states no bounds, so fit with one is refused by name and the slot stays as it was", async () => {
@@ -9144,7 +9044,7 @@ describe("an itinerary framed as it is drawn", () => {
     );
     expect(calls).toEqual([]);
     expect(layerIds(fake)).toEqual(["held-line"]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
 
     // With fit left out or off, the specification is drawn as it is handed over.
     await expect(map.setItinerary(other, { fit: false })).resolves.toEqual({ drawn: true });
@@ -9159,7 +9059,7 @@ describe("an itinerary framed as it is drawn", () => {
 
     expect(calls).toEqual([]);
     expect(layerIds(fake)).toEqual([]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("fit options the camera cannot frame with are refused by name, before anything is read or drawn", async () => {
@@ -9177,7 +9077,7 @@ describe("an itinerary framed as it is drawn", () => {
 
     expect(calls).toEqual([]);
     expect(fake.layers).toEqual([]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("a fit stated as null is refused by name, as options the camera cannot frame with are", async () => {
@@ -9193,12 +9093,12 @@ describe("an itinerary framed as it is drawn", () => {
   test("a base-map switch replays the itinerary and leaves the camera where the reader moved it", async () => {
     const { fake, map } = build();
     await map.setItinerary("itin-1", { fit: true });
-    expect(fake.fitBoundsCalls).toHaveLength(1);
+    expect(fake.flyToCalls).toHaveLength(1);
 
     await map.setStyle("https://example.test/custom.json");
 
     expect(layerIds(fake)).toContain("itinerary-line");
-    expect(fake.fitBoundsCalls).toHaveLength(1);
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 
   test("a destroyed map reads nothing and frames nothing", async () => {
@@ -9211,7 +9111,7 @@ describe("an itinerary framed as it is drawn", () => {
     });
 
     expect(calls).toEqual([]);
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 });
 
@@ -9678,7 +9578,12 @@ describe("a base-map switch whose style never arrives", () => {
     // The document wiped what was drawn as it landed, and the map drew it again.
     expect(styles).toHaveBeenCalledOnce();
     expect(map.getTerrain()).toBe("satellite");
-    expect(layerIds(fake)).toEqual(["itinerary-line", "itinerary-point"]);
+    expect(layerIds(fake)).toEqual([
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+    ]);
     fake.rendered = [{ layer: { id: "itinerary-line" }, properties: {} }];
     expect(map.itinerariesAt([1, 2])).toHaveLength(1);
 
@@ -9719,7 +9624,12 @@ describe("a base-map switch whose style never arrives", () => {
     await pressing;
 
     expect(map.getTerrain()).toBe("outdoors");
-    expect(layerIds(fake)).toEqual(["itinerary-line", "itinerary-point"]);
+    expect(layerIds(fake)).toEqual([
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+    ]);
   });
 
   test("a press of the terrain shown, with no switch given up on, asks MapLibre nothing", async () => {
@@ -9948,7 +9858,12 @@ describe("a base-map switch whose style never arrives", () => {
     // The style before the swap stays on the map until the document lands, and the reader is
     // looking at it: a clear and a replacement show there at once.
     map.removeSpecification("held");
-    expect(layerIds(fake)).toEqual(["itinerary-line", "itinerary-point"]);
+    expect(layerIds(fake)).toEqual([
+      "itinerary-line",
+      "itinerary-line__road-access-stripe",
+      "itinerary-point",
+      "itinerary-line__road-access-icon",
+    ]);
     await map.setItinerary(other);
     expect(layerIds(fake)).toEqual(["other-line"]);
 
@@ -10538,7 +10453,7 @@ describe("a marker", () => {
     map.addMarker({ color: "#123456", glyph: "hut", id: "m1", lngLat: [6.86, 45.83] });
 
     const element = pinned[0]?.element;
-    expect(element?.style.color).toBe("#fff");
+    expect(element?.style.color).toBe("#ffffff");
     expect(element?.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(element?.querySelector("span")).toBeNull();
   });
@@ -10651,15 +10566,46 @@ describe("a marker", () => {
     expect(add).toThrow(MountayaElementsError);
     expect(add).toThrow(
       "addMarker: lngLat is [0,100]; pass [longitude, latitude] as two finite numbers, the " +
-        "latitude from -90 to 90.",
+        "latitude from -90 to 90, with its altitude after them if you hold one.",
     );
     expect(() => map.editMarker("m1", { lngLat: [6.86, Number.NaN] })).toThrow(
       "editMarker: lngLat is [6.86,NaN]",
+    );
+    expect(() => map.addMarker({ id: "m1", lngLat: [6.86, 45.83, 1035, 0] as never })).toThrow(
+      MountayaElementsError,
     );
     expect(pinned.map((marker) => marker.removed)).toEqual([false]);
 
     map.editMarker("m1", { color: "#000000" });
     expect(pinned[1]?.lngLat).toEqual([6.86, 45.83]);
+  });
+
+  test("a position carrying an altitude is pinned at its longitude and latitude", () => {
+    const { map } = build();
+
+    map.addMarker({ id: "summit", lngLat: [6.8652, 45.8326, 4806] });
+    map.editMarker("summit", { lngLat: [6.87, 45.83, 3842] });
+
+    expect(pinned.map((marker) => marker.lngLat)).toEqual([
+      [6.8652, 45.8326],
+      [6.87, 45.83],
+    ]);
+  });
+
+  test("an edit keeps the marker's place among the others, where an add pins on top", () => {
+    const container = document.createElement("div");
+    const { map } = build({ container });
+    for (const id of ["a", "b", "c"]) {
+      map.addMarker({ id, label: id, lngLat: [6.86, 45.83] });
+    }
+    const stacked = () =>
+      [...container.children].map((element) => pinned.find((m) => m.element === element)?.label);
+
+    map.editMarker("a", { color: "#000000" });
+    expect(stacked()).toEqual(["a", "b", "c"]);
+
+    map.addMarker({ id: "b", label: "b", lngLat: [6.9, 45.9] });
+    expect(stacked()).toEqual(["a", "c", "b"]);
   });
 
   test("a render that throws pins nothing and records nothing", () => {
@@ -10692,24 +10638,58 @@ describe("a marker", () => {
 });
 
 describe("the camera moves a control asks for", () => {
-  test("zoomIn, zoomOut and resetNorth each reach the renderer once", () => {
+  test("zoomIn, zoomOut and resetNorth each ease the renderer to the camera the control asks for", () => {
     const { fake, map } = build();
+    fake.setZoom(12.4);
 
     map.zoomIn();
     map.zoomOut();
     map.resetNorth();
 
-    expect(fake.moves).toEqual(["zoomIn", "zoomOut", "resetNorthPitch"]);
+    // Each hands the renderer the members that move, unrounded, so it keeps every other.
+    expect(fake.easeToCalls).toEqual([
+      { zoom: 13.4 },
+      { zoom: 12.4 },
+      { bearing: 0, duration: 1000, pitch: 0, roll: 0 },
+    ]);
+    expect(fake.moves).toEqual([]);
   });
 
-  test("locate eases the camera to the fix the seam answers, and resolves it", async () => {
-    const locate = vi.fn(async () => ({ ok: true, position: [6.86, 45.83] }));
-    const { fake, map } = build({ geolocation: { locate } });
+  test("a zoom step past an end of the zoom window stops at it", () => {
+    const { fake, map } = build();
+    map.setConstraints({ zoom: { max: 14, min: 10 } });
+    fake.setZoom(13.6);
+
+    map.zoomIn();
+    fake.setZoom(10.3);
+    map.zoomOut();
+
+    expect(fake.easeToCalls).toEqual([{ zoom: 14 }, { zoom: 10 }]);
+  });
+
+  test("locate frames the box the fix's accuracy spans, at zoom 16 at most, and resolves the fix", async () => {
+    const locate = vi.fn(async () => ({ accuracyMeters: 25, ok: true, position: [6.86, 45.83] }));
+    const { fake, fits, map } = build({ geolocation: { locate } });
 
     await expect(map.locate({ highAccuracy: true } as never)).resolves.toEqual([6.86, 45.83]);
 
     expect(locate).toHaveBeenCalledWith({ highAccuracy: true });
-    expect(fake.easeToCalls).toEqual([{ center: [6.86, 45.83] }]);
+    expect(fits).toEqual([[accuracyBounds([6.86, 45.83], 25), { maxZoom: 16 }]]);
+    expect(fake.flyToCalls).toHaveLength(1);
+    expect(fake.easeToCalls).toEqual([]);
+  });
+
+  test("locate frames a fix that states no accuracy as its position alone", async () => {
+    const locate = vi.fn(async () => ({ ok: true, position: [6.86, 45.83] }));
+    const { fake, fits, map } = build({ geolocation: { locate } });
+
+    await map.locate();
+
+    expect(fits).toEqual([[[6.86, 45.83, 6.86, 45.83], { maxZoom: 16 }]]);
+    // A box of one point fits at every zoom, so the ceiling frames it.
+    expect(fake.flyToCalls).toEqual([
+      { bearing: 0, center: [expect.closeTo(6.86, 9), expect.closeTo(45.83, 9)], zoom: 16 },
+    ]);
   });
 
   test("locate rejects with the seam's reason when it refuses, and moves nothing", async () => {
@@ -10721,6 +10701,7 @@ describe("the camera moves a control asks for", () => {
     await expect(located).rejects.toBeInstanceOf(MountayaElementsError);
     await expect(located).rejects.toThrow("Geolocation is unavailable: denied.");
     expect(fake.easeToCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
   });
 });
 
@@ -10816,11 +10797,11 @@ describe("a call given its slot back in the step it lost it", () => {
     await expect(second).rejects.toBeDefined();
 
     expect(await settles(first)).toBe("pending");
-    expect(fake.fitBoundsCalls).toEqual([]);
+    expect(fake.flyToCalls).toEqual([]);
 
     fake.finishStyle();
     await expect(first).resolves.toEqual({ drawn: true });
-    expect(fake.fitBoundsCalls).toHaveLength(1);
+    expect(fake.flyToCalls).toHaveLength(1);
   });
 });
 
@@ -10867,5 +10848,265 @@ describe("mapEventEngineOf", () => {
     const events = { afterStyleLoad: () => {} } as unknown as MapEvents;
 
     expect(() => mapEventEngineOf({ events })).toThrow(MountayaElementsError);
+  });
+});
+
+describe("editLayer", () => {
+  /** A layer of your own, a new object each time: the stand-in writes a paint onto the one it holds. */
+  const ownLayer = () =>
+    ({
+      id: "own",
+      paint: { "line-color": "#228be6", "line-width": 2 },
+      source: "own-source",
+      type: "line",
+    }) as never;
+
+  /** The paint the stand-in holds for a layer. */
+  const paintOf = (fake: FakeMap, id: string): unknown =>
+    (fake.getLayer(id) as { paint?: unknown } | undefined)?.paint;
+
+  test("merges the edit onto the layer's paint and layout, keeping what it does not state", () => {
+    const { fake, map } = build();
+    map.addLayer(ownLayer(), LayerRank.POI);
+    map.addLayer({ id: "above", source: "own-source", type: "line" } as never, LayerRank.POI);
+
+    map.editLayer("own", {
+      layout: { "line-cap": "round" },
+      paint: { "line-color": "#e64980", "line-width": undefined },
+    });
+
+    expect(fake.getLayer("own")).toEqual({
+      id: "own",
+      layout: { "line-cap": "round" },
+      paint: { "line-color": "#e64980", "line-width": 2 },
+      source: "own-source",
+      type: "line",
+    });
+    // In its place among the others.
+    expect(layerIds(fake)).toEqual(["own", "above"]);
+  });
+
+  test("writes null, which MapLibre reads as its default, and zero as values, and nothing for a member left undefined", () => {
+    const { fake, map } = build();
+    map.addLayer(ownLayer(), LayerRank.POI);
+    const paints = vi.spyOn(fake, "setPaintProperty");
+    const layouts = vi.spyOn(fake, "setLayoutProperty");
+
+    map.editLayer("own", {
+      layout: { "line-cap": undefined, "line-sort-key": 0 },
+      paint: { "line-color": null, "line-opacity": 0, "line-width": undefined },
+    });
+
+    expect(paints.mock.calls).toEqual([
+      ["own", "line-color", null],
+      ["own", "line-opacity", 0],
+    ]);
+    expect(layouts.mock.calls).toEqual([["own", "line-sort-key", 0]]);
+  });
+
+  test("edits a layer of a drawing of the map's own", async () => {
+    const { fake, map } = build();
+    await map.setSpecification("held", heldSpecification);
+
+    map.editLayer("held-line", { paint: { "line-color": "#e64980" } });
+
+    expect(paintOf(fake, "held-line")).toEqual(
+      expect.objectContaining({ "line-color": "#e64980" }),
+    );
+  });
+
+  test("refuses an id the map places no layer under, and a layer of the base map's own, changing nothing", () => {
+    const { fake, map } = build();
+    fake.addLayer({ id: "water", source: "base", type: "fill" } as never);
+    const paints = vi.spyOn(fake, "setPaintProperty");
+
+    for (const id of ["missing", "water"]) {
+      const edit = () => map.editLayer(id, { paint: { "line-color": "#e64980" } });
+
+      expect(edit).toThrow(MountayaElementsNotFoundError);
+      expect(edit).toThrow(
+        `editLayer: the map places no layer under "${id}". Add it with addLayer first; a layer ` +
+          "of the base map's own is set on map.raw.",
+      );
+    }
+    expect(paints).not.toHaveBeenCalled();
+  });
+
+  test("refuses a layer removed, as one never added", () => {
+    const { map } = build();
+    map.addLayer(ownLayer(), LayerRank.POI);
+    map.removeLayer("own");
+
+    expect(() => map.editLayer("own", { paint: { "line-width": 4 } })).toThrow(
+      MountayaElementsNotFoundError,
+    );
+  });
+
+  test("refuses a visibility in the layout, leaving the layer and the map's word on it as they were", () => {
+    const { fake, map } = build();
+    map.addLayer(ownLayer(), LayerRank.POI);
+
+    expect(() => map.editLayer("own", { layout: { visibility: "none" } } as never)).toThrow(
+      'editLayer: layout.visibility is "none"; show or hide a layer with setLayerVisibility',
+    );
+    expect((fake.getLayer("own") as { layout?: unknown }).layout).toBeUndefined();
+    expect(map.isLayerVisible("own")).toBe(true);
+  });
+
+  test("a layer waiting for the first style is placed with every edit made while it waited", () => {
+    renderer.startsUnloaded = true;
+    const { fake, map } = build();
+    fake.checksLoaded = true;
+    map.addLayer(ownLayer(), LayerRank.POI);
+
+    map.editLayer("own", { paint: { "line-color": "#e64980" } });
+    map.editLayer("own", { layout: { "line-cap": "round" }, paint: { "line-width": 4 } });
+    expect(layerIds(fake)).toEqual([]);
+
+    fake.finishStyle();
+
+    expect(fake.getLayer("own")).toEqual({
+      id: "own",
+      layout: { "line-cap": "round" },
+      paint: { "line-color": "#e64980", "line-width": 4 },
+      source: "own-source",
+      type: "line",
+    });
+  });
+
+  test("a layer added again while it waits is placed as it was last added, without the edit of the one it replaced", () => {
+    renderer.startsUnloaded = true;
+    const { fake, map } = build();
+    fake.checksLoaded = true;
+    map.addLayer(ownLayer(), LayerRank.POI);
+    map.editLayer("own", { paint: { "line-color": "#e64980" } });
+
+    map.addLayer(ownLayer(), LayerRank.POI);
+    fake.finishStyle();
+
+    expect(paintOf(fake, "own")).toEqual({ "line-color": "#228be6", "line-width": 2 });
+  });
+
+  test("a layer the map held as its WebGL context was lost takes the edit made meanwhile as the context returns", async () => {
+    renderer.startsUnloaded = true;
+    const { fake, map } = build();
+    const ready = map.whenReady();
+    fake.finishStyle();
+    await ready;
+    map.addLayer(ownLayer(), LayerRank.POI);
+    fake.loseContext();
+
+    map.editLayer("own", { paint: { "line-color": "#e64980" } });
+    map.editLayer("own", { paint: { "line-opacity": 0.5 } });
+    fake.restoreContext();
+    fake.finishRestore();
+    await flushMicrotasks();
+
+    expect(paintOf(fake, "own")).toEqual({
+      "line-color": "#e64980",
+      "line-opacity": 0.5,
+      "line-width": 2,
+    });
+  });
+});
+
+describe("getCredits", () => {
+  const provider =
+    '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>';
+  const satellite = "Imagery &copy; Satellite Provider";
+
+  test("credits Mountaya first, then each source a layer draws, in the style's order, each once", () => {
+    const { fake, map } = build();
+    fake.addSource("satellite", { attribution: satellite, type: "raster" } as never);
+    fake.addSource("openmaptiles", { attribution: provider, type: "vector" } as never);
+    fake.addSource("mountaya", { attribution: BASEMAP_ATTRIBUTION, type: "vector" } as never);
+    fake.addSource("roads", { attribution: provider, type: "vector" } as never);
+    fake.addSource("blank", { attribution: "  ", type: "vector" } as never);
+    for (const source of ["openmaptiles", "satellite", "mountaya", "roads", "blank"]) {
+      fake.addLayer({ id: source, source, type: "line" } as never);
+    }
+
+    expect(map.getCredits()).toEqual([BASEMAP_ATTRIBUTION, satellite, provider]);
+  });
+
+  test("leaves out a source no layer draws at the camera's zoom, and lists it once one does", () => {
+    const { fake, map } = build();
+    fake.addSource("contours", { attribution: "&copy; Contours", type: "vector" } as never);
+    fake.addLayer({ id: "contour-lines", minzoom: 13, source: "contours", type: "line" } as never);
+
+    expect(map.getCredits()).toEqual([BASEMAP_ATTRIBUTION]);
+
+    fake.setZoom(13);
+    expect(map.getCredits()).toEqual([BASEMAP_ATTRIBUTION, "&copy; Contours"]);
+
+    map.setLayerVisibility("contour-lines", false);
+    expect(map.getCredits()).toEqual([BASEMAP_ATTRIBUTION]);
+  });
+
+  test("credits a drawing of the map's own by the credit its specification states", async () => {
+    const { map } = build();
+    const trails = specification("trails", [{ id: "trail-lines", sourceLayer: "trails" }]);
+    await map.setSpecification("trails", {
+      sources: trails.sources.map((source) => ({ ...source, attribution: "&copy; Trails" })),
+    });
+
+    expect(map.getCredits()).toEqual([BASEMAP_ATTRIBUTION, "&copy; Trails"]);
+  });
+
+  test("credits Mountaya alone before a style has loaded, and once the map is destroyed", () => {
+    renderer.startsUnloaded = true;
+    const unloaded = build();
+    unloaded.fake.getStyle = () => undefined as never;
+
+    expect(unloaded.map.getCredits()).toEqual([BASEMAP_ATTRIBUTION]);
+
+    renderer.startsUnloaded = false;
+    const { fake, map } = build();
+    fake.addSource("openmaptiles", { attribution: provider, type: "vector" } as never);
+    fake.addLayer({ id: "roads", source: "openmaptiles", type: "line" } as never);
+    map.destroy();
+
+    expect(map.getCredits()).toEqual([BASEMAP_ATTRIBUTION]);
+  });
+});
+
+describe("getGeometry", () => {
+  test("answers what each slot holds from the step of the call, the geometry by identity", () => {
+    const { map } = build();
+    map.setPreview(line, { color: "#123456" });
+    map.setHighlight(lineFeature);
+
+    expect(map.getGeometry("preview")).toEqual({ color: "#123456", geometry: line });
+    expect(map.getGeometry("preview").geometry).toBe(line);
+    expect(map.getGeometry("highlight")).toEqual({ color: "#f59f00", geometry: line });
+    // A slot no call wrote holds no geometry, in its own colour.
+    expect(map.getGeometry("emphasis")).toEqual({ color: "#e9501e", geometry: null });
+  });
+
+  test("an edit keeps what it does not name, and a clear gives the slot back its own colour", () => {
+    const { map } = build();
+    map.setPreview(line, { color: "#123456" });
+    map.editPreview({ color: "#654321" });
+
+    expect(map.getGeometry("preview")).toEqual({ color: "#654321", geometry: line });
+
+    map.clearPreview();
+    expect(map.getGeometry("preview")).toEqual({ color: "#2b8a3e", geometry: null });
+  });
+
+  test("answers before the first style has loaded, which draws nothing yet", () => {
+    renderer.startsUnloaded = true;
+    const { map } = build();
+    map.setEmphasis(lineFeature, { color: "#000000" });
+
+    expect(map.getGeometry("emphasis")).toEqual({ color: "#000000", geometry: line });
+  });
+
+  test("refuses a slot the map does not hold, by the value", () => {
+    const { map } = build();
+
+    expect(() => map.getGeometry("search" as never)).toThrow(
+      'getGeometry: slot is "search"; pass "preview", "highlight" or "emphasis".',
+    );
   });
 });

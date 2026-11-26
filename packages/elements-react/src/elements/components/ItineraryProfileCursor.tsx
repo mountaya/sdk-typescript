@@ -2,7 +2,6 @@ import { memo, useMemo } from "react";
 
 import {
   type CumulativeElevation,
-  classAt,
   type ElevationDomain,
   type ElevationSeries,
   formatDistance,
@@ -13,9 +12,11 @@ import {
   lineBetween,
   type ProfileClass,
   type ProfileRange,
+  profileReadout,
   profileX,
   profileY,
   type ResolvedCharacteristics,
+  rowAt,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 
@@ -50,6 +51,8 @@ type ChartProps = Omit<ItineraryProfileChartProps, "activeIndex" | "valueText">;
 interface ItineraryProfileCursorChartProps extends ChartProps {
   /** The stretches a colouring mode names, for the word the readout ends on. */
   readonly classes: readonly ProfileClass[];
+  /** The series' one cumulative scan, which the readout is read off. */
+  readonly cumulative: CumulativeElevation;
   /** The profile's cursor, or `null` for a profile that draws none. */
   readonly cursor: ProfileCursorStore | null;
   /**
@@ -57,38 +60,52 @@ interface ItineraryProfileCursorChartProps extends ChartProps {
    * grade and the stretch's name, beside the distance and the elevation.
    */
   readonly detailed: boolean;
+  /** The series the chart draws, which the readout is read on. */
+  readonly series: ElevationSeries;
   readonly units: UnitFormatOptions;
 }
+
+/** What the readout a screen reader hears states first: where the cursor stands. */
+const SPOKEN_STATS = ["distance", "elevation"] as const;
 
 /** The chart, with the cursor's line drawn and its position spoken. */
 export const ItineraryProfileCursorChart = memo(function ItineraryProfileCursorChart({
   classes,
+  cumulative,
   cursor,
   detailed,
+  series,
   units,
   ...chart
 }: ItineraryProfileCursorChartProps) {
   const hovered = useProfileCursor(cursor, chart.points);
 
   // One spoken readout, extended rather than doubled. The card that shows the same thing is
-  // `aria-hidden`, so a reader hears the cursor's position once per arrow key.
+  // `aria-hidden`, so a reader hears the cursor's position once per arrow key: the same readout the
+  // card states, its distance and its altitude, then, where the card is on, its grade and the word
+  // of the stretch it stands in.
   const valueText = useMemo(() => {
     if (hovered === null) {
       return "";
     }
 
-    const { distance, elevation } = hovered.point;
-    const grade = detailed ? gradeAt(chart.points, distance) : null;
+    const { cells, grade, stretch } = profileReadout(series, cumulative, hovered.point, {
+      stats: SPOKEN_STATS,
+      stretches: classes,
+    });
 
     return [
-      formatDistance(distance, units),
-      formatElevation(elevation, units),
-      grade === null ? "" : formatSlope(grade, units),
-      detailed ? (classAt(classes, distance)?.label ?? "") : "",
+      ...cells.map((cell) =>
+        cell.key === "distance"
+          ? formatDistance(cell.value, units)
+          : formatElevation(cell.value, units),
+      ),
+      detailed && grade !== null ? formatSlope(grade, units) : "",
+      detailed ? (stretch?.label ?? "") : "",
     ]
       .filter((part) => part !== "")
       .join(" · ");
-  }, [chart.points, classes, detailed, hovered, units]);
+  }, [classes, cumulative, detailed, hovered, series, units]);
 
   return (
     <ItineraryProfileChart {...chart} activeIndex={hovered?.index ?? null} valueText={valueText} />
@@ -125,6 +142,12 @@ export const ItineraryProfileCursorMarks = memo(function ItineraryProfileCursorM
   }
 
   const { point } = hovered;
+  // The card's head: the grade at the sample and the stretch it stands in. Its figures are the
+  // card's own to read, in the order its caller asked.
+  const readout =
+    tooltip === null
+      ? null
+      : profileReadout(series, cumulative, point, { stats: [], stretches: classes });
 
   return (
     <>
@@ -135,12 +158,12 @@ export const ItineraryProfileCursorMarks = memo(function ItineraryProfileCursorM
           insetInlineStart: `${profileX(point.distance, series.totalDistance, range)}%`,
         }}
       />
-      {tooltip === null ? null : (
+      {readout === null || tooltip === null ? null : (
         <ItineraryProfileTooltip
-          classification={classAt(classes, point.distance)}
+          classification={readout.stretch}
           cumulative={cumulative}
           domain={domain}
-          grade={gradeAt(series.points, point.distance)}
+          grade={readout.grade}
           placement={tooltip.placement ?? "top"}
           point={point}
           range={range}
@@ -218,13 +241,11 @@ export const ItineraryProfileCursorOnMap = memo(function ItineraryProfileCursorO
 
   // The leg under the cursor, so a scrub lights the same stretch on the map that a hovered table
   // row would. Resolved from the row spans rather than from the geometry: the spans are the
-  // authored legs and the geometry is a downsampled walk of them.
+  // authored legs and the geometry is a downsampled walk of them. Read as the hover card reads a
+  // stretch, so at the meter two legs share the map lights the later one, the one the card names.
   const distance = hovered?.point.distance ?? null;
   const scrubbedRow = useMemo(
-    () =>
-      distance === null
-        ? null
-        : (rows.find((row) => distance >= row.from && distance <= row.to) ?? null),
+    () => (distance === null ? null : rowAt(rows, distance)),
     [distance, rows],
   );
   const emphasis = useMemo(

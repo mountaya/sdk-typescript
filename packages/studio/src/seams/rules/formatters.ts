@@ -56,7 +56,9 @@ export interface StudioFormatters {
    */
   readonly formatClock: (durationMs: number) => string;
   /**
-   * An instant, as a date and a time. A `Date` that holds no instant reads as the empty string.
+   * An instant, as a date and a time, in the Gregorian calendar whatever calendar the locale
+   * keeps. A `Date` that holds no instant, and options naming a time zone the runtime's zone data
+   * does not hold, read as the empty string.
    *
    * @default options `{ dateStyle: "medium", timeStyle: "short" }`
    */
@@ -151,7 +153,8 @@ const symbolFor = (part: Intl.DateTimeFormatPart, hour12: boolean): string | und
  * day-of-week followed by a nonsense field rather than the word it is.
  */
 const ldmlPattern = (locale: string): string => {
-  const parts = dateTimeFormat(locale, patternOptions).formatToParts(patternReference);
+  // UTC is in every runtime's zone data, so the formatter is always built.
+  const parts = dateTimeFormat(locale, patternOptions)?.formatToParts(patternReference) ?? [];
   const hour12 = parts.some((part) => part.type === "dayPeriod");
 
   return parts
@@ -172,9 +175,9 @@ const ldmlPattern = (locale: string): string => {
  * Every formatter is resolved through the family's one bounded cache rather than constructed
  * here, so a studio that formats a list on every frame of a drag builds each formatter once.
  *
- * A value `Intl` refuses is answered before it reaches `Intl`: a `Date` that holds no instant
- * and a relative offset that is no finite number each read as the empty string, where the
- * platform's formatter throws a `RangeError`.
+ * A value `Intl` refuses is answered before it reaches `Intl`: a `Date` that holds no instant, a
+ * time zone the runtime's zone data does not hold and a relative offset that is no finite number
+ * each read as the empty string, where the platform's formatter throws a `RangeError`.
  */
 export const createIntlFormatters = (locale: string): StudioFormatters => ({
   dateTimePattern: () => ldmlPattern(locale),
@@ -197,7 +200,7 @@ export const createIntlFormatters = (locale: string): StudioFormatters => ({
     ).format(seconds)}`;
   },
   formatDateTime: (value, options = { dateStyle: "medium", timeStyle: "short" }) =>
-    Number.isNaN(value.getTime()) ? "" : dateTimeFormat(locale, options).format(value),
+    Number.isNaN(value.getTime()) ? "" : (dateTimeFormat(locale, options)?.format(value) ?? ""),
   formatNumber: (value, options = {}) => numberFormat(locale, options).format(value),
   formatPercent: (value, options = percentOptions) =>
     numberFormat(locale, { ...options, style: "percent" }).format(value),

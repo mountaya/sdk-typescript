@@ -408,8 +408,8 @@ class StudioViewerHarnessImpl implements StudioViewerHarness {
     this.ready = ready;
     this.refused = [];
 
-    // A viewer's session: the token the integrator's server minted for `studio-embedded`, naming
-    // nobody, the surface every studio host runs on. Its payload, `{"surface":"studio-embedded"}`,
+    // A viewer's session: the token the integrator's server minted for `studio-embedded` without
+    // `user_id`, the surface every studio host runs on. Its payload, `{"surface":"studio-embedded"}`,
     // is what the host reads.
     const client = new Mountaya({
       credential: {

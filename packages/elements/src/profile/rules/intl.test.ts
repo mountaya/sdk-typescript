@@ -76,8 +76,8 @@ describe("the formatter cache", () => {
     const paris = dateTimeFormat("en-US", { hour: "2-digit", timeZone: "Europe/Paris" });
 
     expect(utc).not.toBe(paris);
-    expect(utc.format(new Date("2026-03-14T12:00:00Z"))).not.toBe(
-      paris.format(new Date("2026-03-14T12:00:00Z")),
+    expect(utc?.format(new Date("2026-03-14T12:00:00Z"))).not.toBe(
+      paris?.format(new Date("2026-03-14T12:00:00Z")),
     );
   });
 
@@ -145,6 +145,59 @@ describe("the formatter cache", () => {
   });
 });
 
+describe("a date", () => {
+  const instant = new Date("2026-03-14T00:00:00Z");
+
+  it("is written in the Gregorian calendar whatever calendar the locale keeps", () => {
+    // Thai keeps the Buddhist calendar, whose year is 2569: a date every SDK writes alike carries
+    // the Christian era's year, which is the one calendar each platform's locale services write.
+    expect(dateTimeFormat("th-TH", { dateStyle: "long", timeZone: "UTC" })?.format(instant)).toBe(
+      "14 มีนาคม ค.ศ. 2026",
+    );
+  });
+
+  it("reads no calendar the tag or the options name", () => {
+    const gregorian = "14 มีนาคม ค.ศ. 2026";
+
+    expect(
+      dateTimeFormat("th-TH-u-ca-buddhist", { dateStyle: "long", timeZone: "UTC" })?.format(
+        instant,
+      ),
+    ).toBe(gregorian);
+    expect(
+      dateTimeFormat("th-TH", { calendar: "buddhist", dateStyle: "long", timeZone: "UTC" })?.format(
+        instant,
+      ),
+    ).toBe(gregorian);
+  });
+
+  it("is the locale's own at the length asked for", () => {
+    expect(dateTimeFormat("en-US", { dateStyle: "short", timeZone: "UTC" })?.format(instant)).toBe(
+      "3/14/26",
+    );
+    expect(dateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" })?.format(instant)).toBe(
+      "14 mars 2026",
+    );
+  });
+
+  it("is not written in a zone the runtime's zone data lacks", () => {
+    // `Intl` throws a RangeError out of whichever render formats first; a zone no data holds
+    // writes no date instead, and a caller states the absence.
+    expect(
+      dateTimeFormat("en-US", { dateStyle: "long", timeZone: "Mars/Olympus_Mons" }),
+    ).toBeNull();
+    expect(dateTimeFormat("en-US", { dateStyle: "long", timeZone: "" })).toBeNull();
+    expect(dateTimeFormat("en-US", { dateStyle: "long", timeZone: "Europe/Paris" })).not.toBeNull();
+  });
+
+  it("still refuses options Intl refuses, which are the caller's own mistake", () => {
+    // A date style and a field of its own are two answers to one question.
+    expect(() =>
+      dateTimeFormat("en", { dateStyle: "long", timeZone: "UTC", year: "numeric" }),
+    ).toThrow(TypeError);
+  });
+});
+
 describe("a language tag Intl refuses", () => {
   it("is read as the tag it spells where it is the POSIX form of one", () => {
     // What an environment variable and some stored preferences hold: an underscore where
@@ -152,7 +205,7 @@ describe("a language tag Intl refuses", () => {
     // of whichever render formats first.
     expect(numberFormat("fr_CA").resolvedOptions().locale).toBe("fr-CA");
     expect(numberFormat("fr_CA").format(1234.5)).toBe(numberFormat("fr-CA").format(1234.5));
-    expect(dateTimeFormat("de_DE", { month: "long", timeZone: "UTC" }).format(0)).toBe("Januar");
+    expect(dateTimeFormat("de_DE", { month: "long", timeZone: "UTC" })?.format(0)).toBe("Januar");
     expect(relativeTimeFormat("fr_FR").format(-1, "day")).toBe(
       relativeTimeFormat("fr-FR").format(-1, "day"),
     );
@@ -162,7 +215,9 @@ describe("a language tag Intl refuses", () => {
   it("is read as English where it spells no tag at all", () => {
     for (const refused of ["", "not a tag", "en-", "--", "x"]) {
       expect(numberFormat(refused).format(1234.5)).toBe("1,234.5");
-      expect(dateTimeFormat(refused, { month: "long", timeZone: "UTC" }).format(0)).toBe("January");
+      expect(dateTimeFormat(refused, { month: "long", timeZone: "UTC" })?.format(0)).toBe(
+        "January",
+      );
       expect(displayNames(refused, { type: "region" }).of("CH")).toBe("Switzerland");
     }
   });

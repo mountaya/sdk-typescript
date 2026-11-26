@@ -27,7 +27,7 @@
  * carries, and no other string does, so a `filename` that is a timestamp stays a filename.
  */
 
-import { type DateMask, decodeDates, parseJsonWithDates } from "./dates.js";
+import { type DateMask, parseJsonWithDates } from "./dates.js";
 import {
   answerDetailsOf,
   type ErrorEntry,
@@ -40,7 +40,7 @@ import {
   parseRetryAfter,
   statesErrors,
 } from "./errors.js";
-import { parseSuccessBody, readFailureText, readText } from "./responseBody.js";
+import { decodeSuccessDates, parseSuccessBody, readFailureText, readText } from "./responseBody.js";
 import type { DataOptions } from "./selection.js";
 import type { MountayaTransport, RequestOptions } from "./transport.js";
 
@@ -105,7 +105,7 @@ interface Attempt<TResult> {
   readonly raw: string;
   /**
    * The decoded envelope, or nothing for an empty body or a failure's body that is not JSON. A
-   * success's body that is not JSON is a connection failure, and never reaches an attempt.
+   * success's body that is not JSON is the base `MountayaApiError`, and never reaches an attempt.
    */
   readonly envelope: GraphQLResponse<TResult> | undefined;
   /**
@@ -288,6 +288,14 @@ const codedAndNamed = (entries: readonly ErrorEntry[], code: string, message: st
 export type ApqRefusal = "register" | "unsupported";
 
 /**
+ * declinesProtocol reports whether an answer declines the protocol by one of its own spellings,
+ * Apollo Server's message or its code: what a registration's answer is read for, since that
+ * attempt sent its document and the Data API's `no operation provided` names nothing there.
+ */
+const declinesProtocol = (entries: readonly ErrorEntry[]): boolean =>
+  named(entries, "PersistedQueryNotSupported") || coded(entries, "PERSISTED_QUERY_NOT_SUPPORTED");
+
+/**
  * apqRefusal reads a probe's answer for the two things it can mean other than success.
  *
  * `register`: the server does not hold this document yet and is asking for it. This is the
@@ -312,8 +320,7 @@ export const apqRefusal = (entries: readonly ErrorEntry[]): ApqRefusal | undefin
   // The declined protocol is read first: an answer that carries both refusals is from a server
   // that would refuse a registration too, so registering would spend a round trip for nothing.
   if (
-    named(entries, "PersistedQueryNotSupported") ||
-    coded(entries, "PERSISTED_QUERY_NOT_SUPPORTED") ||
+    declinesProtocol(entries) ||
     codedAndNamed(entries, "GRAPHQL_VALIDATION_FAILED", "no operation provided")
   ) {
     return "unsupported";
@@ -372,12 +379,13 @@ const execute = async <TResult>(
     timeoutMs: options?.timeoutMs,
   });
 
-  // A success's body is the answer, so one that breaks off, or one that is not JSON, is a
-  // connection failure, and a caller's abort is theirs; reading either as empty would report an
-  // answer the API never gave. A failure's body is only a better message for an error its
-  // status already classifies, so it is read as the shared classifier reads one: under the
-  // bounds a refusal's body is read under, and tolerated when it does not arrive or does not
-  // parse. The caller's abort ends either read, since a caller who left waits for neither.
+  // A success's body is the answer, so one that breaks off is a connection failure, one that is
+  // not JSON an error the API answered that names no status of the ladder, and a caller's abort
+  // is theirs; reading either as empty would report an answer the API never gave. A failure's
+  // body is only a better message for an error its status already classifies, so it is read as
+  // the shared classifier reads one: under the bounds a refusal's body is read under, and
+  // tolerated when it does not arrive or does not parse. The caller's abort ends either read,
+  // since a caller who left waits for neither.
   const raw = response.ok
     ? await readText(response, {
         idempotent: true,
@@ -393,7 +401,7 @@ const execute = async <TResult>(
     // answers and is not validated against it. Its `errors` are read through `entriesOf`,
     // which checks them, and its `data` is the operation's own type, as the contract states it.
     if (response.ok) {
-      return parseSuccessBody(raw, response.status, { operationId, surface: "data" }) as
+      return parseSuccessBody(raw, response, { operationId, surface: "data" }) as
         | GraphQLResponse<TResult>
         | undefined;
     }
@@ -485,8 +493,9 @@ const unwrap = async <TResult>(
     );
   }
 
-  // The wire's boundary, as above: the field is typed by the operation that asked for it.
-  return decodeDates(result, dates) as TResult;
+  // The wire's boundary, as above: the field is typed by the operation that asked for it. A
+  // declared instant that names none fails the decode as a REST body's does.
+  return decodeSuccessDates(result, dates, response, { operationId }) as TResult;
 };
 
 /**
@@ -536,11 +545,11 @@ export const runOperation = async <TResult>(
     apqUnsupported.add(transport);
   }
 
-  // Exactly one more attempt, and it is not a retry of a failure: the server asked for the
-  // document, so this is the request it would have run had the hash hit. Registering keeps
-  // the hash alongside the document: that pair is what seeds the cache, and dropping it
-  // would make every call for the rest of the process a miss. A second refusal is a genuine
-  // failure: it goes to the caller rather than round the loop again.
+  // One more attempt, and it is not a retry of a failure: the server asked for the document, so
+  // this is the request it would have run had the hash hit. Registering keeps the hash alongside
+  // the document: that pair is what seeds the cache, and dropping it would make every call for
+  // the rest of the process a miss. A second miss is a genuine failure: it goes to the caller
+  // rather than round the loop again.
   const registration = await execute<TResult>(
     transport,
     operationId,
@@ -549,6 +558,19 @@ export const runOperation = async <TResult>(
       : { query, variables },
     options,
   );
+
+  // A server that asked for the document and then declines the protocol has no cache to seed:
+  // the transport stops probing, and the document goes out once more, alone, as it does where the
+  // probe itself was declined.
+  if (refusal === "register" && declinesProtocol(registration.entries)) {
+    apqUnsupported.add(transport);
+
+    return unwrap(
+      operationId,
+      await execute<TResult>(transport, operationId, { query, variables }, options),
+      dates,
+    );
+  }
 
   return unwrap(operationId, registration, dates);
 };

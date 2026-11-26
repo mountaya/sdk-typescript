@@ -15,7 +15,7 @@ import { packageDirs } from "./lib/publicSurface.mjs";
 /**
  * Every TypeScript fence of Mountaya's product skills compiles against the packages' source.
  *
- * The product skills live in `mountayaapp/ai`, cloned beside this repository as `../ai`. An agent
+ * The product skills live in `mountaya/ai`, cloned beside this repository as `../ai`. An agent
  * that installs one copies its code into an application, so a skill that names a removed export,
  * a renamed prop or an option the client no longer takes teaches the mistake to every agent that
  * reads it. `make check` in that repository validates a skill's shape and never its code, and
@@ -58,7 +58,7 @@ import { packageDirs } from "./lib/publicSurface.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
-/** The product skills, in the `mountayaapp/ai` checkout beside this repository. */
+/** The product skills, in the `mountaya/ai` checkout beside this repository. */
 const SKILLS = join(ROOT, "..", "ai", "skills");
 
 /** How long compiling every fence may take: one program over the packages' source. */
@@ -441,7 +441,7 @@ test("the skills are beside this repository", () => {
   if (!present) {
     expect(
       process.env.CI,
-      "no sibling ai checkout: clone mountayaapp/ai beside this repository, or the skill snippet gate never runs",
+      "no sibling ai checkout: clone mountaya/ai beside this repository, or the skill snippet gate never runs",
     ).not.toBe("true");
   }
 });

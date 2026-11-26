@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 import type { ElementStyle } from "@mountaya/elements-react";
 import {
   CompassControl,
@@ -138,15 +139,23 @@ export const StudioControls = ({
     // docblock names.
     <MapControls
       className={className}
+      // The studio composes every control it shows as a child below, each dispatching a studio
+      // verb, so none of the stack's own controls is drawn, whatever the map's organization sets.
+      compass={false}
       disabled={agentDriving}
+      geolocate={false}
+      layers={false}
       onClosePanel={() => void dispatch("studio.panel.close", {})}
       openPanel={openPanel}
+      pois={false}
       position="top-right"
+      preferences={false}
       // The host's token overrides, pushed onto the element root. `.mtya-controls` ASSIGNS its
       // own token block rather than inheriting one, so a value declared on the studio root above
       // is shadowed and never reaches a control; an inline declaration outranks the block. The
       // caller's own `style` is spread last, so a surface placing this stack keeps the final say.
       style={{ ...tokens, ...style }}
+      zoom={false}
     >
       {config.withNavigationControl ? (
         <ZoomControl
@@ -231,10 +240,14 @@ export const StudioControls = ({
         // between them: the corridor gate, the coverage check, and the refusal notice beside the
         // handle. Taking those back would be reimplementing published behaviour to arrive at the
         // same answer.
+        //
+        // The zoom it comes alive at is the one the map's right-click names a precise place
+        // from: one threshold, so the pegman and the menu's Street View answer at one zoom.
         <StreetViewControl
           bounds={streetView.bounds}
           disabled={agentDriving}
           googleMapsApiKey={googleMapsApiKey}
+          minZoom={STREETVIEW_MIN_ZOOM}
           onDragEnd={streetView.onDragEnd}
           onDragStart={streetView.onDragStart}
           onOpen={streetView.onOpen}

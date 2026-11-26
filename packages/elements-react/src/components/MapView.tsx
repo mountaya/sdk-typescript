@@ -21,6 +21,8 @@ import {
 } from "../headless/providers/MountayaElementsProvider.js";
 import type { ElementStyle } from "../rules/elementStyle.js";
 import { mapContainerStyle } from "../rules/mapContainerStyle.js";
+import { MapReadout } from "./MapReadout.js";
+import { MapWatermark } from "./MapWatermark.js";
 
 /**
  * The props of {@link MapView}: every option of `MountayaMapOptions` but its `container`, which the
@@ -28,6 +30,15 @@ import { mapContainerStyle } from "../rules/mapContainerStyle.js";
  * `className` and `style` keep the DOM's meaning.
  */
 export interface MapViewProps extends Omit<MountayaMapOptions, "container" | "icons" | "style"> {
+  /**
+   * Whether a right-click, or a long press, opens the readout of the point pressed, as the embed's
+   * does: the point of interest there, an overlay's reading, the terrain's altitude, slope and
+   * aspect, the coordinates with a copy button, and the zone there. A camera move, a click or
+   * Escape closes it. Followed as it changes.
+   *
+   * @default true
+   */
+  readonly readout?: boolean | undefined;
   /** Called once the map is constructed and its style has loaded. */
   readonly onReady?: ((map: MountayaMap) => void) | undefined;
   /**
@@ -368,6 +379,7 @@ export const MapView = (props: MapViewProps) => {
     style,
     mapStyle,
     markerIcons,
+    readout = true,
     ...options
   } = props;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -532,15 +544,18 @@ export const MapView = (props: MapViewProps) => {
 
   // The fill is the size of a container nobody sized, and a class or a style is the caller
   // sizing it: the one rule both map views keep. The children render in the container, where
-  // a control is placed against the map itself, under a provider that states the map.
+  // a control is placed against the map itself, under a provider that states the map. The
+  // watermark renders there too, whatever the children, since no host turns it off.
   return (
     <div className={className} ref={containerRef} style={mapContainerStyle(className, style)}>
-      {readyMap === null || children === undefined ? null : (
+      {readyMap === null ? null : (
         <MountayaElementsProvider
           client={enclosingClient === null ? options.client : undefined}
           map={readyMap}
         >
           {children}
+          {readout ? <MapReadout client={options.client} map={readyMap} /> : null}
+          <MapWatermark client={options.client} map={readyMap} />
         </MountayaElementsProvider>
       )}
     </div>

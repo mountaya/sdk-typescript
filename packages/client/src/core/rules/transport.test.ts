@@ -1,11 +1,13 @@
 import { getEventListeners } from "node:events";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
+import { inspect } from "node:util";
 
 import { fc, test } from "@fast-check/vitest";
 import ts from "@typescript/typescript6";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import packageJson from "../../../package.json" with { type: "json" };
 import { Mountaya as BrowserMountaya } from "../../browser.js";
 import { Mountaya } from "../../index.js";
 import {
@@ -13,18 +15,23 @@ import {
   getItineraries,
   getItinerary,
   getLayers,
+  getOrganizationAiProviderConfig,
   getOrganizationMembers,
   patchItinerary,
+  patchOrganizationAiProviderConfig,
+  postItineraryWaypoint,
   postOrganizationLookup,
   postSession,
 } from "../../rest/operations.gen.js";
 import { getItinerarySpecification } from "../../tiles/operations.gen.js";
 import type { Credential } from "./auth.js";
 import {
+  MountayaApiError,
   MountayaAuthenticationError,
   MountayaConfigurationError,
   MountayaConflictError,
   MountayaConnectionError,
+  MountayaError,
   MountayaForbiddenError,
   MountayaIdempotencyKeyInUseError,
   MountayaIdempotentAnswerUnavailableError,
@@ -33,12 +40,28 @@ import {
   MountayaRateLimitError,
   MountayaServerError,
 } from "./errors.js";
+import { secretDigest } from "./redaction.js";
 import {
   type ClientOptions,
   filenameFromContentDisposition,
   MountayaTransport,
+  type RequestArgs,
   type ResponseReport,
 } from "./transport.js";
+
+/** Refuses anything but `false`, so a probe that stopped being false fails to compile. */
+const refuted = <T extends false>(_probe: T): void => {};
+
+/** Requires `true`, so a positive control cannot go vacuous. */
+const held = <T extends true>(_probe: T): void => {};
+
+/**
+ * onAnyPage stands a page at an `https` origin for the test, which a path or an empty base names a
+ * place against: where no page names one, a client built with such a base is refused.
+ */
+const onAnyPage = (): void => {
+  vi.stubGlobal("location", { href: "https://app.example.com/" });
+};
 
 describe("MountayaTransport fetch resolution", () => {
   it("resolves globalThis.fetch at CALL time, not at construction", async () => {
@@ -113,6 +136,7 @@ describe("MountayaTransport fetch resolution", () => {
   it.each(
     relativeBases.flatMap((base) => cookielessCredentials.map((entry) => ({ ...entry, base }))),
   )("omits the page's cookies over the base '$base' for $kind", async ({ base, credential }) => {
+    onAnyPage();
     const spy = vi.fn<typeof fetch>(
       async () =>
         new Response(JSON.stringify({ data: [] }), {
@@ -152,6 +176,7 @@ describe("MountayaTransport fetch resolution", () => {
   });
 
   it("asks for the page's cookies over a relative base only where the credential does", async () => {
+    onAnyPage();
     const spy = vi.fn<typeof fetch>(
       async () =>
         new Response(JSON.stringify({ data: [] }), {
@@ -225,13 +250,24 @@ describe("MountayaTransport URL building", () => {
 
   it("keeps an empty base URL same-origin instead of inventing a host", async () => {
     // An application that reaches the API through its own origin has no absolute URL to name.
-    // Joining against nothing must yield a relative request, not a throw and not a
-    // request to some placeholder host.
-    expect(await call("")).toBe("/v1/activities?limit=10");
+    // Joining against nothing yields the page's own origin, not a request to some placeholder
+    // host; where no page stands, the base names no place and the client is refused as it is
+    // built.
+    onAnyPage();
+
+    expect(await call("")).toBe("https://app.example.com/v1/activities?limit=10");
   });
 
-  it("keeps a path-only base URL relative, for a gateway mounted under a prefix", async () => {
-    expect(await call("/api")).toBe("/api/v1/activities?limit=10");
+  it("keeps a path-only base URL on the page's origin, for a gateway mounted under a prefix", async () => {
+    onAnyPage();
+
+    expect(await call("/api")).toBe("https://app.example.com/api/v1/activities?limit=10");
+  });
+
+  it("refuses a path-only base where no page stands, rather than handing fetch a path", async () => {
+    await expect(call("/api")).rejects.toThrow(
+      /^baseUrls\.rest is "\/api", a path read against the page's own origin/,
+    );
   });
 
   describe("on a page", () => {
@@ -282,27 +318,28 @@ describe("MountayaTransport URL building", () => {
     });
 
     it.each(["about:blank", "file:///Users/ada/index.html", "blob:https://app.example.com/1-2"])(
-      "hands the path to fetch as written where the page's address, %s, names no origin",
+      "refuses a path as it is built where the page's address, %s, names no origin",
       async (href) => {
-        // Such a page has no origin of its own to read the path against, so nothing is invented.
+        // Such a page has no origin of its own to read the path against, so nothing is invented,
+        // and the path names no place.
         onPage(href);
 
-        expect(await call("/api")).toBe("/api/v1/activities?limit=10");
+        await expect(call("/api")).rejects.toThrow(MountayaConfigurationError);
       },
     );
 
-    it("hands the path to fetch as written where the address is none a parser reads", async () => {
+    it("refuses a path as it is built where the address is none a parser reads", async () => {
       vi.stubGlobal("location", { href: 42 });
 
-      expect(await call("/api")).toBe("/api/v1/activities?limit=10");
+      await expect(call("/api")).rejects.toThrow(MountayaConfigurationError);
     });
 
     it.each(["not a url", ""])(
-      "hands the path to fetch as written where the address is the string %j, which no parser reads",
+      "refuses a path as it is built where the address is the string %j, which no parser reads",
       async (href) => {
         vi.stubGlobal("location", { href });
 
-        expect(await call("/api")).toBe("/api/v1/activities?limit=10");
+        await expect(call("/api")).rejects.toThrow(MountayaConfigurationError);
       },
     );
   });
@@ -337,7 +374,9 @@ describe("MountayaTransport URL building", () => {
 });
 
 describe("MountayaTransport holding a path to the base it is joined onto", () => {
+  // On a page, which a path or an empty base names a place against: its own origin.
   const sending = (baseUrl: string) => {
+    vi.stubGlobal("location", { href: "https://same-origin.test/" });
     const sent = vi.fn<typeof fetch>(
       async () =>
         new Response(JSON.stringify({ data: [] }), {
@@ -919,6 +958,35 @@ describe("MountayaTransport.mapCredential", () => {
     credential: ConstructorParameters<typeof MountayaTransport>[0]["credential"],
   ) => new MountayaTransport({ baseUrls: { tiles: "https://tiles.test" }, credential });
 
+  it("prints a token by its prefix alone, and reads it whole", () => {
+    const projected = transportWith({
+      publishableKey: "pk_1",
+      sessionToken: "sess_0123456789abcdef",
+    }).mapCredential;
+    const shared = transportWith({ shareToken: "share_0123456789abcdef" }).mapCredential;
+
+    expect(projected.sessionToken).toBe("sess_0123456789abcdef");
+    expect(shared.shareToken).toBe("share_0123456789abcdef");
+    for (const printed of [
+      JSON.stringify(projected),
+      String(projected),
+      inspect(projected),
+      JSON.stringify(shared),
+      inspect(shared),
+    ]) {
+      expect(printed).not.toContain("0123456789abcdef");
+    }
+    expect(JSON.parse(JSON.stringify(projected))).toEqual({
+      publishableKey: "pk_1",
+      sessionToken: "sess_…",
+    });
+    // A spread reads the members, the token whole among them, as a renderer reads them.
+    expect({ ...projected }).toEqual({
+      publishableKey: "pk_1",
+      sessionToken: "sess_0123456789abcdef",
+    });
+  });
+
   it("projects a publishable key, and its session token when there is one", () => {
     expect(transportWith({ publishableKey: "pk_1" }).mapCredential).toEqual({
       publishableKey: "pk_1",
@@ -1043,6 +1111,20 @@ describe("MountayaTransport.credentialScope", () => {
     expect(scope).not.toContain("sk_live");
   });
 
+  it("names a share token and a session token by a digest, never by the token itself", () => {
+    // A query key is shown by devtools and kept by a persisted cache: it names each token apart,
+    // and alike at every read, a server's and a page's included, without holding it.
+    const shared = scopeOf({ shareToken: "share_0123456789abcdef" });
+    const session = scopeOf({ publishableKey: "pk_1", sessionToken: "sess_0123456789abcdef" });
+
+    expect(shared).not.toContain("0123456789abcdef");
+    expect(session).not.toContain("0123456789abcdef");
+    expect(shared).toBe(scopeOf({ shareToken: "share_0123456789abcdef" }));
+    expect(session).toBe(
+      scopeOf({ publishableKey: "pk_1", sessionToken: "sess_0123456789abcdef" }),
+    );
+  });
+
   it("is stable for one credential across reads", () => {
     expect(scopeOf({ cookie: true })).toBe(scopeOf({ cookie: true }));
   });
@@ -1061,7 +1143,8 @@ describe("MountayaTransport.credentialScope", () => {
     expect(scopeOf({ publishableKey: "pk_1", sessionToken: minted("sess_1", "usr_a") })).toBe(
       scopeOf({ publishableKey: "pk_1", sessionToken: minted("sess_2", "usr_a") }),
     );
-    // Naming somebody is another scope than naming nobody, and than the key alone.
+    // A token naming somebody is another scope than one minted without `user_id`, and than the key
+    // alone.
     expect(scopeOf({ publishableKey: "pk_1", sessionToken: minted("sess_1", null) })).not.toBe(
       scopeOf({ publishableKey: "pk_1", sessionToken: minted("sess_1", "usr_a") }),
     );
@@ -1075,10 +1158,17 @@ describe("MountayaTransport.credentialScope", () => {
   });
 
   it("cannot be forged by a key or a token that spells another scope's separator", () => {
-    // Every member of a scope is visible ASCII with no space, which construction holds each to,
-    // so the space between them cannot come from inside one.
+    // A header value may hold a space, so every member of a scope is written with none inside
+    // it, a key escaped and a token digested, and the space between two members cannot come from
+    // inside one.
     expect(scopeOf({ publishableKey: "pk_1", sessionToken: "sess_1" })).not.toBe(
       scopeOf({ publishableKey: "pk_1:session:sess_1" }),
+    );
+    expect(scopeOf({ publishableKey: "pk_1", sessionToken: "sess_1" })).not.toBe(
+      scopeOf({ publishableKey: `pk_1 session:${secretDigest("sess_1")}` }),
+    );
+    expect(scopeOf({ publishableKey: "pk_1 session" })).not.toBe(
+      scopeOf({ publishableKey: "pk_1", sessionToken: () => "sess_1" }),
     );
   });
 });
@@ -1126,8 +1216,15 @@ describe("MountayaTransport.applyAuth", () => {
       "fr",
     );
 
+    // A client given none asks for no language in particular, rather than leaving the header to
+    // what the runtime writes, and a caller's own value for it is the client's to replace.
     const unset = new MountayaTransport({ credential: { publishableKey: "pk_test_key" } });
-    expect(new Headers(unset.applyAuth().headers).get("Accept-Language")).toBeNull();
+    expect(new Headers(unset.applyAuth().headers).get("Accept-Language")).toBe("*");
+    expect(
+      new Headers(unset.applyAuth({ headers: { "Accept-Language": "de" } }).headers).get(
+        "Accept-Language",
+      ),
+    ).toBe("*");
   });
 
   it("asks for the cookie exactly where the request path does", () => {
@@ -1204,7 +1301,7 @@ describe("MountayaTransport.applyAuth", () => {
     expect(headers.get("X-Session-Token")).toBe("sess_token");
   });
 
-  it("refuses a stream acting as a member under a source naming no user, before it opens", () => {
+  it("refuses a stream acting as a member under a source reporting a token minted without user_id, before it opens", () => {
     // Every stream on the contract acts as the member its session token names, and an opener
     // says so through the declaration. The server's answer to the same open is a 401 naming no
     // rule.
@@ -1225,7 +1322,7 @@ describe("MountayaTransport.applyAuth", () => {
 
     expect(() =>
       nobody.streamSeam.applyAuth({}, "GET", { actsAsMember: true, requiresSession: true }),
-    ).toThrow(/minted for no user/);
+    ).toThrow(/minted without user_id/);
     // An open that does not act as a member is not refused for want of one.
     expect(() => nobody.applyAuth({}, "GET", { requiresSession: true })).not.toThrow();
   });
@@ -1281,7 +1378,7 @@ describe("MountayaTransport calls that act as a member", () => {
     surface: "rest",
   } as const;
 
-  it("refuses one under a session source naming no user, read or write, before it is sent", async () => {
+  it("refuses one under a session source reporting a token minted without user_id, read or write, before it is sent", async () => {
     // Read off the declaration, never the method: a read under /v1/me acts as a member as
     // surely as a delete does.
     for (const method of ["GET", "DELETE"]) {
@@ -1315,7 +1412,7 @@ describe("MountayaTransport calls that act as a member", () => {
     }
   });
 
-  it("sends a write that does not act as a member under a token naming no user", async () => {
+  it("sends a write that does not act as a member under a token minted without user_id", async () => {
     // `postOrganizationLookup` and the Data API act as nobody: the method says nothing.
     const sent = recording();
     const transport = new MountayaTransport({
@@ -1567,7 +1664,7 @@ describe("MountayaTransport Idempotency-Key", () => {
     }
   });
 
-  it("carries the key the call sent on every error it raises after the first attempt", async () => {
+  it("carries the key the call fixed on every error it raises once its arguments are accepted", async () => {
     // Whatever the error, the write may have been made: the caller sends it again with this key.
     const refused = answeringInTurn(500);
     const server = await over(refused)
@@ -1591,8 +1688,70 @@ describe("MountayaTransport Idempotency-Key", () => {
     const notJson = await over(portal)
       .request(write)
       .catch((error: unknown) => error);
-    expect(notJson).toBeInstanceOf(MountayaConnectionError);
+    expect(notJson).toBeInstanceOf(MountayaApiError);
     expect(notJson).toHaveProperty("idempotencyKey", keysOf(portal)[0]);
+  });
+
+  it("fixes the key before the first attempt, so a refusal before any attempt carries it", async () => {
+    // The key is fixed once the call's own arguments are accepted: a credential the first
+    // attempt refuses, read for that attempt, carries the key the client drew, and a first
+    // session token's wait the budget ends carries the caller's. Each is the same call to send
+    // again with that key.
+    vi.useFakeTimers();
+    try {
+      const drawn = vi.spyOn(globalThis.crypto, "randomUUID");
+      const unsent = vi.fn<typeof fetch>();
+      const wrongPrefix = await new MountayaTransport({
+        baseUrls: { rest: "https://api.test" },
+        credential: { publishableKey: "pk_1", sessionToken: () => "tok_1" },
+        fetch: unsent,
+      })
+        .request(write)
+        .catch((error: unknown) => error);
+
+      expect(wrongPrefix).toBeInstanceOf(MountayaConfigurationError);
+      expect(drawn).toHaveBeenCalledTimes(1);
+      expect(wrongPrefix).toHaveProperty("idempotencyKey", drawn.mock.results[0]?.value);
+
+      const minting = {
+        getSnapshot: () => ({ error: undefined, isLoading: true, token: undefined }),
+        subscribe: () => () => {},
+      };
+      const waiting = new MountayaTransport({
+        baseUrls: { rest: "https://api.test" },
+        credential: { publishableKey: "pk_1", sessionToken: minting },
+        fetch: unsent,
+        timeoutMs: 1000,
+      })
+        .request({ ...write, idempotencyKey: "order-7f3a" })
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(await waiting).toBeInstanceOf(MountayaConnectionError);
+      expect(await waiting).toHaveProperty("idempotencyKey", "order-7f3a");
+      expect(unsent).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("fixes no key for a call whose own arguments are refused", async () => {
+    // Nothing of such a call can be sent, so there is no write to make once: it draws no key.
+    const drawn = vi.spyOn(globalThis.crypto, "randomUUID");
+    try {
+      const sent = answeringInTurn();
+      const failure = await over(sent)
+        .request({ ...write, body: { count: 1n } })
+        .catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(MountayaConfigurationError);
+      expect(failure).toHaveProperty("idempotencyKey", undefined);
+      expect(drawn).not.toHaveBeenCalled();
+      expect(sent).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("names the key in the step a body that broke off on a write asks for", async () => {
@@ -1655,7 +1814,10 @@ describe("MountayaTransport Idempotency-Key", () => {
     ["an empty key", ""],
     ["whitespace alone", "  "],
     ["a line break inside it", "order\n7f3a"],
-    ["a character outside Latin-1", "ordre-\u21167"],
+    ["a line break after it", "order-7f3a\n"],
+    ["a tab inside it", "order\t7f3a"],
+    ["a letter of Latin-1", "commande-\u00e9t\u00e9-7f3a"],
+    ["a character outside Latin-1", "ordre-\u21167f3a"],
   ])("refuses %s before any request, without quoting it", async (_label, idempotencyKey) => {
     const sent = answeringInTurn();
     const failure = await over(sent)
@@ -1729,14 +1891,146 @@ describe("MountayaTransport If-Match", () => {
   });
 
   it("refuses a tag no header carries before any request", async () => {
+    // A header carries printable ASCII alone: a letter of Latin-1 is refused as a line break is,
+    // and never sent as bytes the API reads as another tag.
     const sent = vi.fn<typeof fetch>();
 
-    for (const ifMatch of ["", '"d4\n2"']) {
+    for (const ifMatch of ["", '"d4\n2"', '"dé42"', '"d42"\t']) {
       await expect(over(sent).requestRaw({ ...conditional, ifMatch })).rejects.toThrow(
         /patchItinerary: ifMatch is/,
       );
     }
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe("MountayaTransport Accept", () => {
+  it("refuses a media type no header carries before any request, naming the call", async () => {
+    const sent = vi.fn<typeof fetch>();
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { publishableKey: "pk_1" },
+      fetch: sent,
+    });
+
+    for (const accept of ["", "application/json\n", "application/gpx+xml;é"]) {
+      await expect(
+        transport.requestRaw({
+          accept,
+          idempotent: true,
+          method: "GET",
+          operationId: "getItineraryExport",
+          path: "/v1/itineraries/itin_1/export",
+          surface: "rest",
+        }),
+      ).rejects.toThrow(
+        /^getItineraryExport: accept is a string no request header carries; pass the media type the call answers in/,
+      );
+    }
+    expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe("MountayaTransport web addresses", () => {
+  /** A fetch double answering every call with `body` under a 200, recording each request. */
+  const answeringWith = (body: unknown) =>
+    vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }),
+    );
+
+  const over = (sent: typeof fetch) =>
+    new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { publishableKey: "pk_1", sessionToken: "sess_1" },
+      fetch: sent,
+    });
+
+  const config = { base_url: "gateway.example.com/v1", provider: "anthropic" };
+
+  it("refuses a web address the caller builds with no scheme, before any request", async () => {
+    // The contract types `base_url` an absolute address, so a host alone is refused here, named
+    // with the member and the fix, rather than sent to be answered with a 400.
+    const sent = answeringWith({ data: config });
+    const failure = await patchOrganizationAiProviderConfig(over(sent), {
+      body: { base_url: "gateway.example.com/v1" },
+      organization_id: "org_1",
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(MountayaConfigurationError);
+    expect((failure as Error).message).toBe(
+      'patchOrganizationAiProviderConfig: body.base_url is "gateway.example.com/v1"; pass it with its scheme, such as "https://gateway.example.com/v1", since the contract types it an absolute address.',
+    );
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("sends an address with a scheme, null, and a member the contract types no address", async () => {
+    const sent = answeringWith({ data: config });
+
+    for (const base_url of ["https://gateway.example.com/v1", "HTTPS://GATEWAY.example", null]) {
+      await patchOrganizationAiProviderConfig(over(sent), {
+        body: { base_url, model: "claude-sonnet-5-5" },
+        organization_id: "org_1",
+      });
+    }
+    // A string the contract does not type `format: uri` is no web address, scheme or not.
+    await patchItinerary(over(sent), {
+      body: { name: "gateway.example.com/v1" },
+      itinerary_id: "itin_1",
+    });
+
+    expect(sent).toHaveBeenCalledTimes(4);
+  });
+
+  it("names the member deep in a list, and judges a value as the wire carries it", async () => {
+    // `toJSON` is what the request sends, so it is what is judged.
+    const sent = answeringWith({ data: {} });
+    const link = { toJSON: () => "refuge.example/topo" };
+    const failure = await postItineraryWaypoint(over(sent), {
+      // Cast at the boundary a JavaScript caller stands at: it hands in an object with a
+      // `toJSON` where the type says a string, which the request sends as that string.
+      body: {
+        location: { coordinates: [6.86, 45.83], type: "Point" },
+        media: { links: [{ url: "https://refuge.example" }, { url: link }] },
+        name: "Refuge",
+      } as unknown as Parameters<typeof postItineraryWaypoint>[1]["body"],
+      itinerary_id: "itin_1",
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(MountayaConfigurationError);
+    expect((failure as Error).message).toMatch(
+      /^postItineraryWaypoint: body\.media\.links\[1\]\.url is "refuge\.example\/topo"; /,
+    );
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("names an address that holds an @ without quoting it", async () => {
+    const sent = answeringWith({ data: config });
+    const failure = await patchOrganizationAiProviderConfig(over(sent), {
+      body: { base_url: "//user:secret@gateway.example.com" },
+      organization_id: "org_1",
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(MountayaConfigurationError);
+    expect((failure as Error).message).toMatch(/body\.base_url is a web address with no scheme/);
+    expect((failure as Error).message).not.toContain("secret");
+  });
+
+  it("keeps an answer's web address as the text the wire sent, with no scheme or rewritten", async () => {
+    // An answer is the API's account of what it holds, and is never held to the caller's rule.
+    for (const base_url of [
+      "gateway.example.com/v1",
+      "HTTPS://GATEWAY.example:443/v1/../v2/caf%C3%A9",
+    ]) {
+      const answer = await getOrganizationAiProviderConfig(
+        over(answeringWith({ data: { ...config, base_url } })),
+        {
+          organization_id: "org_1",
+        },
+      );
+
+      expect(answer.data?.base_url).toBe(base_url);
+    }
   });
 });
 
@@ -2368,10 +2662,12 @@ describe("MountayaTransport and the secret key's reach", () => {
 
   it("sends postOrganizationLookup, which takes no credential, with nothing the credential holds", async () => {
     // Its `security` is empty: the key it resolves rides in the body. A share link visitor
-    // reaches it as a key holder does, and no header or cookie of the client's goes with it, on
-    // any origin. `same-origin` would still attach the page's cookies where a host reaches the
+    // reaches it as a key holder does, and no header or cookie of the credential's goes with it,
+    // on any origin. `same-origin` would still attach the page's cookies where a host reaches the
     // API through its own origin, as behind a proxy at `/api`, the cookie credential's session
-    // among them.
+    // among them. The header naming the SDK and the language asked for are no part of the
+    // credential, and ride it as they ride every request.
+    onAnyPage();
     for (const rest of ["https://api.test", "/api"]) {
       for (const credential of [
         { cookie: true, userId: "usr_1" },
@@ -2386,10 +2682,124 @@ describe("MountayaTransport and the secret key's reach", () => {
 
         const init = sent.mock.calls[0]?.[1];
         const headers = new Headers(init?.headers);
-        expect([...headers.keys()].sort()).toEqual(["accept", "content-type"]);
+        expect([...headers.keys()].sort()).toEqual([
+          "accept",
+          "accept-language",
+          "content-type",
+          "x-mountaya-client",
+        ]);
+        expect(headers.get("X-Mountaya-Client")).toBe(`mountaya-typescript/${packageJson.version}`);
+        expect(headers.get("Accept-Language")).toBe("*");
         expect(init?.credentials).toBe("omit");
       }
     }
+  });
+});
+
+describe("MountayaTransport X-Mountaya-Client", () => {
+  /** What every request carries: the SDK's name and this package's own version. */
+  const named = `mountaya-typescript/${packageJson.version}`;
+
+  /** The header naming the SDK on each request a fetch double was handed, in order. */
+  const namedOn = (sent: ReturnType<typeof answering>) =>
+    sent.mock.calls.map(([, init]) => new Headers(init?.headers).get("X-Mountaya-Client"));
+
+  it("names the SDK on a Map Studio call and a Tile API call, whatever the credential", async () => {
+    for (const credential of [
+      { publishableKey: "pk_1" },
+      { publishableKey: "pk_1", sessionToken: "sess_1" },
+      { shareToken: "share_0123456789abcdef" },
+      { cookie: true },
+    ] as const) {
+      const sent = answering(200);
+      const transport = new MountayaTransport({ credential, fetch: sent });
+
+      // Operations a share link reaches, so every credential above can make both.
+      await getItinerary(transport, { itinerary_id: "it_1" });
+      await transport.requestBinary({
+        acceptsShareToken: true,
+        idempotent: true,
+        method: "GET",
+        operationId: "getItineraryTile",
+        path: "/v1/itineraries/it_1/0/0/0.mvt",
+        surface: "tiles",
+      });
+
+      expect(namedOn(sent)).toEqual([named, named]);
+    }
+  });
+
+  it("names it on the call a secret key authenticates", async () => {
+    const sent = answering(201);
+    const transport = new MountayaTransport({
+      credential: { secretKey: "sk_test_key" },
+      fetch: sent,
+    });
+
+    await postSession(transport, { body: { publishable_key: "pk_live_1" } });
+
+    expect(namedOn(sent)).toEqual([named]);
+  });
+
+  it("names it on every attempt of a call it repeats", async () => {
+    const statuses = [503, 503];
+    const sent = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ data: [] }), {
+          headers: { "content-type": "application/json" },
+          status: statuses.shift() ?? 200,
+        }),
+    );
+    const transport = new MountayaTransport({
+      credential: { publishableKey: "pk_1" },
+      fetch: sent,
+      retry: { baseDelayMs: 0 },
+    });
+
+    await getActivities(transport);
+
+    expect(namedOn(sent)).toEqual([named, named, named]);
+  });
+
+  it("writes it over a value the caller's init states, on a call the client does not make itself", () => {
+    // It is the client's, as the credential's headers and the language are: a call that states
+    // its own init states the rest of its headers, and never this one.
+    const transport = new MountayaTransport({ credential: { publishableKey: "pk_1" } });
+    const headers = new Headers(
+      transport.applyAuth(
+        { headers: { Accept: "text/event-stream", "x-mountaya-client": "my-app/1.0" } },
+        "GET",
+      ).headers,
+    );
+
+    expect(headers.get("X-Mountaya-Client")).toBe(named);
+    expect(headers.get("Accept")).toBe("text/event-stream");
+  });
+
+  it("is never stated by a call made by its declaration, which names no header of its own", async () => {
+    // A declared call names its `accept`, its `idempotencyKey` and its `ifMatch`, and no other
+    // header, so the one naming the SDK is out of its reach: the type holds no member for it,
+    // and a JavaScript caller that writes one anyway sends the client's.
+    refuted<"headers" extends keyof RequestArgs ? true : false>(false);
+    held<"ifMatch" extends keyof RequestArgs ? true : false>(true);
+
+    const sent = answering(200);
+    const transport = new MountayaTransport({
+      credential: { publishableKey: "pk_1" },
+      fetch: sent,
+    });
+    const declared = {
+      headers: { "X-Mountaya-Client": "my-app/1.0" },
+      idempotent: true,
+      method: "GET",
+      operationId: "getThing",
+      path: "/v1/thing",
+      surface: "rest",
+    } as const;
+
+    await transport.request(declared);
+
+    expect(namedOn(sent)).toEqual([named]);
   });
 });
 
@@ -2399,6 +2809,75 @@ const answeringWith = (body: unknown) =>
     async () =>
       new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }),
   );
+
+describe("MountayaTransport members an answer leaves out", () => {
+  /** The answer an organization's AI provider configuration is read with, leaving `base_url` out. */
+  const config = {
+    credential_hint: "IjkL",
+    etag: '"d2"',
+    model: "claude-sonnet-5-5",
+    provider: "anthropic",
+  };
+
+  it("reads null for a member the operation types required and nullable, left out of its answer", async () => {
+    // `base_url` is required and may be null: left out, it would reach the caller as undefined
+    // behind a type that says `string | null`.
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { publishableKey: "pk_1", sessionToken: "sess_1" },
+      fetch: answeringWith({ data: config }),
+    });
+
+    const { data } = await getOrganizationAiProviderConfig(transport, {
+      organization_id: "8f14e45f-ceea-467a-9575-3f1b1a2d9c47",
+    });
+
+    expect(data).toEqual({ ...config, base_url: null });
+  });
+
+  it("reads null at any depth, in each element of a list, and leaves an optional member out", async () => {
+    // A segment's `steps` is required and may be null, and a step's `exit_number` is required and
+    // may be null in each element of the list it holds; an itinerary's `etag` is optional.
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { publishableKey: "pk_1" },
+      fetch: answeringWith({
+        data: {
+          segments: [{ id: "s1" }, { id: "s2", steps: [{ from_index: 0, to_index: 1 }] }],
+        },
+      }),
+    });
+
+    const { data } = await getItinerary(transport, { itinerary_id: "itin_1" });
+    const [first, second] = data.segments;
+
+    expect(first?.steps).toBeNull();
+    expect(second?.steps?.[0]?.exit_number).toBeNull();
+    expect(data.description).toBeNull();
+    expect(Object.hasOwn(data, "etag")).toBe(false);
+  });
+
+  it.each([
+    ["an operation the client does not type", "getThing"],
+    ["an operation id every object inherits", "toString"],
+  ])("leaves an answer to %s as it arrived", async (_label, operationId) => {
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { publishableKey: "pk_1" },
+      fetch: answeringWith({ data: {} }),
+    });
+
+    const body = await transport.request({
+      idempotent: true,
+      method: "GET",
+      operationId,
+      path: "/v1/thing",
+      surface: "rest",
+    });
+
+    expect(body).toEqual({ data: {} });
+  });
+});
 
 describe("MountayaTransport date decoding", () => {
   /** A timestamp the tests put where a name or a free-form value goes. */
@@ -2461,7 +2940,7 @@ describe("MountayaTransport date decoding", () => {
             {
               created_at: STAMP,
               properties: [{ format: "date", key: "opens", label: "Opens", value: STAMP }],
-              timing: { cutoff_at: "2026-02-30T00:00:00Z" },
+              timing: { cutoff_at: STAMP },
             },
           ],
         },
@@ -2483,9 +2962,29 @@ describe("MountayaTransport date decoding", () => {
     expect(segment?.name).toBe(STAMP);
     expect(waypoint?.created_at).toEqual(new Date(STAMP));
     expect(waypoint?.properties?.[0]?.value).toBe(STAMP);
-    // Declared, and naming no real instant: kept as it came rather than read as the second of
-    // March.
-    expect(waypoint?.timing?.cutoff_at).toBe("2026-02-30T00:00:00Z");
+    expect(waypoint?.timing?.cutoff_at).toEqual(new Date(STAMP));
+  });
+
+  it("fails a generated operation's answer whose declared instant names none, naming the field", async () => {
+    // Declared, and naming no real instant: read as the second of March it would be another
+    // instant, and kept it would be a string behind a type that says `Date`.
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: { publishableKey: "pk_1" },
+      fetch: answeringWith({
+        data: { created_at: STAMP, waypoints: [{ timing: { cutoff_at: "2026-02-30T00:00:00Z" } }] },
+      }),
+    });
+
+    const failure = await getItinerary(transport, { itinerary_id: "itin_1" }).catch(
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(MountayaApiError);
+    expect((failure as MountayaApiError).status).toBe(200);
+    expect((failure as Error).message).toMatch(
+      /^getItinerary: the 200 answer does not decode, since cutoff_at, which the contract declares an instant/,
+    );
   });
 });
 
@@ -2658,12 +3157,23 @@ describe("MountayaTransport option validation", () => {
     }
   });
 
-  it.each(["", "/", "/api", "/api/v1", "https://api.example.com", "http://localhost:8080/v1"])(
-    "takes a baseUrls entry of %j on a page and where no page stands alike",
+  it.each(["https://api.example.com", "http://localhost:8080/v1"])(
+    "takes an absolute baseUrls entry of %j on a page and where no page stands alike",
     (url) => {
       const construct = () => new MountayaTransport({ baseUrls: { rest: url }, credential: key });
 
       expect(construct).not.toThrow();
+      vi.stubGlobal("location", { href: "https://app.example.com/studio" });
+      expect(construct).not.toThrow();
+    },
+  );
+
+  it.each(["", "/", "/api", "/api/v1"])(
+    "takes a baseUrls entry of %j on a page, and refuses it where no page stands",
+    (url) => {
+      const construct = () => new MountayaTransport({ baseUrls: { rest: url }, credential: key });
+
+      expect(construct).toThrow(MountayaConfigurationError);
       vi.stubGlobal("location", { href: "https://app.example.com/studio" });
       expect(construct).not.toThrow();
     },
@@ -2766,11 +3276,17 @@ describe("MountayaTransport option validation", () => {
     ["a tag with a NUL inside it", "fr\u0000CH"],
     ["a tag with a control character inside it", "fr\u0001CH"],
     ["a tag with a character outside Latin-1", "fr\u2026"],
+    ["a tag with a letter of Latin-1", "fr-\u00e7"],
+    ["a tag with a no-break space inside it", "fr,\u00a0en"],
+    ["a tag with a tab inside it", "fr,\ten"],
+    ["a tag with a line break after it", "fr\n"],
     ["a number", 42],
     ["null", null],
   ])("refuses a language that is %s at construction, naming the option", (_what, language) => {
-    // No request header carries it, so the first call would reject as a connection failure
-    // after its retries, telling the reader to check the network.
+    // No request header carries it: a header carries printable ASCII alone. A runtime refuses
+    // some of these, and the first call would reject as a connection failure after its retries,
+    // telling the reader to check the network; another sends a letter of Latin-1 as bytes the
+    // API reads as other letters.
     const construct = () => new MountayaTransport({ credential: key, language } as ClientOptions);
 
     expect(construct).toThrow(MountayaConfigurationError);
@@ -2790,7 +3306,9 @@ describe("MountayaTransport option validation", () => {
     expect(construct).toThrow(
       `language is ${JSON.stringify(language)}; pass a BCP 47 tag such as "fr" or "pt-BR"`,
     );
-    expect(construct).toThrow(/or leave it out to send no Accept-Language\.$/);
+    expect(construct).toThrow(
+      /or leave it out to send "\*", which asks for no language in particular\.$/,
+    );
   });
 
   it.each(["fr", "pt-BR", "zh-Hant-TW", "fr-CH, fr;q=0.9, en;q=0.8", "*"])(
@@ -2805,11 +3323,11 @@ describe("MountayaTransport option validation", () => {
     },
   );
 
-  it("takes a language with a line break after it, which the request is sent without", async () => {
-    // A header's value travels without the whitespace at its ends, so this one is carried, and
-    // refusing it would refuse a client that works.
+  it("takes a language with spaces around it, which are printable", async () => {
+    // A space is printable ASCII, so a tag it stands around is carried, and the runtime sends
+    // the value without them.
     const sent = answering(200);
-    const transport = new MountayaTransport({ credential: key, fetch: sent, language: "fr\n" });
+    const transport = new MountayaTransport({ credential: key, fetch: sent, language: " fr " });
 
     await getActivities(transport);
 
@@ -2849,13 +3367,35 @@ describe("MountayaTransport option validation", () => {
     expect(transport.requestLanguage).toBe("fr");
   });
 
-  it("sends no Accept-Language, and answers no language, for a client built with none", async () => {
+  it("sends the wildcard on every surface, and answers no language, for a client built with none", async () => {
+    // `*` asks for no language in particular, so the language an answer is written in is the
+    // client's configuration and never one the runtime writes for a request that names none, as
+    // a browser does from its own preferences. A renderer reading `requestLanguage` still learns
+    // that the client was given none, and falls back to its own.
     const sent = answering(200);
     const transport = new MountayaTransport({ credential: key, fetch: sent });
 
     await getActivities(transport);
+    await transport.requestBinary({
+      idempotent: true,
+      method: "GET",
+      operationId: "getItineraryTile",
+      path: "/v1/itineraries/it_1/0/0/0.mvt",
+      surface: "tiles",
+    });
+    await transport.requestRaw({
+      body: { query: "{ __typename }" },
+      idempotent: true,
+      method: "POST",
+      operationId: "search",
+      path: "/graphql",
+      read: true,
+      surface: "data",
+    });
 
-    expect(new Headers(sent.mock.calls[0]?.[1]?.headers).has("Accept-Language")).toBe(false);
+    expect(
+      sent.mock.calls.map(([, init]) => new Headers(init?.headers).get("Accept-Language")),
+    ).toEqual(["*", "*", "*"]);
     expect(transport.requestLanguage).toBeUndefined();
   });
 
@@ -2880,6 +3420,34 @@ describe("MountayaTransport option validation", () => {
     ).toThrow("https://api.example.com");
   });
 
+  it.each([
+    ["no page at all, as in Node", undefined],
+    ["a page whose address names no origin", "file:///Users/ada/index.html"],
+  ])(
+    "refuses a path or an empty base as it is built where there is %s, since it names no place",
+    (_where, href) => {
+      // A path is read against the page's own origin, and with none there is no place to send the
+      // request: handed to fetch as written, it fails at the first call, far from the option.
+      if (href !== undefined) {
+        vi.stubGlobal("location", { href });
+      }
+
+      for (const [surface, base] of [
+        ["tiles", "/tiles"],
+        ["rest", ""],
+        ["data", "/gateway/../data"],
+      ] as const) {
+        const construct = () =>
+          new MountayaTransport({ baseUrls: { [surface]: base }, credential: key });
+
+        expect(construct).toThrow(MountayaConfigurationError);
+        expect(construct).toThrow(
+          `baseUrls.${surface} is ${JSON.stringify(base)}, a path read against the page's own origin, and no page here names an http or https origin to read it against; pass an http or https URL, such as "https://maps.example.com${base === "" ? "" : base}".`,
+        );
+      }
+    },
+  );
+
   it("refuses a baseUrls or retry that is not an object, which a JavaScript caller can pass", () => {
     // The compiler refuses both. A caller outside it would otherwise see the value ignored in
     // silence: a string spread over the defaults adds keys no surface reads.
@@ -2894,7 +3462,8 @@ describe("MountayaTransport option validation", () => {
 
   it("accepts every value inside each option's range and carries a request with it", async () => {
     // The other edge of the same rule: a check that refused a zero delay, a large retry count
-    // or a relative base would pass every refusal above and break a real configuration.
+    // or a relative base on a page would pass every refusal above and break a real configuration.
+    onAnyPage();
     const configurations: readonly Partial<ClientOptions>[] = [
       { timeoutMs: 1 },
       { timeoutMs: 2 ** 31 - 1 },
@@ -2937,6 +3506,16 @@ describe("MountayaTransport option validation", () => {
 
     expect(sent.mock.calls[0]?.[0]).toBe("https://api.mountaya.com/v1/activities");
     expect(transport.tilesBaseUrl).toBe("https://tiles.mountaya.com");
+    expect(transport.restBaseUrl).toBe("https://api.mountaya.com");
+  });
+
+  it("answers the Map Studio API's address it was given", () => {
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.staging.example.test" },
+      credential: key,
+    });
+
+    expect(transport.restBaseUrl).toBe("https://api.staging.example.test");
   });
 
   it.each([
@@ -3425,27 +4004,77 @@ describe("MountayaTransport response bodies", () => {
     expect((failure as Error).message).toMatch(/^getActivities: /);
   });
 
-  it("reports a success whose body is not JSON as a connection error naming the call", async () => {
-    // A captive portal, or a proxy in front of the API, answers 200 with a page of its own. No
-    // answer from the API came back, and the runtime's `SyntaxError` is outside the family a
-    // caller catches, so a query hook typed for the family would receive a value it does not
-    // describe. What answered in the API's place is the network path's, so it is reported as the
-    // connection failure it is, with the parse failure as its cause.
+  it("reports a success whose body is not JSON as the base API error naming the call", async () => {
+    // A captive portal, or a proxy in front of the API, answers 200 with a page of its own, and
+    // the runtime's `SyntaxError` is outside the family a caller catches, so a query hook typed
+    // for the family would receive a value it does not describe. An answer came, so it is an
+    // error the API answered and never a connection failure: the base class, which no status of
+    // the ladder names, carrying the status and the request id, with the parse failure as its
+    // cause, and its message names the network path and the base URL to check.
     const transport = new MountayaTransport({
       credential: publishableCredential,
       fetch: async () =>
         new Response("<html><body>Sign in to the network</body></html>", {
-          headers: { "content-type": "text/html" },
+          headers: {
+            "content-type": "text/html",
+            "x-request-id": "2c5ed6d8b8f7c706e9a0d5c5144ed90c",
+          },
         }),
       retry: { maxRetries: 0 },
     });
 
     const failure = await getActivities(transport).catch((error: unknown) => error);
 
-    expect(failure).toBeInstanceOf(MountayaConnectionError);
-    expect((failure as MountayaConnectionError).cause).toBeInstanceOf(SyntaxError);
+    expect(failure).toBeInstanceOf(MountayaApiError);
+    expect(failure).not.toBeInstanceOf(MountayaConnectionError);
+    expect((failure as MountayaApiError).name).toBe("MountayaApiError");
+    expect((failure as MountayaApiError).status).toBe(200);
+    expect((failure as MountayaApiError).errors).toEqual([]);
+    expect((failure as MountayaApiError).requestId).toBe("2c5ed6d8b8f7c706e9a0d5c5144ed90c");
+    expect((failure as MountayaApiError).cause).toBeInstanceOf(SyntaxError);
     expect((failure as Error).message).toMatch(/^getActivities: the 200 answer is not JSON/);
     expect((failure as Error).message).toContain("baseUrls.rest");
+    expect((failure as Error).message).toMatch(/\(request 2c5ed6d8b8f7c706e9a0d5c5144ed90c\)$/);
+  });
+
+  it("reports a success holding a declared instant that names none as the base API error naming the field", async () => {
+    // The contract declares an instant there, so the answer does not decode: kept as a string, the
+    // value would reach the caller behind a type that says `Date`. The same error an answer that
+    // is no JSON raises, carrying the status, the request id, the key the call sent and the
+    // decoder's failure as its cause.
+    const transport = new MountayaTransport({
+      credential: publishableCredential,
+      fetch: async () =>
+        new Response(
+          JSON.stringify({ data: { created_at: "2026-02-30T00:00:00Z", name: "Col" } }),
+          { headers: { "x-request-id": "2c5ed6d8b8f7c706e9a0d5c5144ed90d" } },
+        ),
+      retry: { maxRetries: 0 },
+    });
+
+    const failure = await transport
+      .request({
+        dates: { data: { created_at: true } },
+        idempotencyKey: "key-1",
+        idempotent: true,
+        method: "POST",
+        operationId: "postItinerary",
+        path: "/v1/itineraries",
+        surface: "rest",
+        takesIdempotencyKey: true,
+      })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(MountayaApiError);
+    expect((failure as MountayaApiError).name).toBe("MountayaApiError");
+    expect((failure as MountayaApiError).status).toBe(200);
+    expect((failure as MountayaApiError).errors).toEqual([]);
+    expect((failure as MountayaApiError).requestId).toBe("2c5ed6d8b8f7c706e9a0d5c5144ed90d");
+    expect((failure as MountayaApiError).idempotencyKey).toBe("key-1");
+    expect((failure as MountayaApiError).cause).toBeInstanceOf(MountayaError);
+    expect((failure as Error).message).toBe(
+      "postItinerary: the 200 answer does not decode, since created_at, which the contract declares an instant, holds a string that names none: an instant is a full ISO 8601 timestamp carrying its zone. (request 2c5ed6d8b8f7c706e9a0d5c5144ed90d)",
+    );
   });
 
   it("still reads an empty success as no body, which every delete answers with", async () => {

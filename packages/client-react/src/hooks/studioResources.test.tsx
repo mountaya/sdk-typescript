@@ -24,6 +24,8 @@ import * as builders from "../rules/studioQueryOptions.js";
 import { studioResourceKey } from "../rules/studioResourceKey.js";
 import { useMountayaQuery } from "./mountayaQueries.js";
 import * as resources from "./studioResources.js";
+// A member the record's type marks required and nullable, which this fixture leaves out, reads
+// null as the answer is decoded, so a record is matched by the members it states.
 import { useSessionToken } from "./useSessionToken.js";
 
 /**
@@ -712,8 +714,8 @@ describe("one entry, one shape", () => {
       expect(view.result.current.resource.isSuccess).toBe(true);
     });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(view.result.current.generic.data).toEqual({ data: record });
-    expect(view.result.current.resource.data).toEqual(record);
+    expect(view.result.current.generic.data).toMatchObject({ data: record });
+    expect(view.result.current.resource.data).toMatchObject(record);
   });
 
   it("answers the record whichever of the two mounted first", async () => {
@@ -733,8 +735,8 @@ describe("one entry, one shape", () => {
       expect(view.result.current.resource.isSuccess).toBe(true);
     });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(view.result.current.generic.data).toEqual({ data: record });
-    expect(view.result.current.resource.data).toEqual(record);
+    expect(view.result.current.generic.data).toMatchObject({ data: record });
+    expect(view.result.current.resource.data).toMatchObject(record);
   });
 });
 
@@ -775,11 +777,11 @@ describe("a builder handed to TanStack's own hooks", () => {
     });
 
     await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
-    expect(view.result.current.data).toEqual(record);
+    expect(view.result.current.data).toMatchObject(record);
     const cached = queries.getQueryData(
       builders.itineraryQueryOptions(client, ITINERARY_ID).queryKey,
     );
-    expect(cached).toEqual({ data: record });
+    expect(cached).toMatchObject({ data: record });
     expectTypeOf(cached).toEqualTypeOf<
       Awaited<ReturnType<Mountaya["studio"]["itineraries"]["getItinerary"]>> | undefined
     >();
@@ -1007,7 +1009,7 @@ describe("a session's first token, which refines the scope of the same credentia
     ).toHaveLength(2);
   });
 
-  it("reads once when the token settles a scope it does not move, from a source that names no user", async () => {
+  it("reads once when the token settles a scope it does not move, from a source that does not tell the client whom its token names", async () => {
     const { set, source } = movableSession({ error: undefined, isLoading: true, token: undefined });
     const { fetch, sent } = answeringPerPerson({ sess_untold: "the untold person's" });
     const client = new Mountaya({
@@ -1090,7 +1092,7 @@ describe("a change of the person a session acts as", () => {
     expect(sent.map(({ token }) => token)).toEqual(["sess_a", "sess_a", "sess_b", "sess_b"]);
   });
 
-  it("reads under a scope of its own once the session names nobody, showing nothing of the person before", async () => {
+  it("reads under a scope of its own once the session is minted without user_id, showing nothing of the person before", async () => {
     const { set, source } = movableSession(holding("sess_a", "usr_a"));
     const { fetch, hold, release } = answeringPerPerson({ sess_a: "A's" });
     const client = new Mountaya({

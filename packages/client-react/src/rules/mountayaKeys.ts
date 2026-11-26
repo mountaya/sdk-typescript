@@ -1,9 +1,14 @@
 import type { QueryKey } from "@tanstack/react-query";
 
 import type { DataResult, DataSchema, data, rest, Surface, tiles } from "@mountaya/client";
+import type { rest as adminRest } from "@mountaya/client/admin";
 
 /**
- * The generated operation module behind each transport surface.
+ * The generated operations behind each transport surface.
+ *
+ * The REST surface's are both units': the core's, which the package root publishes as `rest`,
+ * and the admin unit's, which `@mountaya/client/admin` publishes under the same name. A key and
+ * a read name an operation of the surface it is sent to, whichever unit a caller imports it from.
  *
  * An interface rather than a conditional over `Surface`, so `SurfaceOperations[S]` resolves
  * by lookup and a caller reading the error message sees the operation names rather than a
@@ -11,7 +16,7 @@ import type { DataResult, DataSchema, data, rest, Surface, tiles } from "@mounta
  */
 interface SurfaceOperations {
   readonly data: typeof data;
-  readonly rest: typeof rest;
+  readonly rest: typeof rest & typeof adminRest;
   readonly tiles: typeof tiles;
 }
 

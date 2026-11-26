@@ -37,8 +37,9 @@ the component in `src/ItineraryMap.tsx` handles each case.
 - **The first read waits for the first token.** A request the client makes before the first mint
   lands waits for it, so `require_session_token` is met and a token naming a member reads the
   draft. The map mounts at once and nothing on the page is held behind the token. This example's
-  mint names nobody, so it reads the published itinerary, as a key alone would: add `user_id`,
-  the member your backend signed in and never a value from the request, to read drafts.
+  token is minted without `user_id`, so it reads the published itinerary, as a key alone would:
+  add `user_id`, the member your backend signed in and never a value from the request, to read
+  drafts.
 - **The controls and the itinerary are the map's children.** They render on the map once it is
   ready, under a provider that states it, so the component holds no map in state and mounts no
   provider of its own.

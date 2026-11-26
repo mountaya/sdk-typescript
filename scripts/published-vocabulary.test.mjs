@@ -10,7 +10,7 @@ import { expect, test } from "vitest";
  * These packages published `WAYPOINT_PROXIMITY_METERS` and `MARKER_PROXIMITY_METRES` — the same
  * radius, the same value, one package — alongside `haversineMetres` next to `pointAtMeters` and
  * `boundingBoxSpanMeters`. Sixteen exported names used one spelling and eight the other, while
- * `mountayaapp/schemas`, which is the reference a licensee reads BEFORE the SDK, is American in
+ * `mountaya/schemas`, which is the reference a licensee reads BEFORE the SDK, is American in
  * 52 places out of 56. So they typed `meters` in the docs and `METRES` in the editor, and
  * nothing anywhere said which was intended.
  *
@@ -48,7 +48,7 @@ const FORBIDDEN = /metre/i;
  * metres of elevation gain" stops reaching the skill that answers them, silently, and the
  * routing table is the last place a silent miss would be noticed.
  *
- * The skill that carries the twin says so in its own comment, and `mountayaapp/platform`'s
+ * The skill that carries the twin says so in its own comment, and `mountaya/platform`'s
  * `unit-vocabulary.test.mjs` already steps over the same phrase in the authored YAML. This is
  * that decision arriving in a second repository because the compiled table moved here — not a
  * second decision.
@@ -110,7 +110,7 @@ const offendersIn = (root = ROOT) => {
 test("spells the unit one way, everywhere a licensee reads", () => {
   expect(
     offendersIn(),
-    "Use the American spelling: it is what mountayaapp/schemas publishes, and one vocabulary " +
+    "Use the American spelling: it is what mountaya/schemas publishes, and one vocabulary " +
       "is the point.",
   ).toEqual([]);
 

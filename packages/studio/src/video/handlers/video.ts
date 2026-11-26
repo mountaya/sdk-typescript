@@ -179,15 +179,14 @@ const bindFlight = (ctx: StudioToolContext, engine: VideoFlightEngine): (() => v
  *
  * One engine for each studio, built the first time a verb flies the wizard and kept across its
  * opens and closes. It is built again, and the one before it disposed, only when the dispatch
- * reads another wizard map. A planner or an entitlement that changes keeps it: the engine
- * resolves through the planner the last dispatch read, and records with the mark it states, so
- * a host whose seams are new objects on every render keeps the flight's warms, its memoized
- * poses and the flights a seek waits on.
+ * reads another wizard map. A planner that changes keeps it: the engine resolves through the
+ * planner the last dispatch read, so a host whose seams are new objects on every render keeps the
+ * flight's warms, its memoized poses and the flights a seek waits on.
  *
- * The brand mark comes off the recorded frames for a viewer holding `white-label`, and stays on
- * for everyone else: the answer the wizard's preview paints, read off the same seam so the two
- * cannot disagree about one recording. The MARK only: the tile attribution the renderer draws is
- * a licence obligation of its sources, and no entitlement removes it.
+ * Whether the recorded frames carry the Mountaya watermark is the wizard map's organization's
+ * to answer, as the map reads it: white label takes the mark off, and nothing the studio states
+ * does. The MARK only: the tile attribution the renderer draws is a licence obligation of its
+ * sources, and no organization removes it.
  *
  * @param video The open wizard, whose plan the engine is built on.
  */
@@ -197,11 +196,9 @@ const flightOf = (
   video: VideoExport,
 ): VideoFlightEngine => {
   const planner = ctx.cameraPlanner ?? studioSeamAbsences.cameraPlanner;
-  const watermark = !ctx.viewer.hasEntitlement("white-label");
   const held = flights.get(ctx.ui);
   if (held?.map === map) {
     held.planner = planner;
-    held.engine.setWatermark(watermark);
 
     return held.engine;
   }
@@ -215,7 +212,6 @@ const flightOf = (
       resolveSamples: (...args) => hold.planner.resolveSamples(...args),
       resolveTrack: (...args) => hold.planner.resolveTrack(...args),
     },
-    watermark,
   });
   const hold: VideoFlightHold = { engine, map, planner, release: bindFlight(ctx, engine) };
   flights.set(ctx.ui, hold);

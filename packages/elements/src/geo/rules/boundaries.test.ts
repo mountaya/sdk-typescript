@@ -135,3 +135,15 @@ test("boundingBoxToBoundary round-trips the safety-rule wire box", () => {
   expect(boundingBoxToBoundary(boundaryToBoundingBox(wire))).toEqual(wire);
   expect(boundaryToBoundingBox(boundingBoxToBoundary([5, 45, 7, 46]))).toEqual([5, 45, 7, 46]);
 });
+
+test("selectBoundary holds nothing in a box that is not four numbers", () => {
+  // Five numbers whose first four would hold the center, ahead of a box of four that does.
+  const long = {
+    ...boundary("long", [5, 44], [8, 47]),
+    bbox: [5, 44, 8, 47, 0],
+  } as unknown as Boundaries;
+
+  expect(selectBoundary([long, boundary("alps", [5, 44], [10, 47])], [6.88, 45.85])?.name).toBe(
+    "alps",
+  );
+});

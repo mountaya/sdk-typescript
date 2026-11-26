@@ -665,6 +665,66 @@ describe("the live agent transport", () => {
     expect(positions).toEqual(["2"]);
   });
 
+  test("tells onSkippedFrame of each frame it skips, in order with the frames it hands over", async () => {
+    // A frame naming an event this build does not know, or carrying data it cannot read, is still
+    // one the stream delivered, which a reader counting an open's frames counts. It is handed
+    // over as nothing and moves no position; a `reconnect` is the transport's own and none of them.
+    const doFetch = vi.fn<typeof fetch>(async () =>
+      sseResponse(
+        [
+          'id: 1\nevent: message-delta\ndata: {"text":"he"}\n\n',
+          'id: 2\nevent: an-event-no-reader-knows\ndata: {"detail":"x"}\n\n',
+          "event: message-delta\ndata: not json\n\n",
+          'event: reconnect\ndata: {"reason":"credential-expired"}\n\n',
+        ].join(""),
+      ),
+    );
+    const agent = createAgentTransport(transportWith(doFetch));
+    const seen: string[] = [];
+
+    await new Promise<void>((resolve) => {
+      agent.subscribe("run-1", {
+        onClose: (reason) => {
+          seen.push(`close ${reason}`);
+          resolve();
+        },
+        onError: () => resolve(),
+        onFrame: ({ event, id }) => {
+          seen.push(`${event.type} ${id}`);
+        },
+        onLastEventId: (lastEventId) => {
+          seen.push(`position ${lastEventId}`);
+        },
+        onSkippedFrame: () => {
+          seen.push("skipped");
+        },
+      });
+    });
+
+    expect(seen).toEqual(["message-delta 1", "skipped", "skipped", "close reconnect"]);
+  });
+
+  test("hands a fault of the subscriber's own onSkippedFrame to onError as it was thrown", async () => {
+    const fault = new TypeError("Cannot read properties of undefined (reading 'frames')");
+    const doFetch = vi.fn<typeof fetch>(async () =>
+      sseResponse('event: an-event-no-reader-knows\ndata: {"detail":"x"}\n\n'),
+    );
+    const agent = createAgentTransport(transportWith(doFetch));
+
+    const error = await new Promise<unknown>((resolve) => {
+      agent.subscribe("run-1", {
+        onClose: () => resolve(undefined),
+        onError: resolve,
+        onFrame: () => undefined,
+        onSkippedFrame: () => {
+          throw fault;
+        },
+      });
+    });
+
+    expect(error).toBe(fault);
+  });
+
   test("hands a fault of the subscriber's own onFrame to onError as it was thrown", async () => {
     // The one failure outside the client's family: the subscriber's own, which says nothing of
     // the stream and is never rewrapped as the stream's.
@@ -687,9 +747,10 @@ describe("the live agent transport", () => {
     expect(error).toBe(fault);
   });
 
-  test("refuses to open a run's stream under a session source naming no user", async () => {
+  test("refuses to open a run's stream under a session source reporting a token minted without user_id", async () => {
     // A run's stream acts as the member its session token names, so a token a source reports as
-    // minted for nobody is refused before the open, and the refusal arrives like any failed open.
+    // minted without `user_id` is refused before the open, and the refusal arrives like any
+    // failed open.
     const doFetch = vi.fn<typeof fetch>(async () => sseResponse(""));
     const agent = createAgentTransport(
       new MountayaTransport({

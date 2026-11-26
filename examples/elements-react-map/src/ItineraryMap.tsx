@@ -77,9 +77,9 @@ interface ItineraryMapProps {
  *
  * One client for the component's life, built over `session`: a request made before the first
  * token waits for it, so the itinerary's first read is the token's: the draft for a token naming
- * a member, and the last publication for one naming nobody. A refresh reaches the next tile and
- * the next read with no client and no map rebuilt. The map mounts at once, and its children render
- * on it once it is ready, under a provider that states it.
+ * a member, and the last publication for one minted without `user_id`. A refresh reaches the next
+ * tile and the next read with no client and no map rebuilt. The map mounts at once, and its
+ * children render on it once it is ready, under a provider that states it.
  */
 export const ItineraryMap = ({ itineraryId, publishableKey }: ItineraryMapProps) => {
   const { error, session } = useSessionToken({ mint: mintSession });

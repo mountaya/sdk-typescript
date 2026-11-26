@@ -5,13 +5,11 @@ import { expect, test } from "../../pageErrors.js";
 /**
  * `MountayaMap.fitBounds` on a real camera, with the options a caller leaves out.
  *
- * MapLibre copies a call's options over its own defaults, and a member that arrives as
- * `undefined` replaces the default it stands over. So the facade hands over the members a
- * caller stated and no others. With `maxZoom` handed over as `undefined` the camera MapLibre
- * computes has no zoom, and the call throws `Invalid LngLat object: (NaN, NaN)`: that is every
- * call here that leaves the ceiling out. A `duration` handed over as `undefined` leaves the
- * ease with no length, which a call cannot report: a frame drawn after it returned would, so
- * the page's own error event is read as well.
+ * The facade computes the camera the contract's fit lands on, a member left out taking its
+ * default, and hands MapLibre a flight there with a duration only where the caller stated one,
+ * since MapLibre copies a call's options over its own defaults. A flight that went wrong after
+ * the call returned is one a call cannot report: a frame drawn then would, so the page's own
+ * error event is read as well.
  *
  * The engine's suite holds which members reach the renderer. This holds what the renderer does
  * with them, which a double that ignores its options cannot: every call returns, no frame

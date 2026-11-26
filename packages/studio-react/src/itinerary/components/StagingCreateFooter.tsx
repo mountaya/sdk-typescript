@@ -2,7 +2,8 @@ import { displayNameSchema, selectActiveDraftSession } from "@mountaya/studio";
 import { type DraftEditorFlow, toolNamesFor } from "@mountaya/studio/strings";
 
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
-import { useUiStore } from "../../headless/hooks/useUiStore.js";
+import { useStudioFailureAlert } from "../../headless/hooks/useStudioFailureAlert.js";
+import { useUiStore, useUiStoreApi } from "../../headless/hooks/useUiStore.js";
 import { useUiStoreShallow } from "../../headless/hooks/useUiStoreShallow.js";
 import { useStudioBillingGate } from "../../headless/providers/billingGate.js";
 import { useStudioWritableOrganizations } from "../../headless/providers/organizations.js";
@@ -70,10 +71,16 @@ export interface StagingCreateFooterProps {
  * `previewing`), Create is held with that wait as its reason: the draft on screen is the one the
  * preview replaces, and the commit would be refused with `conflict`. It is free again once the
  * preview lands, or fails and leaves the draft standing.
+ *
+ * A refused Create is always said. The host's billing gate takes the refusals it resolves; a
+ * failed request is said by the form, which shows the error the commit writes on the session;
+ * any other refusal, answered before a request was sent, raises the map alert.
  */
 export const StagingCreateFooter = ({ draftFlow, strings }: StagingCreateFooterProps) => {
   const words = useStudioScopedStrings(SECTIONS, strings);
   const { dispatch } = useStudioDispatch();
+  const reportFailure = useStudioFailureAlert();
+  const store = useUiStoreApi();
   const { defaultOrganizationId } = useStudioWritableOrganizations("itinerary");
 
   const tools = toolNamesFor(draftFlow);
@@ -129,10 +136,17 @@ export const StagingCreateFooter = ({ draftFlow, strings }: StagingCreateFooterP
   // binding meets the inert gate, which places nothing and takes no refusal.
   const billing = useStudioBillingGate(organizationId ?? defaultOrganizationId);
 
+  // A refusal the host's billing gate takes is the host's to resolve, and it replays the commit.
+  // A failed request is written on the draft session, and the form above the footer says it. A
+  // refusal answered before any request, a host handler's among them, is written nowhere: the
+  // map alert says it, as it does for every surface that cannot hold a message.
   const onCommit = async () => {
     const result = await dispatch(tools.commit, {});
-    if (!result.ok) {
-      billing.handleRefusal(result, onCommit, "itinerary");
+    if (result.ok || billing.handleRefusal(result, onCommit, "itinerary")) {
+      return;
+    }
+    if (selectActiveDraftSession(store.getState())?.status.kind !== "error") {
+      reportFailure(result, words.itineraryForm.createFailed);
     }
   };
 

@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
 
+import packageJson from "../../../package.json" with { type: "json" };
 import { exportItinerary, itinerary } from "../../data/operations.gen.js";
 import type * as DataSchema from "../../data/schema.gen.js";
 import {
@@ -14,6 +15,7 @@ import {
   MountayaConfigurationError,
   MountayaConnectionError,
   MountayaDataError,
+  MountayaError,
   MountayaForbiddenError,
   MountayaMethodNotAllowedError,
   MountayaNotFoundError,
@@ -614,16 +616,19 @@ describe("runOperation", () => {
     expect((error as MountayaConnectionError).cause).toBe(dropped);
   });
 
-  it("reports a success whose body is not JSON as a connection error naming the call", async () => {
+  it("reports a success whose body is not JSON as the base API error naming the call", async () => {
     // A captive portal, or a proxy in front of the API, answers 200 with a page of its own. Read
-    // as an answer with no data, it would be a Data API failure the API never reported, and
-    // `isMountayaApiError` would take it for one the API answered. It is the network path's
-    // answer, reported as a REST call reports it: a connection failure naming the call, with the
-    // parse failure as its cause, neither retried nor sent again as a document registration.
+    // as an answer with no data, it would be a Data API failure the API never reported. An answer
+    // came, so it is reported as a REST call reports it: the base API error, which no status of
+    // the ladder names and no `DataError` stands for, carrying the status and the request id with
+    // the parse failure as its cause, neither retried nor sent again as a document registration.
     const portal = vi.fn<typeof fetch>(
       async () =>
         new Response("<html><body>Sign in to the network</body></html>", {
-          headers: { "content-type": "text/html" },
+          headers: {
+            "content-type": "text/html",
+            "x-request-id": "7308d69df25b8aa5a2d2c872e8321cf3",
+          },
         }),
     );
     const transport = new MountayaTransport({
@@ -634,12 +639,42 @@ describe("runOperation", () => {
 
     const failure = await run(transport).catch((e: unknown) => e);
 
-    expect(failure).toBeInstanceOf(MountayaConnectionError);
-    expect(isMountayaApiError(failure)).toBe(false);
-    expect((failure as MountayaConnectionError).cause).toBeInstanceOf(SyntaxError);
+    expect(failure).toBeInstanceOf(MountayaApiError);
+    expect(failure).not.toBeInstanceOf(MountayaDataError);
+    expect(failure).not.toBeInstanceOf(MountayaConnectionError);
+    expect(isMountayaApiError(failure)).toBe(true);
+    expect((failure as MountayaApiError).status).toBe(200);
+    expect((failure as MountayaApiError).requestId).toBe("7308d69df25b8aa5a2d2c872e8321cf3");
+    expect((failure as MountayaApiError).cause).toBeInstanceOf(SyntaxError);
     expect((failure as Error).message).toMatch(/^directions: the 200 answer is not JSON/);
     expect((failure as Error).message).toContain("baseUrls.data");
     expect(portal).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a result holding a declared instant that names none as the base API error naming the field", async () => {
+    // As a REST body does: the answer does not decode, so the operation answers nothing a caller
+    // could rely on, and the failure is the base class, carrying the status and the request id
+    // with the decoder's failure as its cause.
+    const failure = await runOperation(
+      transportAnswering(
+        { data: { directions: { departed_at: "2026-03-14T09:26:53", routes: 1 } } },
+        { headers: { "x-request-id": "7308d69df25b8aa5a2d2c872e8321cf4" } },
+      ),
+      "directions",
+      DOCUMENT,
+      {},
+      undefined,
+      { departed_at: true },
+    ).catch((e: unknown) => e);
+
+    expect(failure).toBeInstanceOf(MountayaApiError);
+    expect(failure).not.toBeInstanceOf(MountayaDataError);
+    expect((failure as MountayaApiError).status).toBe(200);
+    expect((failure as MountayaApiError).requestId).toBe("7308d69df25b8aa5a2d2c872e8321cf4");
+    expect((failure as MountayaApiError).cause).toBeInstanceOf(MountayaError);
+    expect((failure as Error).message).toMatch(
+      /^directions: the 200 answer does not decode, since departed_at, which the contract declares an instant, holds a string that names none/,
+    );
   });
 
   it("still reads an empty success as an answer with no data, which it parses as", async () => {
@@ -847,6 +882,26 @@ describe("runOperation", () => {
     const headers = new Headers(sent.mock.calls[0]?.[1]?.headers);
     expect(headers.get("X-API-Key")).toBe("pk_1");
     expect(headers.get("X-Session-Token")).toBe("sess_1");
+  });
+
+  it("names the SDK beside the credential, as every request does", async () => {
+    const sent = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ data: { itinerary: { name: "Tour", waypoints: [] } } }), {
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const transport = new MountayaTransport({
+      credential: dataCredential,
+      fetch: sent,
+      retry: { maxRetries: 0 },
+    });
+
+    await itinerary(transport, { id: "itin_1" });
+
+    const headers = new Headers(sent.mock.calls[0]?.[1]?.headers);
+    expect(new URL(String(sent.mock.calls[0]?.[0])).host).toBe("data.mountaya.com");
+    expect(headers.get("X-Mountaya-Client")).toBe(`mountaya-typescript/${packageJson.version}`);
   });
 
   it("takes a per-call retry from the options bag, as a REST call does", async () => {
@@ -1136,6 +1191,65 @@ describe("runOperation and automatic persisted queries", () => {
 
     await expect(run(transport)).rejects.toThrow(/PersistedQueryNotFound/);
     expect(sent).toHaveLength(2);
+  });
+
+  it.each([
+    ["by its message", { message: "PersistedQueryNotSupported" }],
+    [
+      "by its code",
+      {
+        extensions: { code: "PERSISTED_QUERY_NOT_SUPPORTED" },
+        message: "persisted queries are not supported",
+      },
+    ],
+  ])(
+    "reads a protocol declined %s on a registration, sends the document alone and probes no more",
+    async (_spelling, declined) => {
+      // A server that asked for the document and then declines the protocol has no cache to
+      // seed: the call goes out once more with its document alone, and the transport stops
+      // probing, as it does where the probe itself was declined.
+      const { run } = await freshSeam();
+      const { sent, transport } = transportScripted(
+        { body: { errors: [{ message: "PersistedQueryNotFound" }] } },
+        { body: { errors: [declined] } },
+        hit,
+      );
+
+      await expect(run(transport)).resolves.toEqual({ routes: 3 });
+      expect(sent).toHaveLength(3);
+      expect(sent[1]?.query).toBe(DOCUMENT);
+      expect(sent[1]?.extensions?.persistedQuery.sha256Hash).toBe(digestOf(DOCUMENT));
+      expect(sent[2]?.query).toBe(DOCUMENT);
+      expect(sent[2]?.extensions).toBeUndefined();
+
+      await expect(run(transport)).resolves.toEqual({ routes: 3 });
+      expect(sent).toHaveLength(4);
+      expect(sent[3]?.query).toBe(DOCUMENT);
+      expect(sent[3]?.extensions).toBeUndefined();
+    },
+  );
+
+  it("settles with a registration's answer where it asks for the document again or finds no operation", async () => {
+    // The registration carried its document, so the Data API's own `no operation provided` names
+    // no declined protocol there, and a second miss is a genuine failure: neither is read.
+    for (const refused of [
+      { message: "PersistedQueryNotFound" },
+      { extensions: { code: "GRAPHQL_VALIDATION_FAILED" }, message: "no operation provided" },
+    ]) {
+      const { run } = await freshSeam();
+      const { sent, transport } = transportScripted(
+        { body: { errors: [{ message: "PersistedQueryNotFound" }] } },
+        { body: { errors: [refused] } },
+        hit,
+      );
+
+      await expect(run(transport)).rejects.toThrow(refused.message);
+      expect(sent).toHaveLength(2);
+
+      // And the transport still probes.
+      await run(transport);
+      expect(sent[2]?.query).toBeUndefined();
+    }
   });
 
   it("stops attempting APQ on a transport whose server answered PersistedQueryNotSupported", async () => {

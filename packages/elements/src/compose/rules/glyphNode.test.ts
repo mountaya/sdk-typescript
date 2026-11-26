@@ -2,7 +2,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { appendGlyph } from "./glyphNode.js";
+import { glyphPaint } from "../../icons/rules/paint.js";
+import { appendGlyph, paintAttributes } from "./glyphNode.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -85,5 +86,26 @@ describe("appendGlyph", () => {
     appendGlyph(svg, '<path d="M0 0" onclick="alert(1)" style="fill: red" />');
 
     expect(svg.firstElementChild?.getAttributeNames()).toEqual(["d"]);
+  });
+});
+
+describe("paintAttributes", () => {
+  const stroke = { paint: "stroke", strokeWidth: 2 } as const;
+  const fill = { paint: "fill", strokeWidth: 2 } as const;
+
+  it("writes a paint as SVG states it, the current colour as the caller names it", () => {
+    expect(paintAttributes(glyphPaint(stroke), "currentColor")).toEqual({
+      fill: "none",
+      "fill-rule": "nonzero",
+      stroke: "currentColor",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "stroke-miterlimit": "4",
+      "stroke-width": "2",
+    });
+    expect(paintAttributes(glyphPaint(fill), "#ffffff")).toMatchObject({
+      fill: "#ffffff",
+      stroke: "none",
+    });
   });
 });

@@ -24,7 +24,7 @@
  * which meet the same collision from the opposite side.
  */
 
-import type { Feature } from "geojson";
+import type { Feature, Geometry } from "geojson";
 
 import type { DataSchema, MatrixResult, RestSchema } from "@mountaya/client";
 
@@ -233,7 +233,12 @@ export interface MarkerOptions {
    * the first.
    */
   readonly id: string;
-  readonly lngLat: [number, number];
+  /**
+   * Where the marker is pinned: a longitude and a latitude, the latitude from -90 to 90, and an
+   * altitude after them where the caller holds one, as a GeoJSON position carries it. A marker is
+   * drawn flat on the map, so the altitude is ignored.
+   */
+  readonly lngLat: [number, number] | [number, number, number];
   /** A glyph name the icon provider can draw. Falls back to a plain pin when it cannot. */
   readonly glyph?: string | undefined;
   readonly color?: string | undefined;
@@ -310,10 +315,11 @@ export interface MountOptions {
    *
    * The seam for content this package draws and a caller has to finish: a companion layer
    * added with `MountayaMap.addLayer`, or a paint fold written straight onto the ids the
-   * manifest assigned. Both are destroyed by `setStyle` and `setTerrain`, which rebuild the
-   * style from nothing, and neither is replayed, `addLayer` deliberately so, since it draws
-   * from a source this package did not create. Without a hook that fires on the replay too,
-   * a base-map switch leaves the mount whole and the caller's half of it gone, silently.
+   * manifest assigned. A paint fold is destroyed by `setStyle` and `setTerrain`, which rebuild
+   * the style from nothing and draw the slot's layers again as the manifest writes them, and a
+   * companion layer is carried over as `MountayaMap.addLayer` states, where the hook's own add
+   * finds it. Without a hook that fires on the replay too, a base-map switch leaves the mount
+   * whole and the caller's fold gone, silently.
    *
    * A mount made while a base-map switch is still fetching its document is drawn at once on
    * the base map still shown when that base map reports loaded, which is where the reader sees
@@ -328,6 +334,22 @@ export interface MountOptions {
    * instead: one caller's fold must not be able to abort the replay of every other slot.
    */
   readonly onMounted?: ((mounted: MountedSpecification) => void | Promise<void>) | undefined;
+}
+
+/**
+ * A feature a point query found: a GeoJSON feature, with the layer that drew it and the source
+ * layer it was read from.
+ *
+ * `id` is the feature's own, where the source gives it one. `properties` holds the ones that are a
+ * string, a number, a boolean or null. A feature two layers drew, a line and the casing under it,
+ * is answered once for each, each naming its own `layer`.
+ */
+export interface QueriedFeature
+  extends Feature<Geometry, Record<string, boolean | number | string | null>> {
+  /** The id of the layer that drew the feature. */
+  readonly layer: string;
+  /** The source layer the feature was read from, where its layer reads a vector source. */
+  readonly sourceLayer?: string | undefined;
 }
 
 /**
@@ -385,7 +407,7 @@ export interface MountayaMapEvents {
    */
   featureclick: {
     readonly lngLat: [number, number];
-    readonly features: readonly Feature[];
+    readonly features: readonly QueriedFeature[];
   };
   /**
    * The pointer moved over the map: `features` holds the itinerary's features under it, routed
@@ -404,7 +426,7 @@ export interface MountayaMapEvents {
    */
   featurehover: {
     readonly lngLat: [number, number];
-    readonly features: readonly Feature[];
+    readonly features: readonly QueriedFeature[];
   };
   /**
    * A right-click, or a long press, anywhere on the map that no edit in progress took. Told as
@@ -428,10 +450,33 @@ export interface MountayaMapEvents {
    * the agreement does not cover instead of a map that quietly stays blank. A refusal is never
    * also reported as `error`.
    *
+   * A 401 or a 403 answering a request that left with a session token the client has replaced
+   * since, or under the key alone before the client's first token arrived, is neither emitted nor
+   * reported as `error`, and starts no refusal: it refuses a credential the map has given up, and
+   * the next request carries the one the client sends now. A style refused so is asked for again.
+   * A refusal of a request a `transformRequest` of your own sent is emitted as it is, since the
+   * map cannot read what that transform attaches, and so is a refusal of a share-link visitor's
+   * cookie, which the browser holds out of the page's reach.
+   *
    * The first can arrive before the style has loaded, so attach the handler as soon as the map
    * is built. An event emitted while no handler is attached is not kept.
    */
   accessrequired: { readonly status: number; readonly url: string };
+  /**
+   * The last refusal of access that stood has ended: what `accessrequired` reported is over, and
+   * `isAccessRequired` answers false.
+   *
+   * A refusal stands for the source it came from until a tile of that source loads, so one tile
+   * sent with a session token that had just expired is answered by the next tile sent with the
+   * fresh one, while an agreement that does not include what a source draws keeps it refused
+   * however many tiles load beside it. A source that leaves the style takes its refusal with it,
+   * which the next tile to load from any source, or the next style, finds. A refusal that names
+   * no source, of a style, a sprite or the layers manifest, ends as the next style loads.
+   *
+   * Told once as the last standing refusal ends, and again only after a later refusal has ended in
+   * turn. It is the event that lowers a notice `accessrequired` raised.
+   */
+  accessrestored: undefined;
   /**
    * What the map draws from its tile slots, or shows of it, changed: an itinerary, a collection,
    * an overlay, an enrichment, a named specification or a toggle was asked for, replaced or

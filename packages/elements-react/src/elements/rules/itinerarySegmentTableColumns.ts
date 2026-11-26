@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 
-import type { ItinerarySegmentRow, UnitFormatOptions } from "@mountaya/elements/profile";
+import {
+  DEFAULT_SEGMENT_TABLE_COLUMNS,
+  type ItinerarySegmentRow,
+  type UnitFormatOptions,
+} from "@mountaya/elements/profile";
 
 /**
  * One column the table draws for itself.
@@ -67,9 +71,5 @@ export type ItinerarySegmentTableColumnSpec =
  * A caller's own columns are appended, interleaved or substituted by passing this list back with
  * theirs in it.
  */
-export const DEFAULT_ITINERARY_SEGMENT_TABLE_COLUMNS: readonly ItinerarySegmentTableColumnSpec[] = [
-  "segment",
-  "profile",
-  "distance",
-  "elevation",
-];
+export const DEFAULT_ITINERARY_SEGMENT_TABLE_COLUMNS: readonly ItinerarySegmentTableColumnSpec[] =
+  DEFAULT_SEGMENT_TABLE_COLUMNS;

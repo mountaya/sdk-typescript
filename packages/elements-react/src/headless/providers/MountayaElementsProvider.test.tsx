@@ -14,10 +14,12 @@ import type { ItinerarySource } from "@mountaya/elements/data";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import { type ElementsStrings, elementsStrings } from "@mountaya/elements/i18n";
 import { frElementsStrings } from "@mountaya/elements/i18n/fr";
+import { type Clock, manualClock } from "@mountaya/elements/seams";
 
 import {
   MountayaElementsProvider,
   useMountayaClient,
+  useMountayaClock,
   useMountayaControlIcons,
   useMountayaLanguage,
   useMountayaMap,
@@ -727,5 +729,52 @@ describe("the value survives a parent render", () => {
 
     expect(seen).toHaveLength(1);
     expect(seen[0]?.icons).toBe(lucideUiIconProvider);
+  });
+});
+
+describe("the clock the elements read", () => {
+  /** Renders `tree` and answers the clock a reader under it was handed. */
+  const clockUnder = (tree: (reader: ReactNode) => ReactElement): Clock | undefined => {
+    let read: Clock | undefined;
+    const Reader = () => {
+      read = useMountayaClock();
+
+      return null;
+    };
+    render(tree(<Reader />));
+
+    return read;
+  };
+
+  test("is the clock a provider states, and the enclosing provider's where it states none", () => {
+    const replay = manualClock(Date.UTC(2026, 2, 14, 9));
+
+    expect(
+      clockUnder((reader) => (
+        <MountayaElementsProvider clock={replay}>{reader}</MountayaElementsProvider>
+      )),
+    ).toBe(replay);
+    expect(
+      clockUnder((reader) => (
+        <MountayaElementsProvider clock={replay}>
+          <MountayaElementsProvider map={fakeMap()}>{reader}</MountayaElementsProvider>
+        </MountayaElementsProvider>
+      )),
+    ).toBe(replay);
+  });
+
+  test("is the platform's outside any provider, and under one that states none", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 2, 14, 9) });
+    try {
+      const outside = clockUnder((reader) => <>{reader}</>);
+      const under = clockUnder((reader) => (
+        <MountayaElementsProvider language="en">{reader}</MountayaElementsProvider>
+      ));
+
+      expect(outside?.now()).toBe(Date.UTC(2026, 2, 14, 9));
+      expect(under).toBe(outside);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -922,3 +922,41 @@ export const mapEventEngineOf = (map: { readonly events: MapEvents }): MapEventE
       "MountayaMap, or a double built by createMountayaMapDouble.",
   );
 };
+
+/**
+ * The renderer's failures a map tells to nobody, by the value the renderer reported each with: a
+ * refusal of a credential the map has replaced since (`compose/rules/accessRefusal.ts`).
+ *
+ * A module-private table rather than a member of the engine, so the published engine names nothing
+ * of it, declared beside the engine for the reason {@link mapEventEngineOf} is.
+ */
+const failuresToldToNobody = new WeakSet<object>();
+
+/**
+ * tellNobodyOf records that a map tells nobody of a failure the renderer reported, so a client
+ * over the map that hears the same failure tells nobody of it either.
+ *
+ * The renderer hands every listener of its `error` stream the one failure, and the map's own
+ * listener is attached as the map is built, ahead of any client's, so the map records a failure
+ * before a client reads it.
+ *
+ * @param failure The value the renderer reported the failure with, `ErrorEvent.error`. A refusal
+ *   carries its status as a member, so it is an object; a value that is no object is recorded by
+ *   nobody, and told.
+ */
+export const tellNobodyOf = (failure: unknown): void => {
+  if (typeof failure === "object" && failure !== null) {
+    failuresToldToNobody.add(failure);
+  }
+};
+
+/**
+ * isToldToNobody answers whether a map tells nobody of a failure the renderer reported
+ * ({@link tellNobodyOf}).
+ *
+ * @param failure The value the renderer reported the failure with, of any shape.
+ * @returns Whether the map tells nobody of it: false for every failure the map tells, and for a
+ *   value that is no object.
+ */
+export const isToldToNobody = (failure: unknown): boolean =>
+  typeof failure === "object" && failure !== null && failuresToldToNobody.has(failure);

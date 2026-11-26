@@ -10,7 +10,7 @@
  * read as one list rather than several.
  */
 
-import { numberFormat } from "../../profile/rules/intl.js";
+import { unitFigure, unitText } from "../../profile/rules/unitPatterns.js";
 import {
   distanceUnitFor,
   elevationUnitFor,
@@ -254,8 +254,9 @@ export const describePlace = (place: PlaceRow, wording?: SearchWording): string 
  * every SDK, where rounding the binary value 1.15 is held as, 1.1499999…, would write "1.1 km".
  *
  * With `units` the same rule runs in the reader's system and digits: meters and kilometers, or
- * feet and miles, written by the locale's number format. With none it writes metric in Latin
- * digits.
+ * feet and miles, the figure written by the locale's number format and set in the pattern the
+ * contract's CLDR table gives the reader's language for its unit, as every other measure is. With
+ * none it writes metric in Latin digits.
  */
 const formatDistanceToken = (meters: number, units: UnitFormatOptions | undefined): string => {
   if (units === undefined) {
@@ -279,19 +280,20 @@ const formatDistanceToken = (meters: number, units: UnitFormatOptions | undefine
   }
 
   return tens >= DISTANCE_FIGURE_CEILING
-    ? numberFormat(units.language, {
-        maximumFractionDigits: 1,
-        minimumFractionDigits: 1,
-        style: "unit",
-        unit: large,
-        unitDisplay: "short",
-      }).format(convertLength(meters, "meter", large))
-    : numberFormat(units.language, {
-        maximumFractionDigits: 0,
-        style: "unit",
-        unit: small,
-        unitDisplay: "short",
-      }).format(tens);
+    ? unitText(
+        unitFigure(convertLength(meters, "meter", large), units.language, {
+          maximumFractionDigits: 1,
+          minimumFractionDigits: 1,
+          signDisplay: "negative",
+        }),
+        large,
+        units.language,
+      )
+    : unitText(
+        unitFigure(tens, units.language, { maximumFractionDigits: 0, signDisplay: "negative" }),
+        small,
+        units.language,
+      );
 };
 
 /**

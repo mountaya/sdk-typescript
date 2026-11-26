@@ -25,7 +25,7 @@ import {
   STREETVIEW_COVERAGE_TILES,
   ZOOM_EASE_MS,
 } from "../compose/engines/mountayaMap.js";
-import { beforeIdForRank } from "../compose/rules/layerOrder.js";
+import { beforeIdForRank, placeRanked } from "../compose/rules/layerOrder.js";
 import type { CameraConstraints } from "../compose/rules/mapOptions.js";
 import { isBoundingBox, readBoxLock } from "../compose/rules/panLock.js";
 import { statedMembers } from "../compose/rules/patch.js";
@@ -36,6 +36,7 @@ import { errorFrom, MountayaElementsError } from "../errors/rules/errors.js";
 import type { BoundingBox } from "../geo/rules/types.js";
 import { lucideIconProvider } from "../icons/rules/lucideMarkers.gen.js";
 import { LayerRank, rankForTileLayer } from "../layers/rules/order.js";
+import { zoomIntoRange } from "../layers/rules/zoom.js";
 import type { TileSpecification } from "../rules/types.js";
 import { browserGeolocation } from "../seams/rules/geolocation.js";
 import { applySpecification, removeSpecification } from "../style/rules/apply.js";
@@ -245,26 +246,23 @@ export const createMountayaMapDouble = (
    * where it is.
    */
   const placeLayer = (layer: AddLayerObject, rank: LayerRank): void => {
-    const placed = map.getLayer(layer.id) !== undefined;
-    if (placed && layerRankById.get(layer.id) === rank) {
+    // The layer's own entry is left out of the walk, so a layer moving to another rank never
+    // anchors against itself.
+    const placement = placeRanked(map.getLayersOrder(), layerRankById, layer.id, rank);
+    if (placement === null) {
       return;
     }
 
-    // Anchor first, rank second, so a layer can never anchor against itself. A layer moving to
-    // another rank is on the style already, so its own entry leaves the registry first.
-    layerRankById.delete(layer.id);
-    const beforeId = beforeIdForRank(map, layerRankById, rank);
     layerRankById.set(layer.id, rank);
-
-    if (!placed) {
-      map.addLayer(layer, beforeId);
+    if (map.getLayer(layer.id) === undefined) {
+      map.addLayer(layer, placement.beforeId);
 
       return;
     }
 
     // A fake of the renderer that answers no `moveLayer` keeps no draw order to move within.
     if (typeof map.moveLayer === "function") {
-      map.moveLayer(layer.id, beforeId);
+      map.moveLayer(layer.id, placement.beforeId);
     }
   };
 
@@ -488,17 +486,13 @@ export const createMountayaMapDouble = (
       }
     },
     easeIntoZoomRange: (range: { maxzoom: number; minzoom: number }): void => {
-      // The façade's body, forwarded onto the same raw map the assertions read. A layer
-      // out of zoom range renders nothing AND reports nothing, so the camera meets it.
-      const zoom = map.getZoom();
-      if (zoom >= range.minzoom && zoom <= range.maxzoom) {
-        return;
+      // The façade's rule, forwarded onto the same raw map the assertions read. A layer out of
+      // zoom range renders nothing AND reports nothing, so the camera meets it, and a window no
+      // move satisfies leaves the camera where it is.
+      const zoom = zoomIntoRange(map.getZoom(), range);
+      if (zoom !== null) {
+        map.easeTo({ duration: ZOOM_EASE_MS, zoom });
       }
-
-      map.easeTo({
-        duration: ZOOM_EASE_MS,
-        zoom: zoom < range.minzoom ? range.minzoom : range.maxzoom,
-      });
     },
     events,
     // The real seam, not a stub: it reads `globalThis.navigator` at CALL time, so a suite that

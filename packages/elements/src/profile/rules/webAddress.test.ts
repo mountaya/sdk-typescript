@@ -88,6 +88,24 @@ describe("isWebAddress", () => {
     expect(isWebAddress("https://marie%40refuge@example.com/")).toBe(true);
   });
 
+  it("refuses a name ending in a number of another script's digits, on every runtime", () => {
+    // Node 22's URL parser keeps the first of these, encoded into an ASCII label; Node 26 refuses
+    // it. The rule decides before the parser does, so the answer is the same on both.
+    expect(isWebAddress("https://refuge.example.١٢/")).toBe(false);
+    expect(isWebAddress("https://refuge.example.١٢./")).toBe(false);
+    expect(isWebAddress("https://refuge.example.۱۲/")).toBe(false);
+    expect(isWebAddress("https://refuge.example.१२:8080/")).toBe(false);
+    expect(isWebAddress("https://marie@refuge.example.１２/")).toBe(false);
+  });
+
+  it("leaves a name ending in ASCII digits, and an address literal, to the parser", () => {
+    expect(isWebAddress("https://127.0.0.1/")).toBe(true);
+    expect(isWebAddress("https://example.12/")).toBe(false);
+    expect(isWebAddress("https://refuge.example.١٢a/")).toBe(false);
+    expect(isWebAddress("https://[2001:db8::1]:8080/")).toBe(true);
+    expect(isWebAddress("https://refuge2.example/")).toBe(true);
+  });
+
   it("accepts a port, credentials, an address literal and a path that holds a space", () => {
     expect(isWebAddress("http://example.com:8080/reserver")).toBe(true);
     expect(isWebAddress("https://marie:secret@example.com/")).toBe(true);

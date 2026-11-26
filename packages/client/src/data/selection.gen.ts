@@ -10,7 +10,7 @@
 // an object on the wire and a leaf here, which a tree derived from the result type could
 // not express.
 //
-// The SDL is authored in mountayaapp/schemas (graphql/data); edit it there, not here.
+// The SDL is authored in mountaya/schemas (graphql/data); edit it there, not here.
 
 import type { Selection } from "../core/rules/selection.js";
 

@@ -299,3 +299,16 @@ describe("routeLines", () => {
     expect(routeLines([{ geojson: null }, {}])).toEqual([]);
   });
 });
+
+describe("distanceToSegmentMeters given a position that names no place", () => {
+  test("measures no number for a point or an end short of a coordinate or not finite", () => {
+    const start: [number, number] = [6.8652, 45.9237];
+    const end: [number, number] = [6.9271, 45.9682];
+
+    expect(distanceToSegmentMeters([Number.POSITIVE_INFINITY, 45.9], start, end)).toBeNaN();
+    expect(
+      distanceToSegmentMeters([6.9, 45.9], start, [6.9271] as unknown as [number, number]),
+    ).toBeNaN();
+    expect(distanceToSegmentMeters([6.9, 45.9], [Number.NaN, 45.9], end)).toBeNaN();
+  });
+});

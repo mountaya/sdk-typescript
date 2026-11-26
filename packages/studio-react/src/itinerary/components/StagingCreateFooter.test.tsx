@@ -81,8 +81,14 @@ const stagedImport = (): UiStoreApi => {
  * mount renders the footer over the checking bus, with the import's confirm stood in (the real
  * one creates through a client), and a billing seam that records who it is asked about. The
  * stand-in is handed the store, so a case states what the reader did while the create was out.
+ * The seam takes every refusal unless `takesRefusals` is false, as a host's gate does not take a
+ * refusal it has nothing to resolve for.
  */
-const mount = (confirm: (store: UiStoreApi) => Confirmed, language: "en" | "fr" = "en") => {
+const mount = (
+  confirm: (store: UiStoreApi) => Confirmed,
+  language: "en" | "fr" = "en",
+  takesRefusals = true,
+) => {
   const bus = emptyStudioToolBus();
   const store = stagedImport();
   registerStudioTools(
@@ -110,7 +116,7 @@ const mount = (confirm: (store: UiStoreApi) => Confirmed, language: "en" | "fr" 
           refused.push(result);
         }
 
-        return true;
+        return takesRefusals;
       },
     };
   };
@@ -162,6 +168,47 @@ test("a commit that lands raises no alert", async () => {
     ok: true,
     summary: "Created.",
   }));
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button"));
+  });
+
+  expect(store.getState().mapAlert).toBeNull();
+});
+
+test("a refusal no gate takes and no request wrote raises the map alert, in the refusal's words", async () => {
+  // A host's handler refusing before any request is sent: nothing is written on the session, so
+  // without the alert the press would do nothing anyone can see.
+  const { store } = mount(
+    () => ({
+      code: "invalid-input",
+      detail: "Courses are routed on the trail network.",
+      error: "import confirm: a segment is freehand",
+      ok: false,
+    }),
+    "en",
+    false,
+  );
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button"));
+  });
+
+  expect(store.getState().mapAlert?.message).toBe(
+    "This itinerary could not be created. Courses are routed on the trail network.",
+  );
+});
+
+test("a failed request, which the form says from the session, raises no alert", async () => {
+  const { store } = mount(
+    (staged) => {
+      staged.getState().setImportStatus({ kind: "error", message: "That name is taken." });
+
+      return { code: "conflict", error: "confirm import: 409", ok: false };
+    },
+    "en",
+    false,
+  );
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button"));

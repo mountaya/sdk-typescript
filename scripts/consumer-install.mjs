@@ -145,6 +145,9 @@ export const PROBES = join("tests", "consumer", "exact");
 /** The module that writes a library's unannotated answers, from the repository root. */
 const INFERRED_ANSWERS = join("tests", "consumer", "client", "inferredAnswers.ts");
 
+/** The client's admin unit, whose methods a leg's inferred answers hand on beside the client's. */
+const ADMIN_UNIT = "@mountaya/client/admin";
+
 /** The gate that holds which entries of `@mountaya/elements` draw, from the repository root. */
 const DECLARATION_GRAPH = join("scripts", "declaration-graph.test.mjs");
 
@@ -477,6 +480,15 @@ export const DECLARATION_NEEDS = [
     entry: "@mountaya/elements ./search",
     needs: [CLIENT],
     reason: takesWireTypes("the Data API's search shapes"),
+  },
+  {
+    entry: "@mountaya/elements ./units",
+    needs: [CLIENT],
+    reason:
+      "Its preference choices name the label languages and the words a picker shows, whose " +
+      "declarations `./i18n` publishes, and the format options `./camera` publishes, and both take " +
+      "the Data API's vocabulary from @mountaya/client, an optional peer of this package, so a " +
+      "consumer who checks them installs the client.",
   },
   {
     entry: "@mountaya/studio .",
@@ -1885,14 +1897,17 @@ export const configurationFailures = (scaffold, stated, rewritten) => {
  * the modules under `declaration: true`, in a program of their own beside the application.
  *
  * The methods are read off a client built from the installed package, loaded as `require` loads
- * it, so each module follows the tarball and never a list. A diagnostic there is the compiler
- * finding no name a declaration file can write for an answer (TS2883), and each fails the leg.
+ * it, so each module follows the tarball and never a list, and so are the methods the admin unit
+ * binds to that client, handed on through `new MountayaAdmin(client)`. A diagnostic there is the
+ * compiler finding no name a declaration file can write for an answer (TS2883), and each fails the
+ * leg.
  */
 const checkInferredAnswers = async (definition, directory) => {
   const { boundMethodPaths, inferredAnswersModule } = await import(
     pathToFileURL(join(ROOT, INFERRED_ANSWERS)).href
   );
   const installed = createRequire(join(directory, "package.json"));
+  const { MountayaAdmin } = installed(ADMIN_UNIT);
 
   mkdirSync(join(directory, "inferred"), { recursive: true });
   const files = definition.inferred.map((specifier, index) => {
@@ -1901,7 +1916,11 @@ const checkInferredAnswers = async (definition, directory) => {
 
     writeFileSync(
       join(directory, "inferred", `answers${index}.ts`),
-      inferredAnswersModule(specifier, boundMethodPaths(client)),
+      inferredAnswersModule(
+        specifier,
+        [...boundMethodPaths(client), ...boundMethodPaths({ admin: new MountayaAdmin(client) })],
+        ADMIN_UNIT,
+      ),
     );
 
     return `answers${index}.ts`;

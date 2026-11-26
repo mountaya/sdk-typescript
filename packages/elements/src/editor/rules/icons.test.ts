@@ -3,6 +3,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { expect, test, vi } from "vitest";
 
+import { MARKER_SPRITE_PX } from "../../compose/rules/markerSprite.js";
 import { ROAD_ACCESS_KINDS } from "../../data/rules/roadAccess.js";
 import { ZONE_LEVELS } from "../../data/rules/zones.js";
 import { describeWaypointSvg } from "../../editing/rules/waypointCursor.js";
@@ -27,7 +28,6 @@ import {
   loadWaypointIcon,
   loadZoneClockIcon,
   loadZoneStripeIcons,
-  MARKER_SPRITE_PX,
   prebakeMarkerIcons,
   refuseUndrawableProvider,
   schedulePrebakeMarkerIcons,
@@ -600,7 +600,8 @@ test("a sprite of the bundled set is stroked at the set's width and never filled
 
       // Lucide's shapes are open outlines: filled, the tent is a triangle and the clock a disc.
       expect(glyph.getAttribute("fill")).toBe("none");
-      expect(glyph.getAttribute("stroke")).toBe("white");
+      expect(glyph.getAttribute("stroke")).toBe("currentColor");
+      expect(glyph.getAttribute("color")).toBe("#ffffff");
       expect(glyph.getAttribute("stroke-width")).toBe(String(lucideIconProvider.strokeWidth));
     }
   } finally {
@@ -630,14 +631,14 @@ test("a sprite reads its provider's paint, stroke width and view box", async () 
     }
 
     const filledGlyph = glyphGroupOf(filledSvg);
-    expect(filledGlyph.getAttribute("fill")).toBe("white");
-    expect(filledGlyph.getAttribute("stroke")).toBeNull();
+    expect(filledGlyph.getAttribute("fill")).toBe("currentColor");
+    expect(filledGlyph.getAttribute("stroke")).toBe("none");
     // A 24 unit box is drawn at its own size in the 24 pixel square at the sprite's centre.
     expect(filledGlyph.getAttribute("transform")).toBe("translate(12 12) scale(1)");
 
     const strokedGlyph = glyphGroupOf(strokedSvg);
     expect(strokedGlyph.getAttribute("fill")).toBe("none");
-    expect(strokedGlyph.getAttribute("stroke")).toBe("white");
+    expect(strokedGlyph.getAttribute("stroke")).toBe("currentColor");
     expect(strokedGlyph.getAttribute("stroke-width")).toBe("3");
     // A 48 unit box is fitted to the same square, at half its size.
     expect(strokedGlyph.getAttribute("transform")).toBe("translate(12 12) scale(0.5)");
@@ -787,7 +788,64 @@ test("a shape that paints itself with the current colour is drawn in the glyph's
       throw new Error("the sprite was not handed to the decoder");
     }
 
-    expect(glyphGroupOf(svg).getAttribute("color")).toBe("white");
+    expect(glyphGroupOf(svg).getAttribute("color")).toBe("#ffffff");
+  } finally {
+    restore();
+  }
+});
+
+test("a sprite builds its glyph from the parsed shapes, never from the markup as handed over", async () => {
+  const { documents, restore } = captureSpriteDocuments();
+  try {
+    const hostile = createIconProvider({
+      markup: {
+        flag: '<script>alert(1)</script><path d="M4 4h16" onload="alert(2)" style="x"/><image href="y"/>',
+      },
+      name: "hostile",
+      paint: "stroke",
+    });
+
+    await loadWaypointIcon(registryMap().map, "flag", "#5f3dc7", hostile);
+
+    const [svg] = documents;
+    if (svg === undefined) {
+      throw new Error("the sprite was not handed to the decoder");
+    }
+
+    const shapes = [...glyphGroupOf(svg).children];
+    expect(shapes.map((shape) => shape.tagName)).toEqual(["path"]);
+    expect(shapes[0]?.getAttributeNames()).toEqual(["d"]);
+    expect(svg).not.toContain("script");
+    expect(svg).not.toContain("onload");
+  } finally {
+    restore();
+  }
+});
+
+test("a fill set strokes a shape that asks for a stroke at the set's width, with round ends", async () => {
+  const { documents, restore } = captureSpriteDocuments();
+  try {
+    const filled = createIconProvider({
+      markup: { dot: '<path d="M12 12h.01" fill="none" stroke="currentColor"/>' },
+      name: "filled-with-a-stroked-dot",
+      paint: "fill",
+      strokeWidth: 2.5,
+    });
+
+    await loadWaypointIcon(registryMap().map, "dot", "#5f3dc8", filled);
+
+    const [svg] = documents;
+    if (svg === undefined) {
+      throw new Error("the sprite was not handed to the decoder");
+    }
+
+    // A stroke a hundredth of a unit long is a dot only with round caps: with SVG's own width of
+    // 1 and butt caps it is nothing.
+    const glyph = glyphGroupOf(svg);
+    expect(glyph.getAttribute("stroke-width")).toBe("2.5");
+    expect(glyph.getAttribute("stroke-linecap")).toBe("round");
+    expect(glyph.getAttribute("stroke-linejoin")).toBe("round");
+    expect(glyph.querySelector("path")?.getAttribute("stroke")).toBe("currentColor");
   } finally {
     restore();
   }

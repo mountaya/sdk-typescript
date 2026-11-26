@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { MantineProvider } from "@mantine/core";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { MountayaElementsProvider } from "@mountaya/elements-react";
@@ -145,10 +145,13 @@ test("the dialog's own subtitle separates grouping from merging", () => {
   expect(body.textContent).toContain("not merging");
 });
 
-test("the create title names what a group actually produces", () => {
+test("the create dialog is titled by its act, which its primary repeats", () => {
   renderModal(seed());
 
-  expect(screen.getByText("Group segments under one name")).toBeTruthy();
+  // The menu item, the title and the primary say one verb: "Group segments" opens a dialog
+  // named "Group segments" whose confirm groups them.
+  const dialog = screen.getByRole("dialog", { name: "Group segments" });
+  expect(within(dialog).getByRole("button", { name: "Group segments" })).toBeTruthy();
 });
 
 test("the form renders nothing while the group slot is empty", () => {
@@ -164,7 +167,7 @@ test("a refused create is reported instead of leaving the form looking unclicked
   dispatch.mockResolvedValue({ code: "invalid-input", error: "nope", ok: false });
   renderModal(seed());
 
-  await save("Create group");
+  await save("Group segments");
 
   // The modal has no error slot and closes on success, so a refusal that is only
   // returned is a refusal nobody sees. It lands on the shared alert, and the form
@@ -192,7 +195,7 @@ test("a refused membership write leaves nothing written", async () => {
       : { ok: true, summary: "" },
   );
 
-  await save("Save group");
+  await save("Save changes");
 
   // Membership is dispatched FIRST precisely so its refusal aborts before anything is
   // written. The display edit must never have been attempted: reaching it would leave
@@ -230,7 +233,7 @@ test("the membership is compared against the chain as it stands at save time", a
     });
   });
 
-  await save("Save group");
+  await save("Save changes");
 
   // Deciding against the stale snapshot would skip the range write and silently drop
   // the membership the user was looking at; read fresh, the difference is seen and the
@@ -253,7 +256,7 @@ test("a look and a Save of an existing group writes nothing", async () => {
   // form opened on would cost a revision to change nothing.
   renderModal(seedExisting(["seg-a", "seg-b"]));
 
-  await save("Save group");
+  await save("Save changes");
 
   expect(displayWrites()).toEqual([]);
   expect(dispatch).not.toHaveBeenCalledWith(
@@ -284,7 +287,7 @@ test("a save of the run alone leaves a collaborator's rename as it is", async ()
     fireEvent.click(screen.getByRole("button", { name: "Add the segment below" }));
   });
 
-  await save("Save group");
+  await save("Save changes");
 
   expect(dispatch).toHaveBeenCalledWith(ctx, "studio.itinerary.group.setRange", {
     groupId: "grp-1",
@@ -300,7 +303,7 @@ test("a rename writes the name and no field the reader left alone", async () => 
   fireEvent.change(screen.getByRole("textbox", { name: /Group name/ }), {
     target: { value: "Day one" },
   });
-  await save("Save group");
+  await save("Save changes");
 
   expect(displayWrites()).toEqual([{ groupId: "grp-1", itineraryId: "itin-1", name: "Day one" }]);
 });
@@ -355,10 +358,10 @@ test("Create stands down below the two-member floor, naming the membership rule"
 
   renderModal(ui);
 
-  const create = screen.getByRole("button", { name: "Create group" }) as HTMLButtonElement;
+  const create = screen.getByRole("button", { name: "Group segments" }) as HTMLButtonElement;
   expect(create.disabled).toBe(true);
 
-  await save("Create group");
+  await save("Group segments");
 
   // Nothing is dispatched at all: the refusal is read on the button, not met as a
   // failed save toast after a round trip through Zod.
@@ -406,4 +409,51 @@ test("the color is the name field's own swatch, not a control of its own", () =>
   const swatch = screen.getByRole("button", { name: "Color" });
   const name = screen.getByRole("textbox", { name: /Group name/ });
   expect(name.parentElement?.contains(swatch)).toBe(true);
+});
+
+/** closes counts the dispatches that close the form. */
+const closes = (): number =>
+  dispatch.mock.calls.filter((call) => call[1] === "studio.itinerary.group.modal.close").length;
+
+test("the form opens on its first field, the group's name", () => {
+  renderModal(seed());
+
+  expect(screen.getByRole("textbox", { name: /Group name/ }).hasAttribute("data-autofocus")).toBe(
+    true,
+  );
+});
+
+test("a proposed group left as proposed closes at once", () => {
+  renderModal(seed());
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(closes()).toBe(1);
+  expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull();
+});
+
+test("leaving a changed group asks first, and discarding is what closes it", async () => {
+  renderModal(seedExisting(["seg-a", "seg-b"]));
+
+  fireEvent.change(screen.getByRole("textbox", { name: /Group name/ }), {
+    target: { value: "Day one" },
+  });
+  // Escape, the close button and Cancel are one dismissal.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  expect(closes()).toBe(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Continue editing" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
+  expect((screen.getByRole("textbox", { name: /Group name/ }) as HTMLInputElement).value).toBe(
+    "Day one",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  fireEvent.click(screen.getByRole("button", { name: "Discard & leave" }));
+
+  expect(closes()).toBe(1);
+  // Leaving is not saving.
+  expect(displayWrites()).toEqual([]);
 });

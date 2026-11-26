@@ -4,7 +4,8 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { PublishableKeySeam } from "@mountaya/studio";
+import type { EmbedElement, PublishableKeySeam } from "@mountaya/studio";
+import { studioStrings } from "@mountaya/studio/strings";
 
 // globals:false in the package's Vitest config, so cleanup is registered explicitly.
 afterEach(cleanup);
@@ -22,6 +23,7 @@ const hostKeys: PublishableKeySeam = {
 };
 
 const renderPanel = (props: {
+  element?: EmbedElement;
   keys?: PublishableKeySeam;
   onChange?: (key: string | null) => void;
   requireSessionToken: boolean;
@@ -30,6 +32,7 @@ const renderPanel = (props: {
   render(
     <MantineProvider>
       <EmbedKeyPanel
+        element={props.element ?? "map"}
         keys={props.keys ?? hostKeys}
         onChange={props.onChange ?? (() => {})}
         requireSessionToken={props.requireSessionToken}
@@ -88,20 +91,59 @@ test("an empty seam shows the access-neutral note and never selects a key", asyn
   // A new tab, because the wizard holds unsaved configuration.
   expect(create.getAttribute("target")).toBe("_blank");
 
-  // No Select renders, so there is no chosen key. The auto-select effect only fires
-  // when a key exists, so an empty seam never calls onChange: the chosen key stays
-  // null and the wizard keeps working (its preview is decoupled from the key).
+  // No Select renders, so there is no chosen key, and the panel reports none: the chosen
+  // key stays null and the wizard keeps working (its preview is decoupled from the key).
   expect(screen.queryByPlaceholderText("Choose a key")).toBeNull();
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test("the panel auto-selects the first key so a publisher with one is not left in the gated state", async () => {
+test("the panel seeds no key: which one stands selected is the wizard's to say", async () => {
+  // The code is built on the key whether or not this panel is on screen, so the wizard derives
+  // it. A panel that chose one on mount would choose it only once a publisher reached the
+  // section that holds it, and the code beside the other sections would stand withheld.
   const onChange = vi.fn();
 
   renderPanel({ onChange, requireSessionToken: false, value: null });
 
   expect(await screen.findByPlaceholderText("Choose a key")).not.toBeNull();
-  expect(onChange).toHaveBeenCalledWith(websiteKey.key);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test("the key is the same for every element, and reads the same", async () => {
+  for (const element of ["map", "segment-table", "waypoint-table"] as const) {
+    renderPanel({ element, requireSessionToken: false });
+
+    expect(await screen.findByPlaceholderText("Choose a key")).toHaveProperty(
+      "value",
+      websiteKey.name,
+    );
+    expect(screen.getAllByText(studioStrings.en.embed.key.description).length).toBeGreaterThan(0);
+    cleanup();
+  }
+});
+
+test("the session-token note follows the element: a table's code keeps the token itself", () => {
+  const words = studioStrings.en.embed.key;
+
+  // The hosted map's snippet answers the embed with a script.
+  renderPanel({ element: "map", requireSessionToken: true });
+  expect(screen.getByText(words.sessionToken)).not.toBeNull();
+  expect(screen.queryByText(words.sessionTokenTable)).toBeNull();
+  cleanup();
+
+  // A table's module asks the integrator's endpoint and keeps the token fresh, so the sentence
+  // names the code and no script.
+  for (const element of ["segment-table", "waypoint-table"] as const) {
+    renderPanel({ element, requireSessionToken: true });
+
+    expect(screen.getByText(words.sessionTokenTable)).not.toBeNull();
+    expect(screen.queryByText(words.sessionToken)).toBeNull();
+    // Where the rule is changed is the same place either way.
+    expect(screen.getByRole("link", { name: words.sessionTokenLink }).getAttribute("href")).toBe(
+      "/organizations/org-1/security",
+    );
+    cleanup();
+  }
 });
 
 test("a host with nowhere to send a publisher still gets the note", () => {
@@ -127,7 +169,7 @@ test("the session-token requirement names where to change it, and reads without 
 
 test("choosing the key that is already chosen changes nothing", async () => {
   // A list that lets its selection be clicked away would hand the wizard no key, and the
-  // seeding effect would then choose the first one: the snippet's key would move to a key
+  // wizard would then fall back to the first one offered: the snippet's key would move to a key
   // the publisher never picked.
   const onChange = vi.fn();
   const second = { key: "pk_live_embed_wxyz", name: "Docs key" };
@@ -135,6 +177,7 @@ test("choosing the key that is already chosen changes nothing", async () => {
   render(
     <MantineProvider env="test">
       <EmbedKeyPanel
+        element="map"
         keys={{ ...hostKeys, keys: [websiteKey, second] }}
         onChange={onChange}
         requireSessionToken={false}

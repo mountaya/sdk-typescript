@@ -130,12 +130,32 @@ export const findVertexIndex = (cumulative: readonly number[], targetMeters: num
 };
 
 /**
+ * placedFrom answers the first vertex from `index` that names a place, walking the line by
+ * `step`, as a copy: the vertex at `index` itself where it names one, which is every vertex of a
+ * line written whole. A line with none answers `[NaN, NaN]`.
+ */
+const placedFrom = (line: readonly LngLat[], index: number, step: 1 | -1): LngLat => {
+  for (let at = index; at >= 0 && at < line.length; at += step) {
+    const vertex = line[at];
+    if (namesPlace(vertex)) {
+      return [vertex[0], vertex[1]];
+    }
+  }
+
+  return [Number.NaN, Number.NaN];
+};
+
+/**
  * pointAtMeters returns the [lng, lat] located at the given arc-length along the
  * line, linearly interpolating between the two vertices whose cumulative
  * distances bracket the target. The target is clamped to the line, so a value
  * below 0 resolves to the first vertex and one past the end to the last. An
  * empty line yields [0, 0]. The optional precomputed `cumulative` avoids
  * re-measuring the line when the caller already holds it (the per-frame path).
+ *
+ * A vertex that names no place is passed over, as {@link cumulativeMeters} bridges it, so the
+ * first vertex is the first that names one. A line none of whose vertices names a place, and a
+ * distance that is no number, have no position along the line: the answer is `[NaN, NaN]`.
  *
  * A leg is interpolated the short way round ({@link longitudeDelta}), as its length is
  * measured: on a leg written 179.9 then -179.9 the point halfway is on the antimeridian, never
@@ -152,28 +172,32 @@ export const pointAtMeters = (
   targetMeters: number,
   cumulative: readonly number[] = cumulativeMeters(line),
 ): LngLat => {
-  const first = line[0];
-  if (!first) {
+  if (line.length === 0) {
     return [0, 0];
   }
 
-  const last = line[line.length - 1] ?? first;
+  if (Number.isNaN(targetMeters)) {
+    return [Number.NaN, Number.NaN];
+  }
+
   const total = cumulative[cumulative.length - 1] ?? 0;
   if (targetMeters <= 0 || total === 0) {
-    return [first[0], first[1]];
+    return placedFrom(line, 0, 1);
   }
 
   if (targetMeters >= total) {
-    return [last[0], last[1]];
+    return placedFrom(line, line.length - 1, -1);
   }
 
+  // The bracket's far vertex added length, so it names a place; its near one is the last vertex
+  // at or before it that does, at the distance every vertex between them stands at.
   const lo = findVertexIndex(cumulative, targetMeters);
-  const a = line[lo];
+  const a = placedFrom(line, lo, -1);
   const b = line[lo + 1];
   const aMeters = cumulative[lo];
   const bMeters = cumulative[lo + 1];
-  if (!a || !b || aMeters === undefined || bMeters === undefined) {
-    return [first[0], first[1]];
+  if (!namesPlace(a) || !namesPlace(b) || aMeters === undefined || bMeters === undefined) {
+    return placedFrom(line, 0, 1);
   }
 
   const span = bMeters - aMeters;

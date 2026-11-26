@@ -120,7 +120,7 @@ describe("useWaypointCard", () => {
 
   describe("a cut-off, which only its caller can spell", () => {
     const details = { timing: { cutoffAt: "2026-07-01T10:00:00Z", stopDuration: 600 } } as const;
-    const formatCutoffAt = (iso: string): string => `at ${iso.slice(11, 16)}`;
+    const formatCutoffAt = (instant: Date): string => `at ${instant.toISOString().slice(11, 16)}`;
 
     test("is left out of the timing rows and of the headline with no formatter", () => {
       const { result } = renderHook(() => useWaypointCard({ waypoint: { details } }), { wrapper });
@@ -174,28 +174,28 @@ describe("useWaypointCard", () => {
     expect(bare.result.current.links).toEqual([]);
   });
 
-  test("the links and the photos are the answers of the elements' two rules, and the hook derives neither", async () => {
+  test("the card is the answer of the elements' rule, and the hook derives none of it", async () => {
     // A rule planted in `@mountaya/elements/profile` moves the hook with it, which a derivation
     // restated in the hook would not. The hook and its provider are imported again beside the
-    // planted rules, because a fresh module registry is what reads them.
+    // planted rule, because a fresh module registry is what reads it. The links and the photos
+    // the rule states are its own two rules' answers, which its own suite holds.
     vi.resetModules();
-    const asked: (readonly [string, unknown])[] = [];
+    const asked: unknown[] = [];
     const plantedLinks = [{ href: "https://planted.example/", label: "Planted", url: "planted" }];
     const plantedPhotos = [{ url: "https://planted.example/photo.jpg" }];
     vi.doMock("@mountaya/elements/profile", async (importOriginal) => {
       const actual = await importOriginal<typeof import("@mountaya/elements/profile")>();
-      const waypointMediaLinks: typeof actual.waypointMediaLinks = (details) => {
-        asked.push(["links", details]);
+      const waypointCard: typeof actual.waypointCard = (details, ...rest) => {
+        asked.push(details);
 
-        return plantedLinks;
+        return {
+          ...actual.waypointCard(details, ...rest),
+          links: plantedLinks,
+          photos: plantedPhotos,
+        };
       };
-      const waypointMediaPhotos: typeof actual.waypointMediaPhotos = (details) => {
-        asked.push(["photos", details]);
 
-        return plantedPhotos;
-      };
-
-      return { ...actual, waypointMediaLinks, waypointMediaPhotos };
+      return { ...actual, waypointCard };
     });
 
     try {
@@ -215,11 +215,8 @@ describe("useWaypointCard", () => {
 
       expect(result.current.links).toBe(plantedLinks);
       expect(result.current.photos).toBe(plantedPhotos);
-      // Each rule is handed the place's details as the hook was.
-      expect(asked).toEqual([
-        ["links", details],
-        ["photos", details],
-      ]);
+      // The rule is handed the place's details as the hook was.
+      expect(asked).toEqual([details]);
     } finally {
       vi.doUnmock("@mountaya/elements/profile");
       vi.resetModules();
@@ -333,7 +330,7 @@ describe("useWaypointCard", () => {
       amenities: ["water"],
       timing: { cutoffAt: "2026-07-01T10:00:00Z", stopDuration: 600 },
     } as const;
-    const formatCutoffAt = (iso: string): string => iso;
+    const formatCutoffAt = (instant: Date): string => instant.toISOString();
 
     test("is held across renders over the same details, formatter and words", () => {
       // The waypoint object and the override are written inline, new at every render: what the
@@ -358,7 +355,7 @@ describe("useWaypointCard", () => {
     test("is a new answer for other details, and for another formatter", () => {
       const inputs: {
         details: typeof details | { readonly amenities: readonly string[] };
-        format: (iso: string) => string;
+        format: (instant: Date) => string;
       } = {
         details,
         format: formatCutoffAt,
@@ -374,7 +371,7 @@ describe("useWaypointCard", () => {
       rerender();
       const second = result.current;
 
-      inputs.format = (iso) => iso.slice(0, 10);
+      inputs.format = (instant) => instant.toISOString().slice(0, 10);
       rerender();
 
       expect(second).not.toBe(first);

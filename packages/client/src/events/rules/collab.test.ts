@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import packageJson from "../../../package.json" with { type: "json" };
 import type { Credential } from "../../core/rules/auth.js";
 import {
   MountayaApiError,
@@ -142,6 +143,26 @@ describe("decoding a collaboration frame", () => {
     expect(decoded === null ? undefined : Reflect.get(decoded, "occurred_at")).toBe(
       "2026-07-09T10:00:00Z",
     );
+  });
+
+  test("reads null at a member its event types required and nullable that the frame leaves out", () => {
+    // A cursor's `position` and a selection's `selection` are typed required and nullable: a
+    // frame that leaves either out reads null, where a cast would leave it undefined behind that
+    // type.
+    const cursor = decodeCollabFrame(frame("cursor", '{"user_id":"u1"}'));
+    const selection = decodeCollabFrame(frame("selection", '{"user_id":"u1"}'));
+
+    if (cursor?.type !== "cursor" || selection?.type !== "selection") {
+      throw new Error("expected a cursor frame and a selection frame");
+    }
+
+    expect(cursor.position).toBeNull();
+    expect(selection.selection).toBeNull();
+    // An event that types no such member has none written into it.
+    expect(decodeCollabFrame(frame("presence.leave", '{"user_id":"u1"}'))).toEqual({
+      type: "presence.leave",
+      user_id: "u1",
+    });
   });
 
   test("skips a frame naming a kind this build does not know", () => {
@@ -540,6 +561,172 @@ describe("the live collaboration transport", () => {
     expect(positions).toEqual(["1700000000000-0"]);
   });
 
+  test("tells onSkippedFrame of each frame it skips, in order with the frames it hands over", async () => {
+    // A frame naming a kind this build does not know, or carrying data it cannot read, is still
+    // one the stream delivered, which a reader telling an open that made progress counts. It is
+    // handed over as nothing and moves no position; a `reconnect` is the transport's own.
+    const doFetch = vi.fn<typeof fetch>(async () =>
+      sseResponse(
+        [
+          'event: presence.snapshot\ndata: {"members":[]}\n\n',
+          'id: 7\nevent: an-event-no-reader-knows\ndata: {"detail":"x"}\n\n',
+          "event: cursor\ndata: not json\n\n",
+          "id: 8\nevent: segment.changed\ndata: {}\n\n",
+          'event: reconnect\ndata: {"reason":"credential-expired"}\n\n',
+        ].join(""),
+      ),
+    );
+    const collab = createCollabTransport(transportWith(doFetch));
+    const seen: string[] = [];
+
+    await new Promise<void>((resolve) => {
+      collab.subscribeEditor(
+        { id: "z1", kind: "zones" },
+        {
+          onClose: (reason) => {
+            seen.push(`close ${reason}`);
+            resolve();
+          },
+          onError: () => resolve(),
+          onFrame: ({ event, id }) => {
+            seen.push(`${event.type} ${id}`);
+          },
+          onLastEventId: (lastEventId) => {
+            seen.push(`position ${lastEventId}`);
+          },
+          onSkippedFrame: () => {
+            seen.push("skipped");
+          },
+        },
+      );
+    });
+
+    expect(seen).toEqual([
+      "presence.snapshot undefined",
+      "skipped",
+      "skipped",
+      "segment.changed 8",
+      "close reconnect",
+    ]);
+  });
+
+  test.each<[string, Credential, string | undefined]>([
+    [
+      "a source that reports it",
+      { publishableKey: "pk_1", sessionToken: sourceNaming("usr_1") },
+      "usr_1",
+    ],
+    [
+      "a token held as a string, whose user the client is not told",
+      { publishableKey: "pk_1", sessionToken: "sess_1" },
+      undefined,
+    ],
+  ])(
+    "tells onOpen, before any frame, the user the session token names under %s",
+    async (_case, credential, userId) => {
+      // The member the stream is read as: the API sends that member's own `presence.join` to the
+      // stream, which a reader tells from another member's by it.
+      const doFetch = vi.fn<typeof fetch>(async () =>
+        sseResponse('event: presence.snapshot\ndata: {"members":[]}\n\n'),
+      );
+      const collab = createCollabTransport(
+        new MountayaTransport({
+          baseUrls: { rest: "https://api.test" },
+          credential,
+          fetch: doFetch,
+        }),
+      );
+      const seen: unknown[] = [];
+
+      await new Promise<void>((resolve) => {
+        collab.subscribeEditor(
+          { id: "i1", kind: "itineraries" },
+          {
+            onClose: () => resolve(),
+            onError: () => resolve(),
+            onFrame: ({ event }) => {
+              seen.push(event.type);
+            },
+            onOpen: (open) => {
+              seen.push(open);
+            },
+          },
+        );
+      });
+
+      expect(seen).toEqual([{ userId }, "presence.snapshot"]);
+    },
+  );
+
+  test("tells onOpen nothing of an open the API refuses", async () => {
+    const doFetch = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({ errors: [{ extensions: { code: "FORBIDDEN" }, message: "m" }] }),
+          {
+            headers: { "Content-Type": "application/json" },
+            status: 403,
+          },
+        ),
+    );
+    const collab = createCollabTransport(transportWith(doFetch));
+    const onOpen = vi.fn();
+
+    await new Promise<void>((resolve) => {
+      collab.subscribeEditor(
+        { id: "i1", kind: "itineraries" },
+        { onClose: () => resolve(), onError: () => resolve(), onFrame: () => undefined, onOpen },
+      );
+    });
+
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, Pick<CollabStreamHandlers, "onOpen" | "onSkippedFrame">]>([
+    [
+      "onOpen",
+      {
+        onOpen: () => {
+          throw new TypeError("Cannot read properties of undefined (reading 'member')");
+        },
+      },
+    ],
+    [
+      "onSkippedFrame",
+      {
+        onSkippedFrame: () => {
+          throw new TypeError("Cannot read properties of undefined (reading 'frames')");
+        },
+      },
+    ],
+  ])(
+    "hands a fault of the subscriber's own %s to onError as it was thrown, as terminal",
+    async (_handler, handlers) => {
+      // A reopen meets the same subscriber again, so its fault ends the stream as any of its others.
+      const doFetch = vi.fn<typeof fetch>(async () =>
+        sseResponse('event: an-event-no-reader-knows\ndata: {"detail":"x"}\n\n'),
+      );
+      const collab = createCollabTransport(transportWith(doFetch));
+
+      const seen = await new Promise<{ error: unknown; terminal: boolean | undefined }>(
+        (resolve) => {
+          collab.subscribeEditor(
+            { id: "i1", kind: "itineraries" },
+            {
+              ...handlers,
+              onClose: () => resolve({ error: undefined, terminal: undefined }),
+              onError: (error, options) => resolve({ error, terminal: options?.terminal }),
+              onFrame: () => undefined,
+            },
+          );
+        },
+      );
+
+      expect(seen.error).toBeInstanceOf(TypeError);
+      expect(seen.terminal).toBe(true);
+    },
+  );
+
   test("hands a fault of the subscriber's own onFrame to onError as it was thrown", async () => {
     // The one failure outside the client's family: the subscriber's own, which says nothing of
     // the stream and is never rewrapped as the stream's.
@@ -723,10 +910,11 @@ describe("the live collaboration transport", () => {
     expect(doFetch).not.toHaveBeenCalled();
   });
 
-  test("refuses to open under a session source naming no user, terminally", async () => {
+  test("refuses to open under a session source reporting a token minted without user_id, terminally", async () => {
     // Both streams act as the member their session token names, so a token a source reports as
-    // minted for nobody is refused before the open. Terminal, because every reopen is refused the
-    // same way: a session that retried it would reconnect against its own client forever.
+    // minted without `user_id` is refused before the open. Terminal, because every reopen is
+    // refused the same way: a session that retried it would reconnect against its own client
+    // forever.
     const doFetch = vi.fn<typeof fetch>(async () => sseResponse(""));
     const collab = createCollabTransport(
       new MountayaTransport({
@@ -796,6 +984,37 @@ describe("the live collaboration transport", () => {
     expect(headers.get("X-API-Key")).toBe("pk_test_collab");
     expect(headers.get("X-Session-Token")).toBe("sess_usr_1");
     expect(headers.get("X-User-Id")).toBeNull();
+  });
+
+  test("names the SDK on every open, a reopen from its last position included", async () => {
+    // A stream's open is a request the transport makes, and carries what every request does.
+    const doFetch = vi.fn<typeof fetch>(async () => sseResponse(""));
+    const collab = createCollabTransport(
+      new MountayaTransport({
+        baseUrls: { rest: "https://api.test" },
+        credential: { publishableKey: "pk_test_collab", sessionToken: "sess_usr_1" },
+        fetch: doFetch,
+      }),
+    );
+    const open = (lastEventId?: string) =>
+      new Promise<void>((resolve) => {
+        collab.subscribeEditor(
+          { id: "z1", kind: "zones" },
+          { onClose: () => resolve(), onError: () => resolve(), onFrame: () => undefined },
+          lastEventId === undefined ? undefined : { lastEventId },
+        );
+      });
+
+    await open();
+    await open("12-0");
+
+    expect(
+      doFetch.mock.calls.map(([, init]) => new Headers(init?.headers).get("X-Mountaya-Client")),
+    ).toEqual([
+      `mountaya-typescript/${packageJson.version}`,
+      `mountaya-typescript/${packageJson.version}`,
+    ]);
+    expect(new Headers(doFetch.mock.calls[1]?.[1]?.headers).get("Last-Event-ID")).toBe("12-0");
   });
 
   test.each<[string, (collab: CollabTransport) => Promise<unknown>]>([
@@ -900,12 +1119,12 @@ describe("the live collaboration transport", () => {
     );
   });
 
-  test("reports a signal answered by something other than the API as a connection error", async () => {
-    // The signal answers JSON (`{ data: null }`), so a 200 whose body is not JSON came from
-    // something on the network path, such as a captive portal or a proxy, and the signal never
-    // reached the API. Read as accepted, it would be a lock or a draft no collaborator sees. It
-    // is reported as every call that answers JSON reports it, and not repeated, since it is a
-    // POST whose effect is unknown.
+  test("reports a signal whose answer is not JSON as the base API error, and sends it once", async () => {
+    // The signal answers JSON (`{ data: null }`), so a 200 whose body is not JSON is likely
+    // something on the network path, such as a captive portal or a proxy, answering in the API's
+    // place. Read as accepted, it would be a lock or a draft no collaborator sees. It is reported
+    // as every call that answers JSON reports it, the base API error carrying the status, since an
+    // answer came, and not repeated, since it is a POST whose effect is unknown.
     let served: Response | undefined;
     const doFetch = vi.fn<typeof fetch>(async () => {
       served = new Response("<html><body>Sign in to the network</body></html>", {
@@ -924,8 +1143,10 @@ describe("the live collaboration transport", () => {
       )
       .catch((error: unknown) => error);
 
-    expect(failure).toBeInstanceOf(MountayaConnectionError);
-    expect((failure as MountayaConnectionError).cause).toBeInstanceOf(SyntaxError);
+    expect(failure).toBeInstanceOf(MountayaApiError);
+    expect(failure).not.toBeInstanceOf(MountayaConnectionError);
+    expect((failure as MountayaApiError).status).toBe(200);
+    expect((failure as MountayaApiError).cause).toBeInstanceOf(SyntaxError);
     expect((failure as Error).message).toMatch(/^postItineraryCollab: the 200 answer is not JSON/);
     expect(served?.bodyUsed).toBe(true);
     expect(doFetch).toHaveBeenCalledTimes(1);

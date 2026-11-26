@@ -3,6 +3,27 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import type { LayerRank } from "../../layers/rules/order.js";
 
 /**
+ * lowestRankedAbove walks a draw order bottom to top and answers the first layer that is tracked
+ * AND ranks strictly higher than `rank`, leaving `skipped` out of the walk, or undefined where no
+ * tracked layer does.
+ */
+const lowestRankedAbove = (
+  order: Iterable<string>,
+  layerRankById: ReadonlyMap<string, number>,
+  rank: number,
+  skipped?: string,
+): string | undefined => {
+  for (const id of order) {
+    const otherRank = id === skipped ? undefined : layerRankById.get(id);
+    if (otherRank !== undefined && otherRank > rank) {
+      return id;
+    }
+  }
+
+  return undefined;
+};
+
+/**
  * beforeIdForRank resolves the `beforeId` that inserts a layer of the given rank into its
  * deterministic position. It walks the live layer ids in their current draw order (bottom
  * to top) and returns the first one that is tracked AND ranks strictly higher: the new
@@ -31,13 +52,34 @@ export const beforeIdForRank = (
   map: MapLibreMap,
   layerRankById: ReadonlyMap<string, number>,
   rank: LayerRank,
-): string | undefined => {
-  for (const id of map.getLayersOrder()) {
-    const otherRank = layerRankById.get(id);
-    if (otherRank !== undefined && otherRank > rank) {
-      return id;
-    }
-  }
+): string | undefined => lowestRankedAbove(map.getLayersOrder(), layerRankById, rank);
 
-  return undefined;
-};
+/**
+ * placeRanked answers where a ranked layer is placed, or that it stays where it is.
+ *
+ * A ranked layer is placed beneath the lowest layer of a greater rank and above every other, so
+ * layers of one rank stack in the order they were placed, and a base map's own layers, which
+ * carry no rank, stay beneath every rank. A layer placed again at the rank it holds keeps its
+ * place, and one placed again at another rank moves to the top of its new band: its own entry
+ * is left out of the walk, so it never anchors against itself.
+ *
+ * Pure over the draw order and the registry, so a map placing a layer of the caller's own and a
+ * double standing in for that map answer the same: the caller adds or moves the layer beneath
+ * the answer, and records its rank.
+ *
+ * @param order The ids of the layers the style draws, bottom first.
+ * @param layerRankById The rank of every layer the map placed, by id.
+ * @param id The layer being placed.
+ * @param rank The rank it is placed at.
+ * @returns `null` where the layer is drawn at that rank already and stays where it is, and
+ *   otherwise `beforeId`: the layer to insert it beneath, or `undefined` for the top.
+ */
+export const placeRanked = (
+  order: readonly string[],
+  layerRankById: ReadonlyMap<string, number>,
+  id: string,
+  rank: number,
+): { readonly beforeId: string | undefined } | null =>
+  order.includes(id) && layerRankById.get(id) === rank
+    ? null
+    : { beforeId: lowestRankedAbove(order, layerRankById, rank, id) };

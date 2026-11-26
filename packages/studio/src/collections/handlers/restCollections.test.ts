@@ -251,10 +251,11 @@ test("deleteCollection throws on a non-ok response", async () => {
 test("a write whose echo cannot be read rejects with an error of the package's family that says the write landed", async () => {
   // The request was accepted, so the collection exists or holds its new name. What failed is
   // reading the answer, and the error says so: a schema error here would read as the caller's
-  // input being refused, for a change that was persisted.
+  // input being refused, for a change that was persisted. The organization is a number, which its
+  // type cannot hold: left out, it would read null, which its type can.
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(async () => jsonResponse({ data: { id: "col-new" } })),
+    vi.fn<typeof fetch>(async () => jsonResponse({ data: { id: "col-new", organization_id: 42 } })),
   );
 
   const created = await createCollection(client, { is_private: true, name: "Alps" }).then(

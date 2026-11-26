@@ -47,7 +47,7 @@ const refuseKeyAlone = (transport: Mountaya["transport"], holder: string): void 
       "publishable key given no session token. Mint the studio's token with postSession's " +
       'surface set to "studio-embedded", beside publishable_key, and give the client ' +
       "{ publishableKey, sessionToken } (useSessionToken keeps one fresh): a read-only viewer's " +
-      "token names nobody, and an editor's names the member it acts as.",
+      "token is minted without user_id, and an editor's names the member it acts as.",
   );
 };
 

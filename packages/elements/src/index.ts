@@ -54,6 +54,7 @@ export {
   STREETVIEW_COVERAGE_TILES,
   ZOOM_EASE_MS,
 } from "./compose/engines/mountayaMap.js";
+export type { GeometrySlot } from "./compose/rules/geometrySlots.js";
 export { appendGlyph } from "./compose/rules/glyphNode.js";
 export { beforeIdForRank } from "./compose/rules/layerOrder.js";
 export type {
@@ -62,6 +63,7 @@ export type {
   MountayaMapOptions,
   RawMap,
 } from "./compose/rules/mapOptions.js";
+export type { LayerPatch } from "./compose/rules/patch.js";
 export type { TerrainVariant } from "./compose/rules/terrainVariant.js";
 /**
  * The Data API vocabulary, re-exported.
@@ -103,6 +105,7 @@ export type {
   PoiCategory,
   PoisInput,
   PoisResult,
+  QueriedFeature,
   RasterPaint,
   Renderable,
   RouteHazard,
@@ -252,6 +255,15 @@ export {
   type ZoomBounds,
 } from "./geo/rules/camera.js";
 export { distanceToSegmentMeters, metersToRoute, routeLines } from "./geo/rules/corridor.js";
+export {
+  decodeElevation,
+  type ElevationEncoding,
+  type ElevationSource,
+  type ElevationTile,
+  elevationTilesAt,
+  type TerrainReading,
+  terrainFromElevationTiles,
+} from "./geo/rules/elevationTiles.js";
 export { formatLngLat } from "./geo/rules/formatLngLat.js";
 export { EARTH_RADIUS_METERS, haversineMeters } from "./geo/rules/geodesy.js";
 export {
@@ -283,6 +295,8 @@ export {
   SEGMENT_MIN_VIAS,
 } from "./geo/rules/segmentGeometry.js";
 export {
+  type AspectCardinal,
+  aspectCardinal,
   type SlopeAspect,
   slopeAspectFromNeighbours,
   type TerrainNeighbours,
@@ -306,6 +320,7 @@ export {
   type WaypointAmenityGroupId,
   type WaypointPropertyFormat,
 } from "./icons/rules/amenities.js";
+export { watermarkArtwork } from "./icons/rules/artwork.gen.js";
 /**
  * The glyph sets used when none is supplied: markers from the first, controls from the second.
  *
@@ -318,8 +333,11 @@ export {
  * consumer reading `defaultIconProvider` has to look up what they were given, and the whole
  * reason `IconProvider` is a seam is that the answer is a choice they may want to change.
  */
+export type { Artwork } from "./icons/rules/artwork.js";
+export { placeGlyph } from "./icons/rules/fallback.js";
 export { lucideIconProvider } from "./icons/rules/lucideMarkers.gen.js";
 export { lucideUiIconProvider } from "./icons/rules/lucideUi.gen.js";
+export { glyphPaint, type ShapePaint } from "./icons/rules/paint.js";
 export {
   allowedAttributes,
   type GlyphElement,
@@ -351,6 +369,11 @@ export {
   type LayersSelectionSnapshot,
   type LayersSelectionTarget,
 } from "./layers/engines/layersSelection.js";
+export {
+  ReadoutEngine,
+  type ReadoutEngineOptions,
+  type ReadoutOpen,
+} from "./layers/engines/readoutEngine.js";
 /**
  * The analysis palette, exported beside the converters that stamp it into their output.
  *
@@ -381,7 +404,11 @@ export {
   SUGGESTION_ALTERNATIVE_OPACITY,
   SUGGESTION_CHOSEN_COLOR,
 } from "./layers/rules/analysis.js";
-export { ENRICHMENT_CATEGORY_SLUG, isEnrichmentCategory } from "./layers/rules/enrichment.js";
+export {
+  ENRICHMENT_CATEGORY_SLUG,
+  isEnrichmentCategory,
+  POIS_OVERLAY_SLUG,
+} from "./layers/rules/enrichment.js";
 export {
   analysisProps,
   directionsToGeoJson,
@@ -391,6 +418,7 @@ export {
   poisToGeoJson,
   suggestionsToGeoJson,
 } from "./layers/rules/geoJson.js";
+export { type HoveredItinerary, hoveredItinerary } from "./layers/rules/hover.js";
 export {
   ITINERARY_CASING_COLOR,
   ITINERARY_CASING_LAYER_SUFFIX,
@@ -408,24 +436,72 @@ export {
   roadAccessIconLayerIdOf,
 } from "./layers/rules/itineraries.js";
 export {
+  type LayersPanelCategory,
+  type LayersPanelChoice,
+  type LayersPanelInput,
+  type LayersPanelPress,
+  type LayersPanelRow,
+  type LayersPanelSection,
+  layersPanelPress,
+  layersPanelSections,
+} from "./layers/rules/layersPanel.js";
+export {
   LayerRank,
   POI_SOURCE_LAYER_NAMES,
   poiSourceLayers,
   rankForTileLayer,
   tileSourceLayerRanks,
 } from "./layers/rules/order.js";
+export { overlayInstant } from "./layers/rules/overlayInstant.js";
 export { findOverlay, type OverlayKind } from "./layers/rules/overlays.js";
+export {
+  type PoiPanelRow,
+  type PoiPanelRows,
+  type PoiPanelRowsInput,
+  poiPanelNoteZoom,
+  poiPanelRows,
+} from "./layers/rules/poiPanel.js";
 export {
   omtCategoryToPoiEnum,
   type PoiCategoryStyle,
   poiCategoryStyles,
 } from "./layers/rules/pois.js";
 export {
+  type ReadoutCategoryLabel,
+  type ReadoutInput,
+  type ReadoutMeasure,
+  type ReadoutReading,
+  type ReadoutRow,
+  readoutRows,
+} from "./layers/rules/readout.js";
+export { STREETVIEW_MIN_ZOOM } from "./layers/rules/streetView.js";
+export { type TimestampedSource, timestampedSources } from "./layers/rules/tileTimestamp.js";
+export {
+  type TimeSliderReadout,
+  type TimeSliderTick,
+  timeSliderReadout,
+  timeSliderRelease,
+  timeSliderTicks,
+} from "./layers/rules/timeSlider.js";
+export {
+  TIME_WINDOW_FUTURE_HOURS,
+  TIME_WINDOW_PAST_HOURS,
+  type TimeSliderWindow,
+  timeSliderWindow,
+} from "./layers/rules/timeWindow.js";
+export {
   ZONE_DEFAULT_COLOR,
   ZONE_FILL_SOURCE_LAYER,
   zoneLevelColors,
 } from "./layers/rules/zones.js";
-export { type PaintedLayers, paintZoomRange } from "./layers/rules/zoom.js";
+export { type PaintedLayers, paintZoomRange, zoomIntoRange } from "./layers/rules/zoom.js";
+export { type BadgeSurface, badgeFallback } from "./profile/rules/amenityBadge.js";
+export { type AmenityFilter, amenityFilter, toggleAmenity } from "./profile/rules/amenityFilter.js";
+export {
+  type AmenityStack,
+  amenityStacks,
+  DEFAULT_AMENITY_STACK_MAX,
+} from "./profile/rules/amenityStacks.js";
 export { carriesElevation, type ProfileSpan, profileSpans } from "./profile/rules/axis.js";
 export {
   type AxisLabelBox,
@@ -439,6 +515,23 @@ export {
   climbCategoryFor,
   detectClimbs,
 } from "./profile/rules/climbs.js";
+export {
+  CURSOR_MARKER_GLYPH,
+  type CursorMarkerMap,
+  type CursorMarkerPin,
+  type CursorMarkerPoint,
+  cursorMarkerIds,
+  hideCursorMarker,
+  showCursorMarker,
+} from "./profile/rules/cursorMarker.js";
+export {
+  DEFAULT_READOUT_STATS,
+  type ProfileReadout,
+  type ProfileReadoutOptions,
+  profileReadout,
+  type ReadoutCell,
+  type ReadoutStat,
+} from "./profile/rules/cursorReadout.js";
 export {
   type PlacedCutoff,
   type PlacedDivider,
@@ -497,6 +590,7 @@ export {
   projectMarkers,
   rangeTotals,
 } from "./profile/rules/elevation.js";
+export { formattedInstant } from "./profile/rules/instant.js";
 // The one bounded `Intl` cache this family constructs formatters through. Mirrored here from
 // `./profile` like everything else that entry publishes.
 export {
@@ -506,6 +600,7 @@ export {
   numberFormat,
   relativeTimeFormat,
 } from "./profile/rules/intl.js";
+export { type LegEmphasisMap, writeLegEmphasis } from "./profile/rules/legEmphasis.js";
 export { surfaceColors, wayTypeColors } from "./profile/rules/profileColors.js";
 export {
   distanceToFraction,
@@ -536,7 +631,9 @@ export {
   WAYPOINT_PROXIMITY_METERS,
   type WaypointProjection,
 } from "./profile/rules/routeProfile.js";
+export { rowAt, rowStandsFor } from "./profile/rules/rowMatch.js";
 export {
+  anchoredDomain,
   type CurveColor,
   type CurveStop,
   classAt,
@@ -544,11 +641,13 @@ export {
   curveStops,
   type DistanceTick,
   distanceTicks,
+  domainTicks,
   type ElevationDomain,
   PROFILE_BASELINE,
   PROFILE_BOTTOM_INSET,
   PROFILE_TOP_INSET,
   PROFILE_VIEWBOX,
+  type ProfileAnchor,
   type ProfileClass,
   profileAreaPath,
   profileDomain,
@@ -559,6 +658,13 @@ export {
   type SlopeColorStop,
   slopeColors,
 } from "./profile/rules/scale.js";
+export {
+  DEFAULT_SECTION_CHIP_STATS,
+  type SectionChipCell,
+  type SectionChipStat,
+  sectionChipCells,
+  sectionGrade,
+} from "./profile/rules/sectionChips.js";
 export {
   chainGeometry,
   dividesRoute,
@@ -594,14 +700,37 @@ export {
   slopeRampColor,
 } from "./profile/rules/slopeRamp.js";
 export {
+  DEFAULT_STAT_STRIP_STATS,
+  type StatStripCell,
+  type StatStripCursor,
+  type StatStripStat,
+  statStripCells,
+} from "./profile/rules/statStrip.js";
+export {
   classifySteepness,
   STEEPNESS_OVERLAY_SLUG,
   STEEPNESS_THRESHOLDS,
   type SteepnessClass,
 } from "./profile/rules/steepness.js";
 export {
-  type AspectCardinal,
-  aspectCardinal,
+  DEFAULT_SEGMENT_TABLE_COLUMNS,
+  DEFAULT_WAYPOINT_TABLE_COLUMNS,
+  type SegmentRowCell,
+  type SegmentTableColumn,
+  segmentRowCell,
+  type WaypointRowCell,
+  type WaypointRowCellOptions,
+  type WaypointTableColumn,
+  waypointRowCell,
+} from "./profile/rules/tableCells.js";
+export {
+  isSegmentRowLit,
+  litSegmentId,
+  segmentRowCursor,
+  type TableCursor,
+  waypointRowCursor,
+} from "./profile/rules/tableCursor.js";
+export {
   type DurationForSpeedInput,
   defaultUnits,
   displayToKilometersPerHour,
@@ -637,10 +766,14 @@ export {
 } from "./profile/rules/units.js";
 export {
   amenityName,
+  type WaypointCardFacts,
+  type WaypointCardField,
   type WaypointCardRow,
+  type WaypointCardService,
   type WaypointCardStringsLike,
   type WaypointContactRow,
   type WaypointMediaLink,
+  waypointCard,
   waypointContactRows,
   waypointDeclaresNothing,
   waypointHeadline,
@@ -653,8 +786,16 @@ export {
   waypointTimingRows,
 } from "./profile/rules/waypointCard.js";
 export { isWebAddress } from "./profile/rules/webAddress.js";
+export { type PlacedSpan, placeSpans } from "./profile/rules/windowSpans.js";
 export { inDevelopment } from "./rules/inDevelopment.js";
 export type { TileLayer, TileSource, TileSourceType } from "./rules/types.js";
+export {
+  GeolocateControlEngine,
+  type GeolocateControlEngineOptions,
+  type GeolocateControlSnapshot,
+  type GeolocateControlTarget,
+} from "./seams/engines/geolocateControl.js";
+export { type Clock, manualClock, repeatEvery, systemClock } from "./seams/rules/clock.js";
 // The device-position seam, its two shipped implementations, and the shapes they answer in.
 // Published because a consumer embedding the map in a native shell supplies their own, and
 // because `inertGeolocation` is how a product states that it does not locate people.
@@ -718,10 +859,14 @@ export {
 } from "./search/rules/describe.js";
 export {
   everySectionEmpty,
+  type FailedSearchSection,
   firstActiveSection,
   SEARCH_FILTERS,
   type SearchFilter,
+  type SearchListState,
+  type SearchListStatus,
   searchFilterTargets,
+  searchListState,
   sectionHasRows,
   sectionsForFilter,
 } from "./search/rules/filters.js";
@@ -730,6 +875,7 @@ export {
   highlightRanges,
   splitByRanges,
 } from "./search/rules/highlight.js";
+export { pickTarget, type SearchPick, type SearchPickCamera } from "./search/rules/pick.js";
 export {
   collectionRow,
   itineraryRow,
@@ -743,6 +889,11 @@ export {
   type SearchCameraSource,
 } from "./search/rules/searchViewport.js";
 export {
+  type SearchOwed,
+  shownSearchSnapshot,
+  unansweredSearchSnapshot,
+} from "./search/rules/shown.js";
+export {
   type CollectionRow,
   type DataZoneLevel,
   type ItineraryRow,
@@ -750,6 +901,7 @@ export {
   type PlaceRow,
   type PoiRow,
   SECTION_ORDER,
+  type SearchHighlight,
   type SearchLabel,
   type SearchLabelResolver,
   type SearchRow,
@@ -769,6 +921,7 @@ export {
   type WayRow,
   type ZoneRow,
 } from "./search/rules/types.js";
+export { OrganizationReadEngine } from "./style/engines/organizationRead.js";
 export {
   type ApplySpecificationOptions,
   applySpecification,
@@ -795,11 +948,18 @@ export {
   type MapLanguage,
 } from "./style/rules/language.js";
 export {
+  type OrganizationReadState,
+  organizationWatermark,
+  type WatermarkPage,
+  type WatermarkPlacement,
+} from "./style/rules/organization.js";
+export {
   defaultMapPaint,
   type MapPaint,
   type MapPaintOverrides,
   resolveMapPaint,
 } from "./style/rules/paint.js";
+export { type PanelFrame, type PanelLayout, panelLayout } from "./style/rules/panelLayout.js";
 export { roadAccessColors, roadAccessGlyph } from "./style/rules/roadAccessColors.js";
 export {
   assignDistinctColors,
@@ -832,6 +992,14 @@ export {
   type SlopeUnit,
   type SpeedUnit,
 } from "./units/rules/conversions.js";
+export {
+  type PreferenceChoice,
+  type PreferenceField,
+  type PreferenceOption,
+  type PreferencePress,
+  preferenceChoices,
+  preferencePress,
+} from "./units/rules/preferenceChoices.js";
 export {
   UNIT_LENGTHS,
   UNIT_PACES,

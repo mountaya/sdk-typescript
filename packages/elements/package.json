@@ -14,7 +14,6 @@
     "@types/node": "26.6.5",
     "@typescript/typescript6": "6.0.2",
     "happy-dom": "21.0.3",
-    "lucide-static": "1.59.0",
     "publint": "0.3.25",
     "terra-draw": "^1.38.0",
     "terra-draw-maplibre-gl-adapter": "^1.5.0",
@@ -321,7 +320,7 @@
   "repository": {
     "directory": "packages/elements",
     "type": "git",
-    "url": "https://entire.com/et/mountaya/sdk-typescript"
+    "url": "git+https://github.com/mountaya/sdk-typescript.git"
   },
   "scripts": {
     "attw": "attw --pack . --exclude-entrypoints ./styles.css --exclude-entrypoints ./maplibre-worker.mjs",
@@ -330,7 +329,7 @@
     "generate:glyphs": "node scripts/generate-glyphs.mjs",
     "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
     "generate:worker": "node scripts/build-worker.mjs",
-    "lint": "npm run typecheck && node scripts/generate-glyphs.mjs --check && node scripts/build-worker.mjs --check && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
+    "lint": "npm run typecheck && node scripts/build-worker.mjs --check && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
     "prepublishOnly": "npm run build && npm run publint && npm run attw",
     "publint": "publint",
     "test": "vitest run",

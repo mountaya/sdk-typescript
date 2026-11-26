@@ -79,7 +79,10 @@ const runScene = (page: Page, order: "same-turn" | "after-settle"): Promise<Abor
         sources: {},
         version: 8,
       });
-      const engine = new video.VideoRunEngine(scene.map, scene.facade.events);
+      // The scene records nothing, so the organization it reads is one without white label.
+      const engine = new video.VideoRunEngine(scene.map, scene.facade.events, () =>
+        Promise.resolve({ white_label: false }),
+      );
 
       const nextFrame = (): Promise<void> =>
         new Promise((resolve) => {

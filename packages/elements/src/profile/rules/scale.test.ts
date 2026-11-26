@@ -5,11 +5,13 @@ import { convertLength } from "../../units/rules/conversions.js";
 import type { UnitLength } from "../../units/rules/preferences.js";
 import { buildElevationSeries, type ElevationSeries } from "./elevation.js";
 import {
+  anchoredDomain,
   type CurveStop,
   classAt,
   curveSpans,
   curveStops,
   distanceTicks,
+  domainTicks,
   PROFILE_BASELINE,
   PROFILE_TOP_INSET,
   PROFILE_VIEWBOX,
@@ -557,6 +559,92 @@ describe("classAt", () => {
     // A cursor at the very end still stands on the itinerary. Reading null there would blank a
     // tooltip at exactly one position, which reproduces in no test that samples the middle.
     expect(classAt(CLASSES, 1200)?.label).toBe("Mountain trail");
+  });
+
+  it("reads any stretch of the axis, keeping the members it carries", () => {
+    // A table's rows are stretches too, and a cursor reads them by the same rule.
+    const legs = [
+      { from: 0, id: "first", to: 500 },
+      { from: 500, id: "second", to: 900 },
+    ];
+
+    expect(classAt(legs, 500)).toEqual({ from: 500, id: "second", to: 900 });
+    expect(classAt(legs, 900)?.id).toBe("second");
+  });
+
+  it("reads past a stretch of no length", () => {
+    const legs = [
+      { from: 0, id: "first", to: 500 },
+      { from: 500, id: "empty", to: 500 },
+      { from: 500, id: "second", to: 900 },
+    ];
+
+    expect(classAt(legs, 500)?.id).toBe("second");
+    expect(classAt([{ from: 500, id: "empty", to: 500 }], 500)).toBeNull();
+  });
+});
+
+describe("anchoredDomain", () => {
+  // A climb whose first two kilometers hold 1000 m to 1300 m and whose summit stands at 1900 m.
+  const climb: ElevationSeries = {
+    hasElevation: true,
+    maxElevation: 1900,
+    minElevation: 1000,
+    points: [
+      { distance: 0, elevation: 1000, index: 0, lngLat: [6, 45] },
+      { distance: 1000, elevation: 1100, index: 1, lngLat: [6, 45.009] },
+      { distance: 2000, elevation: 1500, index: 2, lngLat: [6, 45.018] },
+      { distance: 3000, elevation: 1900, index: 3, lngLat: [6, 45.027] },
+    ],
+    totalDistance: 3000,
+  };
+
+  it("frames the route whatever the window", () => {
+    expect(anchoredDomain(climb, "route", { from: 0, to: 1500 })).toEqual(profileDomain(climb));
+  });
+
+  it("frames the stretch the window holds where anchored on it", () => {
+    // 1000 m at the start, 1300 m read half way between the second and third samples.
+    expect(anchoredDomain(climb, "window", { from: 0, to: 1500 })).toEqual({
+      max: 1300,
+      min: 1000,
+    });
+    expect(anchoredDomain(climb, "window", { from: 1500, to: 0 })).toEqual({
+      max: 1300,
+      min: 1000,
+    });
+  });
+
+  it("frames the route where anchored on a window it is handed none of", () => {
+    expect(anchoredDomain(climb, "window")).toEqual(profileDomain(climb));
+  });
+
+  it("moves only the floor to sea level, the route's ceiling kept under any window", () => {
+    expect(anchoredDomain(climb, "sea-level", { from: 0, to: 1500 })).toEqual({
+      max: profileDomain(climb).max,
+      min: 0,
+    });
+  });
+
+  it("frames no elevation from 0 to 50 m under every anchor", () => {
+    const flat: ElevationSeries = {
+      ...climb,
+      hasElevation: false,
+      maxElevation: null,
+      minElevation: null,
+      points: [],
+    };
+
+    for (const anchor of ["route", "sea-level", "window"] as const) {
+      expect(anchoredDomain(flat, anchor, { from: 0, to: 1500 })).toEqual({ max: 50, min: 0 });
+    }
+  });
+});
+
+describe("domainTicks", () => {
+  it("labels the floor, the middle and the ceiling, low to high", () => {
+    expect(domainTicks({ max: 1850, min: 1000 })).toEqual([1000, 1425, 1850]);
+    expect(domainTicks({ max: 50, min: 0 })).toEqual([0, 25, 50]);
   });
 });
 

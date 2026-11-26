@@ -28,7 +28,11 @@ export interface ConfirmModalProps {
    * @default No checkbox: Confirm is enabled.
    */
   acknowledgeLabel?: string | undefined;
-  /** The consequence the reader confirms: a string renders as a paragraph, a node as it is. */
+  /**
+   * The consequence the reader confirms: the act asked as a question, then what it does
+   * ("Delete this itinerary? Its segments and waypoints are deleted with it."). A string renders
+   * as a paragraph, a node as it is.
+   */
   body: ReactNode;
   /** The footer's dismissal, which keeps things as they are ("Cancel", "Keep editing"). */
   cancelLabel: string;
@@ -38,7 +42,10 @@ export interface ConfirmModalProps {
    * announce themselves identically are indistinguishable to anyone navigating by name.
    */
   closeLabel: string;
-  /** The footer's confirm, named by its verb ("Delete itinerary"). */
+  /**
+   * The footer's confirm: the verb of `title`, and no more of the title than the verb needs
+   * ("Delete" under "Delete itinerary", "Make private" under "Make itinerary private").
+   */
   confirmLabel: string;
   /**
    * Overrides the leading header glyph.
@@ -178,16 +185,29 @@ export const ConfirmModal = ({
       // A confirm states its consequence ONCE, in the body. A header line above it
       // would either repeat that sentence or split it in two.
       description={null}
+      // The acknowledgement stands with the action row it gates, outside the body. The shell
+      // describes a dialog with no second line by its body, and a description is the
+      // consequence alone: with the tick inside it, a reader was told "This cannot be undone.
+      // I understand this permanently deletes…" in one breath, before reaching the box.
       footer={
-        <ModalFooter
-          cancelLabel={cancelLabel}
-          confirmColor={treatment.confirm}
-          confirmDisabled={confirmDisabled}
-          confirmLabel={confirmLabel}
-          onCancel={onCancel}
-          onConfirm={onConfirm}
-          pending={loading}
-        />
+        <>
+          {acknowledgeLabel !== undefined ? (
+            <Checkbox
+              checked={acknowledged}
+              label={acknowledgeLabel}
+              onChange={(event) => setAcknowledged(event.currentTarget.checked)}
+            />
+          ) : null}
+          <ModalFooter
+            cancelLabel={cancelLabel}
+            confirmColor={treatment.confirm}
+            confirmDisabled={confirmDisabled}
+            confirmLabel={confirmLabel}
+            onCancel={onCancel}
+            onConfirm={onConfirm}
+            pending={loading}
+          />
+        </>
       }
       icon={icon ?? <Glyph name={treatment.glyph} size={iconSizes.md} />}
       iconColor={toneColor(treatment.tint)}
@@ -198,13 +218,6 @@ export const ConfirmModal = ({
       zIndex={zIndex}
     >
       {typeof body === "string" ? <Text>{body}</Text> : body}
-      {acknowledgeLabel !== undefined ? (
-        <Checkbox
-          checked={acknowledged}
-          label={acknowledgeLabel}
-          onChange={(event) => setAcknowledged(event.currentTarget.checked)}
-        />
-      ) : null}
     </AppModal>
   );
 };

@@ -16,6 +16,8 @@
 
 import type { AddLayerObject, Map as MapLibreMap, SourceSpecification } from "maplibre-gl";
 
+import { MountayaElementsError } from "../../errors/rules/errors.js";
+import { printValue } from "../../errors/rules/print.js";
 import type { TileSpecification } from "../../rules/types.js";
 
 // Published from here, where a specification is applied, and declared in the package's own
@@ -51,6 +53,9 @@ export type StyleTarget = Pick<
  */
 const rasterLayerTypes: ReadonlySet<string> = new Set(["hillshade", "raster"]);
 
+/** The kinds of source the contract declares, in the order a refusal names them. */
+const tileSourceTypes: readonly string[] = ["vector", "raster", "raster-dem"];
+
 /**
  * tileSourceSpec builds the object for `map.addSource()` from one specification entry.
  *
@@ -60,12 +65,25 @@ const rasterLayerTypes: ReadonlySet<string> = new Set(["hillshade", "raster"]);
  *
  * A source of every kind states its tiles, its zoom range and, where the wire holds one, its
  * attribution. A `raster` and a `raster-dem` source also state the wire's `size` as MapLibre's
- * `tileSize`, and a `vector` source states none. A kind the contract does not declare is
- * stated as the wire wrote it, so it reaches MapLibre under its own name and is refused there.
+ * `tileSize`, and a `vector` source states none.
+ *
+ * @throws {MountayaElementsError} For a kind the contract does not declare, which a newer
+ *   version of the Tile API may add: read as one this package knows, its tiles would be fetched
+ *   and decoded as what they are not, with nothing reported.
  */
 export const tileSourceSpec = (
   source: TileSpecification["sources"][number],
 ): SourceSpecification => {
+  // Read as the wire wrote it, which may be a kind no version of the contract this package
+  // speaks declares.
+  const type: string = source.type;
+  if (!tileSourceTypes.includes(type)) {
+    throw new MountayaElementsError(
+      `tileSourceSpec: type is ${printValue(type)} for the source ${printValue(source.id)}; ` +
+        'a specification draws a "vector", a "raster" or a "raster-dem" source.',
+    );
+  }
+
   // What a source of every kind states. An attribution the wire omits is left out.
   const shared = {
     maxzoom: source.zoom_max,
@@ -85,9 +103,7 @@ export const tileSourceSpec = (
   const sized = source.size === undefined ? shared : { ...shared, tileSize: source.size };
 
   // The kind is the wire's own, narrowed to the two raster kinds here, so the object is checked
-  // against MapLibre's specification for them member by member, with no cast. Stated as written,
-  // a kind a newer version of the Tile API adds reaches MapLibre under its name and is refused by
-  // it: written as one of the two, its tiles would be decoded as elevation with nothing reported.
+  // against MapLibre's specification for them member by member, with no cast.
   return { ...sized, type: source.type };
 };
 
@@ -189,6 +205,8 @@ export interface ApplySpecificationOptions {
  * @param options Where each layer is inserted, and which layers are added hidden.
  * @returns Every source and layer id of the specification, those already on the map included,
  * which is what {@link removeSpecification} removes.
+ * @throws {MountayaElementsError} For a source of a kind the contract does not declare, as
+ *   {@link tileSourceSpec} throws, before anything of the specification is added.
  */
 export const applySpecification = (
   map: StyleTarget,
@@ -197,10 +215,13 @@ export const applySpecification = (
 ): { readonly sourceIds: string[]; readonly layerIds: string[] } => {
   const sourceIds: string[] = [];
   const layerIds: string[] = [];
+  // Every source is read before any is added, so a specification refused for one of them draws
+  // none of the others.
+  const read = specification.sources.map((source) => ({ source, spec: tileSourceSpec(source) }));
 
-  for (const source of specification.sources) {
+  for (const { source, spec } of read) {
     if (map.getSource(source.id) === undefined) {
-      map.addSource(source.id, tileSourceSpec(source));
+      map.addSource(source.id, spec);
     }
     sourceIds.push(source.id);
 

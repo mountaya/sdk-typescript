@@ -204,25 +204,42 @@ describe("backoffDelay", () => {
     expect(backoffDelay({ attempt: 2_000, baseDelayMs: 0, maxDelayMs: 30_000 })).toBe(0);
   });
 
+  it("keeps a draw's fraction of a millisecond, with a Retry-After and without one", () => {
+    // A wait is the draw as computed: rounded, two clients drawing apart within a millisecond
+    // would come back together, and every SDK would wait a different time for one draw.
+    expect(
+      backoffDelay({ attempt: 0, baseDelayMs: 500, maxDelayMs: 30_000, random: () => 0.3125 }),
+    ).toBe(156.25);
+    expect(
+      backoffDelay({
+        attempt: 0,
+        baseDelayMs: 500,
+        maxDelayMs: 30_000,
+        random: () => 0.0625,
+        retryAfterSeconds: 1,
+      }),
+    ).toBe(1_062.5);
+  });
+
   test.prop([
     fc.nat({ max: 2_000 }),
     fc.double({ max: MAX_TIMER_DELAY_MS, min: 0, noNaN: true }),
     fc.double({ max: MAX_TIMER_DELAY_MS, min: 0, noNaN: true }),
     fc.double({ max: 1, min: 0, noNaN: true }),
   ])(
-    "draws a whole number of milliseconds from zero to the capped exponential",
+    "draws the delay from zero to the capped exponential, as the draw computes it",
     (attempt, baseDelayMs, maxDelayMs, draw) => {
       const delay = backoffDelay({ attempt, baseDelayMs, maxDelayMs, random: () => draw });
       const ceiling = baseDelayMs === 0 ? 0 : Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
 
-      expect(Number.isInteger(delay)).toBe(true);
+      expect(delay).toBe(draw * ceiling);
       expect(delay).toBeGreaterThanOrEqual(0);
-      expect(delay).toBeLessThanOrEqual(Math.ceil(ceiling));
+      expect(delay).toBeLessThanOrEqual(ceiling);
     },
   );
 
   test.prop([fc.nat({ max: 10_000 }), fc.double({ max: 1, min: 0, noNaN: true })])(
-    "waits a Retry-After plus a whole number of milliseconds of jitter, at most a second",
+    "waits a Retry-After plus the draw's share of a second, as the draw computes it",
     (retryAfterSeconds, draw) => {
       const delay = backoffDelay({
         attempt: 0,
@@ -232,7 +249,7 @@ describe("backoffDelay", () => {
         retryAfterSeconds,
       });
 
-      expect(Number.isInteger(delay)).toBe(true);
+      expect(delay).toBe(retryAfterSeconds * 1_000 + draw * 1_000);
       expect(delay - retryAfterSeconds * 1_000).toBeGreaterThanOrEqual(0);
       expect(delay - retryAfterSeconds * 1_000).toBeLessThanOrEqual(1_000);
     },

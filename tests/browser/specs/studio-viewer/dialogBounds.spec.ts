@@ -102,7 +102,12 @@ test.describe("a studio dialog fills the studio, not the window", () => {
     expect(windowBox(page).width).toBeGreaterThan(62 * 16);
     expect(host.width).toBeLessThan(62 * 16);
 
-    await expect(page.locator('[data-probe="row"]')).toHaveCSS("flex-direction", "column-reverse");
+    // The narrow layout: the stage on top, the rail under it, then the open section. A studio
+    // of the breakpoint's width lays the three side by side, on one row.
+    await expect(page.locator('[data-probe="layout"]')).toHaveCSS(
+      "grid-template-areas",
+      '"stage" "rail" "panel"',
+    );
     await expect(page.locator('[data-probe="wide-only"]')).toBeHidden();
   });
 

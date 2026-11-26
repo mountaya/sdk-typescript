@@ -167,16 +167,16 @@ test("itineraryRow keys on the itinerary id, carries its metric, and lists the a
   };
   const row = itineraryRow(itinerary, "haute");
 
-  expect(row.id).toBe("itinerary:it-1");
-  expect(row.activities).toEqual(["SKI_TOURING"]);
-  expect(row.secondary).toEqual({ ascent: 1450, distance: 24_500, kind: "metric" });
-  expect(row.payload).toEqual({
+  expect(row?.id).toBe("itinerary:it-1");
+  expect(row?.activities).toEqual(["SKI_TOURING"]);
+  expect(row?.secondary).toEqual({ ascent: 1450, distance: 24_500, kind: "metric" });
+  expect(row?.payload).toEqual({
     bounds: [6, 45, 7, 46],
     itineraryId: "it-1",
     kind: "itinerary",
     start: [6.1, 45.1],
   });
-  expect(row.matched).toEqual([[0, 5]]);
+  expect(row?.matched).toEqual([[0, 5]]);
 });
 
 test("an itinerary's start and a zone's anchor that state an altitude are kept as the place", () => {
@@ -201,8 +201,8 @@ test("an itinerary's start and a zone's anchor that state an altitude are kept a
     score: 1,
   };
 
-  expect(itineraryRow(itinerary, "").payload).toMatchObject({ start: [6.1, 45.1] });
-  expect(zoneRow(zone, "").payload).toMatchObject({ point: [6.5, 45.5] });
+  expect(itineraryRow(itinerary, "")?.payload).toMatchObject({ start: [6.1, 45.1] });
+  expect(zoneRow(zone, "")?.payload).toMatchObject({ point: [6.5, 45.5] });
 });
 
 test("itineraryRow defaults an absent distance and ascent to null rather than dropping them", () => {
@@ -218,8 +218,8 @@ test("itineraryRow defaults an absent distance and ascent to null rather than dr
   };
   const row = itineraryRow(itinerary, "");
 
-  expect(row.activities).toBeUndefined();
-  expect(row.secondary).toEqual({ ascent: null, distance: null, kind: "metric" });
+  expect(row?.activities).toBeUndefined();
+  expect(row?.secondary).toEqual({ ascent: null, distance: null, kind: "metric" });
 });
 
 test("collectionRow keys on the collection id, counts itineraries, and seeds the edit payload", () => {
@@ -236,9 +236,9 @@ test("collectionRow keys on the collection id, counts itineraries, and seeds the
   };
   const row = collectionRow(collection, "");
 
-  expect(row.id).toBe("collection:col-1");
-  expect(row.secondary).toEqual({ itineraries: 7, kind: "count" });
-  expect(row.payload).toEqual({
+  expect(row?.id).toBe("collection:col-1");
+  expect(row?.secondary).toEqual({ itineraries: 7, kind: "count" });
+  expect(row?.payload).toEqual({
     collectionId: "col-1",
     description: "Alpine itineraries",
     isPrivate: true,
@@ -263,12 +263,12 @@ test("collectionRow carries a collection with no description as null", () => {
   };
   const row = collectionRow(collection, "");
 
-  expect(row.secondary).toEqual({ itineraries: 0, kind: "count" });
-  expect(row.payload).toMatchObject({ description: null, isPrivate: false, name: "Empty set" });
+  expect(row?.secondary).toEqual({ itineraries: 0, kind: "count" });
+  expect(row?.payload).toMatchObject({ description: null, isPrivate: false, name: "Empty set" });
 
   const omitted = collectionRow({ ...collection, description: undefined }, "");
 
-  expect(omitted.payload).toMatchObject({ description: null });
+  expect(omitted?.payload).toMatchObject({ description: null });
 });
 
 test("zoneRow titles a zone with its name and emphasizes the part the query hit", () => {
@@ -287,13 +287,13 @@ test("zoneRow titles a zone with its name and emphasizes the part the query hit"
   };
   const row = zoneRow(zone, "nord");
 
-  expect(row.id).toBe("zone:zone-1");
-  expect(row.title).toBe("Couloir Nord");
+  expect(row?.id).toBe("zone:zone-1");
+  expect(row?.title).toBe("Couloir Nord");
   // The title is the zone's name, the text the search ran against, so the hit is emphasized
   // as on an itinerary or a collection.
-  expect(row.matched).toEqual([[8, 12]]);
-  expect(row.secondary).toEqual({ kind: "text", text: "Wind slab above the couloir" });
-  expect(row.payload).toEqual({
+  expect(row?.matched).toEqual([[8, 12]]);
+  expect(row?.secondary).toEqual({ kind: "text", text: "Wind slab above the couloir" });
+  expect(row?.payload).toEqual({
     bounds: [6, 45, 7, 46],
     kind: "zone",
     point: [6.5, 45.5],
@@ -318,10 +318,10 @@ test("zoneRow reads title-only without a description and keeps a row without an 
   };
   const row = zoneRow(zone, "avalanche");
 
-  expect(row.title).toBe("Serac band");
-  expect(row.matched).toBeUndefined();
-  expect(row.secondary).toBeUndefined();
-  expect(row.payload).toEqual({
+  expect(row?.title).toBe("Serac band");
+  expect(row?.matched).toBeUndefined();
+  expect(row?.secondary).toBeUndefined();
+  expect(row?.payload).toEqual({
     bounds: undefined,
     kind: "zone",
     point: undefined,
@@ -413,4 +413,72 @@ test("a row words its title and its second line through one wording", () => {
     secondary: { kind: "text", text: "France 🇫🇷" },
     title: "Localité",
   });
+});
+
+test("a result that states no identity is no row, whatever else it holds", () => {
+  // Typed as always stated, and still whatever the wire held: a row is keyed by its identity, so
+  // one written null would key every such row alike.
+  const noOsm = null as unknown as PlaceRow["osm"];
+  const noId = null as unknown as string;
+  const place: PlaceRow = {
+    category: "POPULATED_PLACE",
+    label: "",
+    layer: "CITY",
+    name: "Annecy",
+    osm: noOsm,
+    point: [6.13, 45.9],
+  };
+
+  expect(placeRow(place, "")).toBeNull();
+  expect(
+    poiRow({ category: "HUT", name: "Refuge", osm: noOsm, point: [6.5, 45.8], tags: [] }, ""),
+  ).toBeNull();
+  expect(
+    wayRow(
+      { activityCompatible: [], highway: "path", name: "Chemin", osm: noOsm, point: [6.5, 45.8] },
+      "",
+    ),
+  ).toBeNull();
+  expect(
+    itineraryRow(
+      {
+        id: noId,
+        isPrivate: false,
+        matchedField: "NAME",
+        name: "Evening Stroll",
+        organizationId: null,
+        score: 1,
+      },
+      "",
+    ),
+  ).toBeNull();
+  expect(
+    collectionRow(
+      {
+        count: { itineraries: 0, zones: 0 },
+        id: noId,
+        isPrivate: false,
+        matchedField: "NAME",
+        name: "Alpine Classics",
+        organizationId: "org-1",
+        score: 1,
+      },
+      "",
+    ),
+  ).toBeNull();
+  expect(
+    zoneRow(
+      {
+        id: noId,
+        isPrivate: false,
+        level: "WARNING",
+        matchedField: "NAME",
+        mode: "POLYGON",
+        name: "Couloir Nord",
+        organizationId: "org-1",
+        score: 1,
+      },
+      "",
+    ),
+  ).toBeNull();
 });

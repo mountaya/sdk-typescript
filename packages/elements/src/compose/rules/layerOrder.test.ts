@@ -2,7 +2,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { expect, test, vi } from "vitest";
 
 import { LayerRank } from "../../layers/rules/order.js";
-import { beforeIdForRank } from "./layerOrder.js";
+import { beforeIdForRank, placeRanked } from "./layerOrder.js";
 
 /**
  * mapWithDrawOrder fakes the slice of the map the resolver reads: getLayersOrder()
@@ -110,4 +110,69 @@ test("a zone layer bands between the Street View coverage and itinerary line ran
   ]);
 
   expect(beforeIdForRank(map, ranks, LayerRank.ZONE)).toBe("itinerary-line");
+});
+
+/**
+ * placeIn plays one placement onto a draw order as a renderer takes it: the layer leaves its
+ * place, if it has one, and goes beneath the anchor answered, or on top.
+ */
+const placeIn = (
+  order: string[],
+  ranks: Map<string, number>,
+  id: string,
+  rank: number,
+): string[] => {
+  const placement = placeRanked(order, ranks, id, rank);
+  if (placement === null) {
+    return order;
+  }
+
+  const rest = order.filter((other) => other !== id);
+  const at = placement.beforeId === undefined ? -1 : rest.indexOf(placement.beforeId);
+  ranks.set(id, rank);
+
+  return at === -1 ? [...rest, id] : [...rest.slice(0, at), id, ...rest.slice(at)];
+};
+
+test("placeRanked stacks bands by rank whatever order the layers are placed in", () => {
+  const ranks = new Map<string, number>();
+  let order = ["base-road"];
+  order = placeIn(order, ranks, "overlay-weather", LayerRank.OVERLAY);
+  order = placeIn(order, ranks, "itinerary-line", LayerRank.ITINERARY_LINE);
+  order = placeIn(order, ranks, "coverage", LayerRank.STREETVIEW_COVERAGE);
+
+  // The base map's own layer, which carries no rank, stays beneath every band.
+  expect(order).toEqual(["base-road", "overlay-weather", "coverage", "itinerary-line"]);
+});
+
+test("placeRanked keeps the place of a layer placed again at the rank it holds", () => {
+  const ranks = new Map<string, number>();
+  let order: string[] = [];
+  order = placeIn(order, ranks, "a", LayerRank.POI);
+  order = placeIn(order, ranks, "b", LayerRank.POI);
+
+  expect(placeRanked(order, ranks, "a", LayerRank.POI)).toBeNull();
+  expect(placeIn(order, ranks, "a", LayerRank.POI)).toEqual(["a", "b"]);
+});
+
+test("placeRanked moves a layer placed again at another rank to the top of its new band", () => {
+  const ranks = new Map<string, number>();
+  let order: string[] = [];
+  order = placeIn(order, ranks, "a", LayerRank.POI);
+  order = placeIn(order, ranks, "b", LayerRank.POI);
+  order = placeIn(order, ranks, "c", LayerRank.ITINERARY_POINT);
+
+  // Its own entry is left out of the walk: still holding POI, it would anchor beneath itself.
+  order = placeIn(order, ranks, "a", LayerRank.ITINERARY_POINT);
+  expect(order).toEqual(["b", "c", "a"]);
+
+  order = placeIn(order, ranks, "a", LayerRank.POI);
+  expect(order).toEqual(["b", "a", "c"]);
+});
+
+test("placeRanked places a layer the style does not hold whatever rank the registry kept", () => {
+  // A rank left in the registry for a layer the style no longer draws is no place to keep.
+  const ranks = new Map<string, number>([["a", LayerRank.POI]]);
+
+  expect(placeRanked(["b"], ranks, "a", LayerRank.POI)).toEqual({ beforeId: undefined });
 });

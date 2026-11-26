@@ -7,20 +7,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   MarkerOptions,
   MountayaMap,
+  SearchHighlight,
   SearchInput,
   SearchResult,
   SearchRow,
 } from "@mountaya/elements";
+import { POINT_ZOOM } from "@mountaya/elements/camera";
 import { frElementsStrings } from "@mountaya/elements/i18n/fr";
 import { defaultUnits, formatDistance } from "@mountaya/elements/profile";
 import type { SearchLabelResolver } from "@mountaya/elements/search";
 
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
-import {
-  SEARCH_RESULT_MARKER_ID,
-  SearchControl,
-  type SearchControlProps,
-} from "./SearchControl.js";
+import { SearchControl, type SearchControlProps } from "./SearchControl.js";
 
 /** The French a page imported, held at module scope as a host holds it. */
 const french = { fr: frElementsStrings };
@@ -30,17 +28,6 @@ const held = <T extends true>(_probe: T): void => {};
 
 /** Whether two types are assignable to one another, each way. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-
-/**
- * The zoom `@mountaya/elements/camera` is made to publish here, a value no module declares, so a
- * control that states a point zoom of its own lands somewhere else.
- */
-const { PLANTED_POINT_ZOOM } = vi.hoisted(() => ({ PLANTED_POINT_ZOOM: 9.25 }));
-
-vi.mock("@mountaya/elements/camera", async (original) => ({
-  ...(await original<typeof import("@mountaya/elements/camera")>()),
-  POINT_ZOOM: PLANTED_POINT_ZOOM,
-}));
 
 /**
  * The search box, its list, and the two seams an application reaches it through.
@@ -144,8 +131,8 @@ const answer = (query: string): SearchResult => ({
  */
 const fakeMap = (reply: (query: string) => SearchResult = answer) => {
   const camera: string[] = [];
+  const highlights: (SearchHighlight | null)[] = [];
   const markers: MarkerOptions[] = [];
-  const removed: string[] = [];
   const searched: SearchInput[] = [];
 
   const map = {
@@ -155,7 +142,7 @@ const fakeMap = (reply: (query: string) => SearchResult = answer) => {
       camera.push(`flyTo:${options.center.join(",")}@${options.zoom}`),
     getCamera: () => ({ bearing: 0, center: CENTRE, pitch: 0, zoom: 12 }),
     on: () => () => undefined,
-    removeMarker: (id: string) => removed.push(id),
+    setSearchHighlight: (payload: SearchHighlight | null) => highlights.push(payload),
     search: async (input: SearchInput) => {
       searched.push(input);
 
@@ -163,7 +150,7 @@ const fakeMap = (reply: (query: string) => SearchResult = answer) => {
     },
   };
 
-  return { camera, map: map as unknown as MountayaMap, markers, removed, searched };
+  return { camera, highlights, map: map as unknown as MountayaMap, markers, searched };
 };
 
 const withMap = (map: MountayaMap | null, children: ReactNode) => (
@@ -742,74 +729,74 @@ describe("a failure the control reports", () => {
 });
 
 describe("picking a result", () => {
-  test("an extent is framed, and the pin goes on the point inside it", async () => {
-    const { camera, map, markers } = fakeMap();
+  test("an extent is framed, and the point inside it is marked", async () => {
+    const { camera, highlights, map } = fakeMap();
     render(withMap(map, <SearchControl targets={["itineraries"]} />));
 
     await search("chamonix");
     fireEvent.click(screen.getByRole("option"));
 
+    // An itinerary is marked at its start, as a place is: the pin carrying a point.
     expect(camera).toEqual(["fitBounds:6.8,45.8,6.9,45.9"]);
-    expect(markers).toEqual([{ id: SEARCH_RESULT_MARKER_ID, lngLat: [6.82, 45.82] }]);
+    expect(highlights).toEqual([{ kind: "place", point: [6.82, 45.82] }]);
   });
 
   test("a bare point has no extent to frame, so the camera goes to it", async () => {
-    const { camera, map, markers } = fakeMap();
+    const { camera, highlights, map } = fakeMap();
     render(withMap(map, <SearchControl targets={["zones"]} />));
 
     await search("chamonix");
     fireEvent.click(screen.getByRole("option"));
 
     // At a zoom close enough to see what was picked: fitting a zero-area extent would drive
-    // the camera to its maximum zoom over a single coordinate. The zoom is the one
-    // `@mountaya/elements/camera` publishes for every surface that flies to a point, read from
-    // there and stated nowhere in this package.
-    expect(camera).toEqual([`flyTo:6.88,45.88@${PLANTED_POINT_ZOOM}`]);
-    expect(markers.map((marker) => marker.lngLat)).toEqual([[6.88, 45.88]]);
+    // the camera to its maximum zoom over a single coordinate. The zoom is the one `pickTarget`
+    // answers, which `@mountaya/elements/camera` publishes for every surface that flies to a
+    // point, and is stated nowhere in this package.
+    expect(camera).toEqual([`flyTo:6.88,45.88@${POINT_ZOOM}`]);
+    expect(highlights).toEqual([{ kind: "place", point: [6.88, 45.88] }]);
   });
 
-  test("a result with no place of its own moves nothing", async () => {
+  test("a result with no place of its own moves nothing, and takes the mark before it down", async () => {
     // A collection is a bag of itineraries with no extent. Framing one would mean picking an
     // arbitrary member, which is a decision the application makes and this control cannot.
-    const { camera, map, markers } = fakeMap();
+    const { camera, highlights, map } = fakeMap();
     render(withMap(map, <SearchControl targets={["collections"]} />));
 
     await search("chamonix");
     fireEvent.click(screen.getByRole("option"));
 
     expect(camera).toEqual([]);
-    expect(markers).toEqual([]);
+    expect(highlights).toEqual([null]);
   });
 
-  test("the pin takes the application's own styling, and keeps the control's id", async () => {
-    const { map, markers } = fakeMap();
-    render(withMap(map, <SearchControl resultMarker={{ color: "#ff6f00" }} targets={["zones"]} />));
+  test("a pick is drawn by the map's search highlight, never by a marker", async () => {
+    // One answer to a pick in every SDK: the accent highlight the map draws, which a plain pin
+    // beside it would contradict.
+    const { highlights, map, markers } = fakeMap();
+    render(withMap(map, <SearchControl targets={["zones"]} />));
 
     await search("chamonix");
     fireEvent.click(screen.getByRole("option"));
 
-    // The id is the control's because the control is what removes it again: an application that
-    // could rename it would strand a pin nothing points at.
-    expect(markers).toEqual([
-      { color: "#ff6f00", id: SEARCH_RESULT_MARKER_ID, lngLat: [6.88, 45.88] },
-    ]);
+    expect(markers).toEqual([]);
+    expect(highlights).toHaveLength(1);
   });
 
-  test("the pin goes when the control does", async () => {
-    const { map, removed } = fakeMap();
+  test("the highlight goes when the control does", async () => {
+    const { highlights, map } = fakeMap();
     const view = render(withMap(map, <SearchControl targets={["zones"]} />));
 
     await search("chamonix");
     fireEvent.click(screen.getByRole("option"));
     view.unmount();
 
-    expect(removed).toEqual([SEARCH_RESULT_MARKER_ID]);
+    expect(highlights.at(-1)).toBeNull();
   });
 
-  test("onSelect suppresses the camera move and the pin entirely", async () => {
+  test("onSelect suppresses the camera move and the highlight entirely", async () => {
     // Both firing would move a map that the application is already moving through its own
-    // mutation surface, and leave a second pin behind on top of its own.
-    const { camera, map, markers } = fakeMap();
+    // mutation surface, and leave a second mark behind on top of its own.
+    const { camera, highlights, map } = fakeMap();
     const onSelect = vi.fn();
     render(withMap(map, <SearchControl onSelect={onSelect} targets={["itineraries"]} />));
 
@@ -819,7 +806,7 @@ describe("picking a result", () => {
     const picked: SearchRow | undefined = onSelect.mock.calls[0]?.[0];
     expect(picked?.title).toBe("Aiguillette des Posettes");
     expect(camera).toEqual([]);
-    expect(markers).toEqual([]);
+    expect(highlights).toEqual([]);
   });
 
   test("picking closes the list", async () => {

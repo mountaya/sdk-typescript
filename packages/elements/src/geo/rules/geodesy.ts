@@ -62,7 +62,8 @@ export const METERS_PER_DEGREE_MEAN_SPHERE = EARTH_RADIUS_METERS * DEGREES_TO_RA
  *
  * Two finite positions always measure a finite distance, between zero and half the
  * circumference. A latitude is read as an angle, so one written past a pole names the place over
- * it: `[180, 91]` is `[0, 89]`.
+ * it: `[180, 91]` is `[0, 89]`. A position that names no place, short of a longitude or a
+ * latitude or with either not finite, measures no number: the distance is NaN.
  *
  * @example
  * ```ts
@@ -72,8 +73,11 @@ export const METERS_PER_DEGREE_MEAN_SPHERE = EARTH_RADIUS_METERS * DEGREES_TO_RA
  * ```
  */
 export const haversineMeters = (a: Position, b: Position): number => {
-  const [lngA = 0, latA = 0] = a;
-  const [lngB = 0, latB = 0] = b;
+  // A coordinate a position leaves out is no zero, which would place it on the equator or the
+  // prime meridian: it is NaN, and so is the distance. One that is not finite reaches NaN
+  // through the sines and cosines below.
+  const [lngA = Number.NaN, latA = Number.NaN] = a;
+  const [lngB = Number.NaN, latB = Number.NaN] = b;
   const dLat = (latB - latA) * DEGREES_TO_RADIANS;
   const dLng = (lngB - lngA) * DEGREES_TO_RADIANS;
   const sinLat = Math.sin(dLat / 2);

@@ -18,8 +18,9 @@ import type { DataSchema, RestSchema } from "@mountaya/client";
 import type { ManeuverType, NavigationStep } from "./types.js";
 
 /**
- * MANEUVER_TYPES is every member of `ManeuverType`, REST's spelling, as values: what the
- * adapters recognise a maneuver by.
+ * MANEUVER_TYPES is every member of `ManeuverType` a surface writes, REST's spelling, as values:
+ * what the adapters recognise a maneuver by. `waypoint`, which no surface writes, is none of them,
+ * so a surface that writes it is read as `unknown`.
  */
 export const MANEUVER_TYPES = [
   "continue",
@@ -49,6 +50,33 @@ const restManeuvers: ReadonlyMap<string, ManeuverType> = new Map(
  * build spells no member that way, a member the API added since or another surface's spelling.
  */
 export const maneuverOf = (type: string): ManeuverType => restManeuvers.get(type) ?? "unknown";
+
+/**
+ * WAYPOINT_MANEUVER is the maneuver an itinerary's route says where a segment but the last
+ * arrives: the one member of `ManeuverType` no surface writes.
+ */
+export const WAYPOINT_MANEUVER = "waypoint" satisfies ManeuverType;
+
+/**
+ * NAVIGATION_MANEUVERS is every member of `ManeuverType` a step is said with: each a surface
+ * writes, then {@link WAYPOINT_MANEUVER}.
+ */
+export const NAVIGATION_MANEUVERS = [
+  ...MANEUVER_TYPES,
+  WAYPOINT_MANEUVER,
+] as const satisfies readonly ManeuverType[];
+
+/** The members a step is said with, for a lookup that reads no inherited key. */
+const navigationManeuvers: ReadonlyMap<string, ManeuverType> = new Map(
+  NAVIGATION_MANEUVERS.map((member) => [member, member]),
+);
+
+/**
+ * stepManeuverOf reads a step's maneuver as the navigation rules hold it: the member it names,
+ * `waypoint` among them, or `unknown` where it names none.
+ */
+export const stepManeuverOf = (maneuver: string): ManeuverType =>
+  navigationManeuvers.get(maneuver) ?? "unknown";
 
 /**
  * The members by their Data API spelling. The transform is the contract's own: a REST member is its

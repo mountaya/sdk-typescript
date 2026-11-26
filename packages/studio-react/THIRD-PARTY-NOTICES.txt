@@ -1,7 +1,7 @@
 Third-party licences bundled in @mountaya/studio-react
 ======================================================
 
-Mantine (@mantine/core v9.8.0, @mantine/dates v9.8.0, @mantine/dropzone v9.8.0, @mantine/code-highlight v9.8.0), MIT
+Mantine (@mantine/core v9.8.1, @mantine/dates v9.8.1, @mantine/dropzone v9.8.1, @mantine/code-highlight v9.8.1), MIT
 --------------------------------------------------------------------------------------------------------------------
 dist/styles.css holds the stylesheets of @mantine/core, @mantine/dates, @mantine/dropzone and @mantine/code-highlight with their comments removed, wrapped in the cascade layer `mantine`.
 

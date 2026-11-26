@@ -54,6 +54,7 @@ export type {
 } from "./core/rules/auth.js";
 export type { DateMask } from "./core/rules/dates.js";
 export { decodeRestSchema } from "./core/rules/decode.js";
+export type { MountayaResponse } from "./core/rules/envelope.js";
 export {
   type ApiErrorDetails,
   type ErrorCode,
@@ -135,21 +136,14 @@ export type {
 // The selectable field tree of each Data API operation, plus a named `select` type per
 // operation (`DirectionsSelection` and its siblings).
 export * as DataSelection from "./data/selection.gen.js";
-export * as rest from "./rest/operations.gen.js";
+export * as rest from "./rest/coreOperations.gen.js";
 // The same root type surface the default entry offers: the browser build narrows the
-// CREDENTIAL, never the contract.
-export type * from "./rest/resources.gen.js";
+// CREDENTIAL, never the contract. Both publish the core's, and `@mountaya/client/admin` the
+// admin unit's.
+export type * from "./rest/coreResources.gen.js";
 export type * as RestSchema from "./rest/schema.gen.js";
 export * as tiles from "./tiles/operations.gen.js";
 export type * as TileSchema from "./tiles/schema.gen.js";
-// The webhook event, typed by its `type`, and the error a refused delivery throws, as the default
-// entry publishes them. `constructWebhookEvent` and its options are withheld: verifying a delivery
-// takes an endpoint's signing secret, which belongs on the server that receives it.
-export {
-  MountayaWebhookSignatureError,
-  type WebhookSignatureFailure,
-} from "./webhooks/rules/constructWebhookEvent.js";
-export type { WebhookEvent } from "./webhooks/rules/webhookEvent.js";
 // The geometry a Map Studio answer holds. It is declared by `geojson`, a dependency of this
 // package, and a declaration file names an inferred answer through a name an entry point
 // publishes: without this one, an exported function that returns `getItinerary(...)`
@@ -189,13 +183,11 @@ export const MountayaTransport: new (options: BrowserClientOptions) => CoreTrans
 /**
  * Mountaya is the browser client. It accepts a publishable key or a share token, and
  * cannot be constructed with a secret key.
+ *
+ * The organization's operations are the admin unit's: `new MountayaAdmin(mountaya)` of
+ * `@mountaya/client/admin` answers them, bound to this client's transport.
  */
 export class Mountaya {
-  /**
-   * The Map Studio API's organization half: keys, settings, members, usage and webhooks. Each
-   * method resolves to the response envelope, with the payload at `data`.
-   */
-  readonly admin: ReturnType<typeof bindRest>["admin"];
   /**
    * The AI agent: starting a run, answering it, rating it. Each method resolves to the response
    * envelope, with the payload at `data`; a run's events are read through
@@ -232,7 +224,6 @@ export class Mountaya {
 
     const api = bindRest(this.transport);
 
-    this.admin = api.admin;
     this.agent = api.agent;
     this.data = bindData(this.transport);
     this.studio = api.studio;

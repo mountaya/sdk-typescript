@@ -14,6 +14,25 @@ import { expect, vi } from "vitest";
 import { contractName, declaredName, wordOf } from "./conformanceWords.mjs";
 
 /**
+ * The webhook event types this build knows: the keys of `WebhookEventsByType`, which the client
+ * declares as a type alone, read off the module the contract's events are printed into.
+ */
+const webhookEventTypesKnown = async () => {
+  const { readFile } = await import("node:fs/promises");
+  const printed = await readFile(
+    new URL("../../packages/client/src/webhooks/rules/webhookEvents.gen.ts", import.meta.url),
+    "utf8",
+  );
+  const types = new Set(
+    [...printed.matchAll(/^ {2}"([^"]+)": Envelope & \{$/gm)].map(([, type]) => type),
+  );
+
+  expect(types.size, "the event types WebhookEventsByType names").toBeGreaterThan(0);
+
+  return types;
+};
+
+/**
  * The credential an event stream's open asks for: a publishable key and the session token every
  * stream requires, whose user the client is not told, so the open goes out for the API to decide.
  */
@@ -53,6 +72,8 @@ const declarationOf = (input) => ({
   acceptsShareToken: input.acceptsShareToken === true,
   // `x-acting-user`, `none` where the case leaves it out: only `required` acts as a member.
   actsAsMember: input.actingUser === "required",
+  // An operation declared a read, as every Data API query is over its `POST`.
+  read: input.read === true,
   requiresSecretKey: input.requiresSecretKey === true,
   requiresSession: input.requiresSession === true,
   takesNoCredential: input.takesNoCredential === true,
@@ -147,14 +168,15 @@ const agentEngineOver = async (transport, observer) => {
 
 /**
  * The collaboration engine following one itinerary's editor stream through `transport`, applying
- * every frame through a dispatch that does nothing. `onError` hears the failure that stops it.
+ * every frame through a dispatch that does nothing. `onError` hears the failure that stops it, and
+ * `userId` is the user its viewer names as its own, none where it is null.
  */
-const collabEngineOver = async (transport, onError) => {
+const collabEngineOver = async (transport, onError, userId = null) => {
   const { CollabEngine } = await import("@mountaya/elements/collab");
 
   return new CollabEngine({
     bus: { dispatchUnsafe: () => undefined },
-    ctx: { viewer: { getUserId: () => null } },
+    ctx: { viewer: { getUserId: () => userId } },
     onError,
     resource: { id: "8f14e45f-ceea-467a-9575-3f1b1a2d9c47", kind: "itineraries" },
     tools: {
@@ -176,12 +198,18 @@ const collabEngineOver = async (transport, onError) => {
 
 /**
  * The frame an event stream delivers under each `event:` name the reconnect fixture scripts, with
- * the least payload its contract requires.
+ * the least payload its contract requires. A `presence.join` names the member the fixture's frame
+ * names, in place of the one here.
  */
 const scriptedFrames = {
   "lock.snapshot": { locks: [], type: "lock.snapshot" },
   message: { content: "a", message_index: 0, type: "message" },
   "message-delta": { text: "a", type: "message-delta" },
+  "presence.join": {
+    connected_at: new Date("2026-05-12T09:14:07Z"),
+    type: "presence.join",
+    user_id: "2b8d4f19-6a05-4e73-8c1f-9d3b7e05a24c",
+  },
   "presence.snapshot": { members: [], type: "presence.snapshot" },
   reconnect: { reason: "credential-expired", type: "reconnect" },
   "segment.changed": {
@@ -208,7 +236,7 @@ const contractHeaderNames = new Map(
   ]),
 );
 
-/** One runner per capability id, keyed as `sdk/registry.yaml` in `mountayaapp/schemas` spells it. */
+/** One runner per capability id, keyed as `sdk/registry.yaml` in `mountaya/schemas` spells it. */
 export const transportRunners = {
   "transport.base-urls": async ({ input }) => {
     // Through a request on the case's surface, from a client built with the origins the case
@@ -217,16 +245,24 @@ export const transportRunners = {
     // them independently" to a reader.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
     let requested;
-    const transport = new MountayaTransport({
-      ...(input.overrides === undefined ? {} : { baseUrls: input.overrides }),
-      credential: { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
-      fetch: async (url) => {
-        requested = url;
+    let transport;
 
-        return new Response("{}", { status: 200 });
-      },
-      retry: { maxRetries: 0 },
-    });
+    // Built with no page, as a runner builds its client: an override that names no place there
+    // is refused as the client is built, before any request.
+    try {
+      transport = new MountayaTransport({
+        ...(input.overrides === undefined ? {} : { baseUrls: input.overrides }),
+        credential: { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
+        fetch: async (url) => {
+          requested = url;
+
+          return new Response("{}", { status: 200 });
+        },
+        retry: { maxRetries: 0 },
+      });
+    } catch (error) {
+      return { refused: contractName(error) };
+    }
 
     const originOf = async (surface) => {
       await transport.requestRaw({
@@ -326,13 +362,14 @@ export const transportRunners = {
       return { headers: null, refused: contractName(error) };
     }
 
-    // The headers the request or the open actually carried, less the one every request carries
-    // whatever its credential: the media type it accepts. A header's name is read without
-    // regard to case, as HTTP reads it, and spelled as the contract spells it.
+    // The headers the request or the open actually carried, less those every request carries
+    // whatever its credential: the media type it accepts, and the SDK it names, which rides
+    // beside the credential and is no part of it. A header's name is read without regard to
+    // case, as HTTP reads it, and spelled as the contract spells it.
     return {
       headers: Object.fromEntries(
         [...new Headers(sent.headers)]
-          .filter(([name]) => name !== "accept")
+          .filter(([name]) => name !== "accept" && name !== "x-mountaya-client")
           .map(([name, value]) => [contractHeaderNames.get(name) ?? name, value]),
       ),
       refused: null,
@@ -476,6 +513,12 @@ export const transportRunners = {
       instant: value instanceof Date,
       iso: value instanceof Date ? value.toISOString() : null,
     });
+    // An answer either decodes, or its call fails: each settles to the one it did.
+    const settled = (call) =>
+      call.then(
+        (answer) => ({ answer }),
+        (failure) => ({ failure }),
+      );
 
     // The mask a generated operation would state: the case's key where the case says the
     // contract declares it a date-time, and never otherwise. A second field is declared in
@@ -495,56 +538,234 @@ export const transportRunners = {
     };
     const asked = (answer) =>
       input.within === undefined ? answer[input.key] : answer[input.within][input.key];
-    const rest = await answering(body).request({
-      dates: declared,
-      idempotent: true,
-      method: "GET",
-      operationId: "conformance",
-      path: "/v1/conformance",
-      surface: "rest",
-    });
-    const data = await runOperation(
-      answering({ data: { conformance: body } }),
-      "conformance",
-      "query Conformance { conformance }",
-      {},
-      undefined,
-      declared,
+    const rest = await settled(
+      answering(body).request({
+        dates: declared,
+        idempotent: true,
+        method: "GET",
+        operationId: "conformance",
+        path: "/v1/conformance",
+        surface: "rest",
+      }),
+    );
+    const data = await settled(
+      runOperation(
+        answering({ data: { conformance: body } }),
+        "conformance",
+        "query Conformance { conformance }",
+        {},
+        undefined,
+        declared,
+      ),
     );
 
-    for (const [surface, answer] of Object.entries({ data, rest })) {
+    // A value that names no instant in a field the contract declares one fails the decode of the
+    // answer it arrived in, the same way on both surfaces: the base API error, carrying the
+    // answer's status and the decoder's failure, which names the field.
+    expect(rest.failure === undefined, "the Data API decodes where a REST body does").toBe(
+      data.failure === undefined,
+    );
+    if (rest.failure !== undefined) {
+      for (const [surface, { failure }] of Object.entries({ data, rest })) {
+        expect(contractName(failure), `${surface} fails as the base API error`).toBe("ApiError");
+        expect(failure.status, `${surface} names the answer's status`).toBe(200);
+        expect(failure.cause?.message, `${surface} carries the decoder's failure`).toMatch(
+          new RegExp(`^${input.key}, which the contract declares an instant`),
+        );
+      }
+
+      return { decodes: false, instant: false, iso: null };
+    }
+
+    for (const [surface, { answer }] of Object.entries({ data, rest })) {
       expect(decoded(answer[control]), `${surface} decodes a declared instant`).toStrictEqual({
         instant: true,
         iso: new Date(controlValue).toISOString(),
       });
     }
 
-    expect(decoded(asked(data)), "the Data API decodes as a REST body does").toStrictEqual(
-      decoded(asked(rest)),
+    expect(decoded(asked(data.answer)), "the Data API decodes as a REST body does").toStrictEqual(
+      decoded(asked(rest.answer)),
     );
 
     // The trap is only one while the field of that name on the answer itself decodes, so a case
     // about an open object is held to a declared key carrying a full timestamp.
     if (input.within !== undefined) {
-      expect(decoded(rest[input.key]).instant, "the declared field beside the open object").toBe(
-        true,
-      );
+      expect(
+        decoded(rest.answer[input.key]).instant,
+        "the declared field beside the open object",
+      ).toBe(true);
     }
 
-    return decoded(asked(rest));
+    const answer = decoded(asked(rest.answer));
+
+    // `decodes` is stated for every declared value that is no instant.
+    return input.declared === true && !answer.instant ? { ...answer, decodes: true } : answer;
   },
 
-  "transport.response.envelope": async ({ input }) => {
+  "transport.request.form-parts": async ({ input }) => {
+    // Through the call a form is sent with, the generated `postItineraryPreview`, which hands the
+    // caller's `FormData` to fetch untouched: the parts are written by the runtime's own
+    // multipart encoder, as fetch writes them for that call, and read back off the body it sends.
+    const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
+    const { postItineraryPreview } = await import(
+      "../../packages/client/src/rest/operations.gen.ts"
+    );
+    let sent;
+    const transport = new MountayaTransport({
+      baseUrls: { rest: "https://api.test" },
+      credential: credentialOf({
+        publishableKey: "pk_conformance",
+        sessionToken: { token: "sess_conformance", userId: "usr_conformance" },
+      }),
+      fetch: async (url, init) => {
+        sent = new Request(url, init);
+
+        return new Response("{}", { status: 200 });
+      },
+      retry: { maxRetries: 0 },
+    });
+
+    // A part that holds a file is a file, its content under the name and the media type the
+    // caller gives it, and none where it gives none; every other part is text.
+    const form = new FormData();
+    for (const part of input.parts) {
+      if (part.file === undefined) {
+        form.append(part.name, part.text);
+      } else {
+        form.append(
+          part.name,
+          new Blob([part.file], part.contentType === undefined ? {} : { type: part.contentType }),
+          part.filename,
+        );
+      }
+    }
+
+    await postItineraryPreview(transport, { body: form });
+
+    // The body as it leaves, split on the boundary its media type names, each part's headers
+    // read up to the blank line that ends them, by name in any letter case as HTTP reads them.
+    const boundary = /;\s*boundary=([^;]+)$/.exec(sent.headers.get("Content-Type") ?? "")?.[1];
+
+    expect(boundary, "a multipart body names its boundary").toBeDefined();
+
+    const written = (await sent.text())
+      .split(`--${boundary}`)
+      .slice(1, -1)
+      .map((part) => {
+        const headers = new Map(
+          part
+            .slice(2, part.indexOf("\r\n\r\n"))
+            .split("\r\n")
+            .map((line) => {
+              const colon = line.indexOf(":");
+
+              return [line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim()];
+            }),
+        );
+
+        return {
+          contentType: headers.get("content-type") ?? null,
+          disposition: headers.get("content-disposition") ?? null,
+        };
+      });
+
+    expect(written, "a part for each part the caller gives").toHaveLength(input.parts.length);
+
+    // Keyed by the form field each part names, as its disposition writes it.
+    return {
+      parts: Object.fromEntries(
+        written.map((part) => [/;\s*name="([^"]*)"/.exec(part.disposition ?? "")?.[1], part]),
+      ),
+    };
+  },
+
+  "transport.response.envelope": async ({ fixtureBody, input, name }) => {
     // Through the two calls a generated method makes, a REST request and a Data API operation,
     // each answered with the case's body: what comes back is what the method hands its caller.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
     const { runOperation } = await import("../../packages/client/src/core/rules/graphql.ts");
+    const sent = [];
     const transport = new MountayaTransport({
       baseUrls: { data: "https://data.test", rest: "https://api.test" },
       credential: { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
-      fetch: async () => new Response(JSON.stringify(input.body), { status: 200 }),
+      fetch: async (_url, init) => {
+        sent.push(init);
+
+        return new Response(JSON.stringify(input.body), { status: 200 });
+      },
       retry: { maxRetries: 0 },
     });
+
+    if (input.operation !== undefined && input.surface === "rest") {
+      // Through the operation's own generated method, as a caller's call is made: the body the
+      // case builds is the one it sends, and every path parameter, each an id but one no case
+      // names, is a fixed one. What the method answers is read at each JSON Pointer the case asks
+      // about, written back as JSON; a call refused before any request reads nothing. The
+      // pointers are the case's questions, which the fixture writes as the keys of `reads`, so
+      // they are taken from there and nothing else is: each value is read off the answer. The
+      // method is the free function of the unit that publishes it, the core's `rest` or the
+      // admin unit's, as a caller imports it.
+      const [{ rest: core }, { rest: adminUnit }] = await Promise.all([
+        import("@mountaya/client"),
+        import("@mountaya/client/admin"),
+      ]);
+      const operation = core[input.operation] ?? adminUnit[input.operation];
+      const { reads: asked } = fixtureBody.cases.find((kase) => kase.name === name).expect;
+      const args = new Proxy(input.request === undefined ? {} : { body: input.request }, {
+        get: (target, key) =>
+          Object.hasOwn(target, key)
+            ? target[key]
+            : typeof key === "string" && key.endsWith("_id")
+              ? "8f14e45f-ceea-467a-9575-3f1b1a2d9c47"
+              : undefined,
+      });
+
+      expect(operation, `the generated method ${input.operation}`).toBeTypeOf("function");
+
+      // A member is read off the answer by its pointer's tokens, each unescaped as RFC 6901
+      // writes them, and written back as JSON as the method's caller would write it.
+      const readAt = (answer, pointer) => {
+        const found = pointer
+          .split("/")
+          .slice(1)
+          .map((token) => token.replaceAll("~1", "/").replaceAll("~0", "~"))
+          .reduce(
+            (held, token) =>
+              held !== null && typeof held === "object" && Object.hasOwn(held, token)
+                ? held[token]
+                : undefined,
+            answer,
+          );
+
+        return found === undefined ? undefined : JSON.parse(JSON.stringify(found));
+      };
+
+      return operation(transport, args).then(
+        (answer) => {
+          // A body the case builds is what the request carried.
+          if (input.request !== undefined) {
+            expect(JSON.parse(sent[0].body), "the body the request carried").toStrictEqual(
+              input.request,
+            );
+          }
+
+          return {
+            reads: Object.fromEntries(
+              Object.keys(asked ?? {}).map((pointer) => [pointer, readAt(answer, pointer)]),
+            ),
+            refused: null,
+          };
+        },
+        (error) => {
+          // A refusal is local or it is not a refusal.
+          expect(sent, "a refused call reached fetch").toStrictEqual([]);
+
+          return { reads: null, refused: contractName(error) };
+        },
+      );
+    }
+
     const calls = {
       data: () => runOperation(transport, input.operation, "query Conformance { conformance }", {}),
       rest: () =>
@@ -650,20 +871,29 @@ export const transportRunners = {
   "transport.errors.ladder": async ({ input }) => {
     // Through a real failed request on both surfaces, never by naming a class here. A null
     // status is a request that never arrived, so the fetch fails rather than answering; every
-    // other case answers the status with the envelope the fixture describes. The Data API is
-    // held to the same answer, because it climbs the same ladder: a class of its own for every
-    // non-2xx would make a 401 there something other than an authentication error.
+    // other case answers the status with the envelope the fixture describes, or with the text
+    // its `body` states in place of one, under a request id. The Data API is held to the same
+    // answer, because it climbs the same ladder: a class of its own for every non-2xx would make
+    // a 401 there something other than an authentication error.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
     const { runOperation } = await import("../../packages/client/src/core/rules/graphql.ts");
     const { isMountayaApiError, isMountayaError, MountayaApiError } = await import(
       "@mountaya/client"
     );
+    const requestId = "2c5ed6d8b8f7c706e9a0d5c5144ed90c";
     const transport = new MountayaTransport({
       baseUrls: { data: "https://data.test", rest: "https://api.test" },
       credential: { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
       fetch: async () => {
         if (input.status === null) {
           throw new TypeError("fetch failed");
+        }
+
+        if (input.body !== undefined) {
+          return new Response(input.body, {
+            headers: { "Content-Type": "text/html", "X-Request-Id": requestId },
+            status: input.status,
+          });
         }
 
         const errors =
@@ -688,6 +918,12 @@ export const transportRunners = {
       if (answered) {
         expect(error.status, "the answer's own status").toBe(input.status);
         expect(error.code ?? null, "the classifying code").toBe(input.code);
+      }
+      // A body that does not decode is an answer all the same: the error names its request, and
+      // carries the decoder's failure.
+      if (input.body !== undefined) {
+        expect(error.requestId, "the answer's request id").toBe(requestId);
+        expect(error.cause, "the decoder's failure").toBeInstanceOf(Error);
       }
 
       return contractName(error);
@@ -727,23 +963,93 @@ export const transportRunners = {
   "transport.errors.envelope": async ({ input }) => {
     // Through a failed request on both surfaces, as the ladder is run. The answer carries the
     // case's status, the `Retry-After` header it states and the members of its body, and a case
-    // that states neither member is an answer with no body at all.
+    // that states neither member is an answer with no body at all. It arrives at the instant
+    // `answeredAtMs` names, where the case names one, on a clock that moves nothing else.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
     const { runOperation } = await import("../../packages/client/src/core/rules/graphql.ts");
-    const { headers = {}, status, surface, ...members } = input;
+    const {
+      answeredAtMs,
+      declares = {},
+      hasCode: asked,
+      headers = {},
+      status,
+      surface,
+      ...members
+    } = input;
     const text = Object.keys(members).length === 0 ? "" : JSON.stringify(members);
+    // What the case's operation declares of its credentials, each read as `transport.credentials`
+    // reads it: `required` acts as the user its session token names, and an operation a secret
+    // key authenticates is called with one.
+    const actingUsers = { none: false, optional: false, required: true };
+    const actsAsMember =
+      declares.actingUser === undefined
+        ? false
+        : wordOf(actingUsers, declares.actingUser, "the acting user");
+    const requiresSecretKey = declares.requiresSecretKey === true;
+
+    expect(
+      Object.keys(declares).filter((fact) => fact !== "actingUser" && fact !== "requiresSecretKey"),
+      "a declaration this runner reads",
+    ).toStrictEqual([]);
+
     const transport = new MountayaTransport({
       baseUrls: { data: "https://data.test", rest: "https://api.test" },
-      credential: { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
+      credential: requiresSecretKey
+        ? { secretKey: "sk_conformance" }
+        : { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
       fetch: async () => new Response(text, { headers, status }),
       retry: { maxRetries: 0 },
     });
-    // What the error carries, an absence spelled as the fixture spells one.
+    // The sentence the message carries after the API's own words, and null where it names none.
+    // The message opens on `conformance: <status> <code> <message>`, each part where the answer
+    // carried it, with no status for a Data API failure under a success status, whose summary is
+    // the client's own where no entry is there to read; the next step follows as a sentence of
+    // its own, and the request id closes the message where the answer named one.
+    const nextStepOf = (error) => {
+      const [first] = error.errors;
+      const underSuccess = contractName(error) === "DataError";
+      const words = [
+        underSuccess ? undefined : String(error.status),
+        first?.extensions?.code,
+        first?.message,
+      ]
+        .filter((part) => typeof part === "string" && part.trim() !== "")
+        .map((part) => part.trim())
+        .join(" ");
+      const opening =
+        words !== ""
+          ? `conformance: ${words}`
+          : underSuccess
+            ? "conformance: the Data API returned an error"
+            : "conformance";
+      const closing = error.requestId === undefined ? "" : ` (request ${error.requestId})`;
+
+      expect(error.message.startsWith(opening), `${error.message} opens on the API's words`).toBe(
+        true,
+      );
+      expect(error.message.endsWith(closing), `${error.message} closes on its request`).toBe(true);
+
+      const between = error.message.slice(opening.length, error.message.length - closing.length);
+      if (between === "") {
+        return null;
+      }
+
+      expect(between, "the next step is a sentence of its own").toMatch(/^\.? \S/);
+
+      return between.replace(/^\.? /, "");
+    };
+    // What the error carries, an absence spelled as the fixture spells one. A case that lists codes
+    // under `hasCode` asks the error for each, and the answer is the error's own `hasCode`, which
+    // reads every entry rather than the first alone.
     const carried = (error) => ({
       class: contractName(error),
       code: error.code ?? null,
       errors: error.errors,
+      ...(asked === undefined
+        ? {}
+        : { hasCode: Object.fromEntries(asked.map((code) => [code, error.hasCode(code)])) }),
       metadata: error.metadata ?? null,
+      nextStep: nextStepOf(error),
       rateLimit: rateLimitOf(error.rateLimit),
       requestId: error.requestId ?? null,
       retryAfter: error.retryAfter ?? null,
@@ -759,31 +1065,52 @@ export const transportRunners = {
       rest: () =>
         transport
           .request({
+            actsAsMember,
             idempotent: true,
             method: "GET",
             operationId: "conformance",
             path: "/v1/conformance",
+            requiresSecretKey,
             surface: "rest",
           })
           .then(() => "resolved", carried),
     };
 
-    // A case that names a surface is an answer one surface alone reads as a failure, the Data
-    // API's errors under a success status: the other reads the same answer as a success.
-    if (surface !== undefined) {
-      return wordOf(calls, surface, "the surface")();
+    if (answeredAtMs !== undefined) {
+      vi.useFakeTimers({ now: answeredAtMs, toFake: ["Date"] });
     }
 
-    const rest = await calls.rest();
-    const data = await calls.data();
+    try {
+      // A case that names a surface is an answer one surface alone reads as a failure, the Data
+      // API's errors under a success status: the other reads the same answer as a success. One
+      // whose operation declares a credential fact is a Map Studio API operation's, since no Data
+      // API operation acts as a member or takes a secret key.
+      const alone = surface ?? (Object.keys(declares).length === 0 ? undefined : "rest");
+      if (alone !== undefined) {
+        return await wordOf(calls, alone, "the surface")();
+      }
 
-    expect(data, "the Data API reads the same envelope").toStrictEqual(rest);
+      const rest = await calls.rest();
+      const data = await calls.data();
 
-    return rest;
+      expect(data, "the Data API reads the same envelope").toStrictEqual(rest);
+
+      return rest;
+    } finally {
+      if (answeredAtMs !== undefined) {
+        vi.useRealTimers();
+      }
+    }
   },
 
   "transport.errors.structural": async ({ input }) => {
-    const first = await import("@mountaya/client");
+    // The family as the package publishes it: the core's classes at the root, and the one a
+    // refused webhook delivery throws in the admin unit, which publishes webhook receiving.
+    const published = async () => ({
+      ...(await import("@mountaya/client/admin")),
+      ...(await import("@mountaya/client")),
+    });
+    const first = await published();
 
     // A second copy of the package: the same modules loaded again, so each class is another
     // constructor with the same shape, which is what a package resolved once as ESM and once as
@@ -792,7 +1119,7 @@ export const transportRunners = {
     // they have to read. A case that names no type of the family is a plain record carrying
     // its `name` as written, or none.
     vi.resetModules();
-    const second = await import("@mountaya/client");
+    const second = await published();
 
     const { declares, ...members } = input;
     let value = members;
@@ -818,12 +1145,23 @@ export const transportRunners = {
 
   "transport.data.selection": async ({ input }) => {
     const { documentFor } = await import("../../packages/client/src/core/rules/selection.ts");
+    // The case writes the field tree as the contract's model writes an operation's `selection`,
+    // an array of fields in the tree's order. The client's generated tree is an object keyed by
+    // field, a leaf `true`, whose key order is the tree's: a field name never reads as an array
+    // index, so the order the array gives is the order the object keeps.
+    const treeOf = (fields) =>
+      Object.fromEntries(
+        fields.map(({ fields: beneath, name }) => [
+          name,
+          beneath === undefined ? true : treeOf(beneath),
+        ]),
+      );
 
     try {
       return documentFor(
-        "directions",
-        "DirectionsInput!",
-        input.fields,
+        input.operation,
+        input.inputType,
+        treeOf(input.fields),
         "FULL",
         input.select ?? undefined,
       );
@@ -865,9 +1203,19 @@ export const transportRunners = {
       return known[scope];
     };
 
-    // A transport whose first request is answered with `first`, and every later one with a
-    // success, recording what each request carried. Every operation on it sends `document`.
-    const answering = (first, document = "query Conformance { conformance }") => {
+    // The status the first answer carries, 200 where the case states none: the Data API answers
+    // a declined protocol with a 422, whose refusal is read before the status makes it a failure.
+    const status = input.status ?? 200;
+
+    // A transport whose first request is answered with `first` under `firstStatus`, the one
+    // after it with `second` where there is one, and every later one with a success, recording
+    // what each request carried. Every operation on it sends `document`.
+    const answering = (
+      first,
+      document = "query Conformance { conformance }",
+      firstStatus = status,
+      second = undefined,
+    ) => {
       const sent = [];
       const transport = new MountayaTransport({
         baseUrls: { data: "https://data.test" },
@@ -880,8 +1228,15 @@ export const transportRunners = {
             document: body.query !== undefined,
           });
 
-          return new Response(JSON.stringify(sent.length === 1 ? first : success), {
-            status: 200,
+          const answer =
+            sent.length === 1
+              ? first
+              : sent.length === 2 && second !== undefined
+                ? second
+                : success;
+
+          return new Response(JSON.stringify(answer), {
+            status: sent.length === 1 ? firstStatus : 200,
           });
         },
         retry: { maxRetries: 0 },
@@ -893,8 +1248,13 @@ export const transportRunners = {
     };
 
     const first = input.errors.length === 0 ? { ...success, errors: [] } : { errors: input.errors };
-    // What an answer the client reads no refusal in settles as: an error where it carried one.
-    const unread = input.errors.length === 0 ? "answered" : "DataError";
+    // What an answer the client reads no refusal in settles as, by its status: under a 200 an
+    // error where it carried one, and under a 422, which no class of the ladder names, the base.
+    const unreadUnder = {
+      200: input.errors.length === 0 ? "answered" : "DataError",
+      422: "ApiError",
+    };
+    const unread = wordOf(unreadUnder, String(status), "the status");
     let refusal = null;
     let next;
 
@@ -932,18 +1292,36 @@ export const transportRunners = {
         firstRequestUnder(fixtureBody.constants.rejectedDigestScope),
       );
     } else {
-      const { operate, sent } = answering(first);
+      // Where the case names a registration, the first answer asks for the document, and the
+      // registration, the document sent beside its digest, is answered with those errors under a
+      // 200: its meaning is then read, as the first answer's is, off what the client sends after
+      // it, and an answer it reads nothing in settles the call as its failure.
+      const registration =
+        input.registration === undefined ? undefined : { errors: input.registration };
+      const { operate, sent } = answering(first, undefined, status, registration);
       const outcome = await operate();
-      const [probe, followUp, ...surplus] = sent;
+      const [probe, ...afterProbe] = sent;
 
       expect(probe, "an operation probes with the digest and no document").toStrictEqual(probed);
+
+      if (registration !== undefined) {
+        const [registered] = afterProbe;
+
+        expect(registered, "the request the first answer asks for is a registration").toStrictEqual(
+          { digest: true, document: true },
+        );
+      }
+
+      const [followUp, ...surplus] = registration === undefined ? afterProbe : afterProbe.slice(1);
+
       expect(surplus, "one request follows a refusal, and no more").toStrictEqual([]);
 
       refusal = followUp === undefined ? null : followUp.digest ? "register" : "unsupported";
 
       if (refusal === null) {
-        // Anything else reaches the caller untouched.
-        expect(outcome).toBe(unread);
+        // Anything else reaches the caller untouched: a registration's answer as a failure the
+        // Data API reported under its 200.
+        expect(outcome).toBe(registration === undefined ? unread : "DataError");
       } else {
         expect(followUp.document, "the request after a refusal carries the document").toBe(true);
         expect(outcome).toBe("answered");
@@ -964,7 +1342,7 @@ export const transportRunners = {
     }
 
     // A lifetime is one transport's: another client, pointed at another server, still probes.
-    const other = answering(success);
+    const other = answering(success, undefined, 200);
 
     await other.operate();
     expect(other.sent, "a second transport is unaffected").toStrictEqual([probed]);
@@ -991,9 +1369,9 @@ export const transportRunners = {
       // secret key where a browser is present is refused before it exists.
       new MountayaTransport({ credential: input.credential });
 
-      return { error: null, throws: false };
+      return { refused: null };
     } catch (error) {
-      return { error: contractName(error), throws: true };
+      return { refused: contractName(error) };
     } finally {
       if (input.browserGlobals && !had) {
         delete globalThis.window;
@@ -1070,19 +1448,48 @@ export const transportRunners = {
 
     // Through the transport's own loop, on a clock and a draw the case controls. Every attempt
     // up to the case's is answered 429, which is always repeated, and the case's own carries
-    // the `Retry-After` it names. The wait is the time from that attempt to the one after it,
-    // and a loop that sends none did not wait at all, which a fixture spells as null: the rule
-    // called apart from the loop would say how long a wait is and never that the loop takes it.
+    // the `Retry-After` it names, the seconds or the date, the clock reading `answeredAtMs` as
+    // that answer arrives where the case states it. The wait is the one the loop asks its timer
+    // for between that attempt and the one after it, which a fake clock fires on the whole
+    // millisecond and so cannot measure to the fraction a draw keeps; the clock is held to it
+    // within that millisecond. A loop that sends no next attempt did not wait at all, which a
+    // fixture spells as null: the rule called apart from the loop would say how long a wait is
+    // and never that the loop takes it.
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(input.random);
 
+    const sentAt = [];
+    // Each timer that fires, with how long it was asked for and how many attempts had gone out.
+    const fired = [];
+    // Wrapped by hand rather than spied on: a spy is restored again after the case, by which
+    // time the real timers are back, and it would put the fake one in their place.
+    const faked = globalThis.setTimeout;
+    globalThis.setTimeout = (callback, delay, ...rest) =>
+      faked(
+        (...given) => {
+          fired.push({ delay, sent: sentAt.length });
+          callback(...given);
+        },
+        delay,
+        ...rest,
+      );
+
     try {
-      const sentAt = [];
+      const retryAfter =
+        input.retryAfter !== undefined
+          ? input.retryAfter
+          : input.retryAfterSeconds === undefined
+            ? undefined
+            : String(input.retryAfterSeconds);
       const transport = new MountayaTransport({
         baseUrls: { rest: "https://api.test" },
         credential: { publishableKey: "pk_conformance" },
         fetch: async () => {
           const attempt = sentAt.length;
+
+          if (attempt === input.attempt && input.answeredAtMs !== undefined) {
+            vi.setSystemTime(input.answeredAtMs);
+          }
 
           sentAt.push(Date.now());
 
@@ -1091,8 +1498,8 @@ export const transportRunners = {
           }
 
           const headers =
-            attempt === input.attempt && input.retryAfterSeconds !== undefined
-              ? { "Retry-After": String(input.retryAfterSeconds) }
+            attempt === input.attempt && retryAfter !== undefined
+              ? { "Retry-After": retryAfter }
               : {};
 
           return new Response("{}", { headers, status: 429 });
@@ -1119,8 +1526,27 @@ export const transportRunners = {
 
       const [answeredAt, repeatedAt] = sentAt.slice(input.attempt);
 
-      return repeatedAt === undefined ? null : repeatedAt - answeredAt;
+      if (repeatedAt === undefined) {
+        return null;
+      }
+
+      // The one timer that fires after the case's attempt is answered and before the next goes
+      // out is the wait the loop took.
+      const waits = fired.filter(({ sent }) => sent === input.attempt + 1);
+
+      expect(waits, "the loop waits once between the two attempts").toHaveLength(1);
+
+      const [{ delay }] = waits;
+
+      expect(
+        Math.abs(repeatedAt - answeredAt - delay),
+        "the clock moves by the wait the loop asked for",
+      ).toBeLessThan(1);
+
+      return delay;
     } finally {
+      // The fake goes back first, which the real timers then replace.
+      globalThis.setTimeout = faked;
       vi.useRealTimers();
     }
   },
@@ -1270,13 +1696,27 @@ export const transportRunners = {
     vi.useFakeTimers({ now: 0 });
 
     try {
-      const transport = new MountayaTransport({
-        baseUrls: { rest: "https://api.test" },
-        credential: { publishableKey: "pk_conformance" },
-        fetch: (_url, init) => pendingUntilAborted(init.signal),
-        retry: { maxRetries: 0 },
-        ...(input.clientTimeoutMs === undefined ? {} : { timeoutMs: input.clientTimeoutMs }),
-      });
+      // A budget no attempt fits is refused where it is given, before any request: the client's
+      // when it is built, and the call's when it is made.
+      let sent = 0;
+      let transport;
+      try {
+        transport = new MountayaTransport({
+          baseUrls: { rest: "https://api.test" },
+          credential: { publishableKey: "pk_conformance" },
+          fetch: (_url, init) => {
+            sent += 1;
+
+            return pendingUntilAborted(init.signal);
+          },
+          retry: { maxRetries: 0 },
+          ...(input.clientTimeoutMs === undefined ? {} : { timeoutMs: input.clientTimeoutMs }),
+        });
+      } catch (error) {
+        return { refused: contractName(error) };
+      }
+
+      let refusal;
       const settled = transport
         .requestRaw({
           idempotent: true,
@@ -1289,12 +1729,24 @@ export const transportRunners = {
         })
         .then(
           () => "answered",
-          (error) => contractName(error),
+          (error) => {
+            if (contractName(error) === "ConfigurationError") {
+              refusal = error;
+            }
+
+            return contractName(error);
+          },
         )
         .then((outcome) => ({ elapsedMs: Date.now(), outcome }));
 
       await vi.runAllTimersAsync();
       const { elapsedMs, outcome } = await settled;
+
+      if (refusal !== undefined) {
+        expect(sent, "a refused budget sends no request").toBe(0);
+
+        return { refused: outcome };
+      }
 
       expect(outcome, "an attempt that exhausts its budget").toBe("ConnectionError");
       // The default the fixture states is the one a client takes, and the margin is the one the
@@ -1476,19 +1928,51 @@ export const transportRunners = {
   "transport.errors.idempotency-key": async ({ input }) => {
     // Through the transport's own loop: a call whose every attempt fails as the case says,
     // under a policy that waits no time of its own, and the key the error it raises carries. A
-    // key the client drew is the one every attempt sent, which the case spells `drawn`.
+    // key the client drew is the one every attempt sent, which the case spells `drawn`, and where
+    // no attempt left, the one the runtime's random source answered the call's draw with.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
+    // The credential a call refused before its first attempt holds, by the word its failure
+    // names: a session token read for that attempt with the wrong prefix, or a source that
+    // reports a token on its way and never hands one over, so the attempt's budget ends the wait.
+    const refusing = {
+      credential: { publishableKey: "pk_conformance", sessionToken: () => "tok_conformance" },
+      "first-token": {
+        publishableKey: "pk_conformance",
+        sessionToken: {
+          getSnapshot: () => ({ error: undefined, isLoading: true, token: undefined }),
+          subscribe: () => () => {},
+        },
+      },
+    };
+    const { before } = input.failure;
+    const credential =
+      before === undefined
+        ? { publishableKey: "pk_conformance", sessionToken: "sess_conformance" }
+        : wordOf(refusing, before, "the failure");
 
     vi.useFakeTimers({ now: 0 });
     if (input.randomSource === false) {
       vi.stubGlobal("crypto", undefined);
     }
 
+    // Every key the runtime's random source answers, in order.
+    const draws = [];
+    const randomUUID = globalThis.crypto?.randomUUID.bind(globalThis.crypto);
+    const source =
+      randomUUID === undefined
+        ? undefined
+        : vi.spyOn(globalThis.crypto, "randomUUID").mockImplementation(() => {
+            const key = randomUUID();
+            draws.push(key);
+
+            return key;
+          });
+
     try {
       const keys = [];
       const transport = new MountayaTransport({
         baseUrls: { rest: "https://api.test" },
-        credential: { publishableKey: "pk_conformance", sessionToken: "sess_conformance" },
+        credential,
         fetch: async (_url, init) => {
           keys.push(new Headers(init.headers).get("Idempotency-Key"));
 
@@ -1519,16 +2003,28 @@ export const transportRunners = {
       const error = await settled;
 
       expect(error, "the call settles with an error").not.toBeNull();
-      // One key for the whole call, or none on every attempt.
-      expect(new Set(keys).size, "the keys the attempts sent").toBe(1);
+      if (before === undefined) {
+        // One key for the whole call, or none on every attempt.
+        expect(new Set(keys).size, "the keys the attempts sent").toBe(1);
+      } else {
+        expect(keys, "a call refused before its first attempt sends nothing").toStrictEqual([]);
+      }
 
+      // A key the client drew came from the random source, once for the call, and is the one
+      // every attempt sent where an attempt left.
       const carried = error.idempotencyKey ?? null;
-      const drawn = carried !== null && carried === keys[0] && carried !== input.idempotencyKey;
+      const drawn =
+        carried !== null &&
+        carried !== input.idempotencyKey &&
+        draws.length === 1 &&
+        draws[0] === carried &&
+        (before !== undefined || carried === keys[0]);
 
       return { class: contractName(error), idempotencyKey: drawn ? "drawn" : carried };
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
+      source?.mockRestore();
     }
   },
 
@@ -1797,7 +2293,7 @@ export const transportRunners = {
     return { error, reported };
   },
 
-  "transport.session.refresh": async ({ fixtureBody, input }) => {
+  "transport.session.refresh": async ({ fixtureBody, input, name }) => {
     const { MAX_TIMER_MS, MIN_TIMER_MS, REFRESH_MARGIN_MS, refreshSchedule } = await import(
       "../../packages/client/src/core/rules/sessionSchedule.ts"
     );
@@ -1809,6 +2305,172 @@ export const transportRunners = {
       { maxTimerMs: MAX_TIMER_MS, minTimerMs: MIN_TIMER_MS, refreshMarginMs: REFRESH_MARGIN_MS },
       "the schedule's constants",
     ).toEqual(fixtureBody.constants);
+
+    // What a case asks of a run beside its main answer, whether the engine mints again and whether
+    // the source keeps the token it held, is answered only where that case states the question, as
+    // `decodes` is: a run is never held to a question its case does not ask.
+    const stated = fixtureBody.cases.find((kase) => kase.name === name)?.expect ?? {};
+    const whereStated = (answers) =>
+      Object.fromEntries(Object.entries(answers).filter(([key]) => Object.hasOwn(stated, key)));
+
+    // What follows a mint that ends with no token, played on the engine over a clock the case
+    // controls. Each ending is the application's own call ending as `fetch` ends: its endpoint
+    // fails and the call rejects; a deadline the application set aborts the call with the
+    // `TimeoutError` `AbortSignal.timeout` aborts with; or the application aborts the call
+    // itself, which rejects with the `AbortError` an abort carrying no reason of its own carries.
+    // The deadline falls well inside the margin the engine abandons a mint at, so the timeout is
+    // the application's and not the engine's.
+    if (input.mintEndsWith !== undefined) {
+      const { SessionTokenEngine } = await import("@mountaya/client");
+      const MINT_DEADLINE_MS = 5_000;
+      const endings = {
+        cancellation: () => {
+          const call = new AbortController();
+          queueMicrotask(() => call.abort());
+
+          return pendingUntilAborted(call.signal);
+        },
+        failure: () => Promise.reject(new TypeError("fetch failed")),
+        timeout: () => {
+          const call = new AbortController();
+          setTimeout(() => {
+            call.abort(new DOMException("The operation timed out.", "TimeoutError"));
+          }, MINT_DEADLINE_MS);
+
+          return pendingUntilAborted(call.signal);
+        },
+      };
+      const end = wordOf(endings, input.mintEndsWith, "how the mint ends");
+
+      vi.useFakeTimers();
+
+      try {
+        let mints = 0;
+        let endedAt;
+        const engine = new SessionTokenEngine({
+          mint: () => {
+            mints += 1;
+            const answer = end();
+            answer.catch(() => {
+              endedAt ??= Date.now();
+            });
+
+            return answer;
+          },
+        });
+
+        engine.subscribe(() => {});
+
+        // A mint that fails or is cancelled ends at once, and one that times out at its deadline.
+        await vi.advanceTimersByTimeAsync(0);
+        if (endedAt === undefined) {
+          await vi.advanceTimersByTimeAsync(MINT_DEADLINE_MS);
+        }
+        expect(endedAt, "the mint ended").toBeDefined();
+        expect(
+          engine.getSnapshot(),
+          "the engine read the mint as ended with no token",
+        ).toMatchObject({ isLoading: false, token: undefined });
+        expect(engine.getSnapshot().error, "the engine's last error").toBeDefined();
+
+        // The margin from the end of that mint: a mint that failed is minted again by then, on
+        // the engine's own schedule, and one the application cancelled is not.
+        await vi.advanceTimersByTimeAsync(fixtureBody.constants.refreshMarginMs);
+        engine.dispose();
+
+        return whereStated({ mintedAgain: mints > 1 });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+
+    // A run of mints, each ending as the case lists, played on the engine over a clock the case
+    // controls, with every mint's call and end stamped. A failure and a timeout end as they do
+    // above; a cancellation is the application's own abort, through `AbortController`, with a
+    // reason of its own; a spent token is one whose expiry is the instant it is answered; a
+    // healthy one lives the case's lifetime, an hour where it states none. Each token is its own,
+    // so the token held at the end names the mint that answered it.
+    if (input.mints !== undefined) {
+      const { SessionTokenEngine } = await import("@mountaya/client");
+      const MINT_DEADLINE_MS = 5_000;
+      const lifetimeMs = input.lifetimeMs ?? 3_600_000;
+      // The application cancels a mint through its own idiom: it aborts the controller the engine
+      // hands the mint, with a reason of its own, and the request rejects with that reason alone.
+      const endings = {
+        cancelled: (_token, call) => {
+          queueMicrotask(() => call.abort(new Error("The application left the page.")));
+
+          return pendingUntilAborted(call.signal);
+        },
+        failure: () => Promise.reject(new TypeError("fetch failed")),
+        healthy: (token) =>
+          Promise.resolve({ expires_at: new Date(Date.now() + lifetimeMs), token }),
+        spent: (token) => Promise.resolve({ expires_at: new Date(Date.now()), token }),
+        timeout: () => {
+          const call = new AbortController();
+          setTimeout(() => {
+            call.abort(new DOMException("The operation timed out.", "TimeoutError"));
+          }, MINT_DEADLINE_MS);
+
+          return pendingUntilAborted(call.signal);
+        },
+      };
+      const plays = input.mints.map((ending) => wordOf(endings, ending, "how a mint ends"));
+
+      vi.useFakeTimers();
+
+      try {
+        const calledAt = [];
+        const endedAt = [];
+        let answeredToken;
+        const engine = new SessionTokenEngine({
+          mint: (call) => {
+            const index = calledAt.length;
+            const token = `sess_conformance_${index}`;
+            calledAt.push(Date.now());
+            // A mint past the case's run, which only `mintedAgain` asks after, answers a token.
+            const answer = (plays[index] ?? endings.healthy)(token, call);
+            answer.then(
+              () => {
+                answeredToken = token;
+                endedAt[index] = Date.now();
+              },
+              () => {
+                endedAt[index] = Date.now();
+              },
+            );
+
+            return answer;
+          },
+        });
+
+        engine.subscribe(() => {});
+        await vi.advanceTimersByTimeAsync(0);
+
+        // Each step runs the clock to the next timer the engine or a mint armed, until the last
+        // mint the case lists has ended; the engine then holds what that run left it.
+        for (let step = 0; endedAt[plays.length - 1] === undefined; step += 1) {
+          expect(step, "the engine minted the case's run").toBeLessThan(1000);
+          await vi.advanceTimersToNextTimerAsync();
+        }
+
+        const held = engine.getSnapshot().token;
+        const waitsMs = calledAt.slice(1).map((at, index) => at - endedAt[index]);
+        const keepsToken = answeredToken !== undefined && held === answeredToken;
+
+        // The margin from the end of the last mint: a run the application did not end mints again
+        // by then, on the engine's own schedule.
+        await vi.advanceTimersByTimeAsync(fixtureBody.constants.refreshMarginMs);
+        const mintedAgain = calledAt.length > plays.length;
+        engine.dispose();
+
+        // Whether the source keeps the token an earlier mint answered, and whether the engine
+        // mints again, each where the case asks it.
+        return { ...whereStated({ keepsToken, mintedAgain }), waitsMs };
+      } finally {
+        vi.useRealTimers();
+      }
+    }
 
     const decided = refreshSchedule(input);
 
@@ -1893,7 +2555,7 @@ export const transportRunners = {
 
     // The application's mint endpoint, handing back the case's tokens in order, each good for
     // an hour, so nothing here reaches a refresh on its own.
-    const [firstToken, secondToken] = input.tokens;
+    const [firstToken, secondToken, thirdToken] = input.tokens;
     const minted = [...input.tokens];
     const engine = new SessionTokenEngine({
       mint: async () => ({ expires_at: new Date(Date.now() + 3_600_000), token: minted.shift() }),
@@ -1912,11 +2574,57 @@ export const transportRunners = {
 
     try {
       // The last ask is the branch every other word would run as, so each is held to the list.
-      expect(["observe", "read", "stable", "unsubscribe"], "an ask this runner answers").toContain(
-        input.ask,
-      );
+      expect(
+        ["behind", "late", "observe", "read", "stable", "unsubscribe"],
+        "an ask this runner answers",
+      ).toContain(input.ask);
 
       if (input.ask === "read") return { token: read() };
+
+      // A reader reads through its subscription as this store is read: the snapshot as it
+      // subscribes, and the snapshot again each time it is told of a change. What it holds is the
+      // last of those reads, so a subscription that told it nothing, or a snapshot not yet in
+      // place when it is told, leaves it holding an older one.
+      const reader = (reading = () => true) => {
+        const reads = [];
+        engine.subscribe(() => {
+          if (reading()) reads.push(read());
+        });
+        reads.push(read());
+
+        return reads;
+      };
+
+      if (input.ask === "late") {
+        // The first reader keeps the engine minting, and the second subscribes once the first
+        // token has landed.
+        subscribe();
+        await landed(firstToken);
+        const reads = reader();
+        const [firstRead] = reads;
+
+        engine.refresh();
+        await landed(secondToken);
+
+        return { firstRead, lastRead: reads.at(-1) };
+      }
+
+      if (input.ask === "behind") {
+        // A reader that reads as it is told until the first token lands, then reads nothing while
+        // the second and the third land, and reads once more after them.
+        let falling = false;
+        const reads = reader(() => !falling);
+        await landed(firstToken);
+        const readBeforeFallingBehind = reads.at(-1);
+
+        falling = true;
+        engine.refresh();
+        await landed(secondToken);
+        engine.refresh();
+        await landed(thirdToken);
+
+        return { readAfterFallingBehind: read(), readBeforeFallingBehind };
+      }
 
       if (input.ask === "observe") {
         const before = read();
@@ -2013,13 +2721,23 @@ export const transportRunners = {
     // The wait before a reopen is a draw from zero up, pinned to zero so no case waits.
     vi.spyOn(Math, "random").mockReturnValue(0);
 
-    // A record with no data is handed to nobody, so the frames a reader is handed are the ones
-    // that carry some, each known by its place in the case's list.
-    const handed = input.frames.flatMap((frame, index) =>
-      frame.data === undefined ? [] : [index],
-    );
+    // The events the reader is handed, by name and in order, recorded as the transport hands each
+    // to the reader's handler: a record handed to nobody (one with no data, one the reader passes
+    // over, a `reconnect`) is left out because it never arrives. `at` is the place in the case's
+    // list of the frame last handed: the frames handed are the case's own, in order, so each is
+    // the next one after the last that carries data and names the event handed.
+    const handed = [];
+    let at = -1;
+    const hand = (event) => {
+      handed.push(event);
+      at = input.frames.findIndex(
+        (frame, index) => index > at && frame.data !== undefined && frame.event === event,
+      );
+      expect(at, `the frame of the ${event} handed is one of the case's`).toBeGreaterThanOrEqual(0);
+
+      return at;
+    };
     let opens = 0;
-    let delivered = 0;
     let resumedFrom = null;
     let reopen;
     const reopened = new Promise((resolve) => {
@@ -2052,7 +2770,7 @@ export const transportRunners = {
         const engine = await agentEngineOver(
           {
             ...live,
-            // The frames the transport hands the engine are counted on the way through, so the
+            // The frames the transport hands the engine are recorded on the way through, so the
             // frame a run ended on is named by its place in the case's list.
             subscribe: (runId, handlers, options) =>
               live.subscribe(
@@ -2060,7 +2778,7 @@ export const transportRunners = {
                 {
                   ...handlers,
                   onFrame: async (frame) => {
-                    delivered += 1;
+                    hand(frame.event.type);
                     await handlers.onFrame(frame);
                   },
                 },
@@ -2072,7 +2790,7 @@ export const transportRunners = {
               outcome.surfaced.push(code);
             },
             onRunEnd: (reason) => {
-              outcome.endedAt = handed[delivered - 1];
+              outcome.endedAt = at;
               outcome.reason = reason;
             },
           },
@@ -2095,7 +2813,26 @@ export const transportRunners = {
         const stopped = new Promise((resolve) => {
           stop = resolve;
         });
-        const engine = await collabEngineOver(events.createCollabTransport(transport), stop);
+        const live = events.createCollabTransport(transport);
+        const engine = await collabEngineOver(
+          {
+            ...live,
+            // The frames the transport hands the engine are recorded on the way through.
+            subscribeEditor: (resource, handlers, options) =>
+              live.subscribeEditor(
+                resource,
+                {
+                  ...handlers,
+                  onFrame: (frame) => {
+                    hand(frame.event.type);
+                    handlers.onFrame(frame);
+                  },
+                },
+                options,
+              ),
+          },
+          stop,
+        );
 
         engine.start();
         await Promise.race([stopped, reopened]);
@@ -2124,9 +2861,9 @@ export const transportRunners = {
           {
             onClose: open,
             onError: (_error, options) => (options?.terminal === true ? stop() : open()),
-            onFrame: () => {
-              delivered += 1;
-              if (handed[delivered - 1] === input.handlerFailsAt) {
+            // The frame the handler fails on was handed to it, so it is recorded first.
+            onFrame: (frame) => {
+              if (hand(frame.event.type) === input.handlerFailsAt) {
                 throw new TypeError("the reader's own handler failed");
               }
             },
@@ -2141,7 +2878,7 @@ export const transportRunners = {
       await readToTheEnd();
     }
 
-    return { ...outcome, reopened: opens > 1, resumedFrom };
+    return { ...outcome, handed, reopened: opens > 1, resumedFrom };
   },
 
   "transport.events.open-errors": async ({ input }) => {
@@ -2280,8 +3017,10 @@ export const transportRunners = {
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
     const events = await import("@mountaya/client/events");
     // How a scripted open ends once its frames are played: the body closes, the connection
-    // drops, or the open is refused with a 401.
-    const endings = ["closes", "drops", "unauthorized"];
+    // drops, or the open is refused with the status its word names, carrying the `Retry-After`
+    // the open names.
+    const refusals = { "rate-limited": 429, unauthorized: 401, unavailable: 503 };
+    const endings = ["closes", "drops", ...Object.keys(refusals)];
     // An open the fixture does not script for this stream fails its case, and so does an ending
     // this runner does not know: read as an open past the end of the script, the first would
     // play nothing and pass as the reader still going.
@@ -2289,16 +3028,32 @@ export const transportRunners = {
     const script = input.opens.map((kind) => wordOf(scripted, kind, "the open"));
     for (const open of script) {
       expect(endings, "an end of an open this runner plays").toContain(open.then);
+      // A frame carries the data its event's own payload has here, or the `data` the fixture
+      // writes for an event no reader knows: a frame with neither would be written as data no
+      // reader can read, and pass as one the reader passes over.
+      for (const frame of open.frames) {
+        expect(
+          frame.data !== undefined || Object.hasOwn(scriptedFrames, frame.event),
+          `the data a ${frame.event} frame carries`,
+        ).toBe(true);
+      }
     }
     // What the API writes to an open stream that has no event to send, every 15 seconds.
     const HEARTBEAT_MS = 15_000;
     const encoder = new TextEncoder();
-    const recordOf = ({ event, id }) =>
+    // A frame that names a member, as a `presence.join` does, carries that member, and one that
+    // states its `data` carries that.
+    const recordOf = ({ data, event, id, userId }) =>
       encoder.encode(
         [
           id === undefined ? "" : `id: ${id}\n`,
           `event: ${event}\n`,
-          `data: ${JSON.stringify(scriptedFrames[event])}\n\n`,
+          `data: ${JSON.stringify(
+            data ??
+              (userId === undefined
+                ? scriptedFrames[event]
+                : { ...scriptedFrames[event], user_id: userId }),
+          )}\n\n`,
         ].join(""),
       );
     const openedAt = [];
@@ -2327,10 +3082,15 @@ export const transportRunners = {
       }
 
       init.signal.addEventListener("abort", ended, { once: true });
-      if (open.then === "unauthorized") {
+      if (Object.hasOwn(refusals, open.then)) {
         ended();
 
-        return Promise.resolve(answerOf(401));
+        return Promise.resolve(
+          answerOf(refusals[open.then], {
+            headers:
+              open.retryAfterHeader === undefined ? {} : { "Retry-After": open.retryAfterHeader },
+          }),
+        );
       }
 
       const chunks = open.frames.map(recordOf);
@@ -2380,8 +3140,15 @@ export const transportRunners = {
       );
     };
 
+    // The user the session token names and the one the reader is told as it opens the stream:
+    // the case's `userId` for both, or its `tokenUserId` and `toldUserId` where it names them
+    // apart.
+    const tokenUserId = input.tokenUserId === undefined ? input.userId : input.tokenUserId;
+    const toldUserId = input.toldUserId === undefined ? input.userId : input.toldUserId;
+
     // The session the client reads its streams under: a token whose expiry the client is told
-    // where the case states one, at that instant on the case's clock.
+    // where the case states one, at that instant on the case's clock, minted for the user the case
+    // says the token names, and whose user the client is not told where the case can name none.
     const transport = new MountayaTransport({
       baseUrls: { rest: "https://api.test" },
       credential: {
@@ -2393,7 +3160,10 @@ export const transportRunners = {
               input.tokenExpiresAtMs === undefined ? undefined : new Date(input.tokenExpiresAtMs),
             isLoading: false,
             token: "sess_conformance",
-            userId: "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1",
+            userId:
+              tokenUserId === undefined
+                ? "7a4e1c98-3b52-4f60-9d81-c05e2f7a83b1"
+                : (tokenUserId ?? undefined),
           }),
           subscribe: () => () => {},
         },
@@ -2422,8 +3192,14 @@ export const transportRunners = {
           },
         };
       },
+      // The editor stream's session is told a user through its viewer, which names the user the
+      // case says the reader is told, and none where the case names none.
       collaboration: async () => {
-        const engine = await collabEngineOver(events.createCollabTransport(transport), stop);
+        const engine = await collabEngineOver(
+          events.createCollabTransport(transport),
+          stop,
+          toldUserId ?? null,
+        );
 
         return { engine, start: () => engine.start() };
       },
@@ -2448,26 +3224,47 @@ export const transportRunners = {
       const waitsMs = openedAt.slice(1).map((at, index) => at - (endedAt[index] ?? at));
 
       // The fixture states each stream's numbers beside its cases, and what the engine did is
-      // held to them, so a case and the table it is read against cannot disagree: no wait passes
-      // the ceiling's cap, a reader that stopped at the ceiling made exactly the reopens the
-      // table allows, and with the draw at its top the shortest wait taken is the first ceiling.
-      // An open that closes having delivered nothing stops a reader short of the ceiling, and a
-      // 401 stops it at once, so a script that plays either is outside the second check.
+      // held to them, so a case and the table it is read against cannot disagree: a wait after an
+      // open that named its own is those seconds with no more than the stated draw above them,
+      // and no other wait passes the ceiling's cap; a reader that stopped at the ceiling made
+      // exactly the reopens the table allows, and one that stopped on a 503 did so past the
+      // stated time from the first; and with the draw at its top the shortest wait drawn is the
+      // first ceiling. An open that closes having delivered nothing stops a reader short of the
+      // ceiling, a 401 stops it at once, and an agent run's opens answered 503 are not counted,
+      // so a script that plays any of them is outside the second check, and one whose opens name
+      // their waits is outside the last.
       const schedule = fixtureBody.schedules[input.stream];
-      const taken = waitsMs.filter((wait) => wait > 0);
+      const namedMs = script.map((open) =>
+        open.retryAfterHeader === undefined ? undefined : Number(open.retryAfterHeader) * 1_000,
+      );
+      const drawn = waitsMs.filter((wait, index) => namedMs[index] === undefined && wait > 0);
       const closesEmpty = script.some((open) => open.frames.length === 0 && open.then === "closes");
       const refused = script.some((open) => open.then === "unauthorized");
+      const firstUnavailable = script.findIndex((open) => open.then === "unavailable");
 
-      expect(Math.max(0, ...waitsMs), "no wait passes the stated cap").toBeLessThanOrEqual(
-        schedule.maxMs,
-      );
-      if (stopped && !closesEmpty && !refused) {
+      for (const [index, wait] of waitsMs.entries()) {
+        if (namedMs[index] === undefined) {
+          expect(wait, "no wait drawn passes the stated cap").toBeLessThanOrEqual(schedule.maxMs);
+        } else {
+          expect(wait, "a named wait is waited out").toBeGreaterThanOrEqual(namedMs[index]);
+          expect(wait, "no more than the stated draw is added to a named wait").toBeLessThanOrEqual(
+            namedMs[index] + fixtureBody.constants.retryAfterJitterMs,
+          );
+        }
+      }
+      if (stopped && !closesEmpty && !refused && firstUnavailable === -1) {
         expect(waitsMs.length, "the reader stopped after the stated reopens").toBe(
           schedule.maxReopens,
         );
       }
-      if (input.random === 1 && taken.length > 0) {
-        expect(Math.min(...taken), "the first ceiling is the stated base").toBe(schedule.baseMs);
+      if (stopped && script[openedAt.length - 1]?.then === "unavailable") {
+        expect(
+          openedAt.at(-1) - openedAt[firstUnavailable],
+          "the reader stopped on a 503 past the stated time",
+        ).toBeGreaterThanOrEqual(schedule.maxUnavailableMs);
+      }
+      if (input.random === 1 && drawn.length > 0 && namedMs.every((ms) => ms === undefined)) {
+        expect(Math.min(...drawn), "the first ceiling is the stated base").toBe(schedule.baseMs);
       }
 
       // Each wait is followed by an open, and the position that open resumed from sits beside
@@ -2624,30 +3421,42 @@ export const transportRunners = {
   },
 
   "transport.webhooks.verify-signature": async ({ input }) => {
-    // Through the published function, on a clock the case states: the receiver's `now` is the
-    // only instant the rule reads, and it reads it off `Date`, which is all that is faked. The MAC
-    // is Web Crypto's, run as it runs in a receiver.
-    const { constructWebhookEvent } = await import(
-      "../../packages/client/src/webhooks/rules/constructWebhookEvent.ts"
-    );
-
-    vi.useFakeTimers({ now: input.now * 1000, toFake: ["Date"] });
+    // Through the published function, of the admin unit that publishes it, on the clock the case
+    // states, handed over as the receiver's `now`, which is the only instant the rule reads. The
+    // MAC is Web Crypto's, run as it runs in a receiver.
+    const { constructWebhookEvent } = await import("@mountaya/client/admin");
 
     try {
-      const event = await constructWebhookEvent(
-        input.body,
-        input.header,
-        input.secret,
-        input.toleranceSeconds === undefined
-          ? undefined
-          : { toleranceSeconds: input.toleranceSeconds },
-      );
+      const event = await constructWebhookEvent(input.body, input.header, input.secret, {
+        now: new Date(input.now * 1000),
+        toleranceSeconds: input.toleranceSeconds,
+      });
 
-      return { event: { id: event.id, type: event.type }, valid: true };
+      // An event whose type the build knows is one `WebhookEventsByType` names: it is narrowed
+      // by that type. Any other is read as the envelope it holds, which the case marks.
+      const known = (await webhookEventTypesKnown()).has(event.type);
+
+      return {
+        event: known
+          ? { id: event.id, type: event.type }
+          : { id: event.id, known, type: event.type },
+        valid: true,
+      };
     } catch (error) {
+      // A tolerance that is no number of seconds from 0 is refused before the header is read,
+      // naming the option, with nothing beneath it. A delivery that verifies and holds no
+      // envelope is refused carrying the decoder's failure, since no answer and no status stands
+      // behind it to name.
+      if (contractName(error) === "ConfigurationError") {
+        if (input.toleranceSeconds !== undefined && !(input.toleranceSeconds >= 0)) {
+          expect(error.message, "the refusal names the option").toContain("toleranceSeconds");
+          expect(error.cause, "a refused option carries no cause").toBeUndefined();
+        } else {
+          expect(error.cause, "the decoder's failure").toBeInstanceOf(Error);
+        }
+      }
+
       return { error: contractName(error), reason: error.reason ?? null, valid: false };
-    } finally {
-      vi.useRealTimers();
     }
   },
 };

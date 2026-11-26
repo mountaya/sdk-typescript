@@ -13,7 +13,7 @@ afterEach(cleanup);
 
 // The modal reads { bus, ctx } from useStudio and the open + denied state from the
 // UI store / Permissions API. A recording dispatch captures the tools it routes
-// through the bus (Enable → studio.geolocate.confirm, Cancel → the close tool), and
+// through the bus (Share location → studio.geolocate.confirm, Cancel → the close tool), and
 // the open flag is a hoisted holder so a test can mount the modal open.
 const dispatch = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 
@@ -113,20 +113,20 @@ test("renders nothing when the geolocate prompt is closed", () => {
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("renders the footer with the Cancel and Enable buttons", async () => {
+test("renders the footer with the Cancel and Share location buttons", async () => {
   renderModal();
 
-  // The shared ModalFooter pairs the Enable confirm with a Cancel that dismisses the
+  // The shared ModalFooter pairs the Share location confirm with a Cancel that dismisses the
   // prompt the same way the header close does.
-  expect(screen.getByRole("button", { name: "Enable" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Share location" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
 
-  // The neutral prompt leaves Enable actionable once the (prompt-state) permission
+  // The neutral prompt leaves Share location actionable once the (prompt-state) permission
   // read settles.
   await waitFor(() =>
-    expect((screen.getByRole("button", { name: "Enable" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    ),
+    expect(
+      (screen.getByRole("button", { name: "Share location" }) as HTMLButtonElement).disabled,
+    ).toBe(false),
   );
 });
 
@@ -140,16 +140,16 @@ test("the footer Cancel dispatches the geolocate close tool through the bus", ()
   expect(dispatch).toHaveBeenCalledWith("studio.geolocate.prompt.close", {});
 });
 
-test("disables Enable when the browser has already denied location", async () => {
+test("disables Share location when the browser has already denied location", async () => {
   permissionState.current = "denied";
   renderModal();
 
-  // The denied read disables Enable so the click is not silently swallowed, and the
+  // The denied read disables Share location so the click is not silently swallowed, and the
   // recovery note + settings link stand in to explain why.
   await waitFor(() =>
-    expect((screen.getByRole("button", { name: "Enable" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    ),
+    expect(
+      (screen.getByRole("button", { name: "Share location" }) as HTMLButtonElement).disabled,
+    ).toBe(true),
   );
   expect(
     screen.getByText("Your browser blocks location access. Open site settings to enable it."),
@@ -170,15 +170,15 @@ test("the denied state says what to do in words, and links to no address a page 
   expect(document.body.innerHTML).not.toContain("chrome://");
 });
 
-test("Enable dispatches the geolocate confirm tool through the bus", async () => {
+test("Share location dispatches the geolocate confirm tool through the bus", async () => {
   renderModal();
 
   await waitFor(() =>
-    expect((screen.getByRole("button", { name: "Enable" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    ),
+    expect(
+      (screen.getByRole("button", { name: "Share location" }) as HTMLButtonElement).disabled,
+    ).toBe(false),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Enable" }));
+  fireEvent.click(screen.getByRole("button", { name: "Share location" }));
 
   expect(dispatch).toHaveBeenCalledWith("studio.geolocate.confirm", {});
 });
@@ -201,9 +201,9 @@ test("a permission read that rejects renders the neutral prompt and leaves nothi
   renderModal();
 
   await waitFor(() =>
-    expect((screen.getByRole("button", { name: "Enable" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    ),
+    expect(
+      (screen.getByRole("button", { name: "Share location" }) as HTMLButtonElement).disabled,
+    ).toBe(false),
   );
   expect(
     screen.queryByText("Your browser blocks location access. Open site settings to enable it."),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { TileSource } from "@mountaya/elements";
 import type { FeatureHit, FeatureSubscriptionOptions, MapClient } from "@mountaya/elements/editor";
@@ -33,6 +33,11 @@ interface ItineraryClickSeams extends Pick<StudioMapSeams, "bus" | "context"> {
   readonly beginSegmentEdit: ReturnType<typeof useBeginSegmentEdit>;
   /** Whether the reader may edit the open itinerary, as its segment list answers it. */
   readonly editable: boolean;
+  /**
+   * The itinerary the click that started the current gesture opened, or null where it opened
+   * none. Held across clicks, and across the re-subscription the open itself brings about.
+   */
+  readonly gesture: { opened: string | null };
   readonly readOnly: boolean;
   readonly reportBeginRefusal: (result: ToolResult | null) => void;
 }
@@ -47,8 +52,30 @@ interface ItineraryClickSeams extends Pick<StudioMapSeams, "bus" | "context"> {
  */
 const dispatchItineraryClick = (
   hit: FeatureHit,
-  { beginSegmentEdit, bus, context, editable, readOnly, reportBeginRefusal }: ItineraryClickSeams,
+  {
+    beginSegmentEdit,
+    bus,
+    context,
+    editable,
+    gesture,
+    readOnly,
+    reportBeginRefusal,
+  }: ItineraryClickSeams,
 ): void => {
+  // A click that closes a double-click (or a longer run) is part of the gesture its first click
+  // started. Where that first click opened a closed itinerary, the gesture has done what it was
+  // for: the itinerary opens with nothing selected, and the second click, which may land once the
+  // open has, selects no segment and arms no edit of it, so the profile stays on every segment. A
+  // click that starts a gesture of its own, a deliberate later click included, is read afresh,
+  // and so is any click whose count the map does not report.
+  if ((hit.clickCount ?? 1) > 1) {
+    if (gesture.opened !== null && hit.properties.itinerary_id === gesture.opened) {
+      return;
+    }
+  } else {
+    gesture.opened = null;
+  }
+
   const state = context.ui.getState();
   const feature = itineraryTileFeature(hit);
 
@@ -112,6 +139,7 @@ const dispatchItineraryClick = (
   // which is neither a segment nor a waypoint.
   const opened = itineraryClickTarget("itinerary", hit, state, readOnly);
   if (opened?.kind === "itinerary") {
+    gesture.opened = opened.itineraryId;
     void bus.dispatch(context, "studio.itinerary.openForEdit", {
       itineraryId: opened.itineraryId,
     });
@@ -249,7 +277,9 @@ export interface UseStudioItinerarySelectionOptions {
 /**
  * useStudioItinerarySelection wires clicks on the rendered itinerary tile geometry to the bus.
  * A click on a closed itinerary's line, marker or flag opens that itinerary for editing and
- * selects nothing, as picking it in the side panel does. On the itinerary that is open, clicking
+ * selects nothing, as picking it in the side panel does, and so does a double-click: its second
+ * click, which may land once the itinerary has opened, selects and arms nothing (the map reports
+ * each click's count, `FeatureHit.clickCount`). On the itinerary that is open, clicking
  * a segment line selects that segment AND, when the reader may edit it, begins editing its
  * geometry (a member whose role reads only selects and goes no further, as the segment list
  * offers them no edit); clicking a waypoint marker selects that waypoint AND opens its details
@@ -356,6 +386,10 @@ export const useStudioItinerarySelection = (
   // itinerary switch, which re-binds anyway.
   const beginSegmentEdit = useBeginSegmentEdit(activitySlug);
 
+  // What the current click gesture opened, held in a ref: the open re-binds the subscription
+  // below, and the second click of the double-click that opened it lands on the new one.
+  const gesture = useRef<{ opened: string | null }>({ opened: null }).current;
+
   // The sentence is a string, so the callback, and the listener effect that lists it, change
   // with the language and with nothing else.
   const reportFailure = useStudioFailureAlert();
@@ -420,6 +454,7 @@ export const useStudioItinerarySelection = (
           bus,
           context,
           editable,
+          gesture,
           readOnly,
           reportBeginRefusal,
         });
@@ -439,6 +474,7 @@ export const useStudioItinerarySelection = (
     bus,
     context,
     editable,
+    gesture,
     itineraryLayerIds,
     readOnly,
     reportBeginRefusal,

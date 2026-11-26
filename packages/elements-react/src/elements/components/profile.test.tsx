@@ -13,7 +13,15 @@ import {
 } from "@mountaya/elements";
 import type { ItinerarySource } from "@mountaya/elements/data";
 import { frElementsStrings } from "@mountaya/elements/i18n/fr";
-import { defaultUnits, formatElevation } from "@mountaya/elements/profile";
+import {
+  buildElevationSeries,
+  chainGeometry,
+  cumulativeElevation,
+  defaultUnits,
+  formatElevation,
+  formatSlope,
+  itinerarySegmentRows,
+} from "@mountaya/elements/profile";
 
 import { itineraryFixture, mount, Profile, remount } from "../../../test/itineraryFixture.js";
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
@@ -38,6 +46,8 @@ const frenchWords = { fr: frElementsStrings };
  */
 const fakeMap = () => {
   const calls: string[] = [];
+  // Every stretch the emphasis slot was written with, in order.
+  const lit: Geometry[] = [];
   const held = new Set<string>();
   const listeners = new Set<(payload: { features: readonly Feature[] }) => void>();
 
@@ -71,6 +81,9 @@ const fakeMap = () => {
     },
     setEmphasis: (feature: Feature | null) => {
       calls.push(`emphasis:${feature === null ? "none" : feature.geometry.type}`);
+      if (feature !== null) {
+        lit.push(feature.geometry);
+      }
     },
   };
 
@@ -80,7 +93,7 @@ const fakeMap = () => {
     }
   };
 
-  return { calls, hover, map: map as unknown as MountayaMap };
+  return { calls, hover, lit, map: map as unknown as MountayaMap };
 };
 
 /** A tile feature carrying the id a drawn itinerary's lines are keyed by. */
@@ -563,6 +576,57 @@ describe("markers and bands align to the chart's scale", () => {
     expect(percent(across, "inset-inline-start")).toBe(0);
 
     expect(screen.queryByLabelText("Before the window")).toBeNull();
+  });
+
+  test("a band of no length is not drawn, since a sliver is announced with no width", async () => {
+    render(
+      <ItineraryProfile.Bands
+        bands={[
+          { color: "#0f0", from: 40_000, label: "A point", to: 40_000 },
+          { color: "#00f", from: 40_000, label: "A stretch", to: 60_000 },
+        ]}
+        totalDistance={100_000}
+      />,
+    );
+
+    expect(screen.queryByLabelText("A point")).toBeNull();
+    expect(screen.getByLabelText("A stretch")).not.toBeNull();
+  });
+
+  test("the strip states the cursor's own grade while a scrub stands, and none where none reads", async () => {
+    // The itinerary's steepest grade is the strip's figure only while no cursor stands: a cursor
+    // where no grade reads takes the cell away rather than stating the itinerary's in its place.
+    const characteristics = {
+      altitudeMax: 1850,
+      altitudeMin: 1035,
+      ascent: 1531,
+      descent: 1408,
+      distance: 24_300,
+      slopeMax: 18,
+    };
+    const { rerender } = render(
+      <ItineraryProfile.Stats
+        characteristics={characteristics}
+        cursor={null}
+        cursorGrade={null}
+        stats={["grade"]}
+        units={defaultUnits}
+      />,
+    );
+    expect(document.querySelector(".mtya-profile-stat-value")?.textContent).toBe(
+      formatSlope(18, defaultUnits),
+    );
+
+    rerender(
+      <ItineraryProfile.Stats
+        characteristics={characteristics}
+        cursor={{ distance: 0, elevation: 1035 }}
+        cursorGrade={null}
+        stats={["grade"]}
+        units={defaultUnits}
+      />,
+    );
+    expect(document.querySelector(".mtya-profile-stat-value")).toBeNull();
   });
 
   test("a band with no range is placed on the whole itinerary", async () => {
@@ -1550,6 +1614,23 @@ describe("the chart follows a map and is followed by one", () => {
     expect(calls.some((call) => call.startsWith("add:"))).toBe(true);
   });
 
+  test("at the meter two legs share, the map lights the later leg, the one the hover card names", async () => {
+    const { lit, map } = fakeMap();
+    const { container } = await mount(<Profile map={map} route={route} segments={LEGS} />);
+    // The column whose centre is nearest the vertex the first two legs share.
+    fireEvent.pointerMove(hitSlices(container)[60] as Element);
+    await frame();
+
+    expect(lit.at(-1)).toEqual({
+      coordinates: [
+        [6, 45.001],
+        [6, 45.002],
+        [6, 45.003],
+      ],
+      type: "LineString",
+    });
+  });
+
   test("tints the stretch a map says its cursor is on", async () => {
     const { hover, map } = fakeMap();
     const { container } = await mount(<Profile map={map} route={route} segments={LEGS} />);
@@ -1586,6 +1667,157 @@ describe("the chart follows a map and is followed by one", () => {
 
     expect(calls).toEqual([]);
     expect(container.querySelector(".mtya-profile-lit")).toBeNull();
+  });
+});
+
+describe("a leg's chip is pressed where its host listens", () => {
+  /** The climb as two legs, the upper one a collapsed group standing for two members. */
+  const LEGS = [
+    { geojson: line(CLIMB.slice(0, 3)), id: "lower", name: "Lower" },
+    {
+      geojson: line(CLIMB.slice(2)),
+      id: "group:upper",
+      memberIds: ["upper-a", "upper-b"],
+      name: "Upper",
+    },
+  ];
+  /** The chain's own series, for the part composed on its own. */
+  const chainSeries = buildElevationSeries(chainGeometry(LEGS));
+
+  const chips = (container: HTMLElement) => [
+    ...container.querySelectorAll(".mtya-profile-section"),
+  ];
+  const presses = (container: HTMLElement) => [
+    ...container.querySelectorAll(".mtya-profile-section button"),
+  ];
+
+  test("is text until a handler listens for its press", async () => {
+    const { container, rerender } = await mount(<Profile route={route} sections segments={LEGS} />);
+    expect(chips(container)).toHaveLength(2);
+    expect(presses(container)).toHaveLength(0);
+
+    await remount(
+      rerender,
+      <Profile onSegmentClick={() => undefined} route={route} sections segments={LEGS} />,
+    );
+    expect(presses(container)).toHaveLength(2);
+  });
+
+  test("hands over the leg's own id, a collapsed group's being the group's", async () => {
+    const pressed: string[] = [];
+    const { container, rerender } = await mount(
+      <Profile
+        onSegmentClick={(id: string) => pressed.push(id)}
+        route={route}
+        sections
+        segments={LEGS}
+      />,
+    );
+    for (const press of presses(container)) {
+      fireEvent.click(press);
+    }
+
+    expect(pressed).toEqual(["lower", "group:upper"]);
+
+    // The id the rows answer to: handed back as `highlighted`, it lights the leg it came from.
+    await remount(
+      rerender,
+      <Profile highlighted={pressed[1]} route={route} sections segments={LEGS} />,
+    );
+    expect(container.querySelector(".mtya-profile-lit")).not.toBeNull();
+  });
+
+  test("writes nothing to the map a press is made beside", async () => {
+    const { calls, map } = fakeMap();
+    const pressed: string[] = [];
+    const { container } = await mount(
+      <Profile
+        map={map}
+        onSegmentClick={(id: string) => pressed.push(id)}
+        route={route}
+        sections
+        segments={LEGS}
+      />,
+    );
+    await frame();
+    const before = [...calls];
+
+    for (const press of presses(container)) {
+      fireEvent.click(press);
+    }
+    await frame();
+
+    expect(pressed).toHaveLength(2);
+    expect(calls).toEqual(before);
+  });
+
+  test("reaches the handler of the latest render, one written inline included", async () => {
+    const first: string[] = [];
+    const latest: string[] = [];
+    const { container, rerender } = await mount(
+      <Profile
+        onSegmentClick={(id: string) => first.push(id)}
+        route={route}
+        sections
+        segments={LEGS}
+      />,
+    );
+    await remount(
+      rerender,
+      <Profile
+        onSegmentClick={(id: string) => latest.push(id)}
+        route={route}
+        sections
+        segments={LEGS}
+      />,
+    );
+    fireEvent.click(presses(container)[0] as Element);
+
+    expect(first).toEqual([]);
+    expect(latest).toEqual(["lower"]);
+  });
+
+  test("presses nothing on a disabled profile, which still draws every chip", async () => {
+    const pressed: string[] = [];
+    const { container } = await mount(
+      <Profile
+        disabled
+        onSegmentClick={(id: string) => pressed.push(id)}
+        route={route}
+        sections
+        segments={LEGS}
+      />,
+    );
+    for (const chip of chips(container)) {
+      fireEvent.click(chip);
+    }
+
+    expect(chips(container)).toHaveLength(2);
+    expect(presses(container)).toHaveLength(0);
+    expect(pressed).toEqual([]);
+  });
+
+  test("presses nothing on a part handed a handler and disabled", () => {
+    // The part a caller composes a layout of its own from: `disabled` wins over the handler.
+    const pressed: string[] = [];
+    const rows = itinerarySegmentRows(chainSeries, cumulativeElevation(chainSeries.points), LEGS);
+    const part = (disabled: boolean) => (
+      <ItineraryProfile.Sections
+        disabled={disabled}
+        onSegmentClick={(id: string) => pressed.push(id)}
+        range={{ from: 0, to: chainSeries.totalDistance }}
+        rows={rows}
+        stats={[]}
+        totalDistance={chainSeries.totalDistance}
+        units={defaultUnits}
+      />
+    );
+    const { container, rerender } = render(part(true));
+    expect(presses(container)).toHaveLength(0);
+
+    rerender(part(false));
+    fireEvent.click(presses(container)[1] as Element);
+    expect(pressed).toEqual(["group:upper"]);
   });
 });
 

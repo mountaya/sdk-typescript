@@ -87,6 +87,56 @@ export const profileDomain = (series: ElevationSeries, range?: ProfileRange): El
 };
 
 /**
+ * What a chart's elevation scale is anchored on: the itinerary's own extent, sea level, or the
+ * stretch the window drawn holds.
+ */
+export type ProfileAnchor = "route" | "sea-level" | "window";
+
+/**
+ * anchoredDomain chooses the elevation range a chart is drawn against, by what its scale is
+ * anchored on.
+ *
+ * `route` frames the whole itinerary whatever the window, so a zoomed curve keeps the height it
+ * had. `window` frames the stretch the window holds, as {@link profileDomain} reads a window, so
+ * zooming into a section rescales to its own relief. `sea-level` moves only the floor, to zero:
+ * the ceiling stays the one the itinerary's own extent was rounded to, so a sea-level scale is the
+ * itinerary's scale extended downward rather than a second rounding rule.
+ *
+ * @param series The series the chart draws.
+ * @param anchor What the scale is anchored on.
+ * @param range The window drawn, its two ends in either order. Read only where the scale is
+ *   anchored on it, and the whole itinerary where omitted.
+ * @returns The domain in meters above sea level.
+ */
+export const anchoredDomain = (
+  series: ElevationSeries,
+  anchor: ProfileAnchor,
+  range?: ProfileRange,
+): ElevationDomain => {
+  if (anchor === "sea-level") {
+    return { max: profileDomain(series).max, min: 0 };
+  }
+
+  return anchor === "window" ? profileDomain(series, range) : profileDomain(series);
+};
+
+/**
+ * domainTicks answers the elevations a chart's scale is labelled at, low to high: the domain's
+ * floor, its middle and its ceiling.
+ *
+ * Three, because that is what a short plot holds without its labels touching, and enough to read
+ * a curve against: the two bounds, and the halfway mark that says whether a climb is in the top
+ * or the bottom half of its range. They need no rounded lattice the way the distance axis does,
+ * because they are not a scale of chosen intervals: each states one of the frame's own bounds, so
+ * an unround figure is the honest reading of a summit, and rounding it would move the frame.
+ */
+export const domainTicks = (domain: ElevationDomain): readonly [number, number, number] => [
+  domain.min,
+  (domain.min + domain.max) / 2,
+  domain.max,
+];
+
+/**
  * windowedExtent reads a series' elevation range over the window a chart is drawn in.
  *
  * With no window the series' own stated extent is returned untouched, so the unwindowed path
@@ -286,17 +336,18 @@ export interface ProfileClass extends CurveColor {
 }
 
 /**
- * curveSpans normalizes coloured stretches into distance order with no overlap.
+ * curveSpans normalizes stretches into distance order with no overlap.
  *
  * {@link curveStops} reads it, and so does the lookup, so the rule (where two stretches would
  * share ground, the EARLIER one keeps it) is stated once for the gradient and the tooltip. A
  * tooltip that resolved overlap the other way would name a colour the curve is not painted in,
  * which is a disagreement no type can catch.
  *
- * Generic, so a classified span keeps its label through the pass.
+ * Generic, so a classified span keeps its label through the pass, and a table's row its own
+ * members. A stretch given backwards is read in order, and one of no length is left out.
  */
-export const curveSpans = <T extends CurveColor>(colors: readonly T[]): T[] => {
-  const ordered = colors
+export const curveSpans = <T extends ProfileRange>(stretches: readonly T[]): T[] => {
+  const ordered = stretches
     .map((entry) => ({
       ...entry,
       from: Math.min(entry.from, entry.to),
@@ -327,13 +378,23 @@ export const curveSpans = <T extends CurveColor>(colors: readonly T[]): T[] => {
  * there rather than the one that ends there, the same way a cursor moving forward reads it.
  * Where no stretch starts on a boundary, the one that ends there keeps it: its own last meter
  * before a gap, and the last meter of the itinerary.
+ *
+ * The one reading of a distance against stretches: the word a hover card names, the colour it
+ * shows and the leg a cursor lights on a map are each this answer, so two of them can never name
+ * two neighbours at the meter they share. Read through {@link curveSpans}, so an overlap is
+ * resolved as the curve is painted and a stretch of no length is never the answer.
+ *
+ * @param classes The stretches, in any order.
+ * @param distance Meters from the start of the itinerary.
+ * @returns The stretch, as {@link curveSpans} states it, or `null` in a gap, before the first
+ *   stretch and past the last.
  */
-export const classAt = (
-  classes: readonly ProfileClass[],
+export const classAt = <T extends ProfileRange>(
+  classes: readonly T[],
   distance: number,
-): ProfileClass | null => {
+): T | null => {
   // The stretch that ends exactly here, kept for the case that none starts here.
-  let ending: ProfileClass | null = null;
+  let ending: T | null = null;
   for (const span of curveSpans(classes)) {
     if (distance >= span.from && distance < span.to) {
       return span;

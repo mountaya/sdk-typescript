@@ -160,6 +160,11 @@ export const distanceTicks = (
         : scaled(count * mantissa, exponent) * unitMeters,
       value: scaled(count * mantissa, exponent),
     });
+
+    // Past 2^53 a double counts no further multiple, and the next stop would be this one again.
+    if (count + 1 === count) {
+      break;
+    }
   }
 
   return ticks;

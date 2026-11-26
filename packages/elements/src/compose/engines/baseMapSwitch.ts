@@ -15,6 +15,7 @@ import type { MapContextEvent, StyleSpecification, TransformStyleFunction } from
 
 import { errorFrom, MountayaElementsError } from "../../errors/rules/errors.js";
 import type { RawMap } from "../rules/mapOptions.js";
+import type { StatedLayerPatch } from "../rules/patch.js";
 import { SWAP_MARKER_SOURCE, withoutSwapMarker } from "../rules/swapMarker.js";
 import type { RasterPaint } from "../rules/types.js";
 import type { MapEventEngine } from "./events.js";
@@ -26,6 +27,14 @@ const STYLE_LOAD = "style.load";
 const BASE_MAP_ASKED_AGAIN =
   "The base map asked for again as the WebGL context returned with no style failed. Check what " +
   "the transformStyle handed to setStyle throws.";
+
+/**
+ * What failed when the base map asked for again, once its document was refused under a credential
+ * the map has replaced since, does not arrive.
+ */
+const REFUSED_BASE_MAP_ASKED_AGAIN =
+  "The base map asked for again under the credential the client sends, its document having been " +
+  "refused under one it replaced, failed. Check what the transformStyle handed to setStyle throws.";
 
 /**
  * BaseMapAsk is one base map as a switch asks MapLibre for it: the catalogue terrain it shows,
@@ -60,6 +69,12 @@ export interface LostContext<Live> {
    * in the first case and the coverage under the paint it had in the second, which comes off.
    */
   coveragePaint: RasterPaint | undefined;
+  /**
+   * The edits made since the context was lost to a layer the style kept aside holds, by the
+   * layer's id, each the edits made to it merged in turn. That style holds each layer as it was
+   * at the loss, so each edit is written onto its layer as that style returns.
+   */
+  readonly edited: Map<string, StatedLayerPatch>;
   /** The layers hidden as the context was lost, which the style kept aside holds hidden. */
   readonly hidden: ReadonlySet<string>;
   /** What each slot had drawn as the context was lost, and the rank of every layer placed. */
@@ -118,6 +133,11 @@ export interface BaseMapSwitchHost<Live> {
   readonly replayUnawaited: () => void;
   /** Places the layers of the caller's own that waited for a style. */
   readonly placePendingLayers: () => void;
+  /**
+   * The `transformStyle` that carries the layers of the caller's own over to the style a switch
+   * brings in, read as that style lands, or undefined where the map holds none to carry.
+   */
+  readonly carryOwnLayers: () => TransformStyleFunction | undefined;
   /** Writes the map's label language onto the style that loaded. */
   readonly applyLanguage: () => void;
   /** Shows the Street View coverage under a paint, as the map's own verb does. */
@@ -235,6 +255,12 @@ export class BaseMapSwitchEngine<Live> {
   private lateBaseMap: BaseMapAsk | undefined;
 
   /**
+   * The base map {@link askAgain} last asked for again, and null before it asks for any: a document
+   * of it refused again is not asked for a third time.
+   */
+  private askedAgain: BaseMapAsk | null = null;
+
+  /**
    * Whether the style the map was built with has loaded, or failed to. The first swap waits for
    * it ({@link whenFirstStyleSettles}), so that style's own `style.load` is heard before a swap
    * awaits one and is never read as the swap's.
@@ -341,6 +367,36 @@ export class BaseMapSwitchEngine<Live> {
     const asked = this.askedBaseMap;
 
     return asked?.terrain === terrain && asked.style === style && this.lateBaseMap === undefined;
+  }
+
+  /**
+   * askAgain asks MapLibre once more for the base map whose document at `style` was refused under a
+   * credential the map has replaced since, so the document is fetched with the one the map sends
+   * now: the latest base-map request, or a switch given up on whose document was still on its way.
+   * It asks for nothing where neither is that document's.
+   *
+   * Called by the map's own `error` listener, which tells such a refusal to nobody. The switch is
+   * made as {@link swap} makes any: the switch on its way yields to it, and its call settles once
+   * this one is made, while {@link askedTerrain} names the base map asked for again. A base map is
+   * asked for again once, so a refusal of the document asked for again asks for nothing more, and a
+   * base-map request made since is asked as any is. The switch is awaited by nobody, so a failure of
+   * it is reported on `error`.
+   *
+   * @param style The address of the refused document, as the map asked MapLibre for it.
+   */
+  askAgain(style: string): void {
+    const refused = [this.askedBaseMap, this.lateBaseMap].find(
+      (baseMap) => baseMap?.style === style,
+    );
+    if (refused === undefined || refused === null || refused === this.askedAgain) {
+      return;
+    }
+
+    this.askedAgain = refused;
+    this.askedBaseMap = refused;
+    this.swap(refused.style, refused.transformStyle, refused.terrain).catch((error: unknown) => {
+      this.host.reportError(errorFrom(error, REFUSED_BASE_MAP_ASKED_AGAIN));
+    });
   }
 
   /**
@@ -538,19 +594,30 @@ export class BaseMapSwitchEngine<Live> {
         this.host.raw.setStyle(null);
       }
 
-      this.host.raw.setStyle(
-        style,
+      const callers =
         transformStyle === undefined
           ? undefined
-          : {
-              transformStyle: withoutSwapMarker(transformStyle, (thrown, handedBack) => {
-                refusal ??= { thrown };
-                if (handedBack && swap === this.swapCount) {
-                  this.refusedSwap = swap;
-                }
-              }),
-            },
-      );
+          : withoutSwapMarker(transformStyle, (thrown, handedBack) => {
+              refusal ??= { thrown };
+              if (handedBack && swap === this.swapCount) {
+                this.refusedSwap = swap;
+              }
+            });
+      // The layers of the caller's own are carried over to what the caller's hook answers, and
+      // none where it hands the style before back: that style holds them still. A style that has
+      // not parsed, or one MapLibre builds from scratch, holds none, and MapLibre would hold a
+      // hook back until it loads.
+      const carry =
+        this.hasStyleParsed() && !this.styleRebuilding ? this.host.carryOwnLayers() : undefined;
+      const hook: TransformStyleFunction | undefined =
+        carry === undefined || callers === undefined
+          ? (callers ?? carry)
+          : (previous, next) => {
+              const answer = callers(previous, next);
+
+              return answer.layers === previous?.layers ? answer : carry(previous, answer);
+            };
+      this.host.raw.setStyle(style, hook === undefined ? undefined : { transformStyle: hook });
     } catch (error) {
       this.keepStyle();
       // A guard for a renderer that refuses a style before it drops the request made before
@@ -957,6 +1024,7 @@ export class BaseMapSwitchEngine<Live> {
       // the switch set aside.
       this.lostContext ??= {
         coveragePaint: undefined,
+        edited: new Map(),
         hidden: this.host.hiddenLayers(),
         live: this.liveBeforeSwap ?? this.host.liveState(),
         removed: new Set(),

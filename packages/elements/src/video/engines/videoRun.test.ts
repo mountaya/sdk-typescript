@@ -77,10 +77,10 @@ const { recordRun } = vi.hoisted(() => ({
           dimensions: { height: number; width: number };
         }) => Promise<null>)
       | null,
+    // The organization read the run handed the recorder, which decides the mark.
+    organization: null as (() => Promise<{ readonly white_label: boolean }>) | null,
     recordingMap: null as RecordingMap | null,
     started: false,
-    // The mark's file the real surface builder was handed, one entry per surface built.
-    watermarkUrls: [] as (string | undefined)[],
   },
 }));
 
@@ -148,15 +148,13 @@ vi.mock("../rules/videoRecorder", () => ({
     cancelled: true,
     extension: output.format,
   }),
-  createCanvasSurface: ({ watermarkUrl }: { watermarkUrl?: string | undefined }): Promise<null> => {
-    recordRun.watermarkUrls.push(watermarkUrl);
-
-    return Promise.resolve(null);
-  },
+  createCanvasSurface: (): Promise<null> => Promise.resolve(null),
   recordPoses: (args: {
     map: RecordingMap;
+    organization: NonNullable<typeof recordRun.organization>;
     seams: { createSurface: NonNullable<typeof recordRun.createSurface> };
   }): Promise<{ cancelled: boolean }> => {
+    recordRun.organization = args.organization;
     recordRun.started = true;
     recordRun.recordingMap = args.map;
     recordRun.createSurface = args.seams.createSurface;
@@ -164,6 +162,9 @@ vi.mock("../rules/videoRecorder", () => ({
     return Promise.resolve({ cancelled: false });
   },
 }));
+
+/** The map's organization read every engine of this suite is built with. */
+const organizationRead = () => Promise.resolve({ white_label: false });
 
 const startPose: RecordingCamera = { bearing: 30, center: [6.5, 45.2], pitch: 50, zoom: 12 };
 
@@ -277,6 +278,7 @@ const buildController = () => {
   const controller = new VideoRunEngine(
     map as unknown as ConstructorParameters<typeof VideoRunEngine>[0],
     events as unknown as MapEventEngine,
+    organizationRead,
   );
 
   return { controller, events, getCameraPose, map };
@@ -302,8 +304,8 @@ beforeEach(() => {
   teardownLog.length = 0;
   recordRun.createSurface = null;
   recordRun.recordingMap = null;
+  recordRun.organization = null;
   recordRun.started = false;
-  recordRun.watermarkUrls = [];
 });
 
 describe("VideoRunEngine dispose during an in-flight run", () => {
@@ -748,35 +750,17 @@ describe("VideoRunEngine pre-flight warm pass", () => {
   });
 });
 
-describe("VideoRunEngine watermark source", () => {
-  const frame = { height: 1_080, width: 1_920 };
-  const capture = { height: 720, width: 1_280 };
-
-  it("reads the mark from the file the host stated when it built the engine", async () => {
-    const map = buildFakeMap(startPose);
-    const controller = new VideoRunEngine(
-      map as unknown as ConstructorParameters<typeof VideoRunEngine>[0],
-      buildFakeEvents() as unknown as MapEventEngine,
-      { watermarkUrl: "https://assets.example.test/mark.svg" },
-    );
-
-    await controller.recordPoses(makePoses(2), recordOutput, {
-      signal: new AbortController().signal,
-    });
-    await recordRun.createSurface?.({ captureSize: capture, dimensions: frame });
-
-    expect(recordRun.watermarkUrls).toEqual(["https://assets.example.test/mark.svg"]);
-  });
-
-  it("leaves the file to the surface builder's own default when the host stated none", async () => {
+describe("VideoRunEngine and the mark", () => {
+  it("hands the recorder the map's organization read, which decides the mark", async () => {
+    // `geo.organization.watermark`: no option of a recording takes the mark off; the
+    // organization the engine was built with answers it.
     const { controller } = buildController();
 
     await controller.recordPoses(makePoses(2), recordOutput, {
       signal: new AbortController().signal,
     });
-    await recordRun.createSurface?.({ captureSize: capture, dimensions: frame });
 
-    expect(recordRun.watermarkUrls).toEqual([undefined]);
+    expect(recordRun.organization).toBe(organizationRead);
   });
 });
 

@@ -10,12 +10,19 @@ import type { VideoSeam } from "@mountaya/elements/editor";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import { BASEMAP_ATTRIBUTION } from "@mountaya/elements/style";
 
+import elementsManifest from "../../../../elements/package.json" with { type: "json" };
 import type { MapViewProps } from "../../components/MapView.js";
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
 import type { EditorMapViewProps } from "./EditorMapView.js";
 
 /** Requires `true`, so a probe that stopped holding fails to compile. */
 const held = <T extends true>(_probe: T): void => {};
+
+/**
+ * The header every request the map's derived transform claims names the SDK in, beside the
+ * credential: the version every `@mountaya/*` package is published at.
+ */
+const sdkHeader = { "X-Mountaya-Client": `mountaya-typescript/${elementsManifest.version}` };
 
 /** Whether two types are assignable to one another, each way. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -1068,6 +1075,7 @@ describe.each(surfaces)("$name", ({ client: builds, Surface }) => {
     //
     // An absent optional prop must fail to ADD something. It must never remove something.
     expect(headersFor("https://tiles.example/v1/itineraries/abc/tiles/11/1080/740.pbf")).toEqual({
+      ...sdkHeader,
       "Accept-Language": "fr",
       "X-API-Key": "pk_from_the_client",
     });
@@ -1215,7 +1223,10 @@ describe.each(surfaces)("$name", ({ client: builds, Surface }) => {
 
     current = "sess_2";
 
+    // A client stating no language asks for none in particular, as every request it makes does.
     expect(headersFor("https://tiles.example/v1/itineraries/abc/tiles/11/1080/743.pbf")).toEqual({
+      ...sdkHeader,
+      "Accept-Language": "*",
       "X-API-Key": "pk_from_the_client",
       "X-Session-Token": "sess_2",
     });
@@ -1237,6 +1248,7 @@ describe.each(surfaces)("$name", ({ client: builds, Surface }) => {
 
     expect(mapInstances).toHaveLength(1);
     expect(headersFor("https://tiles.example/v1/itineraries/abc/tiles/11/1080/744.pbf")).toEqual({
+      ...sdkHeader,
       "Accept-Language": "fr",
       "X-API-Key": "pk_from_the_client",
     });

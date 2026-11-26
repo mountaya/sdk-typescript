@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { MantineProvider } from "@mantine/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DetachedWindowAPI } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -36,22 +36,6 @@ vi.mock("../../headless/providers/studio.js", async (importOriginal) => ({
     studio.value?.ctx.capabilities.has(capability as StudioCapability) ?? false,
 }));
 
-// The sizes the place marks were drawn at, in order. The marks themselves are the real ones: a
-// case counts the rows it rebuilt by the marks of the places column, which no other part draws.
-const drawnMarkSizes: number[] = [];
-vi.mock("./PlaceMark.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./PlaceMark.js")>();
-
-  return {
-    ...actual,
-    PlaceMark: (props: Parameters<typeof actual.PlaceMark>[0]) => {
-      drawnMarkSizes.push(props.size ?? Number.POSITIVE_INFINITY);
-
-      return actual.PlaceMark(props);
-    },
-  };
-});
-
 const { WaypointWorkbench } = await import("./WaypointWorkbench.js");
 
 afterEach(cleanup);
@@ -65,11 +49,9 @@ Object.defineProperty(document, "fonts", { configurable: true, value: new EventT
 /**
  * The window the workbench is designed for.
  *
- * Three columns need the room for three: the places list appears from `md` and the preview from
- * `lg`, and happy-dom opens at 1024 (between the two), so the preview is genuinely
- * `display: none` at the default and a query for it finds an inaccessible node. Widening here is
- * the honest fix: this is a desktop surface, and the breakpoints are asserted below rather than
- * worked around.
+ * Three columns need the room for three: the rail stands beside the stage from `md` and the
+ * summary from `lg`, and happy-dom opens at 1024 (between the two). Widening here is the honest
+ * fix: this is a desktop surface.
  */
 const DESKTOP_WIDTH = 1600;
 
@@ -82,7 +64,7 @@ const DESKTOP_WIDTH = 1600;
 const viewport = (): DetachedWindowAPI =>
   (window as unknown as { readonly happyDOM: DetachedWindowAPI }).happyDOM;
 
-/** The tab row's underline is a Mantine FloatingIndicator, which reads ResizeObserver at mount. */
+/** The autosize textarea and the pickers read ResizeObserver at mount, which happy-dom omits. */
 class ResizeObserverStub {
   disconnect() {}
   observe() {}
@@ -102,7 +84,6 @@ beforeEach(() => {
     ok: true as const,
     summary: `${args.length}`,
   }));
-  drawnMarkSizes.length = 0;
   viewport().setViewport({ width: DESKTOP_WIDTH });
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
   vi.stubGlobal(
@@ -211,6 +192,12 @@ const itinerary = (waypoints: readonly ItineraryWaypoint[]): ItineraryWithDetail
     waypoints: [...waypoints],
   }) as ItineraryWithDetails;
 
+/** What a case hands the mount: the name an emptied field reads, and what closing calls. */
+interface OpenOptions {
+  readonly autoName?: string | undefined;
+  readonly onClose?: (() => void) | undefined;
+}
+
 /**
  * Mounts the workbench over an itinerary, open on one of its places. `autoName` is the name the
  * place reads with its name field empty, and the place's own where a case states none.
@@ -218,7 +205,7 @@ const itinerary = (waypoints: readonly ItineraryWaypoint[]): ItineraryWithDetail
 const open = (
   index: number,
   places: readonly ItineraryWaypoint[] = PLACES,
-  autoName?: string | undefined,
+  { autoName, onClose = () => undefined }: OpenOptions = {},
 ) => {
   const ui = createUiStore();
   ui.getState().setActiveItinerary(itinerary(places));
@@ -232,7 +219,7 @@ const open = (
         <WaypointWorkbench
           autoNameOf={() => autoName ?? place.name ?? ""}
           itineraryId={ITINERARY_ID}
-          onClose={() => undefined}
+          onClose={onClose}
           waypoint={place}
         />
       </MantineProvider>
@@ -240,45 +227,79 @@ const open = (
   );
 };
 
+/** The line that heads the rail: the waypoint the editor is open on, and the way to another. */
+const switcher = () => screen.getByRole("button", { name: "Switch waypoint" });
+
+/** What an element is described by: the text of every node its `aria-describedby` names. */
+const descriptionOf = (element: HTMLElement): string =>
+  (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+
 /**
- * The places column, by the label it announces itself with.
- *
- * "Waypoints" is the itinerary editor's own heading for this same list, read from the same key,
- * so the column an author meets here is the column they already know from the sidenav rather
- * than a second name for it.
+ * Presses Escape where the focus is, as a keyboard does. A dialog reads the key off the window
+ * as it passes, and asks its target whether another surface has claimed it.
  */
-const rail = () => screen.getByRole("region", { name: "Waypoints" });
+const pressEscape = () =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
-test("the places column lists every place on the itinerary, not only the one being edited", () => {
+/** A section's row of the rail, by the section's name. */
+const row = (name: string) => screen.getByRole("tab", { name });
+
+/** Opens a section and returns nothing: every case that needs one starts this way. */
+const tab = (name: string) => fireEvent.click(row(name));
+
+/** The open section: the panel its row names. */
+const panel = (name: string) => screen.getByRole("tabpanel", { name });
+
+test("the rail opens on the waypoint being edited, and says where it stands among the itinerary's", () => {
+  // The line that heads the rail is the organization switcher of the account pages, for a
+  // waypoint: named for what it does, and described by what it is open on.
+  open(1);
+
+  expect(within(switcher()).getByText("Refuge")).toBeTruthy();
+  expect(descriptionOf(switcher())).toBe("Refuge Waypoint 2 of 3");
+});
+
+test("the switcher lists every waypoint on the itinerary, not only the one being edited", async () => {
   // The batch half of the layout, and the reason it exists: the work is many places, so the
-  // editor states how many there are and which one you are on rather than making the author
-  // close the dialog to find out.
+  // editor says which one you are on and lists the rest rather than making the author close the
+  // dialog to find out.
   open(0);
 
-  const column = rail();
+  fireEvent.click(switcher());
 
-  expect(within(column).getByText("Trailhead")).toBeTruthy();
-  expect(within(column).getByText("Refuge")).toBeTruthy();
-  expect(within(column).getByText("Summit")).toBeTruthy();
-  expect(within(column).getByText("3")).toBeTruthy();
+  const rows = await screen.findAllByRole("menuitem");
+
+  expect(rows.map((entry) => entry.querySelector("p")?.textContent)).toEqual([
+    "Trailhead",
+    "Refuge",
+    "Summit",
+  ]);
+  // The open one is marked as the current one, and no other is.
+  expect(rows.map((entry) => entry.getAttribute("aria-current"))).toEqual(["true", null, null]);
 });
 
-test("a row states what its place RECORDS, so the work left is legible without opening one", () => {
+test("a row of the list states what its waypoint RECORDS, so the work left is legible without opening one", async () => {
   // The same sentence `<WaypointCard>` states in its header, through the same published rule, which
-  // is what makes the column a reading of the work rather than a second opinion about it. The
-  // service CATEGORY rather than the service names: the card repeats those as badges, and a row in
-  // a column 300 pixels wide has the room for the question a reader is asking (is this one
-  // equipped, and when can I use it) rather than for the answer's inventory.
+  // is what makes the list a reading of the work rather than a second opinion about it. The
+  // service CATEGORY rather than the service names: the card repeats those as badges, and a row
+  // has the room for the question a reader is asking (is this one equipped, and when can I use
+  // it) rather than for the answer's inventory.
   open(0);
 
-  const column = rail();
+  fireEvent.click(switcher());
 
-  expect(within(column).getByText("Services · 15m stop")).toBeTruthy();
-  // And a place that records nothing says so, rather than leaving a blank line under its name.
-  expect(within(column).getAllByText("Nothing recorded yet").length).toBe(2);
+  const rows = await screen.findAllByRole("menuitem");
+  const lines = rows.map((entry) => entry.querySelectorAll("p")[1]?.textContent);
+
+  // A place that records nothing says so, rather than leaving a blank line under its name.
+  expect(lines).toEqual(["Nothing recorded yet", "Services · 15m stop", "Nothing recorded yet"]);
 });
 
-test("moving between places is the column's job, and the footer offers no second way", () => {
+test("moving between waypoints is the rail's job, and the footer offers no second way", () => {
   // One gesture, one control. A "save and next" beside Save would put two ways to leave a place
   // on screen at once and make the primary ambiguous.
   open(0);
@@ -288,16 +309,26 @@ test("moving between places is the column's job, and the footer offers no second
   );
 });
 
-test("clicking another row opens that place rather than editing two at once", () => {
+test("choosing another waypoint opens it rather than editing two at once", async () => {
   open(0);
 
-  fireEvent.click(within(rail()).getByText("Summit"));
+  fireEvent.click(switcher());
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Summit/ }));
 
   expect(verbs()).toEqual(["studio.itinerary.waypoint.detailsOpen"]);
   expect(payloadOf("studio.itinerary.waypoint.detailsOpen")).toEqual({ waypointId: "wp-c" });
 });
 
-test("an unsaved edit blocks moving, and says why where the refused control is", () => {
+test("choosing the waypoint already open opens nothing", async () => {
+  open(0);
+
+  fireEvent.click(switcher());
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Trailhead/ }));
+
+  expect(verbs()).toEqual([]);
+});
+
+test("an unsaved edit holds the switcher, and says why where the refused control is", () => {
   // The alternatives are all worse: silently discarding the edit, silently saving it, or holding
   // many drafts in memory and reconciling them against a collaborator's writes.
   open(0);
@@ -306,39 +337,259 @@ test("an unsaved edit blocks moving, and says why where the refused control is",
     target: { value: "Parking and the start of the path." },
   });
 
-  const column = rail();
-
-  expect(within(column).getByText("Save or cancel to move to another waypoint.")).toBeTruthy();
-  expect(column.querySelector("[inert]")).toBeTruthy();
+  expect((switcher() as HTMLButtonElement).disabled).toBe(true);
+  expect(descriptionOf(switcher())).toBe("Trailhead Save or cancel to move to another waypoint.");
 });
 
-test("every section is one tab away, and only the open one is mounted", () => {
-  // Tabs rather than an accordion: collapsed sections go unopened by most authors, and a row of
-  // tabs costs no vertical room at all, which is what pays for the third column.
+test("an itinerary that holds one waypoint has nowhere to move to, so the line is no button", () => {
+  open(0, [waypoint({ id: "wp-a", name: "Trailhead", position: 0 })]);
+
+  expect(screen.queryByRole("button", { name: "Switch waypoint" })).toBeNull();
+  expect(screen.getAllByText("Trailhead").length).toBeGreaterThan(0);
+  expect(screen.getByText("Waypoint 1 of 1")).toBeTruthy();
+});
+
+test("the sections stand in a list down the rail, one stop in the tab order, and only the open one is mounted", () => {
+  // The navigation of the account and organization pages, for one waypoint. A list rather than
+  // an accordion: collapsed sections go unopened by most authors, and a list down the side costs
+  // the stage no height at all.
   open(0);
 
-  // A tab is its glyph and its word, and nothing else. A count per tab of what each section
-  // holds would read as a row of numbers to compare across a row that is a place to GO, and
-  // the question those numbers answer is what the card on the right answers properly.
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-    "Appearance",
-    "Services",
-    "Timing",
-    "Contact",
-    "Photos and links",
-    "Custom",
-  ]);
+  const list = screen.getByRole("tablist", { name: "Waypoint sections" });
 
-  // The opening tab is what the place IS (its name, its line and its mark), which is one
+  expect(list.getAttribute("aria-orientation")).toBe("vertical");
+  expect(
+    within(list)
+      .getAllByRole("tab")
+      .map((entry) => entry.querySelector(".mtya-section-nav-label")?.textContent),
+  ).toEqual(["General", "Services", "Timing", "Contact", "Photos and links", "Custom fields"]);
+  // One stop: the open row takes the Tab key, and the arrow keys reach the others from it.
+  expect(
+    within(list)
+      .getAllByRole("tab")
+      .map((entry) => entry.getAttribute("tabindex")),
+  ).toEqual(["0", "-1", "-1", "-1", "-1", "-1"]);
+
+  // The opening section is what the place IS (its name, its line and its mark), which is one
   // section rather than two, because renaming a place and recolouring it is one pass.
   expect(screen.getByRole("textbox", { name: "Name" })).toBeTruthy();
   expect(screen.getByRole("textbox", { name: "Description" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Campsite" })).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("tab", { name: "Contact" }));
+  tab("Contact");
 
+  expect(row("Contact").getAttribute("aria-selected")).toBe("true");
   expect(screen.getByRole("textbox", { name: "Website" })).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: "Description" })).toBeNull();
+});
+
+test("the arrow keys move through the sections, down the rail and across it", () => {
+  // The list stands in a column beside the stage, and lies across the rail in a narrow studio.
+  // The keys that move through it are the ones that match how it lies, so both pairs answer.
+  open(0);
+
+  row("General").focus();
+  fireEvent.keyDown(row("General"), { key: "ArrowDown" });
+  expect(row("Services").getAttribute("aria-selected")).toBe("true");
+
+  fireEvent.keyDown(row("Services"), { key: "ArrowRight" });
+  expect(row("Timing").getAttribute("aria-selected")).toBe("true");
+
+  fireEvent.keyDown(row("Timing"), { key: "ArrowLeft" });
+  fireEvent.keyDown(row("Services"), { key: "ArrowUp" });
+  expect(row("General").getAttribute("aria-selected")).toBe("true");
+});
+
+test("a section opens on its own name and one sentence, and is named by the row that opens it", () => {
+  // The heading of a settings page: the row names the section, and the section opens by saying
+  // the same name and what it holds.
+  open(0);
+  tab("Timing");
+
+  const timing = panel("Timing");
+
+  expect(within(timing).getByRole("heading", { level: 3, name: "Timing" })).toBeTruthy();
+  expect(
+    within(timing).getByText("When the place can be used, and how long to allow there."),
+  ).toBeTruthy();
+});
+
+test("a card is headed only where its section holds two", () => {
+  // Two cards under one heading are two questions, and each says which it is. The one card of a
+  // section says nothing the section's own heading has not said.
+  open(0);
+
+  expect(
+    within(panel("General"))
+      .getAllByRole("heading", { level: 4 })
+      .map((heading) => heading.textContent),
+  ).toEqual(["Identity", "Marker"]);
+
+  tab("Contact");
+
+  expect(within(panel("Contact")).queryAllByRole("heading", { level: 4 })).toEqual([]);
+});
+
+test("a row counts what its section records, as its description and not its name", () => {
+  // The figure says which sections are still empty. It is read after the row's name and is no
+  // part of it, so a reader moving by name still meets "Services".
+  open(1);
+
+  expect(descriptionOf(row("Services"))).toBe("2 items");
+  expect(descriptionOf(row("Timing"))).toBe("1 item");
+  expect(descriptionOf(row("Contact"))).toBe("");
+  expect(descriptionOf(row("General"))).toBe("");
+});
+
+test("a row wears a warning while a field of its section is to correct, and the bar says why Save is withheld", () => {
+  // Save is withheld by a field the author may not be looking at. The sentence in the bar says
+  // why and names no section; the row says where.
+  open(0);
+  tab("Contact");
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Phone" }), {
+    target: { value: "call the hut" },
+  });
+  tab("General");
+
+  expect(descriptionOf(row("Contact"))).toBe("A field needs attention");
+  expect(descriptionOf(row("General"))).toBe("");
+  // Said in the bar as well as under the pointer, for a reader on a touch screen.
+  expect(screen.getAllByText("Use digits, spaces and + - . ( ) /").length).toBeGreaterThan(0);
+  expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+
+  tab("Contact");
+  fireEvent.change(screen.getByRole("textbox", { name: "Phone" }), {
+    target: { value: "+33 4 50 12 34 56" },
+  });
+
+  expect(descriptionOf(row("Contact"))).toBe("1 item");
+});
+
+test("the bar says there is something to save once something has moved", () => {
+  open(0);
+
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Parking and the start of the path." },
+  });
+
+  expect(screen.getByText("Unsaved changes")).toBeTruthy();
+});
+
+test("an untouched form closes at once, whichever way the reader leaves", () => {
+  const onClose = vi.fn();
+  open(0, PLACES, { onClose });
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  expect(onClose).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText("Discard & leave")).toBeNull();
+});
+
+test("leaving a changed form asks first, and staying keeps what was typed", async () => {
+  // Cancel, the close button and Escape are one dismissal. Over a changed form each raises the
+  // question the studio asks wherever unsaved work would be dropped, in the same words.
+  const onClose = vi.fn();
+  open(0, PLACES, { onClose });
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Parking and the start of the path." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(
+    within(question).getByText(
+      "Discarding clears the changes you were making. Continue editing to keep your work.",
+    ),
+  ).toBeTruthy();
+
+  fireEvent.click(within(question).getByRole("button", { name: "Continue editing" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole("textbox", { name: "Description" })).toHaveProperty(
+    "value",
+    "Parking and the start of the path.",
+  );
+});
+
+test("discarding a changed form leaves the editor, from the close button as from Cancel", async () => {
+  const onClose = vi.fn();
+  open(0, PLACES, { onClose });
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Parking and the start of the path." },
+  });
+  // The first Close is the editor's own: the question's dialog is not mounted yet.
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+  fireEvent.click(within(question).getByRole("button", { name: "Discard & leave" }));
+
+  expect(onClose).toHaveBeenCalledTimes(1);
+  // Nothing was written: leaving is not saving.
+  expect(verbs()).toEqual([]);
+});
+
+test("Escape over a changed form asks, and Escape over the question keeps editing", async () => {
+  // The editor hears every Escape, the one that answers the question included, and asks once.
+  const onClose = vi.fn();
+  open(0, PLACES, { onClose });
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Parking and the start of the path." },
+  });
+  pressEscape();
+
+  expect(await screen.findByRole("dialog", { name: "Unsaved changes" })).toBeTruthy();
+
+  pressEscape();
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull());
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("staying puts the focus back where the reader left it", async () => {
+  open(0);
+
+  const field = screen.getByRole("textbox", { name: "Description" });
+  fireEvent.change(field, { target: { value: "Parking and the start of the path." } });
+  field.focus();
+  pressEscape();
+
+  const question = await screen.findByRole("dialog", { name: "Unsaved changes" });
+  fireEvent.click(within(question).getByRole("button", { name: "Continue editing" }));
+
+  await waitFor(() => expect(document.activeElement).toBe(field));
+});
+
+test("a dismissal while a save is out is not taken", async () => {
+  // The save closes the surface itself when it lands. Left then, the place would be unmounted
+  // under its own save.
+  const onClose = vi.fn();
+  open(0, PLACES, { onClose });
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Parking and the start of the path." },
+  });
+  dispatch.mockImplementationOnce(() => new Promise(() => {}));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  pressEscape();
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).toBeNull();
 });
 
 test("the media rows put the address first and the word about it second, both lists", () => {
@@ -348,8 +599,8 @@ test("the media rows put the address first and the word about it second, both li
   open(0);
   tab("Photos and links");
 
-  fireEvent.click(within(section("Photos")).getByRole("button", { name: "Add" }));
-  fireEvent.click(within(section("Links")).getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add link" }));
 
   const names = (root: HTMLElement) =>
     [...root.querySelectorAll("input")].map((input) => input.getAttribute("aria-label"));
@@ -383,28 +634,33 @@ test("the preview is the published card, and it follows the draft rather than th
   expect(within(preview).getByText("Parking and the start of the path.")).toBeTruthy();
 });
 
-test("a key typed past the first rebuilds no row of the places column", () => {
-  // The column reads the places and the open place's mark, which a key in the name field moves
-  // neither of. The first key holds the column, since the edit is unsaved from then on.
-  open(0);
-  const field = screen.getByRole("textbox", { name: "Name" });
-  fireEvent.change(field, { target: { value: "Col" } });
+test("the summary names a section as the rail does", () => {
+  // The card is an element and words itself in the elements' words, which are written apart from
+  // the editor's. Beside the form it is handed the editor's, so the list the rail calls "Custom
+  // fields" is not headed "Custom" a column away.
+  open(0, [
+    waypoint({
+      id: "wp-a",
+      properties: [
+        { format: "text", key: "bib-check", label: "Bib check", value: "Mandatory" },
+      ] as ItineraryWaypoint["properties"],
+    }),
+  ]);
 
-  const rowMark = Math.min(...drawnMarkSizes);
-  const rowsDrawn = (): number => drawnMarkSizes.filter((size) => size === rowMark).length;
-  const before = rowsDrawn();
+  const preview = screen.getByRole("region", { name: "Waypoint summary" });
 
-  fireEvent.change(field, { target: { value: "Col de" } });
-  fireEvent.change(field, { target: { value: "Col de Bertol" } });
-
-  expect(before).toBeGreaterThan(0);
-  expect(rowsDrawn()).toBe(before);
+  expect(within(preview).getByText("Custom fields")).toBeTruthy();
+  expect(within(preview).queryByText("Custom")).toBeNull();
 });
 
-test("the open row of an unnamed place reads the automatic name of the glyph the form holds", () => {
-  // The lit row draws the form's glyph, so the name beside it is the one that glyph gives an
-  // unnamed place, as the preview card states it, and not the saved glyph's.
-  const places = [waypoint({ icon: "droplet", id: "wp-a", name: null, position: 0 })];
+test("the line of an unnamed place reads the automatic name of the glyph the form holds", async () => {
+  // The line draws the form's glyph, so the name beside it is the one that glyph gives an
+  // unnamed place, as the summary states it, and not the saved glyph's. Its row of the list
+  // reads the same.
+  const places = [
+    waypoint({ icon: "droplet", id: "wp-a", name: null, position: 0 }),
+    waypoint({ id: "wp-b", name: "Refuge", position: 1 }),
+  ];
   const ui = createUiStore();
   ui.getState().setActiveItinerary(itinerary(places));
   studio.value = { ctx: editorCtx };
@@ -420,15 +676,22 @@ test("the open row of an unnamed place reads the automatic name of the glyph the
       </MantineProvider>
     </StudioProvider>,
   );
-  expect(within(rail()).getByText("Water #1")).toBeTruthy();
+  expect(within(switcher()).getByText("Water #1")).toBeTruthy();
+
+  fireEvent.click(switcher());
+  expect((await screen.findAllByRole("menuitem"))[0]?.querySelector("p")?.textContent).toBe(
+    "Water #1",
+  );
+  fireEvent.click(switcher());
 
   fireEvent.click(screen.getByRole("button", { name: "Campsite" }));
 
-  expect(within(rail()).getByText("Campsite #1")).toBeTruthy();
-  expect(within(rail()).queryByText("Water #1")).toBeNull();
+  // The glyph moved, so the form holds an edit: the line reads the new name, and is held.
+  expect(within(switcher()).getByText("Campsite #1")).toBeTruthy();
+  expect(within(switcher()).queryByText("Water #1")).toBeNull();
 });
 
-test("the places column is held while a save is out, with nothing left unsaved", async () => {
+test("the switcher is held while a save is out, with nothing left unsaved", async () => {
   // A rename that has landed leaves the form with nothing unsaved while the details are still
   // out. A move made then would unmount this place under its own save.
   const places = [...PLACES];
@@ -449,7 +712,6 @@ test("the places column is held while a save is out, with nothing left unsaved",
     </StudioProvider>
   );
   const view = render(tree(first));
-  const held = (): boolean => within(rail()).getByText("Refuge").closest("[inert]") !== null;
 
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Col de Bertol" },
@@ -457,18 +719,18 @@ test("the places column is held while a save is out, with nothing left unsaved",
   // The rename, the one step this save sends, stays out.
   dispatch.mockImplementationOnce(() => new Promise(() => {}));
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   });
   view.rerender(tree({ ...first, name: "Col de Bertol" }));
 
   expect(verbs()).toEqual(["studio.itinerary.waypoint.rename"]);
-  expect(held()).toBe(true);
+  expect((switcher() as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("the preview draws an emptied name field as the name the place reads once it is saved", () => {
   // An emptied field clears a point's name, so the card previews the automatic name the save
   // leaves it with, which is the field's placeholder, in place of the name it is saved under.
-  open(0, PLACES, "Parking #1");
+  open(0, PLACES, { autoName: "Parking #1" });
 
   const preview = screen.getByRole("region", { name: "Waypoint summary" });
   expect(within(preview).getByText("Trailhead")).toBeTruthy();
@@ -482,21 +744,25 @@ test("the preview draws an emptied name field as the name the place reads once i
 });
 
 /**
- * The card a list section renders in, found by the heading it states.
+ * The card a list renders in, found by the heading it states.
  *
- * "Photos" and "Links" are two cards in one tab with the same controls in each, so a bare
- * `getByRole("button", { name: "Add" })` is ambiguous by construction.
+ * "Photos" and "Links" are two cards in one section with the same controls in each, so a case
+ * about one of them reads its own card.
  */
 const section = (title: string): HTMLElement => {
-  const card = screen.getByText(title).closest(".mantine-Card-root");
+  const card = screen.getByRole("heading", { level: 4, name: title }).closest(".mantine-Card-root");
 
   expect(card).toBeTruthy();
 
   return card as HTMLElement;
 };
 
-/** Opens a tab and returns nothing: every case below starts this way. */
-const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+/**
+ * A field's error, read in the open section. The bar along the bottom repeats the sentence that
+ * withholds Save, so a case about a field looks where the field is.
+ */
+const fieldError = (section: string, message: string): HTMLElement | null =>
+  within(panel(section)).queryByText(message);
 
 /**
  * Every field below is checked the moment it holds something, and never while it is empty.
@@ -515,14 +781,14 @@ test("contact refuses what a renderer cannot act on, while the author is still t
   // A phone becomes a `tel:` link, so free text there is a control that looks actionable and
   // silently does nothing when a reader taps it.
   fireEvent.change(phone, { target: { value: "call the hut" } });
-  expect(screen.getByText("Use digits, spaces and + - . ( ) /")).toBeTruthy();
+  expect(fieldError("Contact", "Use digits, spaces and + - . ( ) /")).toBeTruthy();
 
   fireEvent.change(phone, { target: { value: "+33 4 50 12 34 56" } });
-  expect(screen.queryByText("Use digits, spaces and + - . ( ) /")).toBeNull();
+  expect(fieldError("Contact", "Use digits, spaces and + - . ( ) /")).toBeNull();
 
   // And an empty field is not an error: emptiness is how a place says it has no phone.
   fireEvent.change(phone, { target: { value: "" } });
-  expect(screen.queryByText("Use digits, spaces and + - . ( ) /")).toBeNull();
+  expect(fieldError("Contact", "Use digits, spaces and + - . ( ) /")).toBeNull();
 });
 
 test("an address has to carry a scheme a browser will follow", () => {
@@ -532,34 +798,36 @@ test("an address has to carry a scheme a browser will follow", () => {
   const website = screen.getByRole("textbox", { name: "Website" });
 
   fireEvent.change(website, { target: { value: "refuge.test" } });
-  expect(screen.getByText("Must be a full http:// or https:// address.")).toBeTruthy();
+  expect(fieldError("Contact", "Must be a full http:// or https:// address.")).toBeTruthy();
 
   // The case the whole rule exists for: this value reaches an anchor's href on an anonymous
   // embed, and a bare "is it a URL" check passes it.
   fireEvent.change(website, { target: { value: "javascript:alert(1)" } });
-  expect(screen.getByText("Must be a full http:// or https:// address.")).toBeTruthy();
+  expect(fieldError("Contact", "Must be a full http:// or https:// address.")).toBeTruthy();
 
   fireEvent.change(website, { target: { value: "https://refuge.test" } });
-  expect(screen.queryByText("Must be a full http:// or https:// address.")).toBeNull();
+  expect(fieldError("Contact", "Must be a full http:// or https:// address.")).toBeNull();
 
   // Email is the same shape of promise: it becomes a `mailto:`.
   fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "marie" } });
-  expect(screen.getByText("Not a valid email address.")).toBeTruthy();
+  expect(fieldError("Contact", "Not a valid email address.")).toBeTruthy();
 });
 
 test("a photo's address is checked as it is typed, and every field states its ceiling", () => {
   open(0);
   tab("Photos and links");
 
-  fireEvent.click(within(section("Photos")).getByRole("button", { name: "Add" }));
+  fireEvent.click(within(section("Photos")).getByRole("button", { name: "Add photo" }));
 
   const url = screen.getByRole("textbox", { name: "Address of photo 1" });
 
   fireEvent.change(url, { target: { value: "refuge.test/hut.jpg" } });
-  expect(screen.getByText("Must be a full http:// or https:// address.")).toBeTruthy();
+  expect(
+    fieldError("Photos and links", "Must be a full http:// or https:// address."),
+  ).toBeTruthy();
 
   fireEvent.change(url, { target: { value: "https://refuge.test/hut.jpg" } });
-  expect(screen.queryByText("Must be a full http:// or https:// address.")).toBeNull();
+  expect(fieldError("Photos and links", "Must be a full http:// or https:// address.")).toBeNull();
 
   // The ceilings are the contract's, restated by `waypointDetailLimits`: a field that stops
   // at the limit is the difference between a truncated value and a refused save.
@@ -573,7 +841,7 @@ test("a link carries both halves, and the label has its own ceiling", () => {
   open(0);
   tab("Photos and links");
 
-  fireEvent.click(within(section("Links")).getByRole("button", { name: "Add" }));
+  fireEvent.click(within(section("Links")).getByRole("button", { name: "Add link" }));
 
   expect(screen.getByRole("textbox", { name: "Label of link 1" }).getAttribute("maxlength")).toBe(
     "60",
@@ -583,28 +851,30 @@ test("a link carries both halves, and the label has its own ceiling", () => {
     target: { value: "data:text/html,<script>alert(1)</script>" },
   });
 
-  expect(screen.getByText("Must be a full http:// or https:// address.")).toBeTruthy();
+  expect(
+    fieldError("Photos and links", "Must be a full http:// or https:// address."),
+  ).toBeTruthy();
 });
 
 test("a custom field's key is a slug, because it is read by machines as well as people", () => {
   open(0);
-  tab("Custom");
+  tab("Custom fields");
 
-  fireEvent.click(within(section("Fields")).getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add field" }));
 
   const key = screen.getByRole("textbox", { name: "Key of field 1" });
 
   // The key is what lines this field up as a column across every place on the itinerary; the
   // label beside it is the human half and has no shape at all.
   fireEvent.change(key, { target: { value: "Water Source" } });
-  expect(screen.getByText("Lowercase letters, digits and hyphens.")).toBeTruthy();
+  expect(fieldError("Custom fields", "Lowercase letters, digits and hyphens.")).toBeTruthy();
 
   fireEvent.change(key, { target: { value: "water-source" } });
-  expect(screen.queryByText("Lowercase letters, digits and hyphens.")).toBeNull();
+  expect(fieldError("Custom fields", "Lowercase letters, digits and hyphens.")).toBeNull();
 });
 
 /**
- * Opens the Custom tab on a fresh mount with one empty field, and sets its format.
+ * Opens the custom fields on a fresh mount with one empty field, and sets its format.
  *
  * A fresh mount per format, and that is a HARNESS constraint rather than a preference: Mantine's
  * Select closes its dropdown on pick and does not re-render the options when it is reopened
@@ -612,9 +882,9 @@ test("a custom field's key is a slug, because it is read by machines as well as 
  */
 const fieldWithFormat = async (format?: string) => {
   open(0);
-  tab("Custom");
+  tab("Custom fields");
 
-  fireEvent.click(within(section("Fields")).getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add field" }));
 
   if (format !== undefined) {
     fireEvent.click(screen.getByRole("combobox", { name: "Format of field 1" }));
@@ -672,7 +942,7 @@ test("a stored date reads back into the picker as the instant it carries", async
       ] as ItineraryWaypoint["properties"],
     }),
   ]);
-  tab("Custom");
+  tab("Custom fields");
 
   const field = screen.getByRole("button", { name: "Value of field 1" });
 
@@ -698,7 +968,7 @@ test("a duration is collected in minutes and stored in the seconds the contract 
     target: { value: "Aid stop" },
   });
 
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
   const patch = payloadOf("studio.itinerary.waypoint.setDetails") as {
     readonly properties: readonly { readonly format: string; readonly value: string }[];
@@ -716,19 +986,19 @@ test("a url field is typed as a url and refuses a scheme a browser would execute
   expect(url.getAttribute("maxlength")).toBe("500");
 
   fireEvent.change(url, { target: { value: "javascript:alert(1)" } });
-  expect(screen.getByText("Must be a full http:// or https:// address.")).toBeTruthy();
+  expect(fieldError("Custom fields", "Must be a full http:// or https:// address.")).toBeTruthy();
 
   fireEvent.change(url, { target: { value: "https://refuge.test" } });
-  expect(screen.queryByText("Must be a full http:// or https:// address.")).toBeNull();
+  expect(fieldError("Custom fields", "Must be a full http:// or https:// address.")).toBeNull();
 });
 
 test("changing the format clears a value the new one cannot hold", async () => {
   // Otherwise the old text survives inside a control that cannot show it: a number field handed
   // "Mandatory" renders empty and would save the text the moment anything else on the row moved.
   open(0);
-  tab("Custom");
+  tab("Custom fields");
 
-  fireEvent.click(within(section("Fields")).getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add field" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Value of field 1" }), {
     target: { value: "Mandatory" },
   });
@@ -743,9 +1013,9 @@ test("changing the format KEEPS a value the new one can hold", async () => {
   // The other half, and the reason the rule is the published predicate rather than a blanket
   // reset: an author who typed a number as text and then said so has not lost it.
   open(0);
-  tab("Custom");
+  tab("Custom fields");
 
-  fireEvent.click(within(section("Fields")).getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add field" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Value of field 1" }), {
     target: { value: "2764" },
   });
@@ -769,5 +1039,7 @@ test("a minus sign typed into the planned stop is no stop, and leaves nothing to
     target: { value: "-" },
   });
 
-  expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
 });

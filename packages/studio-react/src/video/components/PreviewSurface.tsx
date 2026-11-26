@@ -13,6 +13,7 @@ import { useUiStore } from "../../headless/hooks/useUiStore.js";
 import { useStudioHostRegistry } from "../../host/providers/hostRegistry.js";
 import { parkPreview, usePreviewPlanRefresh } from "../hooks/usePreviewPlanRefresh.js";
 import { useVideoPreviewSeed } from "../hooks/useVideoPreviewSeed.js";
+import { useVideoTileTransform } from "../hooks/useVideoTileTransform.js";
 import { PreviewWatermark } from "./PreviewWatermark.js";
 import { ProfileOverlayCanvas } from "./ProfileOverlayCanvas.js";
 
@@ -51,7 +52,8 @@ const previewFrameStyle = {
  * suggest a subsystem that could be swapped, and the recorder is bound to the map it was
  * built over.
  */
-const buildVideoRun = (map: MountayaMap) => new VideoRunEngine(map.raw, map.events);
+const buildVideoRun = (map: MountayaMap) =>
+  new VideoRunEngine(map.raw, map.events, () => map.loadOrganization());
 
 /**
  * PreviewMap mounts the dedicated wizard map, a `<ViewerMapView>`, and seeds it once a client is
@@ -76,9 +78,11 @@ const buildVideoRun = (map: MountayaMap) => new VideoRunEngine(map.raw, map.even
  * wide establishing reveal); on unmount (the wizard closing, which unmounts the surface) it stops
  * the preview so no rAF flight outlives the view.
  *
- * It authenticates its tile requests with the transform it is handed: without one the itinerary
- * and zone vector-tile fetches are unauthenticated and answer 401, so the base map (which
- * authenticates itself through its style URL) shows and the route never renders.
+ * It authenticates its tile requests with the transform it is handed, and derives one from
+ * `mapClient` where it is handed none ({@link useVideoTileTransform}): the client's own credential,
+ * with every request it claims asking for the published snapshot. Either way the map is handed a
+ * transform rather than deriving its own, which reads the draft; the one exception is a client
+ * whose Tile API address names no place, which the map then refuses in its own words.
  */
 const PreviewMap = ({
   client,
@@ -96,6 +100,7 @@ const PreviewMap = ({
   const { dispatch } = useStudioDispatch();
   const { registerVideoMap, unregisterVideoMap } = useStudioHostRegistry();
   useVideoPreviewSeed(client);
+  const tileTransform = useVideoTileTransform(mapClient, transformRequest);
 
   // The latest plan, read by the open-park effect without being a dependency: the effect
   // parks once when the client goes live (usePreviewPlanRefresh handles later edits), so
@@ -145,7 +150,7 @@ const PreviewMap = ({
       onClientDestroy={onClientDestroy}
       onClientReady={onClientReady}
       preserveDrawingBuffer
-      transformRequest={transformRequest}
+      transformRequest={tileTransform}
       // The one surface that records, so the one surface that builds an encoder. Every other
       // map in this application mounts without the seam and carries none of it, which is the
       // whole reason the recorder arrives through a factory rather than being wired in.
@@ -167,15 +172,16 @@ interface PreviewSurfaceProps {
   /**
    * The client this map draws through, and the transform that authorizes its tiles.
    *
-   * Both are the HOST's and both arrive as props, because neither is a question this surface
-   * can answer. Which credential a preview map carries is a strategy decision (a host
-   * may authenticate as the itinerary's owner, which is what lets a preview open for a
-   * member holding no publishable key), and a tile credential attaches to ONE origin, so a
-   * transform built against the wrong one 401s every tile silently and reads as a route with no
-   * geometry rather than as an error.
+   * Both arrive as props, because which credential a preview map carries is a strategy decision
+   * this surface cannot make: the studio hands it its own map's client, and a host mounting the
+   * wizard itself hands its own. A tile credential attaches to ONE origin, so a transform built
+   * against the wrong one 401s every tile silently and reads as a route with no geometry rather
+   * than as an error, which is why the transform, where the host states none, is derived from
+   * `mapClient` itself.
    *
    * The transform has to pin the PUBLISHED snapshot. A video is a published artifact, so one
-   * resolving the draft would record geometry no embed or share link serves.
+   * resolving the draft would record geometry no embed or share link serves. The derived one
+   * does, and a host's own has to.
    */
   mapClient: MountayaMapOptions["client"];
   onClient: (client: MapClient | null) => void;

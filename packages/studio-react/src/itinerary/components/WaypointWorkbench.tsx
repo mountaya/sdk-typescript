@@ -1,5 +1,6 @@
 import { Box, Button, Group, Stack, Tabs, Text, Tooltip } from "@mantine/core";
-import { useState } from "react";
+import { useId } from "@mantine/hooks";
+import { useRef, useState } from "react";
 
 import type { ItineraryWaypoint } from "@mountaya/elements/data";
 import {
@@ -7,25 +8,26 @@ import {
   WAYPOINT_SECTIONS,
   type WaypointEditorSection,
   type WaypointIcon,
-  waypointSectionLabel,
 } from "@mountaya/studio";
 
 import { FullscreenHeader } from "../../fullscreen/components/FullscreenHeader.js";
 import { FullscreenModal } from "../../fullscreen/components/FullscreenModal.js";
 import { useReportUnsavedForm } from "../../guards/hooks/useReportUnsavedForm.js";
+import { useUnsavedEditsGuard } from "../../guards/hooks/useUnsavedEditsGuard.js";
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
-import { Glyph } from "../../internal/components/Glyph.js";
-import { iconSizes } from "../../rules/sizing.js";
 import { useWaypointDetailsEditor } from "../hooks/useWaypointDetailsEditor.js";
+import { useWaypointSectionEntries } from "../hooks/useWaypointSectionEntries.js";
 import { WaypointSectionFields } from "./WaypointDetailFields.js";
-import { WaypointPlacesColumn } from "./WaypointPlacesColumn.js";
 import { WaypointPreviewCard } from "./WaypointPreviewCard.js";
+import { WaypointSectionNav, WaypointSectionTabs } from "./WaypointSectionNav.js";
+import { WaypointSwitcher } from "./WaypointSwitcher.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
 const SECTIONS = [
   "actions",
   "amenities",
   "amenityGroups",
+  "editor",
   "placeEditor",
   "segments",
   "waypointDetails",
@@ -58,20 +60,26 @@ interface WaypointWorkbenchProps {
  * most authors never open. A place carries more than a dialog holds: an icon, a colour, its
  * services, a cut-off, the ways to contact it, a photo gallery and the author's own fields.
  *
- * **Three columns, because the job asks three questions at the same time.** Which place am I on,
- * and how many are left: that is the list. What am I changing: that is the tabbed sheet. What
+ * **It is laid out as the account and organization pages are**, so an author who has changed a
+ * setting already knows where everything is. A rail down the leading side: which waypoint is
+ * open, on a line that leads to the itinerary's others, then the waypoint's sections one under
+ * the other. The open section beside it, under its own name and one sentence, in cards. And the
+ * save pinned along the bottom edge, saying what stands unsaved.
+ *
+ * **Three columns, because the job asks three questions at the same time.** Which waypoint am I
+ * on and which part of it: that is the rail. What am I changing: that is the open section. What
  * will a reader actually see: that is the card. A layout that answers them one at a time makes
  * the author carry the other two in their head.
  *
- * **The list is the job made visible.** An itinerary arrives with many places on it, every one
- * named after its icon and carrying nothing else, because the places were captured from the map
- * and describing them is a separate pass somebody does later with a list in front of them. Each
- * row states what its place RECORDS rather than what kind of point it is, so the work remaining
- * is legible without opening anything.
+ * **The rail says where the work stands.** A section's row counts what the section records, so
+ * the ones still empty read at a glance, and it wears a warning while one of its fields is to
+ * correct. Save is withheld by a field the author may not be looking at, and the sentence that
+ * says why names no section: the row does.
  *
- * **The preview is the published element**, not a second rendering of it: `<WaypointCard>` from
- * `@mountaya/elements-react`, the same component an embed visitor and a share-link recipient
- * meet. What the author approves here is literally what ships.
+ * **The summary is the published element**, not a second rendering of it: `<WaypointCard>` from
+ * `@mountaya/elements-react`, the card an application built on the elements draws for a place.
+ * It states everything the waypoint records at once, which the sections, open one at a time,
+ * cannot.
  *
  * **The whole waypoint is here, not only its details.** With the name, the icon and the colour
  * editable only from the sidenav row (a double-click for one and a disc popover for the other
@@ -81,11 +89,14 @@ interface WaypointWorkbenchProps {
  *
  * Everything is local state until Save, including the mark (see `useWaypointDetailsEditor`).
  *
- * **Moving is blocked while there are unsaved edits**, deliberately. The alternatives are worse:
- * silently discarding the edit, silently saving it, or holding many drafts in memory and
- * reconciling them against a collaborator's writes. Save or cancel is one click, and the
- * footer's own action does both at once. It is blocked while a save is out as well, since a
- * place left then would be unmounted under its own save.
+ * **Leaving with unsaved edits asks first**, whichever way the reader leaves: Cancel, the close
+ * button and Escape are one dismissal, and each of them over a changed form raises the question
+ * the studio asks wherever unsaved work would be dropped. An untouched form closes at once. A
+ * dismissal while a save is out is not taken: the save closes the surface itself when it lands.
+ *
+ * In a studio too narrow for three columns the summary is the first to go, and in a narrower
+ * one the rail lies across the top, its sections side by side, so a phone keeps every section
+ * one touch away.
  */
 export const WaypointWorkbench = ({
   autoNameOf,
@@ -95,6 +106,8 @@ export const WaypointWorkbench = ({
 }: WaypointWorkbenchProps) => {
   const words = useStudioScopedStrings(SECTIONS);
   const [section, setSection] = useState<WaypointEditorSection>("appearance");
+  const tabsId = useId();
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const editor = useWaypointDetailsEditor({
     autoNameOf,
@@ -104,120 +117,147 @@ export const WaypointWorkbench = ({
   });
   // Details typed and not saved are work leaving the editor would lose, so it asks first.
   useReportUnsavedForm("waypointDetails", editor.dirty);
+  const entries = useWaypointSectionEntries(editor);
+
+  // A section opens at its top. The stage is one scrolling column the sections share, so
+  // without this a section opened from the foot of a long one would open scrolled.
+  const openSection = (next: WaypointEditorSection) => {
+    if (stageRef.current !== null) {
+      stageRef.current.scrollTop = 0;
+    }
+
+    setSection(next);
+  };
+
+  // The one dismissal Cancel, the close button and Escape share, which asks first over a
+  // changed form and takes nothing while a save is out.
+  const { dismiss, question } = useUnsavedEditsGuard({
+    changed: editor.dirty,
+    onClose,
+    pending: editor.pending,
+  });
+
+  const shownName = editor.name.trim() === "" ? editor.autoName : editor.name.trim();
+  // What the bar says beside its actions: why Save is withheld, or that there is something to
+  // save. One line, since the two never hold at once in a way a reader needs both of.
+  const standing =
+    editor.confirmDisabledReason ?? (editor.dirty ? words.editor.unsavedEdits.title : "");
 
   return (
-    <FullscreenModal ariaLabel={words.waypointDetails.title} onClose={onClose}>
-      {/* No subject line. The header of a full-screen surface is a page bar, and which place is
-          open is already said twice below it (by the lit row in the places column and by the
-          card on the right), so a third copy in the chrome is a row that only ever repeats. */}
-      <FullscreenHeader
-        closeLabel={words.actions.close}
-        onClose={onClose}
-        title={words.waypointDetails.title}
-      />
-
-      <Group align="stretch" flex={1} gap={0} mih={0} wrap="nowrap">
-        <WaypointPlacesColumn
-          autoName={editor.autoName}
-          color={editor.color}
-          currentId={waypoint.id}
-          held={editor.dirty || editor.pending}
-          icon={editor.icon}
-          unsaved={editor.dirty}
+    <>
+      <FullscreenModal ariaLabel={words.waypointDetails.title} onClose={dismiss}>
+        {/* No subject line. The header of a full-screen surface is a page bar, and which
+            waypoint is open is said by the line that heads the rail under it. */}
+        <FullscreenHeader
+          closeLabel={words.actions.close}
+          onClose={dismiss}
+          title={words.waypointDetails.title}
         />
 
-        <Box className="mtya-fullscreen-stage" flex={1} miw={0}>
-          <Tabs
-            onChange={(value) =>
-              // A tab's value is a section's id. One the sections do not hold opens the first.
-              setSection(WAYPOINT_SECTIONS.find((entry) => entry.id === value)?.id ?? "appearance")
-            }
-            value={section}
-          >
-            {/* The tab row draws its own underline, so the stage adds none: two hairlines a pixel
-                apart is the seam looking like a mistake. */}
-            <Tabs.List px="md">
-              {WAYPOINT_SECTIONS.map((entry) => (
-                <Tabs.Tab
-                  key={entry.id}
-                  leftSection={
-                    // Every tab's glyph reads at the surface's own weight. The appearance one
-                    // wearing the place's colour would make one tab shout and repaint the row on
-                    // every touch of the colour wheel.
-                    <Box display="flex">
-                      <Glyph name={entry.glyph} size={iconSizes.xs} />
-                    </Box>
-                  }
-                  value={entry.id}
-                >
-                  {waypointSectionLabel(words, entry.id)}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-          </Tabs>
+        <WaypointSectionTabs
+          className="mtya-wp-layout"
+          id={tabsId}
+          onChange={openSection}
+          value={section}
+        >
+          <Box className="mtya-section-rail">
+            <WaypointSwitcher
+              autoName={editor.autoName}
+              color={editor.color}
+              currentId={waypoint.id}
+              held={editor.dirty || editor.pending}
+              icon={editor.icon}
+              name={shownName}
+              unsaved={editor.dirty}
+            />
+            <WaypointSectionNav entries={entries} id={tabsId} value={section} />
+          </Box>
 
           {/* `xl` between cards, which is the gap every settings page in the product stacks its
-              own sections at, so a tab holding two cards reads as one of those pages rather
+              own sections at, so a section holding two cards reads as one of those pages rather
               than as a form that happens to be boxed. */}
-          <Box className="mtya-pe-scroll mtya-pe-canvas" px="xl" py="xl">
-            <Stack className="mtya-pe-sheet" gap="xl">
-              <WaypointSectionFields editor={editor} section={section} />
+          <Box
+            className="mtya-fullscreen-stage mtya-pe-scroll mtya-pe-canvas mtya-wp-stage"
+            ref={stageRef}
+          >
+            {WAYPOINT_SECTIONS.map((entry) => (
+              <Tabs.Panel className="mtya-pe-sheet" key={entry.id} value={entry.id}>
+                <WaypointSectionFields editor={editor} section={entry.id} />
+              </Tabs.Panel>
+            ))}
+          </Box>
+
+          {/* Headed as a column of its own: it frames the stage from the other side, and a
+              bare card there would read as part of the section beside it. */}
+          <Box
+            aria-label={words.placeEditor.summarySection}
+            className="mtya-pe-aside mtya-studio-visible-from-lg"
+            p="md"
+            role="region"
+            w={ASIDE_WIDTH}
+          >
+            <Stack gap="xs">
+              <Text px="xs" variant="section-label">
+                {words.placeEditor.summarySection}
+              </Text>
+              <WaypointPreviewCard name={shownName} waypoint={previewWaypoint(waypoint, editor)} />
             </Stack>
           </Box>
-        </Box>
+        </WaypointSectionTabs>
 
-        {/* Headed the same way the places column is, at the same rhythm: the two columns frame
-            the stage and a heading on one side only reads as a panel beside a bare card. */}
-        <Box
-          aria-label={words.placeEditor.summarySection}
-          className="mtya-pe-aside mtya-studio-visible-from-lg"
-          p="md"
-          role="region"
-          w={ASIDE_WIDTH}
-        >
-          <Stack gap="xs">
-            <Text px="xs" variant="section-label">
-              {words.placeEditor.summarySection}
+        {/* The same bar the export and embed wizards carry (the shell's own divider, an abandon
+            and a primary), so a reader who has saved a video knows where Save is here without
+            looking. Moving between waypoints is the rail's job, and a second way to do it in
+            the footer would put two controls on screen for one gesture. A refused save explains
+            itself beside the button as well as on it: the sentence stands in the bar, where a
+            reader on a touch screen meets it, and the tooltip repeats it under a pointer,
+            pointed UP because the bar sits at the bottom edge of the studio the dialog fills.
+            The span shim is there because a disabled Button dispatches no pointer events to its
+            Tooltip parent. */}
+        <Box className="mtya-fullscreen-footer" px="md" py="sm">
+          <Group gap="sm" justify="space-between" wrap="nowrap">
+            {/* It stands for as long as the bar does, empty while there is nothing to say: a
+                live region is announced when its content changes, and one mounted with its
+                first sentence would be new at the one moment it has something to say. */}
+            <Text
+              aria-live="polite"
+              c={editor.confirmDisabledReason === undefined ? "dimmed" : "red"}
+              flex={1}
+              lineClamp={2}
+              miw={0}
+              size="xs"
+            >
+              {standing}
             </Text>
-            <WaypointPreviewCard
-              name={editor.name.trim() === "" ? editor.autoName : editor.name.trim()}
-              waypoint={previewWaypoint(waypoint, editor)}
-            />
-          </Stack>
+
+            <Group gap="sm" wrap="nowrap">
+              <Button disabled={editor.pending} onClick={dismiss} variant="transparent">
+                {words.actions.cancel}
+              </Button>
+
+              {editor.confirmDisabledReason === undefined ? (
+                // Disabled until something has MOVED, which is the behaviour every settings card
+                // in the application already has: a live Save on an untouched form invites a
+                // write that would change nothing, and a reader learns nothing from having
+                // pressed it.
+                <Button disabled={!editor.dirty} loading={editor.pending} onClick={editor.save}>
+                  {words.waypointDetails.save}
+                </Button>
+              ) : (
+                <Tooltip label={editor.confirmDisabledReason} position="top" withinPortal>
+                  <span>
+                    <Button disabled>{words.waypointDetails.save}</Button>
+                  </span>
+                </Tooltip>
+              )}
+            </Group>
+          </Group>
         </Box>
-      </Group>
+      </FullscreenModal>
 
-      {/* The same bar the export and embed wizards carry (the shell's own divider, an abandon
-          and a primary), so a reader who has saved a video knows where Save is here without
-          looking. One action row and nothing else on it: moving between places is the column's
-          job, and a second way to do it in the footer would put two controls on screen for one
-          gesture. A refused save explains itself ON the button rather than after it, in a tooltip
-          pointed UP: the bar sits at the bottom edge of the studio the dialog fills, and a tooltip
-          below it would hang past that edge. The span shim is there because a disabled Button dispatches no pointer
-          events to its Tooltip parent, so without it the reason would be unreachable by exactly
-          the reader who needs it. */}
-      <Box className="mtya-fullscreen-footer" px="md" py="sm">
-        <Group gap="sm" justify="flex-end" wrap="nowrap">
-          <Button disabled={editor.pending} onClick={onClose} variant="transparent">
-            {words.actions.cancel}
-          </Button>
-
-          {editor.confirmDisabledReason === undefined ? (
-            // Disabled until something has MOVED, which is the behaviour every settings card in
-            // the application already has: a live Save on an untouched form invites a write that
-            // would change nothing, and a reader learns nothing from having pressed it.
-            <Button disabled={!editor.dirty} loading={editor.pending} onClick={editor.save}>
-              {words.waypointDetails.save}
-            </Button>
-          ) : (
-            <Tooltip label={editor.confirmDisabledReason} position="top" withinPortal>
-              <span>
-                <Button disabled>{words.waypointDetails.save}</Button>
-              </span>
-            </Tooltip>
-          )}
-        </Group>
-      </Box>
-    </FullscreenModal>
+      {/* The question the studio asks wherever leaving would drop unsaved work, in the same
+          words, so abandoning a waypoint's edit reads as abandoning any other. */}
+      {question}
+    </>
   );
 };

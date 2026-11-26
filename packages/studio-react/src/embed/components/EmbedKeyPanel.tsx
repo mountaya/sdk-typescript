@@ -1,7 +1,12 @@
 import { Alert, Anchor, Select, Stack } from "@mantine/core";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 
-import { type PublishableKeySeam, truncateKey } from "@mountaya/studio";
+import {
+  type EmbedElement,
+  isEmbedTableElement,
+  type PublishableKeySeam,
+  truncateKey,
+} from "@mountaya/studio";
 
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";
 import { Glyph } from "../../internal/components/Glyph.js";
@@ -12,12 +17,17 @@ import { iconSizes } from "../../rules/sizing.js";
 const SECTIONS = ["embed"] as const;
 
 /**
- * EmbedKeyPanelProps drive the publishable-key picker: the key seam, the selected key value,
- * the change callback, and whether the organization requires a session token (which raises an
- * alert-only nudge). The selected key is the bare key string the snippet carries; null until one
- * is chosen.
+ * EmbedKeyPanelProps drive the publishable-key picker: the element the key is chosen for, the
+ * key seam, the selected key value, the change callback, and whether the organization requires
+ * a session token (which raises an alert-only nudge). The selected key is the bare key string
+ * the snippet carries; null only where the seam offers none.
  */
 interface EmbedKeyPanelProps {
+  /**
+   * The element the key is chosen for, which words the session-token nudge: the hosted map's
+   * snippet answers the embed with a script, a table's code keeps the token itself.
+   */
+  element: EmbedElement;
   keys: PublishableKeySeam;
   onChange: (key: string | null) => void;
   requireSessionToken: boolean;
@@ -25,7 +35,7 @@ interface EmbedKeyPanelProps {
 }
 
 /**
- * EmbedKeyPanel is the publishable-key section of the wizard rail: a Select of the keys
+ * EmbedKeyPanel is the publishable-key step of the wizard's code: a Select of the keys
  * the host's seam offers (each labelled by its name, with the abbreviated key value as
  * the option description), plus two alert-only nudges. When the seam offers no key (the
  * host denies this reader its keys, the organization has no key carrying `publishing`, or the list is
@@ -43,8 +53,17 @@ interface EmbedKeyPanelProps {
  * changes nothing it shows, and a credential the preview's address carried is one more place it
  * could be read from. The panel reads the key list off the `keys` seam it is handed, which keeps
  * the wizard body lean.
+ *
+ * The panel is fully controlled and seeds nothing: which key stands selected before the
+ * publisher chooses is the wizard's to say, since the code is built on it whether or not this
+ * panel is on screen.
+ *
+ * The same panel serves every element: the hosted map and the tables are authorized by the same
+ * key, and only the sentence about the session token differs, since each element's code answers
+ * the requirement its own way.
  */
 export const EmbedKeyPanel = ({
+  element,
   keys,
   onChange,
   requireSessionToken,
@@ -65,23 +84,11 @@ export const EmbedKeyPanel = ({
     [keys],
   );
 
-  // Auto-select the first embeddable key once the list resolves and nothing is
-  // chosen yet, so a publisher with a key sees the live preview and snippet
-  // immediately rather than starting in the gated "select a key" state. Only seeds
-  // an empty selection: a key the publisher has already chosen is never overridden.
-  const firstKey = options[0]?.value ?? null;
-
-  useEffect(() => {
-    if (!value && firstKey) {
-      onChange(firstKey);
-    }
-  }, [firstKey, onChange, value]);
-
   return (
     <Stack>
       {options.length > 0 ? (
-        // The chosen key is not clicked away: an embed carries one key, and an emptied selection
-        // would be refilled by the seeding effect above with a key the publisher never chose.
+        // The chosen key is not clicked away: an embed carries one key, and the wizard would
+        // answer an emptied selection with the first key offered, one the publisher never chose.
         <Select
           allowDeselect={false}
           data={options}
@@ -113,9 +120,11 @@ export const EmbedKeyPanel = ({
       )}
 
       {requireSessionToken ? (
-        <Alert color="blue" icon={<Glyph name="info" size={iconSizes.sm} />}>
+        <Alert color="blue" icon={<Glyph name="info" size={iconSizes.md} />}>
           <Stack gap="xxs">
-            {words.embed.key.sessionToken}
+            {isEmbedTableElement(element)
+              ? words.embed.key.sessionTokenTable
+              : words.embed.key.sessionToken}
             {keys.sessionTokenHref === undefined ? null : (
               <Anchor href={keys.sessionTokenHref} rel="noreferrer" target="_blank">
                 {words.embed.key.sessionTokenLink}

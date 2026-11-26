@@ -33,8 +33,8 @@ const selectionOf = (map: MountayaMap): LayersSelectionEngine => {
 /**
  * LayersState is what {@link useMountayaLayers} answers: the selection `LayersSelectionEngine`
  * holds (the manifest, the catalogue split into the categories that replace and the ones that
- * stack, the terrain, overlay and enrichments selected, the last failure) and the commands that
- * change it.
+ * stack, the terrain, overlay and enrichments selected, the instant pinned, the last failure) and
+ * the commands that change it.
  */
 export interface LayersState extends LayersSelectionSnapshot {
   /** Selects the terrain with this slug and switches the map's base to it. */
@@ -43,6 +43,11 @@ export interface LayersState extends LayersSelectionSnapshot {
   readonly setOverlay: (slug: string | null) => void;
   /** Turns the enrichment with this slug on when it is off, and off when it is on. */
   readonly toggleEnrichment: (slug: string) => void;
+  /**
+   * Pins the instant the map draws the time-aware overlays for, or none with null, which is the
+   * clock's reading. An Invalid Date pins none.
+   */
+  readonly setInstant: (instant: Date | null) => void;
 }
 
 /**
@@ -94,6 +99,7 @@ export const useMountayaLayers = (): LayersState => {
   // closure.
   const commands = useMemo(
     () => ({
+      setInstant: (instant: Date | null) => engine.setInstant(instant),
       setOverlay: (slug: string | null) => engine.setOverlay(slug),
       setTerrain: (slug: string) => engine.setTerrain(slug),
       toggleEnrichment: (slug: string) => engine.toggleEnrichment(slug),

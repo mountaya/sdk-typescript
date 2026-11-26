@@ -2,8 +2,8 @@
 
 A changeset is a note, committed beside the change it describes, saying which packages moved
 and how far. `npm run changeset` writes one; `npm run version` turns every pending one into
-version bumps and CHANGELOG entries; `npm run release` runs `release-preflight.mjs`, then
-publishes.
+version bumps and CHANGELOG entries; `npm run release` runs `release-preflight.mjs`, publishes,
+then pushes the release's tags with `release-push.mjs` and waits for the mirror to list them.
 
 ## Before the first publish, a change edits `## [0.1.0]`
 
@@ -24,19 +24,27 @@ once its preflight has run the gate again there. The preflight refuses a run off
 `main` is at (or with no `origin` to ask), on a Node other than the one `mise.toml` pins, with
 changesets still pending or with anything uncommitted, so a release is always a reviewed bump of a
 commit everyone can check out, built on the runtime `npm run ci` runs the whole suite on. It
-refuses a commit no stamp proves the gate passed on: `mise run ci`, on both Nodes, against the
-`../ai` and `../schemas` commits the stamp names. With nothing else to refuse it runs
-`sh .githooks/pre-push` once to write that stamp, and asks again. Nothing verifies the packages a
-second time on the way out: the stamp is the proof. It also refuses an install line of a README
-whose `maplibre-gl` names no version or another than `MAPLIBRE_WORKER_VERSION`, the release the
-published worker is built from. Moving that pin is a step of its own: the workspace's renderer,
-then the worker rebuilt (`npm run build -w @mountaya/elements`), then every install line. The
-tarballs carry no npm provenance attestation: the registry mints one only from a hosted build's
-identity token, and nothing here runs on a host.
+refuses `../ai` or `../schemas` anywhere but checked out clean at the commits `siblings.lock`
+pins, the ones CI built this commit against. With nothing else to refuse, it runs the gate
+itself, `mise run ci` with `CI=true`, which runs the suite on both Nodes against those siblings,
+and refuses if it fails: that run, on the clean tree the tarballs are built from, is the proof.
+It also refuses an install line of a README whose `maplibre-gl` names no version or another than
+`MAPLIBRE_WORKER_VERSION`, the release the published worker is built from. Moving that pin is a
+step of its own: the workspace's renderer, then the worker rebuilt
+(`npm run build -w @mountaya/elements`), then every install line. The tarballs carry no npm
+provenance attestation: the registry mints one only from a hosted build's identity token, and
+nothing here runs on a host.
 
-`changeset publish` tags each package it publishes, `<name>@<version>`, and pushes no tag. The
-preflight's pass ends with the `git push origin refs/tags/...` that pushes the tags this release
-creates, one per package of the `fixed` group, for the person to run once the publish is done.
+`changeset publish` tags each package it publishes, `<name>@<version>`, and pushes no tag.
+`npm run release` then runs `scripts/release-push.mjs`, which pushes the tags this release
+created, one per package of the `fixed` group, to `origin` in one atomic push, and waits up to
+ten minutes for the read-only mirror on GitHub, https://github.com/mountaya/sdk-typescript, to
+list them. The Depot workflow mirror.yml pushes every push of `main` and every release tag
+there from `origin`, and nothing pushes to the mirror by hand. A tag missing from the clone or a
+failed push is refused with its fix, and `node scripts/release-push.mjs` takes the step up again
+on its own. A mirror that never lists the tags is refused with where to look,
+`depot ci run list`, the release itself being done by then. The last line names the mirror's
+address.
 
 **`npm run release` refuses to publish without terms a consumer can embed under**: a root manifest
 with no `license` or one that reads `UNLICENSED`, a licence text it names that is missing or empty,
@@ -83,6 +91,6 @@ not about the diff. Name the export, say what changed about it, and say what a c
 do. A `major` says what breaks and what replaces it.
 
 Contract-versus-package is a separate axis and is not versioned here: `@mountaya/client`
-records the `mountayaapp/schemas` tag it was generated from in `SCHEMA_VERSION`, and
+records the `mountaya/schemas` tag it was generated from in `SCHEMA_VERSION`, and
 `scripts/contract-checkout.test.mjs` fails the gate where it is not the tag the `../schemas`
 checkout is on.

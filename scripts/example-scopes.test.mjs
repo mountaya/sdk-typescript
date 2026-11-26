@@ -19,8 +19,10 @@ import { expect, test } from "vitest";
  *
  * What a module asks for is read through the parser, each way below:
  *
- * - a call of an operation on a client (`mountaya.studio.itineraries.getItineraries(…)`), by the
- *   scope the generated client states in that operation's doc comment;
+ * - a call of an operation on a client (`mountaya.studio.itineraries.getItineraries(…)`), or on
+ *   what the admin unit binds to one
+ *   (`new MountayaAdmin(mountaya).keys.getOrganizationPublishableKeys(…)`),
+ *   by the scope the generated client states in that operation's doc comment;
  * - a hook or a query-options builder named for an operation (`useItinerary`,
  *   `itineraryQueryOptions`), by the scope of the read it is named for;
  * - a surface that makes requests of its own, listed in `SURFACES` with what it reads;
@@ -43,8 +45,12 @@ const OPERATION_MODULES = ["rest", "tiles", "data"].map((family) =>
   join(ROOT, "packages", "client", "src", family, "operations.gen.ts"),
 );
 
-/** The families a client groups its operations under, as a call reaches one. */
-const FAMILIES = /\.(?:admin|agent|data|studio|tiles)\b/;
+/**
+ * The families a client groups its operations under, as a call reaches one: a member of the
+ * client, or the organization's half, which `MountayaAdmin` of `@mountaya/client/admin` binds to
+ * it.
+ */
+const FAMILIES = /\.(?:agent|data|studio|tiles)\b|\bMountayaAdmin\(/;
 
 /** The scope an operation's doc comment states, written in backticks or in capitals. */
 const STATED_SCOPE = /Requires a publishable key with the (?:`([a-z-]+)`|([A-Z]+)) scope/;
@@ -255,6 +261,7 @@ test("the reader finds each request a module makes, and no other", () => {
   const operations = new Map([
     ["getItineraries", ["publishing", "studio-embedded"]],
     ["getItinerary", ["publishing", "studio-embedded"]],
+    ["getOrganizationPublishableKeys", ["management"]],
     ["directions", ["data"]],
   ]);
   const found = (text) =>
@@ -267,6 +274,11 @@ test("the reader finds each request a module makes, and no other", () => {
   expect(found("await mountaya.data.directions(input, selection);\n")).toEqual([
     "directions: data",
   ]);
+  expect(
+    found(
+      "await new MountayaAdmin(mountaya).keys.getOrganizationPublishableKeys({ organization_id });\n",
+    ),
+  ).toEqual(["getOrganizationPublishableKeys: management"]);
   expect(found("const { data } = useItinerary(id);\n")).toEqual([
     "useItinerary: publishing or studio-embedded",
   ]);
@@ -299,7 +311,7 @@ test("the reader finds each request a module makes, and no other", () => {
         "await map.setItinerary(id, { signal });",
         "directions(here, there);",
         "const [open, setOpen] = useState(false);",
-        "await server.admin.sessions.postSession({ publishable_key: key });",
+        "await new MountayaAdmin(server).sessions.postSession({ publishable_key: key });",
         "// await mountaya.data.directions(input, selection);",
       ].join("\n"),
     ),

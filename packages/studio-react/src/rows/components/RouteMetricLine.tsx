@@ -34,10 +34,15 @@ interface RouteMetricLineProps {
  * suggestion cards, the import summary, and the import fork's two option cards),
  * so a route is described the same way wherever it is put in front of a reader.
  *
- * It wraps, against the theme's nowrap default for Group. The chat panel is
- * narrow and the enclosing button clips what overflows it, so nowrap here would cost
- * a duration its last glyph; a metric that spills onto a second line still reads,
- * a metric cut mid-character does not.
+ * It wraps, against the theme's nowrap default for Group. The co-pilot's column is
+ * narrow, so nowrap here would cost a duration its last glyph; a metric that spills
+ * onto a second line still reads, a metric cut mid-character does not.
+ *
+ * Each value holds the width it takes in the emphasized weight whether or not it is
+ * emphasized (the stylesheet reads `data-text`), so moving the emphasis from one row to
+ * another, as a hover does, never reflows a line: in the narrow column a line that only
+ * fits in the regular weight would otherwise wrap under the pointer and push every row
+ * below it down.
  */
 export const RouteMetricLine = ({
   ascent,
@@ -47,7 +52,12 @@ export const RouteMetricLine = ({
 }: RouteMetricLineProps) => (
   <Group c="dimmed" className="mtya-route-metric-line" gap="xxs" wrap="wrap">
     {distance ? (
-      <Text fw={emphasized ? 600 : undefined} size="xs">
+      <Text
+        className="mtya-route-metric-value"
+        data-text={distance}
+        fw={emphasized ? 600 : undefined}
+        size="xs"
+      >
         {distance}
       </Text>
     ) : null}
@@ -55,14 +65,24 @@ export const RouteMetricLine = ({
     {ascent ? (
       <>
         <Glyph name="ascent" size={ASCENT_ICON_PX} />
-        <Text fw={emphasized ? 600 : undefined} size="xs">
+        <Text
+          className="mtya-route-metric-value"
+          data-text={ascent}
+          fw={emphasized ? 600 : undefined}
+          size="xs"
+        >
           {ascent}
         </Text>
         {duration ? <Text size="xs">{SEPARATOR}</Text> : null}
       </>
     ) : null}
     {duration ? (
-      <Text fw={emphasized ? 600 : undefined} size="xs">
+      <Text
+        className="mtya-route-metric-value"
+        data-text={duration}
+        fw={emphasized ? 600 : undefined}
+        size="xs"
+      >
         {duration}
       </Text>
     ) : null}

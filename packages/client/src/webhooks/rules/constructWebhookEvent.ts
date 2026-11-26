@@ -6,12 +6,17 @@
  * force: two while a rotated secret overlaps its successor. Each `v1` is the lowercase hexadecimal
  * HMAC-SHA256 of `<t>.<body>`, keyed by the secret's UTF-8 bytes, `whsk_` included, where
  * `<body>` is the request body exactly as it arrived. The rule is the contract's, and its cases are
- * the signature vectors `mountayaapp/schemas` publishes beside its bundle, in
+ * the signature vectors `mountaya/schemas` publishes beside its bundle, in
  * openapi/api/webhooks/signature-vectors.json.
  *
  * The order is part of the rule: the header is read first, then the signature, then the time. `t`
  * is inside what is signed, so it is compared with the clock only once a signature vouches for it,
  * and a forged delivery is refused for its signature whatever time it claims.
+ *
+ * The clock is the receiver's: the machine's wall clock, read once the signature verifies, unless
+ * the caller states the instant as `now`. A rule whose answer moves with the wall clock is one no
+ * test can pin, so a receiver's tests and the conformance suite state the instant, and a receiver
+ * that keeps a clock of its own hands it.
  *
  * The MAC is computed with Web Crypto, which Node, the browsers, workers and edge runtimes provide,
  * and which answers a promise. The comparison is this module's own and reads every character of
@@ -19,7 +24,7 @@
  * forged signature was right.
  */
 
-import { decodeRestSchema } from "../../core/rules/decode.js";
+import { decodeRestSchema, decodeSchemaInstants } from "../../core/rules/decode.js";
 import {
   describeType,
   MountayaConfigurationError,
@@ -39,6 +44,16 @@ const SECRET_PREFIX = "whsk_";
 
 /** A timestamp of the header: whole seconds, in digits alone. */
 const wholeSeconds = /^\d+$/;
+
+/** The last Unix second an instant is written for, 9999-12-31T23:59:59Z, the end of a 4-digit year. */
+const LATEST_WRITTEN_SECONDS = 253_402_300_799;
+
+/**
+ * signedAt writes the instant a header's `t` names, or the `t` itself past the year 9999, where an
+ * instant has no 4-digit year to write and, past the year 275760, the runtime's date throws.
+ */
+const signedAt = (timestamp: number): string =>
+  timestamp <= LATEST_WRITTEN_SECONDS ? new Date(timestamp * 1000).toISOString() : `t=${timestamp}`;
 
 /**
  * WebhookSignatureFailure is why {@link constructWebhookEvent} refused a delivery, as
@@ -86,6 +101,15 @@ export class MountayaWebhookSignatureError extends MountayaError {
 
 /** ConstructWebhookEventOptions is how {@link constructWebhookEvent} judges a delivery's time. */
 export interface ConstructWebhookEventOptions {
+  /**
+   * The instant the receiver's clock reads, which a delivery's timestamp is judged against. Pass it
+   * where the receiver keeps a clock of its own, or where a test pins the time; left out, it is the
+   * machine's wall clock, read once the signature verifies.
+   *
+   * @default the machine's wall clock, as `Date.now()` reads it
+   */
+  readonly now?: Date | undefined;
+
   /**
    * How far a delivery's timestamp may stand from the receiver's clock, in seconds, either way. A
    * delivery signed longer ago is refused as a replay. Raise it for a receiver whose clock drifts,
@@ -199,9 +223,42 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
+ * envelopeOf reads the envelope a verified body holds: the JSON object every event is delivered
+ * in.
+ *
+ * The body verified, so it is what this endpoint's secret signed, and one that holds no envelope
+ * is no delivery a receiver can act on: no event reads from it, and no answer and no status stands
+ * behind it for a reason to name. It is refused as a configuration error, carrying the parser's
+ * failure as its `cause` where the body is not even JSON, rather than as the runtime's own
+ * `SyntaxError`, outside the family a receiver catches.
+ *
+ * @throws `MountayaConfigurationError` for a body that is not JSON, or JSON that is no object.
+ */
+const envelopeOf = (body: Uint8Array): Record<string, unknown> => {
+  const refusal =
+    `${CONTEXT}: the delivery verified and its body holds no webhook event, not even the ` +
+    "envelope every event is delivered in. Answer the request with a 400 and act on nothing it asks.";
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(body));
+  } catch (cause) {
+    throw new MountayaConfigurationError(refusal, { cause });
+  }
+
+  if (!isRecord(parsed)) {
+    throw new MountayaConfigurationError(refusal);
+  }
+
+  return parsed;
+};
+
+/**
  * withPreviousAttributes answers `event` with the instants of its `data.previous_attributes`
  * decoded, by the mask `data.object` is decoded with: each field there is a field of the object,
- * and holds the value it held before the change, an instant where the object's field is one.
+ * and holds the value it held before the change, an instant where the object's field is one. It
+ * writes no null there: a field the object types required and nullable that `previous_attributes`
+ * leaves out is one the change left as it was.
  */
 const withPreviousAttributes = (event: unknown): unknown => {
   if (!isRecord(event) || !isRecord(event.data) || !isRecord(event.data.previous_attributes)) {
@@ -209,7 +266,7 @@ const withPreviousAttributes = (event: unknown): unknown => {
   }
 
   const held = event.data.previous_attributes;
-  const decoded = decodeRestSchema("WebhookEventObject", held);
+  const decoded = decodeSchemaInstants("WebhookEventObject", held);
 
   return decoded === held
     ? event
@@ -217,17 +274,89 @@ const withPreviousAttributes = (event: unknown): unknown => {
 };
 
 /**
- * verifiedWebhookEvent is {@link constructWebhookEvent} with the clock it judges a timestamp by
- * as a parameter, which the published function answers with `Date.now`. A rule whose answer moves
- * with the wall clock is one no fixture can pin, so the conformance suite and this module's tests
- * state the instant instead.
+ * millisecondsOf answers the instant a `Date` names, in milliseconds since the epoch, or undefined
+ * for a value that is no `Date`. `Date.prototype.getTime` reads the date's own slot, so a `Date`
+ * built in another realm (a frame, another context) is read as the instant it is, and an object
+ * that only claims the tag is none.
  */
-export const verifiedWebhookEvent = async (
+const millisecondsOf = (value: unknown): number | undefined => {
+  try {
+    return Date.prototype.getTime.call(value);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * constructWebhookEvent verifies a webhook delivery's signature and answers the event its body
+ * holds, typed by its `type`.
+ *
+ * Pass the body exactly as it arrived, before any JSON parser reads it: the signature covers those
+ * bytes, and a body parsed and written out again is another string, which does not verify. A
+ * `Uint8Array`, a Node `Buffer` among them, is verified as it is, and a string as its UTF-8 bytes,
+ * which is what `await request.text()` answers for a body Mountaya sent.
+ *
+ * The header is read first, then the signature, then the time, so a forged delivery is refused
+ * for its signature whatever time it claims. A `v1` that matches is enough: while a rotated secret
+ * overlaps its successor the header carries one for each, and either secret verifies it. The time
+ * is judged against the receiver's clock: `options.now` where the caller states it, and the
+ * machine's wall clock otherwise.
+ *
+ * The event's instants are `Date`s, as a method of this client answers them: its `created_at`,
+ * those of `data.object` and those `data.previous_attributes` holds. A member of the event or of
+ * its `data.object` the contract types required and nullable reads null where the delivery leaves
+ * it out, as in an answer, and `data.previous_attributes` holds only what it was sent with. An
+ * event of a type a newer contract added is answered too, with the type it arrived with, which no
+ * case of a `switch` over the types this release knows reaches.
+ *
+ * @param rawBody - The request body, exactly as it arrived.
+ * @param signatureHeader - The request's `Mountaya-Signature` header, as `request.headers.get`
+ *   answers it: `null` or `undefined` where the request carries none.
+ * @param secret - The signing secret of the endpoint the delivery was sent to, `whsk_` included.
+ * @param options - How far a timestamp may stand from the receiver's clock, and the instant that
+ *   clock reads.
+ * @returns The event, once a `v1` verifies and its timestamp is within the tolerance.
+ * @throws `MountayaWebhookSignatureError` for a delivery that cannot be trusted, its `reason`
+ *   saying why: answer it with a `400`.
+ * @throws `MountayaConfigurationError` for a body that is no string or `Uint8Array`, a secret
+ *   that does not start with `whsk_`, a `toleranceSeconds` that is no finite number from 0, a
+ *   `now` that is no `Date` naming an instant, or a runtime with no Web Crypto; and, once the
+ *   delivery verifies, for a body that holds no event, not even the envelope every event is
+ *   delivered in, with the parser's failure as its `cause` where the body is not JSON. It names no
+ *   `reason`: answer it with a `400` as well.
+ *
+ * @example
+ * ```ts
+ * declare const webhookSecret: string; // The endpoint's signing secret, whsk_…
+ *
+ * export const POST = async (request: Request): Promise<Response> => {
+ *   let event: WebhookEvent;
+ *   try {
+ *     event = await constructWebhookEvent(
+ *       await request.text(),
+ *       request.headers.get("Mountaya-Signature"),
+ *       webhookSecret,
+ *     );
+ *   } catch (error) {
+ *     if (error instanceof MountayaWebhookSignatureError) {
+ *       return new Response(error.reason, { status: 400 });
+ *     }
+ *     throw error;
+ *   }
+ *
+ *   if (event.type === "organization.member.deleted") {
+ *     console.log(`${event.data.object.user_id} left: ${event.data.object.reason}`);
+ *   }
+ *
+ *   return new Response(null, { status: 204 });
+ * };
+ * ```
+ */
+export const constructWebhookEvent = async (
   rawBody: string | Uint8Array,
   signatureHeader: string | null | undefined,
   secret: string,
-  options: ConstructWebhookEventOptions | undefined,
-  now: () => number,
+  options?: ConstructWebhookEventOptions | undefined,
 ): Promise<WebhookEvent> => {
   if (typeof rawBody !== "string" && !(rawBody instanceof Uint8Array)) {
     throw new MountayaConfigurationError(
@@ -263,6 +392,22 @@ export const verifiedWebhookEvent = async (
       "toleranceSeconds",
       toleranceSeconds,
       `pass a finite number of seconds from 0, or leave it out for ${DEFAULT_TOLERANCE_SECONDS}.`,
+      CONTEXT,
+    );
+  }
+
+  // The stated instant is checked with the tolerance, before the header is read; the wall clock is
+  // read only once the signature verifies, as the time is judged last.
+  const stated = options?.now;
+  const statedMilliseconds = stated === undefined ? undefined : millisecondsOf(stated);
+  if (
+    stated !== undefined &&
+    (statedMilliseconds === undefined || !Number.isFinite(statedMilliseconds))
+  ) {
+    throw refuseOption(
+      "now",
+      stated,
+      "pass a Date that names an instant, or leave it out for the machine's wall clock.",
       CONTEXT,
     );
   }
@@ -318,10 +463,10 @@ export const verifiedWebhookEvent = async (
     );
   }
 
-  const skew = Math.abs(now() / 1000 - header.timestamp);
+  const skew = Math.abs((statedMilliseconds ?? Date.now()) / 1000 - header.timestamp);
   if (skew > toleranceSeconds) {
     throw new MountayaWebhookSignatureError(
-      `${CONTEXT}: the delivery was signed at ${new Date(header.timestamp * 1000).toISOString()}, ` +
+      `${CONTEXT}: the delivery was signed at ${signedAt(header.timestamp)}, ` +
         `${Math.round(skew)} seconds from this clock, past the tolerance of ${toleranceSeconds} ` +
         "seconds. A delivery replayed later is refused this way; where the clock is wrong, set it " +
         "right.",
@@ -330,75 +475,8 @@ export const verifiedWebhookEvent = async (
   }
 
   // The body verified, so it is the event Mountaya signed: the contract types it, and nothing
-  // further is validated, as nothing is in a response a method answers.
-  const event = withPreviousAttributes(
-    decodeRestSchema("WebhookEvent", JSON.parse(new TextDecoder().decode(body))),
-  );
+  // past its envelope is validated, as nothing is in a response a method answers.
+  const event = withPreviousAttributes(decodeRestSchema("WebhookEvent", envelopeOf(body)));
 
   return event as WebhookEvent;
 };
-
-/**
- * constructWebhookEvent verifies a webhook delivery's signature and answers the event its body
- * holds, typed by its `type`.
- *
- * Pass the body exactly as it arrived, before any JSON parser reads it: the signature covers those
- * bytes, and a body parsed and written out again is another string, which does not verify. A
- * `Uint8Array`, a Node `Buffer` among them, is verified as it is, and a string as its UTF-8 bytes,
- * which is what `await request.text()` answers for a body Mountaya sent.
- *
- * The header is read first, then the signature, then the time, so a forged delivery is refused
- * for its signature whatever time it claims. A `v1` that matches is enough: while a rotated secret
- * overlaps its successor the header carries one for each, and either secret verifies it.
- *
- * The event's instants are `Date`s, as a method of this client answers them: its `created_at`,
- * those of `data.object` and those `data.previous_attributes` holds. An event of a type a newer
- * contract added is answered too, with the type it arrived with, which no case of a `switch` over
- * the types this release knows reaches.
- *
- * @param rawBody - The request body, exactly as it arrived.
- * @param signatureHeader - The request's `Mountaya-Signature` header, as `request.headers.get`
- *   answers it: `null` or `undefined` where the request carries none.
- * @param secret - The signing secret of the endpoint the delivery was sent to, `whsk_` included.
- * @param options - How far a timestamp may stand from this clock.
- * @returns The event, once a `v1` verifies and its timestamp is within the tolerance.
- * @throws `MountayaWebhookSignatureError` for a delivery that cannot be trusted, its `reason`
- *   saying why: answer it with a `400`.
- * @throws `MountayaConfigurationError` for a body that is no string or `Uint8Array`, a secret
- *   that does not start with `whsk_`, a `toleranceSeconds` that is no finite number from 0, or a
- *   runtime with no Web Crypto.
- *
- * @example
- * ```ts
- * declare const webhookSecret: string; // The endpoint's signing secret, whsk_…
- *
- * export const POST = async (request: Request): Promise<Response> => {
- *   let event: WebhookEvent;
- *   try {
- *     event = await constructWebhookEvent(
- *       await request.text(),
- *       request.headers.get("Mountaya-Signature"),
- *       webhookSecret,
- *     );
- *   } catch (error) {
- *     if (error instanceof MountayaWebhookSignatureError) {
- *       return new Response(error.reason, { status: 400 });
- *     }
- *     throw error;
- *   }
- *
- *   if (event.type === "organization.member.deleted") {
- *     console.log(`${event.data.object.user_id} left: ${event.data.object.reason}`);
- *   }
- *
- *   return new Response(null, { status: 204 });
- * };
- * ```
- */
-export const constructWebhookEvent = (
-  rawBody: string | Uint8Array,
-  signatureHeader: string | null | undefined,
-  secret: string,
-  options?: ConstructWebhookEventOptions | undefined,
-): Promise<WebhookEvent> =>
-  verifiedWebhookEvent(rawBody, signatureHeader, secret, options, Date.now);

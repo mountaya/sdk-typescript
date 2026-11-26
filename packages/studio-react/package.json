@@ -11,6 +11,7 @@
     "@mantine/dropzone": "^9",
     "@mantine/hooks": "^9",
     "@maplibre/maplibre-gl-directions": "^0.10.1",
+    "@react-pdf/renderer": "4.9.0",
     "@shikijs/engine-javascript": "^4.5",
     "@shikijs/langs": "^4.5",
     "@types/geojson": "7946.0.16",
@@ -180,7 +181,7 @@
   "repository": {
     "directory": "packages/studio-react",
     "type": "git",
-    "url": "https://entire.com/et/mountaya/sdk-typescript"
+    "url": "git+https://github.com/mountaya/sdk-typescript.git"
   },
   "scripts": {
     "attw": "attw --pack . --exclude-entrypoints ./styles.css",

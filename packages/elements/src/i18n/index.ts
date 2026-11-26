@@ -51,6 +51,12 @@ export {
 export { localizedName } from "./rules/localizedName.js";
 export { mergeSection } from "./rules/merge.js";
 export {
+  type ElementsScope,
+  type ElementsScopeStatement,
+  inheritsWords,
+  scopeOf,
+} from "./rules/scope.js";
+export {
   type AmenityStrings,
   type CardStrings,
   type ControlStrings,
@@ -63,11 +69,13 @@ export {
   type PoiStrings,
   type PreferencesStrings,
   type ProfileStrings,
+  type ReadoutStrings,
   resolveElementsStrings,
   type SearchStrings,
   type StreetViewStrings,
   type TableStrings,
   type TooltipStrings,
+  type WatermarkStrings,
   type WaypointStrings,
 } from "./rules/strings.js";
 export { type VideoOverlayStrings, videoOverlayStringsFor } from "./rules/videoOverlay.js";

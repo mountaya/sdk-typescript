@@ -17,6 +17,7 @@ import {
   segmentGroupForm,
 } from "@mountaya/studio";
 
+import { useUnsavedEditsGuard } from "../../guards/hooks/useUnsavedEditsGuard.js";
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";
 import { useUiStore } from "../../headless/hooks/useUiStore.js";
@@ -34,7 +35,7 @@ import { useSegmentGroupSave } from "../hooks/useSegmentGroupSave.js";
 import { SegmentGroupRangePicker } from "./SegmentGroupRangePicker.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
-const SECTIONS = ["actions", "segmentGroup", "segments"] as const;
+const SECTIONS = ["actions", "editor", "segmentGroup", "segments"] as const;
 
 const GroupIcon = menuActionIcons.group;
 
@@ -166,115 +167,129 @@ const SegmentGroupBody = ({ target }: SegmentGroupBodyProps) => {
   // click that opened the dialog leaves the form holding a single id.
   const confirmDisabledReason = refusal === null ? undefined : words.segmentGroup[refusal];
 
+  // What a dismissal would drop: the form as it stands against the one it opened on. A proposed
+  // group left as proposed holds nothing of the reader's, and closes at once.
+  const changed =
+    name !== seed.name ||
+    color !== seed.color ||
+    speedKmh !== seed.speed ||
+    segmentIds.length !== seed.segmentIds.length ||
+    segmentIds.some((id, index) => id !== seed.segmentIds[index]);
+  const guard = useUnsavedEditsGuard({ changed, onClose: close, pending });
+
   return (
-    <AppModal
-      closeLabel={words.actions.close}
-      // Group and merge are the two verbs that act on a run of neighbours, and nothing
-      // else in the form distinguishes them, so the dialog says it, in its own
-      // subtitle, where every other dialog puts the sentence that frames the decision.
-      // A standing blue Alert at the top of the body is the other place it could go: the
-      // loudest block on screen, above the fields, saying the same thing on the
-      // hundredth open as on the first.
-      description={group ? <DialogSubject name={group.name} /> : words.segmentGroup.explainerBody}
-      footer={
-        <ModalFooter
-          cancelLabel={words.actions.cancel}
-          confirmDisabledReason={confirmDisabledReason}
-          confirmLabel={group ? words.segmentGroup.save : words.segmentGroup.create}
-          onCancel={close}
-          onConfirm={() => void save()}
-          pending={pending}
-          // Dissolving is the counterpart of creating, so it sits opposite the save
-          // rather than hiding in a menu. It is offered only where there is something
-          // to dissolve, which is also why the create mode keeps its plain Cancel.
-          //
-          // It wears the share dialog's own lifecycle-action treatment (a glyphed
-          // `default` button in the footer's secondary slot) and NOT a red one. Red
-          // promises data loss, and this destroys nothing: the group is a name and a
-          // colour over a run, and dissolving it leaves every segment exactly as it
-          // was, which is what the dialog's subtitle says grouping means.
-          secondary={
-            group ? (
-              <Button
-                disabled={pending}
-                leftSection={<Glyph name={UNGROUP_GLYPH} size={iconSizes.sm} />}
-                onClick={() => void ungroup()}
-                variant="default"
-              >
-                {words.segmentGroup.ungroup}
-              </Button>
-            ) : undefined
-          }
-        />
-      }
-      icon={<GroupIcon size={iconSizes.md} />}
-      onClose={close}
-      opened
-      size="md"
-      title={group ? words.segmentGroup.modalTitleEdit : words.segmentGroup.modalTitleCreate}
-    >
-      <Stack>
-        {/* The name and the colour are one control, because they are one thing: what
+    <>
+      <AppModal
+        closeLabel={words.actions.close}
+        // Group and merge are the two verbs that act on a run of neighbours, and nothing
+        // else in the form distinguishes them, so the dialog says it, in its own
+        // subtitle, where every other dialog puts the sentence that frames the decision.
+        // A standing blue Alert at the top of the body is the other place it could go: the
+        // loudest block on screen, above the fields, saying the same thing on the
+        // hundredth open as on the first.
+        description={group ? <DialogSubject name={group.name} /> : words.segmentGroup.explainerBody}
+        footer={
+          <ModalFooter
+            cancelLabel={words.actions.cancel}
+            confirmDisabledReason={confirmDisabledReason}
+            confirmLabel={group ? words.segmentGroup.save : words.segmentGroup.create}
+            onCancel={guard.dismiss}
+            onConfirm={() => void save()}
+            pending={pending}
+            // Dissolving is the counterpart of creating, so it sits opposite the save
+            // rather than hiding in a menu. It is offered only where there is something
+            // to dissolve, which is also why the create mode keeps its plain Cancel.
+            //
+            // It wears the share dialog's own lifecycle-action treatment (a glyphed
+            // `default` button in the footer's secondary slot) and NOT a red one. Red
+            // promises data loss, and this destroys nothing: the group is a name and a
+            // colour over a run, and dissolving it leaves every segment exactly as it
+            // was, which is what the dialog's subtitle says grouping means.
+            secondary={
+              group ? (
+                <Button
+                  disabled={pending}
+                  leftSection={<Glyph name={UNGROUP_GLYPH} size={iconSizes.sm} />}
+                  onClick={() => void ungroup()}
+                  variant="default"
+                >
+                  {words.segmentGroup.ungroup}
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+        icon={<GroupIcon size={iconSizes.md} />}
+        onClose={guard.dismiss}
+        opened
+        size="md"
+        title={group ? words.segmentGroup.modalTitleEdit : words.segmentGroup.modalTitleCreate}
+      >
+        <Stack>
+          {/* The name and the colour are one control, because they are one thing: what
             the group is called and the band it paints. The swatch is the field's own
             leading section (the same round control the segment row recolours from),
             so the identity of the group is set in a single line instead of a field
             stacked over a lone circle under a hand-rolled label. */}
-        <TextInput
-          label={words.segmentGroup.nameLabel}
-          leftSection={
-            <SegmentColorCircle
-              color={color}
-              label={words.segmentGroup.colorLabel}
-              onRecolor={setColor}
-            />
-          }
-          leftSectionPointerEvents="all"
-          leftSectionWidth={SWATCH_SECTION_WIDTH}
-          mb={0}
-          mt={0}
-          onChange={(event) => setName(event.currentTarget.value)}
-          required
-          value={name}
-        />
+          <TextInput
+            data-autofocus
+            label={words.segmentGroup.nameLabel}
+            leftSection={
+              <SegmentColorCircle
+                color={color}
+                label={words.segmentGroup.colorLabel}
+                onRecolor={setColor}
+              />
+            }
+            leftSectionPointerEvents="all"
+            leftSectionWidth={SWATCH_SECTION_WIDTH}
+            mb={0}
+            mt={0}
+            onChange={(event) => setName(event.currentTarget.value)}
+            required
+            value={name}
+          />
 
-        {/* The shared speed control, so a group's pace is asked for exactly as a
+          {/* The shared speed control, so a group's pace is asked for exactly as a
             segment's, a zone's, and a suggestion's are. An empty field means no
             override: each member keeps its own pace, which is what the placeholder
             says. */}
-        <SpeedInput
-          defaultSpeedKmh={null}
-          kmh={speedKmh}
-          length={unitFormat.length}
-          onChange={setSpeedKmh}
-          pace={unitFormat.pace}
-          placeholder={words.segmentGroup.speedPlaceholder}
-        />
-
-        <Input.Wrapper
-          // The run's totals, live as it is extended and shrunk. Deciding where a group
-          // ends is a decision about ground covered, and the picker below names rows
-          // rather than distances, so the one number that answers "is this the right
-          // run?" has to be stated here.
-          description={rangeSummary}
-          inputWrapperOrder={["label", "input", "description"]}
-          label={words.segmentGroup.rangeLabel}
-          // One segment is not a group (it is that segment's own name and colour), so
-          // Create stands down until the run holds at least two, and the label carries
-          // the same asterisk the name above it does rather than leaving the picker
-          // looking optional.
-          required
-        >
-          <SegmentGroupRangePicker
-            chain={chain}
-            color={color}
-            groupId={target.groupId}
-            groups={groups}
-            onChange={setSegmentIds}
-            value={segmentIds}
+          <SpeedInput
+            defaultSpeedKmh={null}
+            kmh={speedKmh}
+            length={unitFormat.length}
+            onChange={setSpeedKmh}
+            pace={unitFormat.pace}
+            placeholder={words.segmentGroup.speedPlaceholder}
           />
-        </Input.Wrapper>
-      </Stack>
-    </AppModal>
+
+          <Input.Wrapper
+            // The run's totals, live as it is extended and shrunk. Deciding where a group
+            // ends is a decision about ground covered, and the picker below names rows
+            // rather than distances, so the one number that answers "is this the right
+            // run?" has to be stated here.
+            description={rangeSummary}
+            inputWrapperOrder={["label", "input", "description"]}
+            label={words.segmentGroup.rangeLabel}
+            // One segment is not a group (it is that segment's own name and colour), so
+            // Create stands down until the run holds at least two, and the label carries
+            // the same asterisk the name above it does rather than leaving the picker
+            // looking optional.
+            required
+          >
+            <SegmentGroupRangePicker
+              chain={chain}
+              color={color}
+              groupId={target.groupId}
+              groups={groups}
+              onChange={setSegmentIds}
+              value={segmentIds}
+            />
+          </Input.Wrapper>
+        </Stack>
+      </AppModal>
+      {guard.question}
+    </>
   );
 };
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { frElementsStrings } from "../fr/rules/fr.js";
+import { frenchWords } from "../fr/rules/words.gen.js";
 import {
   type ElementsStrings,
   type ElementsStringsOverrides,
@@ -14,6 +15,7 @@ import {
   resolveElementsStrings,
 } from "./strings.js";
 import { videoOverlayStrings, videoOverlayStringsFor } from "./videoOverlay.js";
+import { englishWords } from "./words.gen.js";
 
 /** The languages Mountaya translates the elements into: English built in, French imported. */
 const TRANSLATED = ["en", "fr"] as const;
@@ -183,7 +185,7 @@ describe("a string shown for one state", () => {
       "Open turn-by-turn directions for this itinerary.",
     );
     expect(resolveElementsStrings("fr", undefined, french).tooltips.directions.description).toBe(
-      "Ouvrir les directions détaillées de cet itinéraire.",
+      "Ouvrir les indications détaillées de cet itinéraire.",
     );
   });
 });
@@ -210,14 +212,16 @@ describe("a tooltip of a control that reports a press", () => {
   });
 
   it("says where a refused location is allowed again, in every language", () => {
-    // The member's own contract: the tooltip explains the recovery.
-    const browser = { en: /browser/, fr: /navigateur/ } as const;
+    // The member's own contract: the tooltip explains the recovery. It names the settings and
+    // no browser, since a native device's settings are no browser's.
+    const settings = { en: /settings/, fr: /réglages/ } as const;
 
     for (const language of TRANSLATED) {
-      expect(
-        resolveElementsStrings(language, undefined, french).tooltips.geolocate.deniedDescription,
-        language,
-      ).toMatch(browser[language]);
+      const sentence = resolveElementsStrings(language, undefined, french).tooltips.geolocate
+        .deniedDescription;
+
+      expect(sentence, language).toMatch(settings[language]);
+      expect(sentence, language).not.toMatch(/browser|navigateur/i);
     }
   });
 });
@@ -348,4 +352,103 @@ it("the English table names a waypoint a waypoint, as the studio's waypoint list
   expect(table.waypointTitle).toBe("Waypoints along the itinerary");
   expect(table.waypointEmpty).toBe("This itinerary has no waypoints to state.");
   expect(table.waypointFilterEmpty).toBe("No waypoint offers every service you picked.");
+});
+
+describe("the words the contract's table prints", () => {
+  /** The table each translation's printed words come from. */
+  const printed = { en: englishWords, fr: frenchWords } as const;
+
+  /**
+   * The words only this SDK draws, which the contract's table does not hold: Street View, the
+   * video overlay and the editing menu, as whole sections and as the Street View entries of two.
+   */
+  const OWN_SECTIONS = ["streetView", "videoOverlay", "waypoints"];
+  const ownEntries: Readonly<Record<string, readonly string[]>> = {
+    controls: ["streetView"],
+    tooltips: ["streetView"],
+  };
+
+  /**
+   * What a section holds, by key: `word` for a string, a counted word and a function alike (the
+   * copy turns each of the table's counted words and templates into a function), and a group's
+   * own shape under it. A counted word is the mapping that names `other`.
+   */
+  const shapeOf = (value: unknown): unknown =>
+    typeof value === "object" && value !== null && !("other" in value)
+      ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, shapeOf(entry)]))
+      : "word";
+
+  it.each(TRANSLATED)(
+    "are every section and word of the %s copy but this SDK's own",
+    (language) => {
+      // The section types stay hand-written, so this is what holds them to the table's keys: a word
+      // the table gains, or a key the copy keeps after the table dropped it, fails here by path.
+      const copy: Readonly<Record<string, object>> = Object.fromEntries(
+        Object.entries(translated[language]),
+      );
+      const table: Readonly<Record<string, object>> = printed[language];
+
+      expect(
+        Object.keys(copy)
+          .filter((section) => !OWN_SECTIONS.includes(section))
+          .sort(),
+      ).toEqual(Object.keys(table).sort());
+
+      for (const [section, words] of Object.entries(table)) {
+        const own = ownEntries[section] ?? [];
+        const held = Object.fromEntries(
+          Object.entries(copy[section] ?? {}).filter(([key]) => !own.includes(key)),
+        );
+
+        expect(shapeOf(held), section).toEqual(shapeOf(words));
+      }
+    },
+  );
+
+  it.each(TRANSLATED)(
+    "say in %s what each counted word and clause of the table says",
+    (language) => {
+      const copy = translated[language];
+      const words = printed[language];
+      const summary = words.waypointCard.summary;
+
+      expect(copy.search.resultCount(1)).toBe(words.search.resultCount.one.replace("{count}", "1"));
+      expect(copy.search.resultCount(2)).toBe(
+        words.search.resultCount.other.replace("{count}", "2"),
+      );
+      // The time slider's offsets, each a counted word of the layers section.
+      for (const key of [
+        "timeDaysAgo",
+        "timeDaysAhead",
+        "timeHoursAgo",
+        "timeHoursAhead",
+      ] as const) {
+        expect(copy.layers[key](1), key).toBe(words.layers[key].one.replace("{count}", "1"));
+        expect(copy.layers[key](2), key).toBe(words.layers[key].other.replace("{count}", "2"));
+      }
+      expect(copy.waypointCard.summary.cutoffAt("21:30")).toBe(
+        summary.cutoffAt.replace("{moment}", "21:30"),
+      );
+      expect(copy.waypointCard.summary.openingHours("7:00-19:00")).toBe(
+        summary.openingHours.replace("{hours}", "7:00-19:00"),
+      );
+      expect(copy.waypointCard.summary.stop("15 min")).toBe(
+        summary.stop.replace("{elapsed}", "15 min"),
+      );
+    },
+  );
+
+  it("counts zero as English and French each do", () => {
+    // The one count the two languages read apart, and the reason the table states forms rather
+    // than a function: French names the singular for zero.
+    expect(translated.en.search.resultCount(0)).toBe("0 results");
+    expect(translated.fr.search.resultCount(0)).toBe("0 résultat");
+  });
+
+  it("counts below zero in the other form in both languages", () => {
+    // The contract's rule reads a count with its sign: French names the singular for zero and
+    // one alone, where CLDR's rule reads a count without its sign and names it for -1 too.
+    expect(translated.en.search.resultCount(-1)).toBe("-1 results");
+    expect(translated.fr.search.resultCount(-1)).toBe("-1 résultats");
+  });
 });

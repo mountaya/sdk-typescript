@@ -439,9 +439,10 @@ const grantsShown = () => ({
   embedding: screen.getByTestId("embedding").textContent,
 });
 
-test("a session minted for no user holds the studio read-only, whatever it grants", () => {
+test("a session minted without user_id holds the studio read-only, whatever it grants", () => {
   // Every write and every member read acts as the user the token names, and the client refuses
-  // each of them under a token naming nobody: the studio offers what it can still do, the reads.
+  // each of them under a token minted without `user_id`: the studio offers what it can still do,
+  // the reads.
   const { client } = sessionOf(null);
   render(
     inMantine(
@@ -487,7 +488,7 @@ test("a mint for a user hands the grants back in the render that follows it", ()
   expect(grantsShown().editor).toBe("false");
 });
 
-test("a studio whose writes a persistence of its own keeps off the API holds its grants under a session naming no user", () => {
+test("a studio whose writes a persistence of its own keeps off the API holds its grants under a session minted without user_id", () => {
   // Its writes need no member: they land where the persistence keeps them.
   const { client } = sessionOf(null);
   render(
@@ -1019,6 +1020,55 @@ test("the studio root carries the tokens, the scheme and the portal node", () =>
   expect(root?.getAttribute("data-mtya-color-scheme")).toBe("dark");
   expect(root?.getAttribute("style")).toContain("--mtya-accent: #e9501e");
   expect(root?.querySelector(`.${STUDIO_PORTAL_CLASS}`)).not.toBeNull();
+});
+
+test("an action shows the pointer inside a studio, under a design system it inherits or provides", () => {
+  // Mantine draws a button, a menu item or a switch with `var(--mantine-cursor-type)`. An
+  // inherited design system writes that variable on the page's `:root` from the HOST's theme, the
+  // arrow by default, so the studio's own `cursorType` reaches its surfaces only through its root.
+  const inherited = render(
+    <MantineProvider env="test">
+      <MountayaStudioHost appearance={{ mantine: "inherit" }} client={aClient()}>
+        <span />
+      </MountayaStudioHost>
+    </MantineProvider>,
+  );
+  expect(
+    inherited.container
+      .querySelector<HTMLElement>(".mtya-studio")
+      ?.style.getPropertyValue("--mantine-cursor-type"),
+  ).toBe("pointer");
+  inherited.unmount();
+
+  const provided = render(
+    <MountayaStudioHost client={aClient()}>
+      <span />
+    </MountayaStudioHost>,
+  );
+  expect(
+    provided.container
+      .querySelector<HTMLElement>(".mtya-studio")
+      ?.style.getPropertyValue("--mantine-cursor-type"),
+  ).toBe("pointer");
+});
+
+test("a host's own theme decides the cursor over the studio's", () => {
+  const { container } = render(
+    inMantine(
+      <MountayaStudioHost
+        appearance={{ mantine: "inherit", theme: { cursorType: "default" } }}
+        client={aClient()}
+      >
+        <span />
+      </MountayaStudioHost>,
+    ),
+  );
+
+  expect(
+    container
+      .querySelector<HTMLElement>(".mtya-studio")
+      ?.style.getPropertyValue("--mantine-cursor-type"),
+  ).toBe("default");
 });
 
 test("with two hosts in one document, each host's surfaces portal into its own root", () => {

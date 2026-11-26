@@ -77,13 +77,17 @@ const footOnSegment = (
  * @param point The `[x, y]` point, in meters.
  * @param start The segment's first end, in meters on the same plane.
  * @param end The segment's second end, in meters on the same plane.
- * @returns The distance, in meters.
+ * @returns The distance, in meters, or NaN where the point or an end names no place: short of a
+ *   coordinate, or with one that is not finite.
  */
 export const distanceToSegmentMeters = (
   point: [number, number],
   start: [number, number],
   end: [number, number],
-): number => footOnSegment(point, start, end).distance;
+): number =>
+  namesPlace(point) && namesPlace(start) && namesPlace(end)
+    ? footOnSegment(point, start, end).distance
+    : Number.NaN;
 
 /**
  * metersPerDegreeLngAt is the ground length of one degree of longitude in the local plane placed

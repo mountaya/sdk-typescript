@@ -35,6 +35,19 @@ test("states distance, ascent and duration separated by interpuncts", () => {
   expect(separators()).toBe(2);
 });
 
+test("hands each value its own text, so the stylesheet reserves the emphasized width", () => {
+  // A hover moves the emphasis between rows; a value whose width followed its weight would
+  // reflow a narrow column's line under the pointer. Separators carry no copy: they never bold.
+  const { container } = renderLine();
+
+  const values = [...container.querySelectorAll<HTMLElement>(".mtya-route-metric-value")];
+  expect(values.map((value) => [value.dataset.text, value.textContent])).toEqual([
+    ["12.8 km", "12.8 km"],
+    ["640 m", "640 m"],
+    ["4 h 10", "4 h 10"],
+  ]);
+});
+
 test("drops the ascent caption and its separator on a flat route", () => {
   // An empty string is how a caller says "this route does not climb". Rendering a
   // zero there would assert flat ground; the metric simply is not stated.

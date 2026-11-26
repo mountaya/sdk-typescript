@@ -75,6 +75,7 @@ test("consecutive ranks leave room between them for a band added later", () => {
     LayerRank.STREETVIEW_COVERAGE,
     LayerRank.ZONE,
     LayerRank.ITINERARY_LINE,
+    LayerRank.ITINERARY_FOCUS,
     LayerRank.ITINERARY_RESTRICTION,
     LayerRank.ITINERARY_DIRECTION,
     LayerRank.STREETVIEW_CORRIDOR,

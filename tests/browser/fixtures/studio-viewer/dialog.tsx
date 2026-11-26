@@ -16,10 +16,10 @@ import { json, nextFrame } from "./scene";
  * none. So the page mounts a host the way a case lays it out, opens one dialog over it, and
  * leaves the measuring to the spec.
  *
- * The full-screen surface carries two probes of the stylesheet's container queries: a row that
- * stacks in a studio narrower than the medium breakpoint, and a part shown only from it. The
- * frame is narrower than that breakpoint and the window wider, so each probe answers which of
- * the two it measured.
+ * The full-screen surface carries two probes of the stylesheet's container queries: a wizard's
+ * layout, whose rail, open section and stage stack in a studio narrower than the medium
+ * breakpoint, and a part shown only from it. The frame is narrower than that breakpoint and
+ * the window wider, so each probe answers which of the two it measured.
  */
 
 const noop = (): void => undefined;
@@ -39,7 +39,7 @@ const Dialog = ({ kind, opened }: { kind: DialogKind; opened: boolean }) => {
 
   return opened ? (
     <FullscreenModal ariaLabel="Probe" onClose={noop}>
-      <div className="mtya-wizard-row" data-probe="row">
+      <div className="mtya-wizard-layout" data-probe="layout">
         <div className="mtya-studio-visible-from-md" data-probe="wide-only">
           Shown in a studio of the medium breakpoint's width and up.
         </div>
@@ -64,7 +64,7 @@ class DialogHarnessImpl implements DialogHarness {
     document.documentElement.dataset.layout = layout;
 
     // The page asks nothing of the API it needs an answer to, so every request is refused. The
-    // client carries a viewer's session, minted for `studio-embedded` and naming nobody: a studio
+    // client carries a viewer's session, minted for `studio-embedded` without `user_id`: a studio
     // host refuses a publishable key given none.
     const client = new Mountaya({
       credential: {

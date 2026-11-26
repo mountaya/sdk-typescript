@@ -23,6 +23,13 @@ never installs a renderer, and a consumer drawing someone else's GeoJSON takes t
 and never installs a transport. Each family has one React binding, which is why the split is
 by family rather than by layer.
 
+The client itself ships as two units, as the contract has every Mountaya SDK ship it. The core is
+the package root and `@mountaya/client/browser`; the admin unit, `@mountaya/client/admin`, holds
+what only a server that manages an organization, mints session tokens or receives webhooks needs,
+and is called as `new MountayaAdmin(mountaya).<resource>.<operationId>(…)`. An application that
+draws a map, edits an itinerary or reads the Data API never imports it, and no module of the core
+does (`packages/client/src/boundary.test.ts`).
+
 `studio` belongs to neither family, and that is the point of it: the rules a segment chain
 obeys, the contracts a tool call is validated against, the stores a surface reads, the words
 it puts on screen. No renderer, no framework, no `fetch`. Everything a studio DOES lives
@@ -90,8 +97,8 @@ npm run dev --workspace @mountaya/example-next-app
 ```
 
 Running the repository's own gates needs checkouts **beside** this repository: of
-[`mountayaapp/schemas`](https://entire.com/et/mountaya/schemas) at `../schemas`, which the
-contract gates read, and of `mountayaapp/ai` at `../ai`, whose product skills a gate compiles. A
+[`mountaya/schemas`](https://entire.com/et/mountaya/schemas) at `../schemas`, which the
+contract gates read, and of `mountaya/ai` at `../ai`, whose product skills a gate compiles. A
 local run tolerates either one missing and skips the gates that read it; `npm run ci` refuses to
 start without them, and reaches the npm registry and Playwright's Chromium download as it runs.
 `CONTRIBUTING.md` has the layout.
@@ -109,7 +116,7 @@ freshly built version of what it consumes without anyone maintaining a build ord
 ## The contract
 
 The wire types in `@mountaya/client` are generated from the public OpenAPI bundles at
-[`mountayaapp/schemas`](https://entire.com/et/mountaya/schemas), which is versioned by tag,
+[`mountaya/schemas`](https://entire.com/et/mountaya/schemas), which is versioned by tag,
 independently of these packages. The client records the tag it was generated from in
 `SCHEMA_VERSION`, so "which contract does this client speak" has a one-line answer.
 
@@ -136,7 +143,8 @@ sh .agents/setup --check   # what is missing, changing nothing
 | `mise run build` | Every package |
 | `mise run format` | Biome's fixes |
 | `mise run ci:quick` | What pre-commit runs: `lint` |
-| `mise run ci` | The gate, on the Node floor and then on the pinned Node, without Playwright |
+| `mise run ci` | The gate, on the Node floor and then on the pinned Node, without Playwright. It first deletes what the runs left behind that nothing uses, and stops where the disk lacks room |
+| `mise run clean` | Delete what the runs left behind that nothing uses: old turbo cache artifacts and failed install legs' directories. `mise run clean -- --all` deletes every build output, `-- --dry-run` only lists |
 | `mise run ci:browser` | The Playwright suites, which `npm run release` also runs before it publishes |
 
 Pre-commit runs `mise run ci:quick`. Every push to Entire runs `mise run ci` on Depot CI

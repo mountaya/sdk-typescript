@@ -4,7 +4,6 @@ import {
   convertSlope,
   convertSpeed,
   convertTemperature,
-  DEGREES_PER_TURN,
   isPaceUnit,
   type LengthUnit,
   METERS_PER_KILOMETER,
@@ -19,6 +18,7 @@ import type {
   UnitTemperature,
 } from "../../units/rules/preferences.js";
 import { numberFormat } from "./intl.js";
+import { type PatternUnit, rangeText, unitFigure, unitText } from "./unitPatterns.js";
 
 /**
  * Formatting a measurement the way the reader's preferences ask for it.
@@ -29,11 +29,16 @@ import { numberFormat } from "./intl.js";
  * surfaces of the same product end up disagreeing about whether a mile is `1.6 km` or
  * `1.61 km`.
  *
- * **The unit strings come from `Intl`, not from the strings contract.** `style: "unit"`
- * localizes the number and its unit together, so a `km` key in `ElementsStrings` would be a
- * second, worse translation of something the runtime already knows in every locale, and it
- * would be wrong first in the languages nobody on the team reads. The degree sign is the one
- * literal here, and it is not language-dependent.
+ * **A unit is written in the contract's pattern for the reader's language, and the number in it
+ * by `Intl`.** The patterns are CLDR 48's, the table `./unitPatterns` holds and every Mountaya
+ * SDK holds value for value, and a language outside the table writes the English ones. `Intl`'s
+ * own unit style would write each runtime's CLDR version instead, so one duration would read
+ * `2h` on one runtime and `2 Std.` on another. A `km` key in `ElementsStrings` would be worse
+ * still: a second translation of what CLDR already states, wrong first in the languages nobody
+ * on the team reads. The number set in a pattern is the locale services' own, rounded half away
+ * from zero on its decimal value, so its digits, its separators and its sign are never assembled
+ * by hand. Centimeters and inches are outside the table, and a snow measurement states them
+ * through `Intl`'s unit style.
  *
  * Every formatter returns `""` rather than throwing or printing `NaN` for a missing input,
  * so a caller renders the result directly and an absent metric is an absent cell.
@@ -76,7 +81,11 @@ import { numberFormat } from "./intl.js";
  * no site left that can forget.
  */
 export interface UnitFormatOptions {
-  /** A BCP 47 tag. Chooses the decimal separator and the localized unit name. */
+  /**
+   * A BCP 47 tag. Chooses the digits and the separators a figure is written in, and, by its
+   * primary subtag, the language a unit is written in: one of the languages the map labels in,
+   * the unit written as CLDR 48 writes it there, and English's unit for any other language.
+   */
   readonly language: string;
   readonly length: UnitLength;
   readonly pace: UnitPace;
@@ -146,37 +155,46 @@ const SIGN_FOR_NEGATIVE = "negative";
  */
 const SIGN_EXCEPT_ZERO = "exceptZero";
 
+/** The sign display `Intl` is asked for, from a caller's `signDisplay`. */
+const signFor = (sign: "auto" | "always" | undefined): "exceptZero" | "negative" =>
+  sign === "always" ? SIGN_EXCEPT_ZERO : SIGN_FOR_NEGATIVE;
+
 /**
- * measurementFormat resolves a memoized formatter for one locale/unit/precision/sign shape.
- *
- * `undefined` for `unit` is the plain formatter, used by the degree case, which appends its
- * own sign rather than asking `Intl` for one.
+ * plainFormat resolves the memoized formatter of a number that states no unit and is no
+ * measurement: a caption's own figure, grouped and rounded as the locale writes any number.
  *
  * The memo itself lives in `./intl`, shared with every other surface in the family rather than
  * being a `Map` here, and the sharing is not tidiness: a per-package cache is three caches, each
  * with its own key and its own unbounded growth, and a key that omits a field cannot tell two
  * formatters apart.
  */
-const measurementFormat = (
+const plainFormat = (
   language: string,
-  unit: string | undefined,
   maxFractionDigits: number,
-  sign: "auto" | "always" = "auto",
-): Intl.NumberFormat => {
-  const signDisplay = sign === "always" ? SIGN_EXCEPT_ZERO : SIGN_FOR_NEGATIVE;
+  sign: "auto" | "always" | undefined,
+): Intl.NumberFormat =>
+  numberFormat(language, { maximumFractionDigits: maxFractionDigits, signDisplay: signFor(sign) });
 
-  return numberFormat(
-    language,
-    unit === undefined
-      ? { maximumFractionDigits: maxFractionDigits, signDisplay }
-      : {
-          maximumFractionDigits: maxFractionDigits,
-          signDisplay,
-          style: "unit",
-          unit,
-          unitDisplay: "short",
-        },
-  );
+/**
+ * measurementText states a measurement: its figure, written by `unitFigure`, set in the pattern
+ * the reader's language writes `unit` in, or bare where `unit` is `undefined`.
+ *
+ * A bare figure is written exactly as the suffixed one is, so the bare ticks of an axis and the
+ * one that names the unit are one scale.
+ */
+const measurementText = (
+  value: number,
+  language: string,
+  unit: PatternUnit | undefined,
+  maxFractionDigits: number,
+  sign?: "auto" | "always" | undefined,
+): string => {
+  const figure = unitFigure(value, language, {
+    maximumFractionDigits: maxFractionDigits,
+    signDisplay: signFor(sign),
+  });
+
+  return unit === undefined ? figure : unitText(figure, unit, language);
 };
 
 /** Narrows a nullable metric to a real number, so every formatter rejects in one place. */
@@ -184,34 +202,38 @@ const isFiniteNumber = (value: number | null | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
 /**
- * unitFor resolves the Intl unit identifier a formatter asks for, or `undefined` when the
- * caller has opted out of the suffix and wants the bare number.
+ * unitFor resolves the unit a formatter states its figure in, or `undefined` when the caller has
+ * opted out of the suffix and wants the bare number.
  *
- * Written once because the opt-out has to reach `measurementFormat`'s cache key, not just the
- * rendered string: a bare reading and a suffixed one are two formatters, and folding the
- * choice at the call site is how a cache ends up keyed on the wrong thing.
+ * Written once so every formatter reads the opt-out alike, and a unit a formatter decides on
+ * reaches the reader or is dropped by the same rule.
  */
 const unitFor = (
-  unit: string,
+  unit: PatternUnit,
   options: MeasurementFormatOptions | undefined,
-): string | undefined => (options?.withUnit === false ? undefined : unit);
+): PatternUnit | undefined => (options?.withUnit === false ? undefined : unit);
 
 /**
  * formatNumber states a bare localized number: no unit, no sign.
  *
  * The escape hatch for a caption that carries its own notation: a zoom level reads `z12.5`,
- * and a place's custom number field states no unit. It shares the memoized formatters with the
- * measurements beside it, so a bare reading and a suffixed one round the same way. Empty string
- * for a non-finite input, matching every formatter here.
+ * and a place's custom number field states no unit. It is the locale services' number, grouped
+ * as the locale groups any number, and rounded half away from zero on its decimal value as a
+ * measurement's figure is, so a caption cannot disagree with the reading beside it by one digit.
+ * Written to three fraction digits where the caller states none, the locale services' own default
+ * for a number. Empty string for a non-finite input, matching every formatter here.
+ *
+ * @param value The number.
+ * @param options The reader's language.
+ * @param maximumFractionDigits The most fraction digits the number is written to.
+ * @default maximumFractionDigits 3
  */
 export const formatNumber = (
   value: number | null | undefined,
   { language }: Pick<UnitFormatOptions, "language">,
-  maximumFractionDigits = 0,
+  maximumFractionDigits = 3,
 ): string =>
-  isFiniteNumber(value)
-    ? measurementFormat(language, undefined, maximumFractionDigits).format(value)
-    : "";
+  isFiniteNumber(value) ? plainFormat(language, maximumFractionDigits, "auto").format(value) : "";
 
 /**
  * formatDistance states a distance given in meters, as kilometers or miles to one decimal.
@@ -231,12 +253,13 @@ export const formatDistance = (
 
   const unit = distanceUnitFor(length);
 
-  return measurementFormat(
+  return measurementText(
+    convertLength(meters, "meter", unit),
     language,
     unitFor(unit, format),
     format?.maximumFractionDigits ?? 1,
     format?.signDisplay,
-  ).format(convertLength(meters, "meter", unit));
+  );
 };
 
 /**
@@ -256,12 +279,13 @@ export const formatElevation = (
 
   const unit = elevationUnitFor(length);
 
-  return measurementFormat(
+  return measurementText(
+    convertLength(meters, "meter", unit),
     language,
     unitFor(unit, format),
     format?.maximumFractionDigits ?? 0,
     format?.signDisplay,
-  ).format(convertLength(meters, "meter", unit));
+  );
 };
 
 /**
@@ -274,6 +298,10 @@ export const formatElevation = (
  *
  * The sign is preserved, so a descent reads negative rather than reading like a climb. A slope
  * that rounds to zero is level to the precision stated and takes no sign.
+ *
+ * The degree sign follows the figure with no space in every language, and a percentage is
+ * written as the reader's language writes one: `22%` in English, and in French with a no-break
+ * space before the sign.
  */
 export const formatSlope = (
   degrees: number | null | undefined,
@@ -285,24 +313,18 @@ export const formatSlope = (
   }
 
   const digits = format?.maximumFractionDigits ?? 0;
-  if (slope === "percentage") {
-    const grade = convertSlope(degrees, "degrees", "percentage");
 
-    // "percent" here is the Intl unit identifier, which is not the preference value and
-    // does not follow it.
-    return measurementFormat(
-      language,
-      unitFor("percent", format),
-      digits,
-      format?.signDisplay,
-    ).format(grade);
-  }
-
-  // The degree sign is written here rather than asked of Intl, so `withUnit: false` drops
-  // it the same way it drops a localized suffix.
-  const angle = measurementFormat(language, undefined, digits, format?.signDisplay).format(degrees);
-
-  return format?.withUnit === false ? angle : `${angle}°`;
+  // "percent" and "degree" here are the unit identifiers the patterns are keyed by, which are
+  // not the preference's values and do not follow them.
+  return slope === "percentage"
+    ? measurementText(
+        convertSlope(degrees, "degrees", "percentage"),
+        language,
+        unitFor("percent", format),
+        digits,
+        format?.signDisplay,
+      )
+    : measurementText(degrees, language, unitFor("degree", format), digits, format?.signDisplay);
 };
 
 /**
@@ -319,9 +341,9 @@ export const formatSlope = (
  * for: a runner reads `13:20`, not `13.3`. That makes `maximumFractionDigits` and `signDisplay`
  * inapplicable on this arm; a pace has second granularity by construction and no sign.
  *
- * The unit text still comes from `Intl` on both arms: every `SpeedUnit` is an ECMA-402
- * identifier, so the unit `speedUnitFor` resolves is the one the suffix is asked for in, and on
- * the pace arm the clock is spliced into the parts where the number would have gone.
+ * Both arms write their unit in the pattern the reader's language writes the unit
+ * `speedUnitFor` resolves in, and on the pace arm the clock stands where the number would: its
+ * digits are Latin in every language, `13:20 分/km` in Japanese, since a clock is read as one.
  *
  * A rate of zero or less has no reciprocal, so the `per-distance` arm returns `""` for one,
  * which is the contract every formatter here keeps for a value it cannot state.
@@ -340,30 +362,19 @@ export const formatSpeed = (
   if (isPaceUnit(unit)) {
     const clock = formatPaceClock(kilometersPerHourToDisplay(kmh, unit));
 
-    if (clock === "" || format?.withUnit === false) {
-      return clock;
-    }
-
-    // The clock is spliced into the localized parts rather than concatenated with a
-    // hand-written suffix, so the separator between number and unit (a narrow no-break
-    // space in some locales, nothing at all in others) stays the locale's own.
-    return numberFormat(language, {
-      maximumFractionDigits: 0,
-      style: "unit",
-      unit,
-      unitDisplay: "short",
-    })
-      .formatToParts(0)
-      .map((part) => (part.type === "integer" ? clock : part.value))
-      .join("");
+    // The clock is set in the pattern rather than concatenated with a hand-written suffix, so
+    // the separator between number and unit (a no-break space in some languages, nothing at all
+    // in others) stays the language's own.
+    return clock === "" || format?.withUnit === false ? clock : unitText(clock, unit, language);
   }
 
-  return measurementFormat(
+  return measurementText(
+    convertSpeed(kmh, "kilometer-per-hour", unit),
     language,
     unitFor(unit, format),
     format?.maximumFractionDigits ?? 1,
     format?.signDisplay,
-  ).format(convertSpeed(kmh, "kilometer-per-hour", unit));
+  );
 };
 
 /**
@@ -399,8 +410,8 @@ export const splitDuration = (
 /**
  * formatDuration states an estimated travel duration given in seconds, as `Hh Mmin`.
  *
- * The hours and minutes are {@link splitDuration}'s, each stated through `Intl.NumberFormat`
- * with its narrow hour and minute unit, so the number and its unit localize together and join
+ * The hours and minutes are {@link splitDuration}'s, each written in the reader's language with
+ * its narrow hour and minute unit, `2h 35m` in English and `2h 35 Min.` in German, and joined
  * with a single space. A whole-hour duration drops the minutes entirely.
  *
  * Zero and negative are empty, not `0 min`, and so is a duration under thirty seconds, which
@@ -424,12 +435,7 @@ export const formatDuration = (
   const { hours, minutes } = split;
 
   const formatPart = (value: number, unit: "hour" | "minute"): string =>
-    numberFormat(language, {
-      maximumFractionDigits: 0,
-      style: "unit",
-      unit,
-      unitDisplay: "narrow",
-    }).format(value);
+    measurementText(value, language, unit, 0);
 
   if (hours > 0) {
     // Drop a zero-minute remainder so a whole-hour duration reads as just the hours.
@@ -468,14 +474,15 @@ export const formatNavDistance = (
     unit: "foot" | "kilometer" | "meter" | "mile",
     digits: number,
   ): string =>
-    numberFormat(language, {
-      maximumFractionDigits: digits,
-      minimumFractionDigits: digits,
-      signDisplay: SIGN_FOR_NEGATIVE,
-      style: "unit",
+    unitText(
+      unitFigure(value, language, {
+        maximumFractionDigits: digits,
+        minimumFractionDigits: digits,
+        signDisplay: SIGN_FOR_NEGATIVE,
+      }),
       unit,
-      unitDisplay: "short",
-    }).format(value);
+      language,
+    );
 
   if (distanceUnitFor(length) === "kilometer") {
     // Decided on the rounded meters, not the raw ones: a distance that rounds to a thousand
@@ -740,18 +747,18 @@ export const parseSpeedToKmh = (value: number, length: UnitLength, pace: UnitPac
  * formatTemperature renders a temperature given in degrees Celsius (the overlay's native
  * unit) as a localized, unit-suffixed string in the scale the reader asked for: `"celsius"`
  * passes through, `"fahrenheit"` converts through `convertTemperature`, each rounded to a whole
- * degree, since sub-degree precision is noise for a weather readout. The number and unit are both
- * formatted via Intl.NumberFormat so they localize together. A null, undefined, or NaN input
- * yields an empty string, so a caller can render the result directly without guarding.
+ * degree, since sub-degree precision is noise for a weather readout. The scale is written as the
+ * reader's language writes it beside a number: `4°C` in English, and in French with a narrow
+ * no-break space before the degree sign. A null, undefined, or NaN input yields an empty string,
+ * so a caller can render the result directly without guarding.
  *
  * It reads `temperature` rather than branching on `length`. A branch on `length` would make the
  * `temperature` preference inert (stored, patched, rendered in two panels and published on the
  * contract, with nothing reading it) and would force Fahrenheit on every imperial reader
  * whatever scale they stored.
  *
- * A scale outside the union reads as Celsius, the default, before it reaches `Intl` as a unit:
- * handed through, an unknown one would throw a `RangeError` out of a render and a missing one a
- * `TypeError`.
+ * A scale outside the union reads as Celsius, the default, so it is stated rather than thrown out
+ * of a render.
  */
 export const formatTemperature = (
   celsius: number | null | undefined,
@@ -763,22 +770,16 @@ export const formatTemperature = (
 
   const scale = temperature === "fahrenheit" ? "fahrenheit" : "celsius";
 
-  return numberFormat(language, {
-    maximumFractionDigits: 0,
-    signDisplay: SIGN_FOR_NEGATIVE,
-    style: "unit",
-    unit: scale,
-    unitDisplay: "short",
-  }).format(convertTemperature(celsius, "celsius", scale));
+  return measurementText(convertTemperature(celsius, "celsius", scale), language, scale, 0);
 };
 
 /**
  * formatHumidity renders a relative-humidity percentage as a localized,
  * percent-suffixed string rounded to a whole number. Humidity is a dimensionless
- * ratio, so there is no metric/imperial conversion: only the locale drives the
- * decimal separator and the percent unit's spacing. A null, undefined, or NaN
+ * ratio, so there is no metric/imperial conversion: only the language drives the
+ * decimal separator and the percent sign's spacing. A null, undefined, or NaN
  * input yields an empty string, so a caller can render the result directly without
- * guarding. Only the locale is read, so only the language is asked for.
+ * guarding. Only the language is read, so only the language is asked for.
  */
 export const formatHumidity = (
   value: number | null | undefined,
@@ -788,13 +789,7 @@ export const formatHumidity = (
     return "";
   }
 
-  return numberFormat(language, {
-    maximumFractionDigits: 0,
-    signDisplay: SIGN_FOR_NEGATIVE,
-    style: "unit",
-    unit: "percent",
-    unitDisplay: "short",
-  }).format(value);
+  return measurementText(value, language, "percent", 0);
 };
 
 /**
@@ -830,14 +825,14 @@ export const formatProportion = (
 
   const maximumFractionDigits = format?.maximumFractionDigits ?? 0;
   if (format?.withUnit === false) {
-    return measurementFormat(language, undefined, maximumFractionDigits, format.signDisplay).format(
+    return plainFormat(language, maximumFractionDigits, format.signDisplay).format(
       convertProportion(ratio, "ratio", "percent"),
     );
   }
 
   return numberFormat(language, {
     maximumFractionDigits,
-    signDisplay: format?.signDisplay === "always" ? SIGN_EXCEPT_ZERO : SIGN_FOR_NEGATIVE,
+    signDisplay: signFor(format?.signDisplay),
     style: "percent",
   }).format(ratio);
 };
@@ -847,10 +842,10 @@ export const formatProportion = (
  * localized, unit-suffixed string in the reader's measurement system: metric keeps
  * centimeters rounded to a whole number, imperial converts to inches through
  * `convertLength` (2.54 cm to the inch) rounded to one decimal (an inch is coarse enough
- * that a whole-number inch would lose a light dusting). The number and unit are both
- * formatted via Intl.NumberFormat so they localize together. The shared centimeter
- * core of formatSnowfall and formatSnowDepth, so both depths and accumulations read
- * with the same unit handling.
+ * that a whole-number inch would lose a light dusting). Each is written in its pattern of the
+ * contract's unit table, as every other measure is. The shared centimeter core of
+ * formatSnowfall and formatSnowDepth, so both depths and accumulations read with the same unit
+ * handling.
  */
 const formatSnowCentimeters = (
   centimeters: number,
@@ -858,13 +853,12 @@ const formatSnowCentimeters = (
 ): string => {
   const unit = length === "imperial" ? "inch" : "centimeter";
 
-  return numberFormat(language, {
-    maximumFractionDigits: unit === "centimeter" ? 0 : 1,
-    signDisplay: SIGN_FOR_NEGATIVE,
-    style: "unit",
+  return measurementText(
+    convertLength(centimeters, "centimeter", unit),
+    language,
     unit,
-    unitDisplay: "short",
-  }).format(convertLength(centimeters, "centimeter", unit));
+    unit === "centimeter" ? 0 : 1,
+  );
 };
 
 /**
@@ -982,50 +976,16 @@ export const durationForSpeed = ({
 };
 
 /**
- * AspectCardinal names one of the eight compass headings the slope-aspect bearing
- * resolves to. The cardinal is paired with the numeric bearing in the rendered
- * tooltip so a viewer reads both ("120° (SE)"): the number is precise, the
- * cardinal is glanceable.
- */
-export type AspectCardinal = "N" | "NE" | "E" | "SE" | "S" | "SW" | "W" | "NW";
-
-/**
- * ASPECT_CARDINALS lists the eight compass headings in clockwise order starting
- * at north, so a bearing wraps cleanly: every 45° window picks the next entry,
- * and the lookup folds the bearing modulo 360° before sampling the table.
- */
-const ASPECT_CARDINALS: AspectCardinal[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-
-/**
- * aspectCardinal maps a 0..360° compass bearing to the 8-point cardinal it falls
- * in: every 45° window is one cardinal, with the window centered on the
- * cardinal's heading (north spans 337.5°..22.5°, NE 22.5°..67.5°, …). A null,
- * undefined, or non-finite bearing yields null so the caller can drop the
- * cardinal row.
- */
-export const aspectCardinal = (degrees: number | null | undefined): AspectCardinal | null => {
-  if (!isFiniteNumber(degrees)) {
-    return null;
-  }
-
-  // Fold to [0, 360) then offset by half a cardinal window so a value sitting
-  // on a window edge rounds toward the cardinal it is closer to.
-  const sector = DEGREES_PER_TURN / ASPECT_CARDINALS.length;
-  const folded = ((degrees % DEGREES_PER_TURN) + DEGREES_PER_TURN) % DEGREES_PER_TURN;
-  const index = Math.floor(((folded + sector / 2) % DEGREES_PER_TURN) / sector);
-
-  return ASPECT_CARDINALS[index] ?? null;
-};
-
-/**
  * formatAltitudeRange states a lowest and a highest altitude, both in meters, as one range in the
  * reader's length unit: meters or feet, whole, as {@link formatElevation} states each.
  *
- * The range is the locale's own, written by `Intl.NumberFormat#formatRange` rather than two
+ * The range is the language's own, in the pattern CLDR 48 writes a range in rather than two
  * figures joined by hand: the unit is stated once, the separator and the digits are the
  * language's (`1,035–1,850 m` in English, `1,035～1,850 m` in Japanese), and two bounds that
- * round to one figure read as that figure, approximate (`~1,000 m`). The bounds are stated in the
- * order given.
+ * round to one figure read as that figure, approximate (`~1,000 m`). A lower bound below zero
+ * sets the separator apart by a space on either side (`-430 – 120 m`). A language outside the
+ * table writes the English patterns around its own digits. The bounds are stated in the order
+ * given.
  *
  * @param min The lowest altitude, in meters.
  * @param max The highest altitude, in meters.
@@ -1046,11 +1006,15 @@ export const formatAltitudeRange = (
   }
 
   const unit = elevationUnitFor(length);
+  const lower = wholeOrZero(convertLength(min, "meter", unit));
+  const upper = wholeOrZero(convertLength(max, "meter", unit));
+  // Each bound whole, as an elevation is written; the band in the table's range pattern, and the
+  // unit once around it, in the pattern the language writes the unit in.
+  const figure = (value: number): string =>
+    unitFigure(value, language, { maximumFractionDigits: 0, signDisplay: SIGN_FOR_NEGATIVE });
+  const band = rangeText(figure(lower), figure(upper), lower < 0, language);
 
-  return measurementFormat(language, unit, 0).formatRange(
-    wholeOrZero(convertLength(min, "meter", unit)),
-    wholeOrZero(convertLength(max, "meter", unit)),
-  );
+  return unitText(band, unit, language);
 };
 
 /**

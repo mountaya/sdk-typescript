@@ -1,6 +1,7 @@
 import { Menu } from "@mantine/core";
 import { useCallback } from "react";
 
+import { extractPoint } from "@mountaya/elements/geo";
 import { type ItineraryViewSource, waypointIconLabel } from "@mountaya/studio";
 import type { StudioStrings } from "@mountaya/studio/strings";
 
@@ -8,6 +9,7 @@ import { AgentEntityIndicator } from "../../agent/components/AgentEntityIndicato
 import { PeerEntityIndicator } from "../../collab/components/PeerEntityIndicator.js";
 import { usePeerLockLabels } from "../../collab/hooks/usePeerLockLabel.js";
 import { useStudioFailureAlert } from "../../headless/hooks/useStudioFailureAlert.js";
+import { useUiStore } from "../../headless/hooks/useUiStore.js";
 import { useWaypointDetailsDialog } from "../../headless/hooks/useWaypointDetailsDialog.js";
 import type {
   WaypointRowFailure,
@@ -22,6 +24,7 @@ import { useItineraryView } from "../../itinerary/providers/ItineraryViewProvide
 import { EmptyState } from "../../primitives/components/EmptyState.js";
 import { menuActionIcons } from "../../rules/menuActions.js";
 import { iconSizes } from "../../rules/sizing.js";
+import { useStudioReachabilityStart } from "../../zone/hooks/useStudioReachabilityStart.js";
 import { WaypointList as WaypointListElement, type WaypointListRow } from "./WaypointList.js";
 
 /** The sections these words come from: this module's own, and the parts it mounts. */
@@ -31,6 +34,7 @@ const SECTIONS = [
   "amenities",
   "amenityGroups",
   "collab",
+  "contextmenu",
   "editor",
   "segments",
   "waypointDetails",
@@ -38,6 +42,7 @@ const SECTIONS = [
 ] as const;
 
 const EditDetailsIcon = menuActionIcons.edit;
+const ReachabilityIcon = menuActionIcons.reachability;
 
 /**
  * waypointVerbFailureSentence names the waypoint verb a refusal came from, in the studio's
@@ -130,18 +135,48 @@ const EditorWaypointList = ({
   //
   // It renders FIRST in the menu (the host slot sits above "Move on map"), because describing a
   // place is what an author does to every waypoint and moving one is what they do to a few.
+  //
+  // "Reachability from here" follows it: it opens an editor too, the zone editor measuring from
+  // where the waypoint stands, as the map's right-click opens it at a point. It is offered for an
+  // itinerary of an organization that keeps zones and where the reader may create one, which is
+  // where the zone is kept. A personal itinerary names no organization and is offered none, nor
+  // is a draft, which stands nowhere saved yet.
+  const organizationId = useUiStore((state) => state.activeItinerary?.organization_id ?? null);
+  const reachability = useStudioReachabilityStart();
+  const reachabilityOffered = reachability.keptIn(organizationId);
+  const startReachability = reachability.start;
   const renderMenuItems = useCallback(
-    (row: WaypointListRow) =>
-      row.isDraft ? null : (
-        <Menu.Item
-          fz="xs"
-          leftSection={<EditDetailsIcon size={iconSizes.sm} />}
-          onClick={() => openDetails(row.waypoint.id)}
-        >
-          {words.waypointDetails.menuItem}
-        </Menu.Item>
-      ),
-    [openDetails, words],
+    (row: WaypointListRow) => {
+      if (row.isDraft) {
+        return null;
+      }
+
+      const [lng, lat] = extractPoint(row.waypoint.geojson)?.coordinates ?? [];
+      const origin: [number, number] | null =
+        lng === undefined || lat === undefined ? null : [lng, lat];
+
+      return (
+        <>
+          <Menu.Item
+            fz="xs"
+            leftSection={<EditDetailsIcon size={iconSizes.sm} />}
+            onClick={() => openDetails(row.waypoint.id)}
+          >
+            {words.waypointDetails.menuItem}
+          </Menu.Item>
+          {reachabilityOffered && origin !== null ? (
+            <Menu.Item
+              fz="xs"
+              leftSection={<ReachabilityIcon size={iconSizes.sm} />}
+              onClick={() => void startReachability(origin)}
+            >
+              {words.contextmenu.reachability}
+            </Menu.Item>
+          ) : null}
+        </>
+      );
+    },
+    [openDetails, reachabilityOffered, startReachability, words],
   );
 
   // A single click on a row opens the same dialog the marker does, so pointing at a waypoint

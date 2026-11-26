@@ -24,9 +24,12 @@ export interface ErrorAlertProps {
  * One component rather than the treatment re-derived per surface, so a failure reads the same
  * way wherever it happens. It is not a notification: a notification is something that happened
  * elsewhere, and this is the answer to what the reader just did, shown where they did it.
+ *
+ * Its glyph is drawn at the size every alert's is, so the text of two alerts standing one under
+ * the other starts at one left edge.
  */
 export const ErrorAlert = ({ children, title }: ErrorAlertProps) => (
-  <Alert color="red" icon={<Glyph name="info" size={iconSizes.sm} />} title={title}>
+  <Alert color="red" icon={<Glyph name="info" size={iconSizes.md} />} title={title}>
     {children}
   </Alert>
 );

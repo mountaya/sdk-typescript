@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
 
-import type { Membership } from "@mountaya/client";
+import type { Membership } from "@mountaya/client/admin";
 
 import {
   createPlatformViewer,

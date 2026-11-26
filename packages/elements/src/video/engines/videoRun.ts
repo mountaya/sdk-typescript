@@ -197,24 +197,20 @@ export class VideoRunEngine {
   // Whether dispose has run. The engine was handed its map and let go of it then, so every entry
   // point reads this before it touches the map.
   private disposed = false;
-  private readonly watermarkUrl: string | undefined;
 
   /**
    * @param map The MapLibre map a run flies and captures.
    * @param events The map's events (`MountayaMap.events`), which the recorder's render waits
    * listen through.
-   * @param options `watermarkUrl` is the file the brand mark of a recording is read from, for a
-   * host that records under a mark of its own; absent, the recording carries `WATERMARK_URL`, the
-   * mark this package holds. A file that does not load leaves the frames without a mark. Whether
-   * a recording carries the mark at all is `recordPoses`'s `watermark` option.
+   * @param organization The map's organization, as `MountayaMap.loadOrganization` reads it: a
+   * recording carries the Mountaya watermark unless it answers white label, and a read that fails
+   * leaves the mark on (`geo.organization.watermark`). Read once a recording starts.
    */
   constructor(
     private readonly map: MapLibreMap,
     private readonly events: MapEvents,
-    options: { readonly watermarkUrl?: string | undefined } = {},
-  ) {
-    this.watermarkUrl = options.watermarkUrl;
-  }
+    private readonly organization: () => Promise<{ readonly white_label: boolean }>,
+  ) {}
 
   /**
    * getCameraPose reads the map's current camera as a fully-resolved pose, the snapshot
@@ -318,7 +314,6 @@ export class VideoRunEngine {
        * pitch included, so no warm pass runs.
        */
       warmed?: boolean | undefined;
-      watermark?: boolean | undefined;
     },
   ): Promise<VideoRecordingResult> {
     if (this.disposed) {
@@ -354,15 +349,12 @@ export class VideoRunEngine {
         output,
         poses,
         profile: options.profile,
+        organization: this.organization,
         seams: {
           createCapture: () => createCanvasFrameCapture(this.map.getCanvas()),
-          // The shipped surface, reading the mark from the file the host stated. Unstated, the
-          // builder's own default stands.
-          createSurface: (surfaceOptions) =>
-            createCanvasSurface({ ...surfaceOptions, watermarkUrl: this.watermarkUrl }),
+          createSurface: createCanvasSurface,
         },
         signal: run.controller.signal,
-        watermark: options.watermark,
       });
     } finally {
       this.endVideoRun(run);

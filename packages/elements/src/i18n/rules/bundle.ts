@@ -274,7 +274,11 @@ const overrideFor = <T>(
     );
   }
 
-  return languageEntry(overrides, language);
+  const words = languageEntry(overrides, language);
+
+  // A language whose words are no object, a string or a list written where its sections go, is a
+  // language left out: folded, each of its members would land as a section of its own.
+  return typeof words === "object" && words !== null && !Array.isArray(words) ? words : undefined;
 };
 
 /**
@@ -301,7 +305,8 @@ const overrideFor = <T>(
  * @param language The language to resolve. Defaults to `"en"`.
  * @param overrides The consumer's override, in either shape of {@link BundleOverrides}. A
  * `null`, which a JavaScript caller can write where the types take `undefined`, is read as
- * `undefined` is: for the override, for a language's entry and for a word at any depth.
+ * `undefined` is: for the override, for a language's entry and for a word at any depth. A
+ * language's entry that is no object, a string or a list, is a language left out.
  * @param translations The words a host imported, keyed by language.
  * @returns The resolved words: the translation's own object when no layer changes a word, a new
  * object otherwise.

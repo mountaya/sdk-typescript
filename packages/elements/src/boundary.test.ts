@@ -469,8 +469,9 @@ describe("@mountaya/elements never-rules", () => {
     // dependency: the rules a studio runs on, and the schema and store libraries they need, are
     // `@mountaya/studio`'s to declare.
     //
-    // lucide-static stays a devDependency: its path data is inlined at generation time into
-    // lucideMarkers.gen.ts and never installed by a consumer.
+    // The bundled glyphs' path data comes from the contract's glyph table in the sibling schemas
+    // checkout, inlined at generation time into lucideMarkers.gen.ts and lucideUi.gen.ts, so no
+    // icon package is installed here or by a consumer.
     //
     // @maplibre/maplibre-gl-directions is the routing plugin the editor's segment engine drives
     // when a host wants turn-by-turn snapping. It is an OPTIONAL peer for the same reason

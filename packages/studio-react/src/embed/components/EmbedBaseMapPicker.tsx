@@ -1,7 +1,9 @@
 import { Box, Image, Input, Radio, SimpleGrid } from "@mantine/core";
+import { useId } from "react";
 
 import { useStudioLayerThumbnail } from "../../headless/providers/studio.js";
 import { PickerCard } from "../../panels/components/PickerCard.js";
+import { GroupLabelledBy } from "../../primitives/components/GroupLabelledBy.js";
 
 /**
  * CARD_THUMB_PX sizes the thumbnail filling each base-map card's media slot. It matches the
@@ -59,11 +61,16 @@ export const EmbedBaseMapPicker = ({
   value,
 }: EmbedBaseMapPickerProps) => {
   const layerThumbnail = useStudioLayerThumbnail();
+  // The cards are one group, named by the label above them.
+  const labelId = useId();
 
   return (
-    <Input.Wrapper description={description} label={label}>
+    <Input.Wrapper description={description} label={label} labelProps={{ id: labelId }}>
       <Box className="mtya-field-control" mod={{ described: Boolean(description) }}>
         <Radio.Group
+          inputContainer={(children) => (
+            <GroupLabelledBy labelledBy={labelId}>{children}</GroupLabelledBy>
+          )}
           onChange={(slug) => {
             if (slug) {
               onChange(slug);

@@ -8,9 +8,9 @@ describe("isHeaderValue", () => {
     ["a token with the characters base64 writes", "sess_eyJhbGciOiJIUzI1NiJ9.e30.abc+/="],
     ["an id holding a colon and a bar", "auth0|user:1"],
     ["a list of languages with their weights", "fr-CH, fr;q=0.9, en;q=0.8"],
-    ["a tab between two words", "a\tb"],
-    ["a character of Latin-1", "café"],
-    ["the last character of Latin-1", "ÿ"],
+    ["a space between two words", "a b"],
+    ["spaces at either end, which a request is sent without", " pk_1 "],
+    ["the space and the tilde, the first and the last character it takes", " ~"],
     ["nothing at all", ""],
   ])("takes %s", (_what, value) => {
     expect(isHeaderValue(value)).toBe(true);
@@ -20,16 +20,23 @@ describe("isHeaderValue", () => {
     ["a line feed", "pk_1\n"],
     ["a carriage return and a line feed", "pk_1\r\n"],
     ["a space before it and a tab after it", " pk_1\t"],
-  ])("takes a value with %s at its end, which a request is sent without", (_what, value) => {
-    expect(isHeaderValue(value)).toBe(true);
-  });
+  ])(
+    "refuses a value with %s at its end, though a runtime would send it without",
+    (_what, value) => {
+      expect(isHeaderValue(value)).toBe(false);
+    },
+  );
 
   it.each<[string, string]>([
     ["a line feed inside it", "pk\n_1"],
     ["a carriage return inside it", "pk\r_1"],
+    ["a tab between two words", "a\tb"],
     ["a NUL", "pk_\u0000"],
     ["a control character", "pk_\u0001x"],
     ["the delete character", "pk_\u007fx"],
+    ["a letter of Latin-1", "café"],
+    ["a no-break space", "pk_a bc"],
+    ["the last character of Latin-1", "ÿ"],
     ["a character past Latin-1", "pk_€"],
     ["the ellipsis a placeholder is written with", "pk_…"],
     ["half of a surrogate pair", "pk_\ud83d"],
@@ -37,16 +44,22 @@ describe("isHeaderValue", () => {
     expect(isHeaderValue(value)).toBe(false);
   });
 
-  it("agrees with the runtime's own Headers on what it refuses to hold", () => {
-    // The runtime refuses less than a request does: it holds a control character that the
-    // request is then refused for. So every value it refuses is one this rule refuses, and the
-    // rule is never the looser of the two.
+  it("is stricter than the runtime's own Headers, and never the looser of the two", () => {
+    // The runtime refuses less than this rule: it holds a control character the request is then
+    // refused for, and it holds a letter of Latin-1, which one runtime sends as bytes a server
+    // reads as other letters and another refuses. So every value it refuses is one this rule
+    // refuses, and the rule refuses some it holds.
     for (const value of ["pk\n_1", "pk\r_1", "pk_\u0000", "pk_€", "pk_…"]) {
       expect(() => new Headers({ "X-Probe": value }), JSON.stringify(value)).toThrow(TypeError);
       expect(isHeaderValue(value), JSON.stringify(value)).toBe(false);
     }
 
-    for (const value of ["pk_1\n", " pk_1\t", "café", "a\tb", ""]) {
+    for (const value of ["pk_1\n", " pk_1\t", "café", "a\tb"]) {
+      expect(() => new Headers({ "X-Probe": value }), JSON.stringify(value)).not.toThrow();
+      expect(isHeaderValue(value), JSON.stringify(value)).toBe(false);
+    }
+
+    for (const value of ["pk_1", " pk_1 ", "a b", ""]) {
       expect(() => new Headers({ "X-Probe": value }), JSON.stringify(value)).not.toThrow();
       expect(isHeaderValue(value), JSON.stringify(value)).toBe(true);
     }

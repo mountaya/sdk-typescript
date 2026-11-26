@@ -1,12 +1,12 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // The instants each schema on the public 'api' surface declares, generated from
-// the mountayaapp/schemas contract (openapi/api.yaml): every property typed
+// the mountaya/schemas contract (openapi/api.yaml): every property typed
 // `format: date-time`, which the types beside this file declare as a Date. A response
 // decodes a string to a Date only where one of these masks names it, so a field's type and
 // its decoded value come from one declaration.
 //
-// Edit the spec in mountayaapp/schemas, not this file.
+// Edit the spec in mountaya/schemas, not this file.
 
 /** The instants in `AgentRun`. */
 export const agentRunDates = { created_at: true } as const;

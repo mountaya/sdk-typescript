@@ -8,8 +8,10 @@ import {
   readFit,
   readFitBoundsOptions,
   readLngLat,
+  readMarkerLngLat,
   readZoomLimits,
   refuseNonFiniteAmong,
+  zoomWindowAfter,
 } from "./viewOptions.js";
 
 /** The window a map is built with when it is given none. */
@@ -127,12 +129,12 @@ describe("readZoomLimits", () => {
   });
 
   test.each([
+    [{ min: Number.NaN }, untouched, "setConstraints: zoom.min is NaN; pass a finite number"],
     [
-      { min: Number.NaN },
+      { min: -3 },
       untouched,
-      "setConstraints: zoom.min is NaN; pass a finite number from -2 up",
+      "setConstraints: zoom.min is -3, under the renderer's floor of -2; pass a floor from -2 up",
     ],
-    [{ min: -3 }, untouched, "setConstraints: zoom.min is -3"],
     [{ max: Number.POSITIVE_INFINITY }, untouched, "setConstraints: zoom.max is Infinity"],
     [{ max: "12" }, untouched, 'setConstraints: zoom.max is "12"'],
     [
@@ -183,6 +185,18 @@ describe("readZoomLimits, a limit released", () => {
     });
   });
 
+  test("releases each limit to the renderer's own, as another renderer states them", () => {
+    // MapLibre Native draws nothing under 0 and builds a map with a ceiling of 25.5.
+    const native = { ceiling: 25.5, floor: 0 };
+
+    expect(
+      readZoomLimits({ max: null, min: null }, { max: 12, min: 8 }, "setConstraints", native),
+    ).toEqual({ ceilingFirst: false, max: 25.5, min: 0 });
+    expect(() =>
+      readZoomLimits({ min: -1 }, { max: 25.5, min: 0 }, "setConstraints", native),
+    ).toThrow("setConstraints: zoom.min is -1, under the renderer's floor of 0");
+  });
+
   test("refuses a ceiling released under a floor the map holds above it, and says what null stands for", () => {
     const read = () => readZoomLimits({ max: null }, { max: 24, min: 23 }, "setConstraints");
 
@@ -191,6 +205,27 @@ describe("readZoomLimits, a limit released", () => {
       "setConstraints: zoom.max is null, which lifts the ceiling to 22, under the floor of 23 " +
         "the map holds; pass zoom.min beside it, or a ceiling at or above 23.",
     );
+  });
+});
+
+describe("zoomWindowAfter", () => {
+  test("lays each stated limit over the window held, and says the window moved", () => {
+    expect(zoomWindowAfter({ max: 22, min: -2 }, { ceilingFirst: false, max: 12, min: 8 })).toEqual(
+      { moved: true, window: { max: 12, min: 8 } },
+    );
+    expect(
+      zoomWindowAfter({ max: 12, min: 8 }, { ceilingFirst: false, max: 14, min: undefined }),
+    ).toEqual({ moved: true, window: { max: 14, min: 8 } });
+  });
+
+  test("answers a window restated, and one no limit is stated for, as one that did not move", () => {
+    expect(zoomWindowAfter({ max: 12, min: 8 }, { ceilingFirst: false, max: 12, min: 8 })).toEqual({
+      moved: false,
+      window: { max: 12, min: 8 },
+    });
+    expect(
+      zoomWindowAfter({ max: 12, min: 8 }, { ceilingFirst: false, max: undefined, min: undefined }),
+    ).toEqual({ moved: false, window: { max: 12, min: 8 } });
   });
 });
 
@@ -326,6 +361,31 @@ describe("readLngLat", () => {
     expect(read).toThrow(
       `addMarker: lngLat is ${quoted}; pass [longitude, latitude] as two finite numbers, the ` +
         "latitude from -90 to 90.",
+    );
+  });
+
+  test("refuses a third number: a camera's centre has no altitude", () => {
+    expect(() => readLngLat([6.86, 45.83, 1035], "jumpTo", "center")).toThrow(
+      MountayaElementsError,
+    );
+  });
+});
+
+describe("readMarkerLngLat", () => {
+  test("answers the longitude and the latitude, an altitude after them ignored", () => {
+    expect(readMarkerLngLat([6.86, 45.83], "addMarker", "lngLat")).toEqual([6.86, 45.83]);
+    expect(readMarkerLngLat([6.86, 45.83, 1035], "addMarker", "lngLat")).toEqual([6.86, 45.83]);
+  });
+
+  test.each([
+    [[0, 100, 10], "[0,100,10]"],
+    [[6.86, Number.NaN, 10], "[6.86,NaN,10]"],
+    [[6.86, 45.83, "high"], '[6.86,45.83,"high"]'],
+    [[6.86, 45.83, 1035, 0], "[6.86,45.83,1035,0]"],
+  ])("refuses %j by the call and the member", (lngLat, quoted) => {
+    expect(() => readMarkerLngLat(lngLat, "editMarker", "lngLat")).toThrow(
+      `editMarker: lngLat is ${quoted}; pass [longitude, latitude] as two finite numbers, the ` +
+        "latitude from -90 to 90, with its altitude after them if you hold one.",
     );
   });
 });

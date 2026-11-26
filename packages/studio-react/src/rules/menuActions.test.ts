@@ -27,6 +27,7 @@ const EDITOR_BAND: readonly MenuAction[] = [
   "mergeNext",
   "mergePrevious",
   "move",
+  "reachability",
   "split",
   "splitMerge",
 ];

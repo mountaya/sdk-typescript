@@ -204,12 +204,12 @@ test("Delete is enabled at the two ends of the chain and refused in the middle",
   mount([segment("a"), segment("b"), segment("c")]);
 
   const middle = await openMenu(1);
-  expect(itemNamed(middle, "Delete segment")?.hasAttribute("data-disabled")).toBe(true);
+  expect(itemNamed(middle, "Delete")?.hasAttribute("data-disabled")).toBe(true);
 
   cleanup();
   mount([segment("a"), segment("b"), segment("c")]);
   const tail = await openMenu(2);
-  expect(itemNamed(tail, "Delete segment")?.hasAttribute("data-disabled")).toBe(false);
+  expect(itemNamed(tail, "Delete")?.hasAttribute("data-disabled")).toBe(false);
 });
 
 test("the head row's merge-with-previous and the tail's merge-with-next answer with the chain's ends", async () => {

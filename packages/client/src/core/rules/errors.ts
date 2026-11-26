@@ -113,10 +113,12 @@ export class MountayaError extends Error {
   override readonly name: string = "MountayaError";
 
   /**
-   * The `Idempotency-Key` the call that raised this error sent on its attempts, the caller's own
-   * or the one the client drew for it, and undefined where it sent none: a read, an operation
-   * that declares no key, a call refused before its first attempt, and a runtime with no
-   * cryptographic random source.
+   * The `Idempotency-Key` the call that raised this error fixed for its attempts, the caller's own
+   * or the one the client drew for it, and undefined where it fixed none: a read, an operation
+   * that declares no key, a call whose own arguments were refused, and a runtime with no
+   * cryptographic random source. The key is fixed before the first attempt, so a call whose
+   * credential its first attempt refused, or whose wait for a first session token ran out,
+   * carries it too.
    *
    * A write that carried one may have been made whatever the error says: an answer that never
    * arrived, a 5xx and a body that broke off do not tell. Send the same call again with this key
@@ -151,11 +153,14 @@ export class MountayaError extends Error {
  * option outside its range (a `timeoutMs`, a `retry` member, a `baseUrls` entry). A call refuses
  * the same way, before its first attempt, when its credential cannot make it, it asks for
  * `text/event-stream` (which the openers of `@mountaya/client/events` read), its own `retry` or
- * `timeoutMs` is out of range, or its body is one `JSON.stringify` refuses (a cycle, a
- * `BigInt`). An operation that requires a session is refused the same way once its wait for the
- * first session token ends with none, with the mint's error as its `cause`. A stream open raises
- * one once its answer arrives when the runtime's fetch exposes no response body to read the
- * stream from, which only the response can show.
+ * `timeoutMs` is out of range, a header it names holds a character outside printable ASCII, or
+ * its body is one `JSON.stringify` refuses (a cycle, a `BigInt`) or holds a web address with no
+ * scheme where the operation's contract types one. An operation that requires a session is
+ * refused the same way once its wait for the first session token ends with none, with the mint's
+ * error as its `cause`. A stream open raises one once its answer arrives when the runtime's fetch
+ * exposes no response body to read the stream from, which only the response can show. A webhook
+ * delivery that verifies and holds no event raises one as well, carrying the parser's failure as
+ * its `cause` where the body is not JSON.
  *
  * It is deliberately not an `APIError`: the API refused nothing, so there is no status to report
  * and no retry that could help.
@@ -221,11 +226,10 @@ export const refuseOption = (
  * the first session token that the mint did not answer within it, a stream open with no
  * response within its bound, a stream that delivered nothing (not even the heartbeat comment
  * the API writes to every live stream) for its stall window, a response whose body broke off
- * before it was complete, a success whose body is not JSON on a call that answers JSON (on REST,
- * the Tile API and the Data API alike), or an ok answer to a stream open that carries no body.
- * The last two are what something on the network path (a captive portal, a proxy) sends in the
- * API's place. Its message names the call, and says which of those it was where the transport
- * can tell.
+ * before it was complete, or an ok answer to a stream open that carries no body, which is what
+ * something on the network path (a captive portal, a proxy) sends in the API's place. Its message
+ * names the call, and says which of those it was where the transport can tell. A success whose
+ * body is not JSON is none of them: an answer came, so it is the base {@link MountayaApiError}.
  *
  * A caller's own abort is not one: it rejects with the signal's own reason, never wrapped, or
  * with an `AbortError` where the signal carries none.
@@ -269,6 +273,11 @@ export interface ErrorMetadata {
  */
 export interface ApiErrorDetails {
   /**
+   * What kept the answer from being read, carried on the standard `Error.cause`: the parser's
+   * failure for a success whose body is not JSON.
+   */
+  readonly cause?: unknown;
+  /**
    * The answer's `ETag`, exactly as sent: the tag the resource carries now, which a
    * {@link MountayaPreconditionFailedError} carries and every other class leaves out.
    */
@@ -293,6 +302,10 @@ export interface ApiErrorDetails {
  * `code` is the first entry's code, which is the classification for the response as a
  * whole; `errors` holds every entry for a caller that needs the field-level detail of a
  * multi-error validation failure.
+ *
+ * A success whose body is not JSON raises this class itself, with no entry: an answer came, and
+ * no status of the ladder classifies it. It carries the answer's status and request id, with the
+ * parser's failure as its `cause`.
  */
 export class MountayaApiError extends MountayaError {
   override readonly name: string = "MountayaApiError";
@@ -340,8 +353,8 @@ export class MountayaApiError extends MountayaError {
    * @param status - the HTTP status the response carried.
    * @param errors - the envelope's entries, the first of which classifies the response.
    * @param details - the envelope's metadata, the request id, the rate-limit state and the wait
-   *   `Retry-After` names, where the answer sent them, and the `Idempotency-Key` the call sent,
-   *   where it sent one.
+   *   `Retry-After` names, where the answer sent them, the `Idempotency-Key` the call sent,
+   *   where it sent one, and the `cause` that kept the answer from being read, where one did.
    */
   constructor(
     message: string,
@@ -349,7 +362,14 @@ export class MountayaApiError extends MountayaError {
     errors: readonly ErrorEntry[],
     details: ApiErrorDetails = {},
   ) {
-    super(message, { idempotencyKey: details.idempotencyKey });
+    // A `cause` is set where there is one and never as `undefined`, which the standard options
+    // would install as a property of its own.
+    super(
+      message,
+      details.cause === undefined
+        ? { idempotencyKey: details.idempotencyKey }
+        : { cause: details.cause, idempotencyKey: details.idempotencyKey },
+    );
     this.status = status;
     this.errors = errors;
     this.metadata = details.metadata;
@@ -377,7 +397,7 @@ export class MountayaBadRequestError extends MountayaApiError {
 /**
  * 401: the credential is missing, malformed, unknown, rotated or disabled. A session token that
  * expired, or was minted for another key, is one, and so is a call to an operation that acts as
- * the user its session token names, under a token minted without `user_id`: such a token names
+ * the user its session token names, under a token minted without `user_id`, which gives the call
  * no user to act as. A call to a `studio-embedded` operation under a token minted for another
  * surface than `studio-embedded` is one too.
  */
@@ -991,7 +1011,7 @@ const KEY_IN_USE_STEP =
  * for everybody else still works.
  */
 const MINT_LIMIT_STEP =
-  "Minting is limited per secret key, per calling address and secret key whose requests keep failing, and per user_id it refuses, so check the publishable key and the user_id before asking again.";
+  "Minting is limited per secret key, per client IP address and secret key whose requests keep failing, and per user_id it refuses, so check the publishable key and the user_id before asking again.";
 
 /**
  * FailureDeclaration is what a failed call's operation declares about the credentials it takes,
@@ -1144,6 +1164,9 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** The whole-seconds form: digits alone, with the optional whitespace a field value may carry. */
 const delaySecondsPattern = /^[ \t]*(\d+)[ \t]*$/;
 
+/** The greatest count of seconds the header is read as: the largest signed 64-bit integer. */
+const MAX_DELAY_SECONDS_COUNT = 9_223_372_036_854_775_807n;
+
 /** IMF-fixdate, the form a sender writes today: `Sun, 06 Nov 1994 08:49:37 GMT`. */
 const imfFixdatePattern =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
@@ -1245,10 +1268,12 @@ const httpDate = (value: string, now: number): number | undefined => {
  *
  * The header is defined as either a delay in seconds or an HTTP date, and both forms appear in
  * the wild behind proxies, so both are handled, and nothing else is: a blank, a sign, a
- * fraction, an exponent or a hex prefix is ignored, and the backoff schedule applies as if no
- * header had come. The grammar is matched rather than the value coerced, because `Number` reads
- * each of those as a delay (a blank as zero seconds, `"1e3"` as a thousand). A date in the past
- * clamps to 0 rather than producing a negative delay a backoff would treat as an error.
+ * fraction, an exponent, a hex prefix or a count past 64 bits is ignored, and the backoff
+ * schedule applies as if no header had come. The grammar is matched rather than the value coerced, because `Number` reads
+ * each of those as a delay (a blank as zero seconds, `"1e3"` as a thousand). A date's distance
+ * from now is carried in whole seconds rounded up, so a caller that waits out what it names never
+ * comes back early, and a date in the past clamps to 0 rather than producing a negative delay a
+ * backoff would treat as an error.
  *
  * `now` is a parameter with a default because the date form is a SUBTRACTION from the
  * current instant, and a rule whose answer moves with the wall clock is one no fixture can
@@ -1266,15 +1291,20 @@ export const parseRetryAfter = (
 
   const digits = delaySecondsPattern.exec(header)?.[1];
   if (digits !== undefined) {
-    // A delay past what a double holds exactly is read as the greatest one it does, which is
-    // still a wait no retry sits out.
+    // A count past 64 bits is neither form, where every SDK's integer read of it ends. Within
+    // them, a delay past what a double holds exactly is read as the greatest one it does, which
+    // is still a wait no retry sits out.
+    if (BigInt(digits) > MAX_DELAY_SECONDS_COUNT) {
+      return undefined;
+    }
+
     return Math.min(Number(digits), Number.MAX_SAFE_INTEGER);
   }
 
   const current = now();
   const instant = httpDate(header.replace(/^[ \t]+|[ \t]+$/g, ""), current);
 
-  return instant === undefined ? undefined : Math.max(0, Math.round((instant - current) / 1000));
+  return instant === undefined ? undefined : Math.max(0, Math.ceil((instant - current) / 1000));
 };
 
 /**

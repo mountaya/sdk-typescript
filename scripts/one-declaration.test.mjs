@@ -1134,7 +1134,7 @@ test("the accent reader finds each way a file states the default, and nothing th
 
 test(
   "the accent's default is one value wherever a stylesheet or a module states it",
-  () => {
+  async () => {
     const home = accentDefaultIn(readFileSync(join(ROOT, ACCENT_HOME), "utf8"));
     const statements = [];
     const stylesheets = (dir, acc = []) => {
@@ -1180,7 +1180,6 @@ test(
     for (const [what, place] of [
       ["the declared default", "packages/elements-react/src/styles.css"],
       ["the declared default", "packages/studio-react/src/styles.css"],
-      ["the token's default", "packages/elements-react/src/theme/rules/tokens.ts"],
       // The map's marker states no fallback of its own: its pin reads the token, and the
       // token's fallback is DEFAULT_ACCENT itself (`compose/rules/markerPin.ts`).
     ]) {
@@ -1189,6 +1188,15 @@ test(
         `${place} states ${what} nowhere the reader finds`,
       ).toBe(true);
     }
+
+    // The token's default is the contract's, printed from its tokens table (`tokens.gen.ts`, which
+    // the walk above leaves to its printer), so it is read where a consumer reads it: the published
+    // `--mtya-accent`, which has to be the default the home declares.
+    const { elementsTokens } = await import("../packages/elements-react/src/theme/rules/tokens.ts");
+    expect(
+      elementsTokens["--mtya-accent"].toLowerCase(),
+      `the published --mtya-accent is not ${home}, which DEFAULT_ACCENT declares in ${ACCENT_HOME}`,
+    ).toBe(home?.toLowerCase());
 
     expect(
       statements

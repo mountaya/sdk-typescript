@@ -25,8 +25,9 @@ import {
   returnFromZoneSurface,
   teardownActiveEditSession,
 } from "../../edit/handlers/editLock.js";
+import { selectUnsavedWork } from "../../edit/rules/unsavedWork.js";
 import type { openedOutputSchema } from "../../itinerary/contracts/itinerary.js";
-import { leaveStagedSurface } from "../../itinerary/handlers/surfaceOpen.js";
+import { askToDiscard, leaveStagedSurface } from "../../itinerary/handlers/surfaceOpen.js";
 import { toDataActivity } from "../../itinerary/rules/activity.js";
 import { showingDraftSurface } from "../../itinerary/rules/draftSurface.js";
 import type { StudioToolContext, StudioToolDefinition } from "../../viewer/rules/context.js";
@@ -74,7 +75,9 @@ const revealZoneCreate = (ctx: StudioToolContext, seed: ZoneCreateSeed): void =>
 
 /**
  * refuseCreateOverEdit answers `edit-in-progress` while any authoring engine is armed, and null
- * otherwise. Every entry into the create surface asks it first, and so does a create.
+ * otherwise. The sidenav's entry into the create surface asks it first, and so do a create and a
+ * co-pilot's seeded begin; a person's seeded begin asks them to let the edit go instead
+ * ({@link leaveEditForCreate}).
  *
  * A create unbinds the panel's zone and seeds its own state, and it ends no session. Over an
  * armed zone edit that leaves a form with no zone bound and a session still open on the saved
@@ -87,6 +90,44 @@ const refuseCreateOverEdit = (ctx: StudioToolContext): ToolFailure | null => {
   const active = selectActiveEditEngine(ctx.ui.getState());
 
   return active === null ? null : editInProgressError(active.kind);
+};
+
+/**
+ * leaveEditForCreate makes room for a create begun over an edit, and answers null when the
+ * create may begin.
+ *
+ * A person is asked before work they have not saved is dropped, with the shared unsaved-changes
+ * prompt ({@link askToDiscard}) closing the editor asks: a yes ends the armed session and the
+ * create begins, and a no, or a confirm gate that throws, answers `confirmation-denied` with
+ * nothing changed. An edit with nothing changed is closed unasked, as the editor's close closes
+ * it. A co-pilot is asked nothing, since a run answers no dialog: its call keeps the refusal of
+ * {@link refuseCreateOverEdit}, `edit-in-progress`, while any edit is armed.
+ *
+ * @param input The create's own input, handed to the confirmation request.
+ */
+const leaveEditForCreate = async (
+  ctx: StudioToolContext,
+  input: object,
+): Promise<ToolFailure | null> => {
+  if (ctx.origin === "agent") {
+    return refuseCreateOverEdit(ctx);
+  }
+
+  if (selectUnsavedWork(ctx.ui.getState())) {
+    const kept = await askToDiscard(
+      ctx,
+      "studio.zone.createBegin",
+      input,
+      "zone create declined: kept the open edit and the surface it belongs to",
+    );
+    if (kept) {
+      return kept;
+    }
+  }
+
+  teardownActiveEditSession(ctx);
+
+  return null;
 };
 
 /**
@@ -130,8 +171,9 @@ export const open: StudioToolDefinition<"studio.zone.open"> = {
 
 /**
  * createBegin opens the zone surface on a specific authoring method, seeded with an origin when
- * one is known: the map context menu's "Reachability from here…" passes the right-clicked
- * coordinate so the create opens already measuring from the point the user pointed at.
+ * one is known: the map context menu's "Reachability from here" passes the right-clicked
+ * coordinate, and a waypoint's menu the waypoint's, so the create opens already measuring from
+ * the point the user pointed at.
  *
  * It is separate from {@link open} rather than an optional payload on it because the two sit on
  * opposite sides of a capability boundary: opening the surface is a view, seeding a create is
@@ -146,8 +188,9 @@ export const open: StudioToolDefinition<"studio.zone.open"> = {
  * one of them is a real question.
  *
  * Over a staged import or suggestion it leaves that surface first, as {@link open} does. Then,
- * while any edit is armed, it answers `edit-in-progress` and seeds nothing: see
- * {@link refuseCreateOverEdit}.
+ * over an armed edit, it asks a person about the work they have not saved and closes the edit
+ * once they let it go, as closing the editor does, and answers a co-pilot `edit-in-progress`
+ * with nothing seeded: see {@link leaveEditForCreate}.
  */
 export const createBegin: StudioToolDefinition<"studio.zone.createBegin"> = {
   agentHidden: true,
@@ -157,7 +200,7 @@ export const createBegin: StudioToolDefinition<"studio.zone.createBegin"> = {
       return left;
     }
 
-    const refused = refuseCreateOverEdit(ctx);
+    const refused = await leaveEditForCreate(ctx, input);
     if (refused) {
       return refused;
     }

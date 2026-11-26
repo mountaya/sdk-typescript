@@ -284,19 +284,21 @@ const advance = async (ms: number) => {
 };
 
 /**
- * Lets the promises a landing sets off run to completion.
+ * Lets the promises a render or a landing sets off run to completion.
  *
- * A round lands through `Promise.allSettled` and two awaits past it, so a single microtask
- * leaves the broaden gate un-run and the round counter un-bumped.
+ * A round's requests leave once the task that started it has run, and a round lands through
+ * `Promise.allSettled` and two awaits past it, so a single microtask leaves the broaden gate
+ * un-run and the round counter un-bumped.
  */
 const settle = () => advance(0);
 
-/** Lands one branch's call and lets the round react to it. */
+/** Lands one branch's call, once the requests still to leave have left, and lets the round react. */
 const land = async (
   transport: MountayaTransport,
   target: SearchTargetName,
   answer: SearchResult,
 ) => {
+  await settle();
   transport.take(target).settle(answer);
   await settle();
 };
@@ -357,11 +359,12 @@ describe("the pause in front of a round", () => {
     expect(transport.calls.map((call) => call.request.query)).toEqual(["cham", "cham"]);
   });
 
-  test("a query already on screen at mount runs with no pause at all", () => {
+  test("a query already on screen at mount runs with no pause at all", async () => {
     // A search restored from a URL has nothing to wait for: the pause exists to absorb typing,
-    // and there has been none.
+    // and there has been none. The settle moves no time.
     const transport = fakeTransport();
     mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     expect(transport.calls).toHaveLength(2);
   });
@@ -374,20 +377,22 @@ describe("the pause in front of a round", () => {
     expect(transport.calls).toEqual([]);
   });
 
-  test("the query is trimmed before it is asked for", () => {
+  test("the query is trimmed before it is asked for", async () => {
     const transport = fakeTransport();
     mount({ fetch: transport.fetch, query: "  chamonix  " });
+    await settle();
 
     expect(transport.calls.map((call) => call.request.query)).toEqual(["chamonix", "chamonix"]);
   });
 });
 
 describe("the fan-out paints as it lands", () => {
-  test("asks every branch at once rather than in turn", () => {
+  test("asks every branch at once rather than in turn", async () => {
     // Serial branches make the whole list as slow as its slowest section, which on a search
     // that reaches a geocoder and a routing graph is the difference between a list and a wait.
     const transport = fakeTransport();
     mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     expect(transport.open).toHaveLength(2);
   });
@@ -458,6 +463,7 @@ describe("a landing only counts while its round is the live one", () => {
   test("an aborted round's answer never reaches the snapshot", async () => {
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "cham" });
+    await settle();
     const stale = transport.take("itineraries");
 
     view.update({ query: "chamonix" });
@@ -482,6 +488,7 @@ describe("a landing only counts while its round is the live one", () => {
     const transport = fakeTransport();
     const onError = vi.fn();
     const view = mount({ fetch: transport.fetch, onError, query: "cham" });
+    await settle();
     const stale = transport.take("zones");
 
     view.update({ query: "chamonix" });
@@ -513,6 +520,7 @@ describe("a landing only counts while its round is the live one", () => {
 
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "cham" });
+    await settle();
     const stale = transport.take("itineraries");
 
     view.update({ query: "chamonix" });
@@ -536,6 +544,7 @@ describe("a landing only counts while its round is the live one", () => {
   test("clearing the query abandons the round in flight", async () => {
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
     const abandoned = transport.take("itineraries");
 
     view.update({ query: "" });
@@ -554,10 +563,11 @@ describe("a landing only counts while its round is the live one", () => {
     });
   });
 
-  test("unmounting abandons the round in flight", () => {
+  test("unmounting abandons the round in flight", async () => {
     // The request outlives the component otherwise, and lands on a hook that is gone.
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
     const inFlight = transport.take("zones");
 
     view.unmount();
@@ -679,6 +689,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     transport.take("itineraries").fail(new Error("itineraries are down"));
     await settle();
@@ -705,7 +716,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
     expect(view.result.current.snapshot.fallbackActive).toBe(false);
   });
 
-  test("an area-scoped round frames the camera and still biases on its centre", () => {
+  test("an area-scoped round frames the camera and still biases on its centre", async () => {
     const transport = fakeTransport();
     const camera = fakeViewport();
     mount({
@@ -714,6 +725,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: true,
     });
+    await settle();
 
     expect(transport.calls[0]?.request.bbox).toEqual([
       ...viewportBoundsFrom(fixtureCamera.center, 12),
@@ -721,7 +733,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
     expect(transport.calls[0]?.request.focus).toEqual([...fixtureCamera.center]);
   });
 
-  test("an unscoped round still biases on the centre, having dropped only the area", () => {
+  test("an unscoped round still biases on the centre, having dropped only the area", async () => {
     // Ranking follows the camera whether or not the results are restricted to it, so a search
     // for a name that exists in four countries leads with the one being looked at.
     const transport = fakeTransport();
@@ -732,6 +744,7 @@ describe("a round that finds nothing in the visible area broadens", () => {
       viewport: camera.viewport,
       viewportScope: false,
     });
+    await settle();
 
     expect(transport.calls[0]?.request.bbox).toBeUndefined();
     expect(transport.calls[0]?.request.focus).toEqual([...fixtureCamera.center]);
@@ -892,6 +905,7 @@ describe("a branch that fails says so on its own", () => {
     // rather than an empty list.
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail(new Error("zones are down"));
     await settle();
@@ -907,6 +921,7 @@ describe("a branch that fails says so on its own", () => {
   test("a failure that is not an Error still reads as something", async () => {
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail("a string nobody expected");
     await settle();
@@ -925,10 +940,11 @@ describe("a branch that fails says so on its own", () => {
 
     await land(transport, "itineraries", degraded("chamonix", "the itineraries service is down"));
 
+    // The section holds the code the API reported beside its sentence.
     expect(sectionOf(view.result.current.snapshot, "itineraries")).toEqual({
       id: "itineraries",
       results: [],
-      state: { kind: "error", message: "the itineraries service is down" },
+      state: { code: "BAD_GATEWAY", kind: "error", message: "the itineraries service is down" },
     });
   });
 
@@ -939,6 +955,7 @@ describe("a branch that fails says so on its own", () => {
     const onError = vi.fn();
     const failure = new Error("zones are down");
     mount({ fetch: transport.fetch, onError, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail(failure);
     await settle();
@@ -952,6 +969,7 @@ describe("a branch that fails says so on its own", () => {
     const transport = fakeTransport();
     const onError = vi.fn<(error: Error) => void>();
     mount({ fetch: transport.fetch, onError, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail("a string nobody expected");
     await settle();
@@ -971,6 +989,7 @@ describe("a branch that fails says so on its own", () => {
     const transport = fakeTransport();
     const onError = vi.fn<(error: Error) => void>();
     mount({ fetch: transport.fetch, onError, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail(foreign);
     await settle();
@@ -986,6 +1005,7 @@ describe("a branch that fails says so on its own", () => {
   test("retry re-runs the current query from the top", async () => {
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     transport.take("zones").fail(new Error("zones are down"));
     await settle();
@@ -1034,6 +1054,7 @@ describe("the seams are read rather than depended on", () => {
     // that matters is not swallowed along with the identity changes that do not.
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, query: "chamonix" });
+    await settle();
 
     view.update({ targets: ["zones"] });
     await settle();
@@ -1045,6 +1066,7 @@ describe("the seams are read rather than depended on", () => {
   test("the language and the cap ride to every branch, and a change re-runs the round", async () => {
     const transport = fakeTransport();
     const view = mount({ fetch: transport.fetch, language: "FR", limit: 5, query: "chamonix" });
+    await settle();
 
     expect(transport.calls.map((call) => call.request.language)).toEqual(["FR", "FR"]);
     expect(transport.calls.map((call) => call.request.limit)).toEqual([5, 5]);
@@ -1121,6 +1143,7 @@ describe("a row is worded for the reader the hook is told of", () => {
 
     expect(view.frames[before]?.isSearching).toBe(true);
     expect(view.frames.slice(before).filter((frame) => titlesOf(frame).length > 0)).toEqual([]);
+    await settle();
     expect(transport.calls).toHaveLength(2);
   });
 
@@ -1248,6 +1271,7 @@ describe("the render that carries a changed question answers it", () => {
       expect(frame.roundsSettled).toBe(0);
       expect(frame.sections.every(isSettledEmpty)).toBe(true);
     }
+    await settle();
     expect(transport.calls.slice(2).map(({ request }) => [request.query, request.limit])).toEqual([
       ["chamonix", 5],
       ["chamonix", 5],
