@@ -84,10 +84,11 @@ run = "npm run lint:biome -- --write"
 
 # Whether the renderer draws: CI runs it on every push as a job of its own beside the gate (the
 # `browser` job of .depot/workflows/ci.yml), so a release, which needs CI green on its commit,
-# never ships a renderer that paints nothing.
+# never ships a renderer that paints nothing. The suites import the packages as a consumer does,
+# from their `dist`, which that job's fresh checkout lacks, so it builds them first.
 [tasks."ci:browser"]
-description = "The Playwright suites under tests/browser. CI runs it on every push, beside the gate"
-run = ["npx playwright install chromium", "npm run test:browser"]
+description = "The packages' build, then the Playwright suites under tests/browser. CI runs it on every push, beside the gate"
+run = [{ task = "build" }, "npx playwright install chromium", "npm run test:browser"]
 
 # A release of the packages, from platform's `mise run release` or on its own
 # (ai/workspace/baseline.json `release`). `version` writes it into the files, and an agent may run

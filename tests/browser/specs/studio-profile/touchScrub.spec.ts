@@ -56,9 +56,26 @@ const boxOf = async (page: Page, selector: string) => {
   return box;
 };
 
+/**
+ * Parks the page's mouse in the viewport's far corner, off the scene.
+ *
+ * The mouse rests at the page's top-left corner, where the scene is mounted, and a browser that
+ * hovers what is laid out under a resting cursor (Chromium on Linux) would have it enter the chart
+ * there and scrub to the first column before the finger presses.
+ */
+const parkMouse = async (page: Page) => {
+  const viewport = page.viewportSize();
+  if (viewport === null) {
+    throw new Error("the page has no viewport to park the mouse in");
+  }
+
+  await page.mouse.move(viewport.width - 1, viewport.height - 1);
+};
+
 test.describe("the profile under a touch pointer", () => {
   test.beforeEach(async ({ page }) => {
     await openHarness(page, "studio-profile");
+    await parkMouse(page);
     await page.evaluate(() => window.studioProfileHarness.init());
   });
 
