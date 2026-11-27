@@ -39,5 +39,22 @@
   },
   "siblings": ["ai", "schemas"],
   "setup": ["npm ci"],
-  "mirror": { "tags": ["@mountaya/*"] }
+  "ciJobs": [
+    {
+      "name": "gate",
+      "run": "mise run ci"
+    },
+    {
+      "name": "browser",
+      "setup": [
+        "npm ci",
+        "# The browsers' system libraries, which a fresh runner lacks; the suite installs Chromium itself.",
+        "npx playwright install-deps chromium"
+      ],
+      "run": "mise run ci:browser"
+    }
+  ],
+  "mirror": {
+    "tags": ["@mountaya/*"]
+  }
 }

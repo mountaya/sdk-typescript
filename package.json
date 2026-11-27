@@ -44,7 +44,7 @@
     "lint:naming": "node scripts/lint-naming.mjs",
     "lint:structure": "node scripts/lint-file-structure.mjs",
     "publint": "turbo run publint --filter=\"./packages/*\"",
-    "release": "node scripts/release-preflight.mjs && npx playwright install chromium && npm run test:browser && changeset publish && node scripts/release-push.mjs",
+    "release": "node scripts/release.mjs",
     "test": "turbo run test --filter=\"./packages/*\" && npm run test:scripts && npm run test:consumer",
     "test:browser": "playwright test --config tests/browser/playwright.config.ts",
     "test:consumer": "vitest run --root tests/consumer",

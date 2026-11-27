@@ -69,7 +69,7 @@ const SOURCE_CONDITION = "@mountaya/source";
  * The root manifest and the root licence texts: the one place the repository states its terms.
  *
  * Every package mirrors both, and the mirror is asserted rather than trusted (see the licence
- * rule below). `scripts/release-preflight.mjs` refuses a publish the root's terms cannot stand
+ * rule below). `scripts/release.mjs` refuses a publish the root's terms cannot stand
  * behind; this is what stops the packages' copies from drifting away from them.
  */
 const rootManifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));

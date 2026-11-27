@@ -2,7 +2,7 @@
 //
 // The root holds the Mountaya SDK License and every package ships a byte-identical copy, so the
 // terms are chosen in one place. `scripts/packaging.test.mjs` holds the copies to the root's,
-// `scripts/tarball.test.mjs` holds the tarball to them, `scripts/release-preflight.mjs` refuses a
+// `scripts/tarball.test.mjs` holds the tarball to them, `scripts/release.mjs` refuses a
 // publish the governing text cannot stand behind, and `lib/proseSources.mjs` keeps the house
 // style off them: they are the terms as Mountaya signs them, and an edit for style is an edit to
 // the terms.

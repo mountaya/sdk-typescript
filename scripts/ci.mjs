@@ -24,9 +24,10 @@
  *    install line into a clean directory outside the workspace. It reaches the npm registry, so
  *    it can fail on a release this repository did not make, and that failure is the finding.
  *
- * Whether the renderer actually draws is not here: `npm run test:browser` drives Playwright, which
- * no gate after a push runs. `mise run ci:browser` runs it, and `npm run release` does before it
- * publishes, because `happy-dom` has no GL context, so a map that paints nothing passes every step above.
+ * Whether the renderer actually draws is not here: `npm run test:browser` drives Playwright, and
+ * `mise run ci:browser` runs it, which CI does on every push as a job of its own beside this run,
+ * because `happy-dom` has no GL context, so a map that paints nothing passes every step above. A
+ * release needs CI green on its commit, that job included.
  *
  * The last one runs on one Node version because it asks npm and a bundler, neither of
  * which a second Node version answers differently; `scripts/consumer-install.test.mjs` holds the

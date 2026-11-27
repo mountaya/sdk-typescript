@@ -38,7 +38,7 @@
  *
  * A leg that installs maplibre-gl also holds it to the version the elements' published worker
  * was built from (the step `renderer`): the install line names the renderer at that version, and
- * `scripts/release-preflight.mjs` refuses a line that names another, so a leg that installs
+ * `scripts/release.mjs` refuses a line that names another, so a leg that installs
  * another is a line or a registry that moved. A leg that names `bundleLacks` reads the
  * source maps of its build (the step `bundle`) and fails a module that comes from one of them.
  *

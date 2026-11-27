@@ -102,7 +102,7 @@ test.each([...PACKAGES.keys()].sort())("%s's install line names what npm will in
   // The first fenced shell block holding an `npm install`, the one a reader runs, read by the rule
   // the consumer-install matrix types it by. A word that names a version (`maplibre-gl@6.14.0`, the
   // renderer at the release the elements' worker is built from) is the package it names, and
-  // `scripts/release-preflight.mjs` holds the version.
+  // `scripts/release.mjs` holds the version.
   const listed = installLine(readme)?.map(packageNamedBy);
 
   // A README with no install block at all passes every set comparison below vacuously, which

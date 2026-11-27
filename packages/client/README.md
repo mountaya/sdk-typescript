@@ -118,7 +118,7 @@ const [template] = spec.data.sources[0].tiles;
 The Map Studio API's map half arrives as `studio`, and the organization the map is rendered for
 is [the admin unit](#managing-an-organization)'s, imported apart: one edits a route, the other
 configures who may edit it. Which namespace and which unit an operation belongs to is declared in
-[the contract](https://entire.com/et/mountaya/schemas), so every language's client divides it the
+[the contract](https://github.com/mountaya/schemas), so every language's client divides it the
 same way. Method names are the contract's `operationId` verbatim, and each method's doc comment
 names the publishable-key scope it needs, so a 403 tells you which scope to enable.
 

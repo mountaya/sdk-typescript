@@ -15,7 +15,7 @@ min_version = "2026.9.15"
 
 [tools]
 # The version this repository is developed on, the ceiling the gate runs on, and the Node a
-# release is built on: scripts/release-preflight.mjs refuses any other.
+# release is built on: scripts/release.mjs refuses any other.
 node = "26.10.0"
 
 # A different Node ships a different npm, and two npm versions do not always write the same
@@ -82,7 +82,24 @@ run = "npm run build"
 description = "Biome's fixes over the whole tree"
 run = "npm run lint:biome -- --write"
 
-# Whether the renderer draws: no gate runs it, and `npm run release` does before it publishes.
+# Whether the renderer draws: CI runs it on every push as a job of its own beside the gate (the
+# `browser` job of .depot/workflows/ci.yml), so a release, which needs CI green on its commit,
+# never ships a renderer that paints nothing.
 [tasks."ci:browser"]
-description = "The Playwright suites under tests/browser"
+description = "The Playwright suites under tests/browser. CI runs it on every push, beside the gate"
 run = ["npx playwright install chromium", "npm run test:browser"]
+
+# A release of the packages, from platform's `mise run release` or on its own
+# (ai/workspace/baseline.json `release`). `version` writes it into the files, and an agent may run
+# it: the person commits what it wrote as `version: Release vX.Y.Z` and pushes `main`, and CI runs
+# the gate on that commit. `release`, a person's, then tags that commit, pushes the tags, publishes
+# what the registry lacks and waits for the mirror; run again, it resumes where it stopped. The
+# header of each script says what it refuses, and `mise run release <X.Y.Z> --check` proves
+# everything a release can before it does anything.
+[tasks.version]
+description = "Writes a release into the files: the changesets' bump of every package, and the changelogs (an agent may run it)"
+run = "node scripts/version.mjs"
+
+[tasks.release]
+description = "Tags the pushed commit CI passed, pushes the tags, publishes what npm lacks and waits for the mirror; resumes when run again (a person's)"
+run = "node scripts/release.mjs"

@@ -206,19 +206,34 @@ rather than a preference, for what a release note says, and for the rule that ho
 first publish: a consumer-visible change edits the package's `## [0.1.0]` CHANGELOG section and
 adds no changeset.
 
-This repository alone checks and publishes the packages. `npm run release` is
-`scripts/release-preflight.mjs`, then `changeset publish`, then `scripts/release-push.mjs`: the
-commit has to be the one `origin`'s `main` is at, with `../ai` and `../schemas` clean at the commits
-`siblings.lock` pins, which is what CI tested. With nothing else to refuse, the preflight then runs
-the gate itself, once, on both Nodes, and refuses if it fails. Its header names every refusal.
-Once the packages are published, `release-push.mjs` pushes the tags the publish created to
-`origin` in one push (Entire takes no atomic push, so a run stopped part-way is run again) and
-waits until the read-only mirror,
+This repository alone checks and publishes the packages. A release runs from `main`, in this
+order (platform's `mise run release` runs it beside the other SDKs', one SDK at a time):
+
+```bash
+mise run version 0.2.0          # the changesets' bump and the changelogs, files only; an agent may run it
+git commit -s -am "version: Release v0.2.0" && git push origin main   # the person's; CI runs the gate on it
+mise run release 0.2.0 --check  # every check and the plan, changing nothing
+mise run release 0.2.0          # tags that commit, pushes the tags, publishes, waits for the mirror
+```
+
+`mise run version` refuses a version the pending changesets do not lead to before it writes
+anything, then moves the notes changesets writes at the top of each CHANGELOG.md, with any written
+by hand under `## [Unreleased]`, into `## [<version>] - <today>`, the section each package's tag
+carries. `mise run release` (`scripts/release.mjs`, which `npm run release` also runs) runs no
+gate: it tags only the commit `origin`'s `main` is at, once CI finished green on it, the browser
+job included, with `../ai` and `../schemas` clean at the commits `siblings.lock` pins, the npm
+account checked, and the tags and the registry free for the version. Its header names every
+refusal, collected into one report. It then builds and packs the tarballs, makes each
+`<name>@<version>` tag with its CHANGELOG section, pushes the tags to `origin` in one push
+(Entire takes no atomic push), publishes what the registry lacks in dependency order, asking
+for a one-time code where npm wants one, and waits until the read-only mirror,
 [`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript) on GitHub, lists them.
-The mirror is filled from `origin` by the Depot workflow mirror.yml, never by hand.
+The mirror is filled from `origin` by the Depot workflow mirror.yml, never by hand. Each step
+reads where it stands from the clone, `origin`, the mirror and the registry, so a run that
+stopped anywhere is taken up by running the same command again.
 
 A fix to the *shape* the operations speak (a field, an enum, a namespace, a scope) belongs in the
-descriptions at [`mountaya/schemas`](https://entire.com/et/mountaya/schemas), not in a
+descriptions at [`mountaya/schemas`](https://github.com/mountaya/schemas), not in a
 generated file here: the next generation overwrites it.
 
 ## Licensing a contribution
@@ -256,7 +271,7 @@ entire repo clone /et/mountaya/sdk-typescript
 cd sdk-typescript && sh .agents/setup
 ```
 
-**CI runs on Depot.** Every push to Entire runs the gate, `mise run ci` (tests and the build), on Depot CI, and each job shows as a check on the commit in Entire. Run `depot login` once, and `depot ci run list` and `depot ci logs <run>` read its runs from your terminal; `depot ci run --workflow .depot/workflows/ci.yml` runs it on your uncommitted changes, without a push. CI builds against the commits of the repositories beside this one that `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. `pre-commit` keeps the lock on what you tested: it stops while any sibling checked out beside this one has uncommitted or untracked files or a commit not yet pushed (any branch will do), naming each one, then pins each sibling whose HEAD moved forward and stages `siblings.lock`, and stops on a HEAD behind or diverged from its pin. A commit that changes `siblings.lock` itself, such as a rollback, or concludes a merge keeps the pins it sets, and `SIBLINGS_ALLOW_DRIFT=<name> git commit` leaves a pin where it is, never past uncommitted or unpushed work. `pre-push` stops a push whose commit carries no `siblings.lock`, or whose pin no remote branch holds or its sibling's CI never ran on, and `sh .agents/siblings status` shows where each pin stands. A release runs `sh .agents/siblings at-pins` before it commits and tags, which stops unless every sibling is checked out, clean and at its pin, so the release commit never moves a pin. A pin may name an unreleased commit on any branch. Every push publishes its commit as a git bundle, which the repositories that read this one fetch in CI: a commit can be pinned there once its run has passed its publish step. A push of `main` or of a release tag also reaches the read-only public mirror on GitHub, https://github.com/mountaya/sdk-typescript, from Depot CI: the mirror takes no change of its own, so clone, push and open trails here. `pre-commit` runs `mise run ci:quick`: formatting and linting, and `git commit --no-verify` skips it.
+**CI runs on Depot.** Every push to Entire runs the gate, `mise run ci` (tests and the build), on Depot CI, split into jobs that run in parallel (`gate`, `browser`), and each job shows as a check on the commit in Entire. Run `depot login` once, and `depot ci run list` and `depot ci logs <run>` read its runs from your terminal; `depot ci run --workflow .depot/workflows/ci.yml` runs it on your uncommitted changes, without a push. CI builds against the commits of the repositories beside this one that `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. `pre-commit` keeps the lock on what you tested: it stops while any sibling checked out beside this one has uncommitted or untracked files or a commit not yet pushed (any branch will do), naming each one, then pins each sibling whose HEAD moved forward and stages `siblings.lock`, and stops on a HEAD behind or diverged from its pin. A commit that changes `siblings.lock` itself, such as a rollback, or concludes a merge keeps the pins it sets, and `SIBLINGS_ALLOW_DRIFT=<name> git commit` leaves a pin where it is, never past uncommitted or unpushed work. `pre-push` stops a push whose commit carries no `siblings.lock`, or whose pin no remote branch holds or its sibling's CI never ran on, and `sh .agents/siblings status` shows where each pin stands. A release runs `sh .agents/siblings at-pins` before it tags, which stops unless every sibling is checked out, clean and at its pin, so the release tags what CI tested. A pin may name an unreleased commit on any branch. Every push publishes its commit as a git bundle, which the repositories that read this one fetch in CI: a commit can be pinned there once its run has passed its publish step. A push of `main` or of a release tag also reaches the read-only public mirror on GitHub, https://github.com/mountaya/sdk-typescript, from Depot CI: the mirror takes no change of its own, so clone, push and open trails here. `pre-commit` runs `mise run ci:quick`: formatting and linting, and `git commit --no-verify` skips it.
 
 **Review happens on trails.** Push a branch and open a trail with `entire trail create --branch <branch>`; `entire review` runs a multi-agent review of the branch first, if you want one. Merge on entire.com or by merging into `main` and pushing it: CI runs the gate either way.
 
@@ -267,6 +282,6 @@ cd sdk-typescript && sh .agents/setup
 - `.claude/settings.json`, `.githooks/`, `.depot/workflows/ci.yml`, `.depot/workflows/mirror.yml`, `.agents/siblings` and `.agents/setup` are rendered from `.agents/manifest.json`. Change the manifest and run `node ../ai/scripts/apply.mjs`, never the files themselves.
 - Personal settings go in `.claude/settings.local.json`, which is never committed.
 
-**Recorded sessions.** Entire records your agent sessions as checkpoints on your machine. Until the first release they are not pushed (`push_sessions: false`), so nothing recorded before it reaches a remote; after it, they will be pushed with your commits, where everyone who can read this repository can read them.
+**Recorded sessions.** Entire records your agent sessions as checkpoints and pushes them with your commits, where everyone who can read this repository can read them: that is what lets `entire search`, `entire experts` and a trail's resume work from any machine. Secrets and personal data are redacted on a best-effort basis. To keep yours on your machine, run `entire configure --local --skip-push-sessions` once.
 
 <!-- mountaya-ai:contributing:end -->

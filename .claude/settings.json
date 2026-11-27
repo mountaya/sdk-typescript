@@ -1,25 +1,26 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "claude-opus-5-5",
   "effortLevel": "xhigh",
-  "enabledPlugins": {
-    "entire@entire-skills": true,
-    "mountaya-core@mountaya": true,
-    "mountaya-typescript@mountaya": true
-  },
   "extraKnownMarketplaces": {
     "entire-skills": {
       "source": {
-        "repo": "entireio/skills",
-        "source": "github"
+        "source": "github",
+        "repo": "entireio/skills"
       }
     }
+  },
+  "enabledPlugins": {
+    "mountaya-core@mountaya": true,
+    "entire@entire-skills": true,
+    "mountaya-typescript@mountaya": true
   },
   "hooks": {
     "PostToolUse": [
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code post-task'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code post-task'",
             "timeout": 120,
             "type": "command"
           }
@@ -29,7 +30,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code post-task'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code post-task'",
             "timeout": 120,
             "type": "command"
           }
@@ -41,7 +42,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code pre-task'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code pre-task'",
             "timeout": 30,
             "type": "command"
           }
@@ -51,7 +52,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if command -v entire-brain \u003e/dev/null 2\u003e\u00261; then exec entire-brain hook pre-edit --claude-hook; fi; if command -v entire \u003e/dev/null 2\u003e\u00261; then exec entire brain hook pre-edit --claude-hook; fi; exit 0'",
+            "command": "sh -c 'if command -v entire-brain >/dev/null 2>&1; then exec entire-brain hook pre-edit --claude-hook; fi; if command -v entire >/dev/null 2>&1; then exec entire brain hook pre-edit --claude-hook; fi; exit 0'",
             "type": "command"
           }
         ],
@@ -62,7 +63,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code session-end'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code session-end'",
             "type": "command"
           }
         ],
@@ -73,7 +74,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then printf \"%s\\n\" \"{\\\"systemMessage\\\":\\\"\\\\n\\\\nEntire CLI is enabled but not installed or not on PATH.\\\\nInstallation guide: https://docs.entire.io/cli/installation#installation-methods\\\"}\"; exit 0; fi; exec entire hooks claude-code session-start'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then printf \"%s\\n\" \"{\\\"systemMessage\\\":\\\"\\\\n\\\\nEntire CLI is enabled but not installed or not on PATH.\\\\nInstallation guide: https://docs.entire.io/cli/installation#installation-methods\\\"}\"; exit 0; fi; exec entire hooks claude-code session-start'",
             "timeout": 30,
             "type": "command"
           }
@@ -85,7 +86,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code stop'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code stop'",
             "timeout": 120,
             "type": "command"
           }
@@ -107,7 +108,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code stop-failure'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code stop-failure'",
             "timeout": 120,
             "type": "command"
           }
@@ -119,7 +120,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code subagent-start'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code subagent-start'",
             "timeout": 30,
             "type": "command"
           }
@@ -131,7 +132,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code subagent-stop'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code subagent-stop'",
             "timeout": 120,
             "type": "command"
           }
@@ -143,7 +144,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v entire \u003e/dev/null 2\u003e\u00261; then exit 0; fi; exec entire hooks claude-code user-prompt-submit'",
+            "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code user-prompt-submit'",
             "timeout": 30,
             "type": "command"
           }
@@ -162,83 +163,7 @@
       }
     ]
   },
-  "model": "claude-opus-5-5",
   "permissions": {
-    "allow": [
-      "Bash(mise run ci:quick)",
-      "Bash(mise run ci)",
-      "Bash(git blame:*)",
-      "Bash(git diff:*)",
-      "Bash(git log:*)",
-      "Bash(git show:*)",
-      "Bash(git status:*)",
-      "Bash(entire activity:*)",
-      "Bash(entire agent-help:*)",
-      "Bash(entire blame:*)",
-      "Bash(entire checkpoint explain:*)",
-      "Bash(entire checkpoint list:*)",
-      "Bash(entire checkpoint search:*)",
-      "Bash(entire checkpoint tokens:*)",
-      "Bash(entire experts:*)",
-      "Bash(entire recap:*)",
-      "Bash(entire repo list:*)",
-      "Bash(entire repo view:*)",
-      "Bash(entire search:*)",
-      "Bash(entire session current:*)",
-      "Bash(entire session info:*)",
-      "Bash(entire session list:*)",
-      "Bash(entire session tokens:*)",
-      "Bash(entire status:*)",
-      "Bash(entire trail approvals:*)",
-      "Bash(entire trail finding:*)",
-      "Bash(entire trail list:*)",
-      "Bash(entire trail show:*)",
-      "Bash(entire trail watch:*)",
-      "Bash(entire why:*)",
-      "Bash(entire brain brief:*)",
-      "Bash(entire brain get:*)",
-      "Bash(entire brain multi-get:*)",
-      "Bash(entire brain overview:*)",
-      "Bash(entire brain query:*)",
-      "Bash(entire brain recall:*)",
-      "Bash(entire brain remember:*)",
-      "Bash(entire brain status:*)",
-      "Bash(entire brain workspace query:*)",
-      "Bash(entire graph agent-guide:*)",
-      "Bash(entire graph capabilities:*)",
-      "Bash(entire graph def:*)",
-      "Bash(entire graph diff:*)",
-      "Bash(entire graph explain:*)",
-      "Bash(entire graph impact:*)",
-      "Bash(entire graph neighbors:*)",
-      "Bash(entire graph query:*)",
-      "Bash(entire graph search:*)",
-      "Bash(entire graph verify:*)",
-      "Bash(npm run attw *)",
-      "Bash(npm run build *)",
-      "Bash(npm run build:examples *)",
-      "Bash(npm run format *)",
-      "Bash(npm run generate:readme *)",
-      "Bash(npm run lint *)",
-      "Bash(npm run lint:biome *)",
-      "Bash(npm run lint:examples *)",
-      "Bash(npm run lint:gates *)",
-      "Bash(npm run lint:naming *)",
-      "Bash(npm run lint:structure *)",
-      "Bash(npm run publint *)",
-      "Bash(npm run test *)",
-      "Bash(npm run test:browser *)",
-      "Bash(npm run test:consumer *)",
-      "Bash(npm run test:coverage *)",
-      "Bash(npm run test:scripts *)",
-      "Bash(npm run typecheck *)",
-      "Bash(npm run typecheck:browser *)",
-      "Bash(npm run typecheck:consumer *)",
-      "Bash(npm run verify *)",
-      "Bash(npm test *)",
-      "Bash(npx turbo run *)",
-      "Bash(npx vitest run *)"
-    ],
     "defaultMode": "plan",
     "deny": [
       "Bash(git add:*)",
@@ -313,12 +238,100 @@
       "Bash(depot ci secrets:*)",
       "Bash(depot ci vars:*)",
       "Bash(depot ci migrate:*)",
+      "Bash(mise run release:*)",
+      "Bash(bash scripts/release.sh:*)",
+      "Bash(mise r release:*)",
+      "Bash(mise tasks run release:*)",
+      "Bash(bash ./scripts/release.sh:*)",
+      "Bash(node scripts/release.mjs run:*)",
       "Bash(npm publish:*)",
       "Bash(npx changeset publish:*)",
+      "Bash(dart pub publish:*)",
+      "Bash(flutter pub publish:*)",
+      "Bash(./gradlew publish:*)",
+      "Bash(./gradlew publishAllPublicationsToReleaseRepository:*)",
+      "Bash(bash scripts/central-upload.sh:*)",
+      "Bash(security find-generic-password:*)",
+      "Bash(security dump-keychain:*)",
       "Read(./packages/*/dist/**)",
       "Edit(./packages/*/dist/**)",
       "Edit(./packages/client/src/**/*.gen.ts)",
       "Edit(./packages/elements/src/icons/**/*.gen.ts)"
+    ],
+    "allow": [
+      "Bash(mise run ci:quick)",
+      "Bash(mise run ci)",
+      "Bash(git blame:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git status:*)",
+      "Bash(entire activity:*)",
+      "Bash(entire agent-help:*)",
+      "Bash(entire blame:*)",
+      "Bash(entire checkpoint explain:*)",
+      "Bash(entire checkpoint list:*)",
+      "Bash(entire checkpoint search:*)",
+      "Bash(entire checkpoint tokens:*)",
+      "Bash(entire experts:*)",
+      "Bash(entire recap:*)",
+      "Bash(entire repo list:*)",
+      "Bash(entire repo view:*)",
+      "Bash(entire search:*)",
+      "Bash(entire session current:*)",
+      "Bash(entire session info:*)",
+      "Bash(entire session list:*)",
+      "Bash(entire session tokens:*)",
+      "Bash(entire status:*)",
+      "Bash(entire trail approvals:*)",
+      "Bash(entire trail finding:*)",
+      "Bash(entire trail list:*)",
+      "Bash(entire trail show:*)",
+      "Bash(entire trail watch:*)",
+      "Bash(entire why:*)",
+      "Bash(entire brain brief:*)",
+      "Bash(entire brain get:*)",
+      "Bash(entire brain multi-get:*)",
+      "Bash(entire brain overview:*)",
+      "Bash(entire brain query:*)",
+      "Bash(entire brain recall:*)",
+      "Bash(entire brain remember:*)",
+      "Bash(entire brain status:*)",
+      "Bash(entire brain workspace query:*)",
+      "Bash(entire graph agent-guide:*)",
+      "Bash(entire graph capabilities:*)",
+      "Bash(entire graph def:*)",
+      "Bash(entire graph diff:*)",
+      "Bash(entire graph explain:*)",
+      "Bash(entire graph impact:*)",
+      "Bash(entire graph neighbors:*)",
+      "Bash(entire graph query:*)",
+      "Bash(entire graph search:*)",
+      "Bash(entire graph verify:*)",
+      "Bash(npm run attw *)",
+      "Bash(npm run build *)",
+      "Bash(npm run build:examples *)",
+      "Bash(npm run format *)",
+      "Bash(npm run generate:readme *)",
+      "Bash(npm run lint *)",
+      "Bash(npm run lint:biome *)",
+      "Bash(npm run lint:examples *)",
+      "Bash(npm run lint:gates *)",
+      "Bash(npm run lint:naming *)",
+      "Bash(npm run lint:structure *)",
+      "Bash(npm run publint *)",
+      "Bash(npm run test *)",
+      "Bash(npm run test:browser *)",
+      "Bash(npm run test:consumer *)",
+      "Bash(npm run test:coverage *)",
+      "Bash(npm run test:scripts *)",
+      "Bash(npm run typecheck *)",
+      "Bash(npm run typecheck:browser *)",
+      "Bash(npm run typecheck:consumer *)",
+      "Bash(npm run verify *)",
+      "Bash(npm test *)",
+      "Bash(npx turbo run *)",
+      "Bash(npx vitest run *)"
     ]
   }
 }
