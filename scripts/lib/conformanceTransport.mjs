@@ -376,6 +376,205 @@ export const transportRunners = {
     };
   },
 
+  "transport.client-header": async ({ fixtureBody, input }) => {
+    // Through the request each kind makes, read off what the runtime's fetch is handed, and for a
+    // map's request off what the renderer's transform attaches. Read whole: every value a request
+    // carried under the header, so a second one is seen beside the first.
+    const { readFile } = await import("node:fs/promises");
+    const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
+    const { runOperation } = await import("../../packages/client/src/core/rules/graphql.ts");
+    const events = await import("@mountaya/client/events");
+    const { constants } = fixtureBody;
+
+    // The package's own version is the one its manifest states, which a release moves, read here
+    // rather than off the module that writes the header, so a header that names another fails.
+    // Every `@mountaya/*` package is published at that one version, the elements' among them.
+    const manifest = JSON.parse(
+      await readFile(new URL("../../packages/client/package.json", import.meta.url), "utf8"),
+    );
+    const language = "typescript";
+    const identity = `mountaya-${language}/${manifest.version}`;
+    expect(constants.languages, "the SDKs the contract names").toContain(language);
+    expect(manifest.version, "the package's version, in the form the API reads").toMatch(
+      new RegExp(constants.versionPattern),
+    );
+    expect(new TextEncoder().encode(identity).length, identity).toBeLessThanOrEqual(
+      constants.maxValueBytes,
+    );
+
+    // The values one request carried under the header, its name read without regard to case,
+    // this SDK's own written as the fixture writes it and any other as it was sent.
+    const header = constants.header.toLowerCase();
+    const valuesOf = (headers) =>
+      (headers instanceof Headers ? [...headers] : Object.entries(headers ?? {}))
+        .filter(([name]) => name.toLowerCase() === header)
+        .map(([, value]) => (value === identity ? "mountaya-{language}/{version}" : value));
+
+    // A call by its declaration names no header here: `RequestArgs` declares the three a call
+    // names, `accept`, `idempotencyKey` and `ifMatch`, and nothing else, so no caller writes this
+    // one and the types refuse it before anything is built (SPEC.md §10). Held to the declaration
+    // itself, so a member that let a caller name headers fails here. JavaScript compiles no types,
+    // so a caller there can still hand the call a `headers` member, in any letter case: the
+    // transport reads no such member and writes its own header last, so such a call is held at
+    // run time too, by sending exactly the one value the client writes, which is asserted here
+    // before the types' refusal is answered.
+    if (input.headers !== undefined) {
+      const { MountayaTransport } = await import(
+        "../../packages/client/src/core/rules/transport.ts"
+      );
+      let carried;
+      const untyped = new MountayaTransport({
+        credential: streamCredential,
+        fetch: async (_url, init) => {
+          carried = valuesOf(init.headers);
+
+          return new Response(JSON.stringify({ data: null }), {
+            headers: { "Content-Type": "application/json" },
+            status: 200,
+          });
+        },
+        retry: { maxRetries: 0 },
+      });
+      await untyped.requestRaw({
+        headers: input.headers,
+        idempotent: true,
+        method: "GET",
+        operationId: "conformance",
+        path: "/v1/conformance",
+        surface: "rest",
+      });
+      expect(carried, "an untyped caller's header beside the client's own").toEqual([
+        "mountaya-{language}/{version}",
+      ]);
+
+      const ts = (await import("@typescript/typescript6")).default;
+      const path = new URL("../../packages/client/src/core/rules/transport.ts", import.meta.url);
+      const source = ts.createSourceFile(
+        "transport.ts",
+        await readFile(path, "utf8"),
+        ts.ScriptTarget.ESNext,
+        true,
+      );
+      const declared = source.statements.find(
+        (statement) =>
+          ts.isInterfaceDeclaration(statement) && statement.name.text === "RequestArgs",
+      );
+      expect(declared, "the transport declares RequestArgs").toBeDefined();
+      expect(declared.heritageClauses ?? [], "RequestArgs extends nothing").toEqual([]);
+      expect(
+        declared.members.map((member) => (member.name ? member.name.getText(source) : "[index]")),
+        "the members a call by its declaration names",
+      ).not.toContain("headers");
+      expect(declared.members.some(ts.isIndexSignatureDeclaration), "no index signature").toBe(
+        false,
+      );
+      expect(input.request, "a call by its declaration").toBe("rest");
+
+      return { refused: "ConfigurationError", requests: [] };
+    }
+
+    const answers = [...(input.answers ?? [])];
+    const requests = [];
+    const kinds = {
+      // The open of an agent run's stream, which its answer's failure ends.
+      agent: {
+        send: (transport) =>
+          new Promise((resolve) => {
+            const close = events.createAgentTransport(transport).subscribe("run-conformance", {
+              onClose: () => resolve(close),
+              onError: () => resolve(close),
+              onFrame: () => undefined,
+            });
+          }).then((close) => close()),
+      },
+      // A collaboration feed, followed by the engine that opens it again after a failed open, its
+      // wait a draw from zero up pinned to zero, until an answer ends it.
+      collaboration: {
+        send: async (transport) => {
+          vi.spyOn(Math, "random").mockReturnValue(0);
+          let stop;
+          const stopped = new Promise((resolve) => {
+            stop = resolve;
+          });
+          const engine = await collabEngineOver(events.createCollabTransport(transport), stop);
+          engine.start();
+          await stopped;
+          engine.dispose();
+        },
+      },
+      data: {
+        send: (transport) =>
+          runOperation(transport, "conformance", "query Conformance { conformance }", {}),
+        success: { data: { conformance: true } },
+      },
+      // A request the map makes for itself, given its headers by the transform a renderer is
+      // built with, under the client's credential and the Tile API's default origin.
+      map: {
+        send: async () => {
+          const { createTransformRequest } = await import(
+            "../../packages/elements/src/auth/rules/transformRequest.ts"
+          );
+          requests.push(
+            valuesOf(createTransformRequest(streamCredential)(input.url, "Tile").headers),
+          );
+        },
+      },
+      rest: {
+        send: (transport) =>
+          transport.requestRaw({
+            ...declarationOf(input),
+            // A read sent with `GET` is declared idempotent, so its 503 is repeated.
+            idempotent: wordOf({ GET: true, POST: false }, input.method, "the method"),
+            method: input.method,
+            operationId: "conformance",
+            path: "/v1/conformance",
+            surface: "rest",
+          }),
+      },
+      tiles: {
+        send: (transport) =>
+          transport.requestRaw({
+            idempotent: true,
+            method: "GET",
+            operationId: "getTileLayers",
+            path: "/v1/tile-layers",
+            surface: "tiles",
+          }),
+      },
+    };
+    const kind = wordOf(kinds, input.request, "the request");
+    const credentials = { publishable: streamCredential, secret: { secretKey: "sk_conformance" } };
+
+    try {
+      const transport = new MountayaTransport({
+        credential: wordOf(credentials, input.credential ?? "publishable", "the credential"),
+        fetch: async (_url, init) => {
+          requests.push(valuesOf(init.headers));
+          // An attempt the case did not foresee is answered with a 404, which nothing repeats and
+          // which ends either stream, so it is listed with the rest rather than waited on.
+          const status = answers.shift() ?? 404;
+
+          return status === 200
+            ? new Response(JSON.stringify(kind.success ?? { data: null }), {
+                headers: { "Content-Type": "application/json" },
+                status,
+              })
+            : answerOf(status);
+        },
+        retry: { baseDelayMs: 0, maxRetries: 2 },
+      });
+      await kind.send(transport);
+    } catch (error) {
+      // What a call raised once a request left is the server's answer, which no case asks about.
+      // One raised before any request is a refusal.
+      if (requests.length === 0) {
+        return { refused: contractName(error), requests };
+      }
+    }
+
+    return { refused: null, requests };
+  },
+
   "transport.browser.cookie-mode": async ({ input }) => {
     // Through the request a caller makes, read off what the runtime's fetch is handed.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");

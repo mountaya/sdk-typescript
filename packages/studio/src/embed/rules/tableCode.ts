@@ -174,6 +174,7 @@ export const buildEmbedTableCode = (input: BuildEmbedTableCodeInput): string => 
   const imports = [
     ...(filtered ? ['import { useState } from "react";', ""] : []),
     `import { Mountaya${requireSessionToken ? ", SessionTokenEngine" : ""} } from "@mountaya/client/browser";`,
+    ...(formatsInstants ? ['import { formatDate } from "@mountaya/elements/i18n";'] : []),
     ...(french ? ['import { frElementsStrings } from "@mountaya/elements/i18n/fr";'] : []),
     ...(imperial
       ? ['import { defaultUnits, type UnitFormatOptions } from "@mountaya/elements/profile";']
@@ -197,10 +198,10 @@ export const buildEmbedTableCode = (input: BuildEmbedTableCodeInput): string => 
 
   const formatter = formatsInstants
     ? [
-        "// A cut-off is written in the visitor's own time zone: state `timeZone` to write it in",
-        "// your event's instead.",
+        "// A cut-off is written in the visitor's own time zone, as the elements write their own",
+        "// dates: state `timeZone` to write it in your event's instead.",
         "const formatCutoffAt = (instant: Date): string =>",
-        `  new Intl.DateTimeFormat(${codeString(input.language)}, { dateStyle: "medium", timeStyle: "short" }).format(instant);`,
+        `  formatDate(${codeString(input.language)}, instant, { dateStyle: "medium", timeStyle: "short" }) ?? "";`,
         "",
       ]
     : [];

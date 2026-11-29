@@ -115,16 +115,22 @@ export const notificationPreferenceNulls = { locked_reason: true } as const;
 export const notificationPreferencesNulls = { notifications: [notificationPreferenceNulls] } as const;
 
 /** The members of `SubscriptionDiscount` that read null where a value leaves them out. */
-export const subscriptionDiscountNulls = { ends_at: true } as const;
+export const subscriptionDiscountNulls = { covers_through: true, ends_at: true } as const;
 
 /** The members of `OrganizationSubscription` that read null where a value leaves them out. */
-export const organizationSubscriptionNulls = { discount: subscriptionDiscountNulls } as const;
+export const organizationSubscriptionNulls = { discount: subscriptionDiscountNulls, end_reason: true, ended_at: true } as const;
 
 /** The members of `OrganizationSubscriptionSummary` that read null where a value leaves them out. */
 export const organizationSubscriptionSummaryNulls = { api: organizationSubscriptionNulls } as const;
 
 /** The members of `Session` that read null where a value leaves them out. */
 export const sessionNulls = { user_id: true } as const;
+
+/** The members of `UsageDataPoint` that read null where a value leaves them out. */
+export const usageDataPointNulls = { client_version: true } as const;
+
+/** The members of `UsageTilePoint` that read null where a value leaves them out. */
+export const usageTilePointNulls = { client_version: true } as const;
 
 /** The members of `WebhookDelivery` that read null where a value leaves them out. */
 export const webhookDeliveryNulls = { next_attempt_at: true } as const;
@@ -219,6 +225,8 @@ export const restSchemaNulls: { readonly [schema: string]: NullableMask } = {
   TileLayer: tileLayerNulls,
   TileLegend: tileLegendNulls,
   TileSource: tileSourceNulls,
+  UsageDataPoint: usageDataPointNulls,
+  UsageTilePoint: usageTilePointNulls,
   WebhookDelivery: webhookDeliveryNulls,
   WebhookDeliveryTrigger: webhookDeliveryTriggerNulls,
   WebhookDeliveryWithAttempts: webhookDeliveryWithAttemptsNulls,
@@ -325,6 +333,10 @@ export const responseNulls: { readonly [operationId: string]: NullableMask } = {
   getOrganizationMembers: { extensions: { metadata: listMetadataNulls } },
   /** GET /v1/organizations/{organization_id}/publishable-keys */
   getOrganizationPublishableKeys: { extensions: { metadata: listMetadataNulls } },
+  /** GET /v1/organizations/{organization_id}/usage/data */
+  getOrganizationUsageData: { data: [usageDataPointNulls] },
+  /** GET /v1/organizations/{organization_id}/usage/tiles */
+  getOrganizationUsageTiles: { data: [usageTilePointNulls] },
   /** GET /v1/organizations/{organization_id}/webhook-deliveries */
   getOrganizationWebhookDeliveries: { data: [webhookDeliveryNulls], extensions: { metadata: listMetadataNulls } },
   /** GET /v1/organizations/{organization_id}/webhook-deliveries/{delivery_id} */

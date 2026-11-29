@@ -314,6 +314,7 @@ describe("the waypoint table's module", () => {
         'import "@mountaya/elements-react/styles.css";',
         "",
         'import { Mountaya } from "@mountaya/client/browser";',
+        'import { formatDate } from "@mountaya/elements/i18n";',
         'import { frElementsStrings } from "@mountaya/elements/i18n/fr";',
         'import { ItineraryWaypointTable } from "@mountaya/elements-react/elements";',
         'import { MountayaElementsProvider } from "@mountaya/elements-react/headless";',
@@ -322,10 +323,10 @@ describe("the waypoint table's module", () => {
         '  credential: { publishableKey: "pk_0123456789abcdef" },',
         "});",
         "",
-        "// A cut-off is written in the visitor's own time zone: state `timeZone` to write it in",
-        "// your event's instead.",
+        "// A cut-off is written in the visitor's own time zone, as the elements write their own",
+        "// dates: state `timeZone` to write it in your event's instead.",
         "const formatCutoffAt = (instant: Date): string =>",
-        '  new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" }).format(instant);',
+        '  formatDate("fr", instant, { dateStyle: "medium", timeStyle: "short" }) ?? "";',
         "",
         "export const WaypointTable = () => (",
         "  <MountayaElementsProvider",
@@ -352,14 +353,14 @@ describe("the waypoint table's module", () => {
     });
 
     expect(code).toContain("formatCutoffAt={formatCutoffAt}");
-    expect(code).toContain('new Intl.DateTimeFormat("en", {');
+    expect(code).toContain('formatDate("en", instant, {');
   });
 
   test("a table with no column that states an instant is handed no formatter", () => {
     expect(buildEmbedTableCode(waypointTable)).not.toContain("formatCutoffAt");
     expect(
       buildEmbedTableCode({ ...waypointTable, columns: ["waypoint", "altitude"] }),
-    ).not.toContain("Intl.DateTimeFormat");
+    ).not.toContain("formatDate");
   });
 
   test("everything a table can state stands together, in one module", () => {
@@ -379,6 +380,7 @@ describe("the waypoint table's module", () => {
         'import { useState } from "react";',
         "",
         'import { Mountaya, SessionTokenEngine } from "@mountaya/client/browser";',
+        'import { formatDate } from "@mountaya/elements/i18n";',
         'import { frElementsStrings } from "@mountaya/elements/i18n/fr";',
         'import { defaultUnits, type UnitFormatOptions } from "@mountaya/elements/profile";',
         'import { ItineraryWaypointTable } from "@mountaya/elements-react/elements";',
@@ -406,10 +408,10 @@ describe("the waypoint table's module", () => {
         "",
         'const units: UnitFormatOptions = { ...defaultUnits, language: "fr", length: "imperial" };',
         "",
-        "// A cut-off is written in the visitor's own time zone: state `timeZone` to write it in",
-        "// your event's instead.",
+        "// A cut-off is written in the visitor's own time zone, as the elements write their own",
+        "// dates: state `timeZone` to write it in your event's instead.",
         "const formatCutoffAt = (instant: Date): string =>",
-        '  new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" }).format(instant);',
+        '  formatDate("fr", instant, { dateStyle: "medium", timeStyle: "short" }) ?? "";',
         "",
         "export const WaypointTable = () => {",
         "  // Controlled, so the chosen services can live in a URL. Several at once keep the",

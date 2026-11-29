@@ -4143,9 +4143,7 @@ export interface components {
          *     organizations one user creates or the invitations one organization sends,
          *     to the next day in UTC, so it is at most 86400; for a spent monthly
          *     allowance, to the start of the organization's next billing period, the
-         *     first day after the days its Data API subscription's current invoice
-         *     bills, the next occurrence of the day of the month its agreement names, or
-         *     else the first day of the next calendar month, each at midnight in UTC.
+         *     first day of the next calendar month at midnight in UTC.
          *     Send the request again once it has passed, with a little jitter of your
          *     own; a request sent before then is refused again and counts toward the
          *     same window.

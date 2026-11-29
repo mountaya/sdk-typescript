@@ -69,7 +69,8 @@ const parseDateTimeValue = (value: string | null): Date | null => {
  * The pattern the field reads and parses in is the host's, `seams.formatters.dateTimePattern()`.
  * A literal `"MMM D, YYYY h:mm A"` would be English month abbreviations, US field order and an
  * AM/PM marker, rendered unchanged to a French reader in a studio that translates every word
- * around it.
+ * around it. The calendar reads each of its days out as the host's `formatDateTime` writes a
+ * long date ("November 1, 2026", "1er novembre 2026"), where dayjs would say "1 novembre 2026".
  */
 export const DateTimePickerField = ({
   disabled,
@@ -80,7 +81,7 @@ export const DateTimePickerField = ({
   value,
   ...rest
 }: DateTimeInputProps) => {
-  const { dateTimePattern } = useStudioFormatters();
+  const { dateTimePattern, formatDateTime } = useStudioFormatters();
 
   return (
     <DateTimePicker
@@ -88,6 +89,14 @@ export const DateTimePickerField = ({
       clearable
       disabled={disabled}
       error={error}
+      // The picker hands a `YYYY-MM-DD` calendar day, the same day in every zone, so it is read
+      // and written in UTC.
+      getDayAriaLabel={(day) =>
+        formatDateTime(new Date(`${day.slice(0, 10)}T00:00:00Z`), {
+          dateStyle: "long",
+          timeZone: "UTC",
+        })
+      }
       label={label}
       mb={0}
       mt={0}

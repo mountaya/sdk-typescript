@@ -11,6 +11,7 @@ import { DateTimePickerField } from "./DateTimePickerField.js";
 /** What the doubled picker reads of the props the field hands Mantine's. */
 interface DoubledPickerProps {
   readonly "aria-label"?: string | undefined;
+  readonly getDayAriaLabel?: ((day: string) => string) | undefined;
   readonly onChange: (next: string | null) => void;
   readonly value: string | null;
 }
@@ -22,6 +23,7 @@ vi.mock("@mantine/dates", () => ({
   DateTimePicker: ({ onChange, value, ...rest }: DoubledPickerProps) => (
     <input
       aria-label={rest["aria-label"]}
+      data-first-day={rest.getDayAriaLabel?.("2027-01-01")}
       onChange={(event) => onChange(event.currentTarget.value || null)}
       value={value ?? ""}
     />
@@ -73,4 +75,11 @@ test("a cleared picker reports null, the explicit no bound", () => {
   pick("");
 
   expect(onChange).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("the calendar reads a day out as the host's formatters write a long date", () => {
+  mountPickerField();
+
+  // The default formatters write in English; a French host's write "1er janvier 2027".
+  expect(screen.getByLabelText("Start").getAttribute("data-first-day")).toBe("January 1, 2027");
 });

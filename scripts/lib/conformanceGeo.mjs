@@ -1578,25 +1578,29 @@ export const geoRunners = {
   },
 
   "geo.format.locale-services": async ({ fixtureBody, input }) => {
-    const { dateTimeFormat, numberFormat } = await import("@mountaya/elements/profile");
+    const { formatDate } = await import("@mountaya/elements/i18n");
+    const { numberFormat } = await import("@mountaya/elements/profile");
     // A date of a length is the locale's own date style of that length, and a time of day of a
     // length its own time style. A time has no long or full length: those name the zone.
     const dateLengths = { full: "full", long: "long", medium: "medium", short: "short" };
     const timeLengths = { medium: "medium", short: "short" };
 
     const kinds = {
-      // The fixture names the instant as a constant, and the zone where a case names none, so
-      // every date-time case renders the SAME moment and a difference between two of them is the
-      // locale's. A case names a date length, a time length or both, and each style is asked for
-      // only where its length is named. A zone the zone data lacks writes nothing.
+      // Through the one home every date is written through, which sets a French date in French
+      // typography. The instant is the case's, or the fixture's constant where it names none, and
+      // the zone the fixture's where a case names none. A case names a date length, a time length
+      // or both, and each style is asked for only where its length is named. A zone the zone data
+      // lacks writes nothing.
       dateTime: () => {
         expect(
           input.dateLength ?? input.timeLength,
           "a date length, a time length or both",
         ).toBeDefined();
 
-        return (
-          dateTimeFormat(input.locale, {
+        return formatDate(
+          input.locale,
+          new Date(input.instant ?? fixtureBody.constants.referenceDate),
+          {
             ...(input.dateLength === undefined
               ? {}
               : { dateStyle: wordOf(dateLengths, input.dateLength, "the date length") }),
@@ -1604,7 +1608,7 @@ export const geoRunners = {
               ? {}
               : { timeStyle: wordOf(timeLengths, input.timeLength, "the time length") }),
             timeZone: input.timeZone ?? fixtureBody.constants.timeZone,
-          })?.format(new Date(fixtureBody.constants.referenceDate)) ?? null
+          },
         );
       },
       number: () => numberFormat(input.locale, input.options ?? {}).format(input.value),

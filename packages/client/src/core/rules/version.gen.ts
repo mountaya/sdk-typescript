@@ -13,4 +13,4 @@
  * without importing the package root: the root reaches the secret-key credential, and
  * the browser entry's guarantee is that nothing in its module graph does.
  */
-export const SCHEMA_VERSION = "v0.9.0";
+export const SCHEMA_VERSION = "v0.10.0";

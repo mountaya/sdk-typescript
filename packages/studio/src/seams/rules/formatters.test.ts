@@ -160,6 +160,32 @@ test("a date is written in the Gregorian calendar whatever calendar the locale k
   ).toBe("14 มีนาคม ค.ศ. 2026");
 });
 
+test("a French date is set in French typography: the 1st is 1er, and it never breaks", () => {
+  // Every surface of the studio writes its instants through this member: the map's context menu,
+  // the publication hint, the layers panel's timestamps, a waypoint's cut-off and a date field.
+  const nbsp = "\u00a0";
+
+  expect(
+    fr.formatDateTime(new Date(Date.UTC(2027, 0, 1, 9, 30)), {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }),
+  ).toBe(`1er${nbsp}janvier${nbsp}2027`);
+  expect(
+    fr.formatDateTime(new Date(Date.UTC(2027, 0, 11, 9, 30)), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }),
+  ).toBe(`11${nbsp}janv.${nbsp}2027`);
+  // English reads as `Intl` writes it.
+  expect(
+    en.formatDateTime(new Date(Date.UTC(2027, 0, 1, 9, 30)), {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }),
+  ).toBe("January 1, 2027");
+});
+
 test("a relative moment that is no finite number reads as nothing, where `Intl` would throw", () => {
   expect(en.formatRelativeTime(Number.NaN, "day")).toBe("");
   expect(en.formatRelativeTime(Number.POSITIVE_INFINITY, "hour")).toBe("");

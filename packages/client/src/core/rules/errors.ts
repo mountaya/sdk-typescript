@@ -907,7 +907,7 @@ const secondsSpelled = (count: number): string => `${count} ${count === 1 ? "sec
 
 /**
  * The moment a wait of `seconds` from now ends, as an instant in UTC to the second
- * (`2026-11-26T00:00:00Z`), or undefined where it lies past the last moment a `Date` holds.
+ * (`2026-12-01T00:00:00Z`), or undefined where it lies past the last moment a `Date` holds.
  */
 const momentAfter = (seconds: number): string | undefined => {
   // A `Retry-After` delay counts from the answer's receipt (RFC 9110, section 10.2.3), so it is

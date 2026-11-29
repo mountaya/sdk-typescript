@@ -25,11 +25,46 @@ const isTransportModule = (
   "MountayaTransport" in module &&
   typeof module.MountayaTransport === "function";
 
+/**
+ * The form the API reads a version in (`transport.client-header`): `MAJOR.MINOR.PATCH`, each part
+ * one to nine ASCII digits with no leading zero but a lone `0`. A version in any other form, a
+ * prerelease's or a build's suffix among them, reads as this SDK with no version.
+ */
+const releaseVersion = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;
+
 describe("what every request names the SDK as", () => {
   it("is the SDK's name and this package's version, as its manifest states it", () => {
     // The package's own version, which a release moves, and never the contract tag it speaks.
     expect(CLIENT_VERSION).toBe(packageJson.version);
     expect(CLIENT_HEADER_VALUE).toBe(`mountaya-typescript/${packageJson.version}`);
+  });
+
+  it("names a version in the form the API reads", () => {
+    // The manifest's version reaches the header verbatim, inlined by the build with no step of
+    // its own between the two, so this is where a version the API cannot read is refused.
+    expect(CLIENT_VERSION).toMatch(releaseVersion);
+  });
+
+  it("holds a version to three parts of one to nine digits, with no leading zero", () => {
+    for (const version of ["0.0.0", "0.2.0", "1.10.0", "999999999.999999999.999999999"]) {
+      expect(version, version).toMatch(releaseVersion);
+    }
+
+    for (const version of [
+      "0.2.0-SNAPSHOT",
+      "1.2.0-rc.1",
+      "1.2.0+build.7",
+      "v0.2.0",
+      "01.2.0",
+      "1.02.0",
+      "1.2",
+      "1.2.0.0",
+      "1000000000.0.0",
+      "1.2.0\n",
+      "",
+    ]) {
+      expect(version, JSON.stringify(version)).not.toMatch(releaseVersion);
+    }
   });
 
   it("is carried by what the build writes, which reads no manifest at run time", async () => {

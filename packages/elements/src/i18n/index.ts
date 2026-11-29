@@ -40,6 +40,7 @@ export {
   translatedLanguages,
 } from "./rules/bundle.js";
 export type { MountayaI18n } from "./rules/config.js";
+export { formatDate, formatDateRange } from "./rules/dates.js";
 export {
   clampMapLanguage,
   type DataLanguage,

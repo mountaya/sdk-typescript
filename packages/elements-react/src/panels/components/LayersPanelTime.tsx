@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { formatDate } from "@mountaya/elements/i18n";
 import {
   type TimeSliderReadout,
   timeSliderReadout,
@@ -7,7 +8,6 @@ import {
   timeSliderTicks,
   timeSliderWindow,
 } from "@mountaya/elements/layers";
-import { dateTimeFormat } from "@mountaya/elements/profile";
 
 import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
 import {
@@ -83,8 +83,6 @@ export const LayersPanelTime = ({ strings }: LayersPanelTimeProps) => {
   // clock's, and those are all `timeSliderTicks` reads.
   const { maxValue, nowValue } = timeWindow;
   const ticks = useMemo(() => timeSliderTicks({ maxValue, nowValue }), [maxValue, nowValue]);
-  // Null only for a time zone the platform does not hold, which these parts never name.
-  const moment = dateTimeFormat(locale, readoutParts);
 
   // Each word a tick carries, by the word `timeSliderTicks` names.
   const tickWords = {
@@ -103,11 +101,12 @@ export const LayersPanelTime = ({ strings }: LayersPanelTimeProps) => {
   const said = (readout: TimeSliderReadout): string =>
     readout.word === "timeNow" ? layers.timeNow : offsetWords[readout.word](readout.count);
   const readout = timeSliderReadout(timeWindow, shown);
-  // A stop of a track of no instant has no moment to state, and reads its offset alone.
-  const readoutText =
-    readout.instant === null || moment === null
-      ? said(readout)
-      : `${moment.format(readout.instant)} · ${said(readout)}`;
+  // A stop of a track of no instant has no moment to state, and reads its offset alone. The
+  // moment is null otherwise only for a time zone the platform does not hold, which these parts
+  // never name.
+  const moment =
+    readout.instant === null ? null : formatDate(locale, readout.instant, readoutParts);
+  const readoutText = moment === null ? said(readout) : `${moment} · ${said(readout)}`;
 
   // A release is the range's own `change`, which a browser fires once the pointer lets go and at
   // each step of the keyboard, while `input` fires at every move of a drag; React folds both into

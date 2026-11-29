@@ -5826,7 +5826,7 @@ export interface paths {
         /**
          * Retrieve an organization's Tile API usage.
          * @description Returns Tile API usage a day at a time, one figure per kind of resource per
-         *     surface per status class. The split is deliberate: a day on which a resource
+         *     surface per SDK and version per status class. The split is deliberate: a day on which a resource
          *     was served from both the embed and the API, or both succeeded and failed,
          *     yields one figure per combination rather than one total, so a reader can add
          *     them for a headline number, take the `2xx` ones of the `api` and
@@ -5838,9 +5838,9 @@ export interface paths {
          *     waited. A caller that leaves once its tile has begun does not change how
          *     it is counted. A request the server could not finish checking once it
          *     knew the organization, its own or the one a share link belongs to, is
-         *     answered `500` and counted as a `5xx`. A combination with usage anywhere
-         *     in the range carries a figure for every day of it, `0` on the days it had
-         *     none.
+         *     answered `500` and counted as a `5xx`. A combination carries a figure only
+         *     on the days it recorded usage: a day it recorded none has no figure, and no
+         *     figure is `0`.
          *     - A session token minted for `api` without `user_id` is what authorizes this
          *       read, and no member role is checked on top of it; one minted for
          *       `studio-embedded` without `user_id` is the `401` a key alone gets. One
@@ -5868,6 +5868,22 @@ export interface paths {
          *       one of the organization's share links. A `terrain` figure, the base map
          *       served through the Tile API, is recorded on whichever surface asked for
          *       it and never counted, on any surface.
+         *     - Each figure names the SDK its requests named in `X-Mountaya-Client`,
+         *       `client_name`, and that SDK's version, `client_version`, as the
+         *       requests sent them. Neither changes what counts: whether a tile is
+         *       counted or limited never depends on the SDK it names. Each series of
+         *       figures, one kind of resource, surface and status class, ranks its own
+         *       versions: of each SDK, the ten highest that series recorded in the
+         *       window, among the requests of `used_publishable_key` and of `resource_id`
+         *       when they are given, are reported as themselves, and every lower one is
+         *       summed under `older`. A series therefore carries at most twelve figures
+         *       of an SDK a day, its ten highest versions, `older` and `null`, whatever
+         *       versions callers name. `resource_type` keeps or leaves out whole series
+         *       and never changes which version a figure names, and the figures of any
+         *       set of series, added together, name each of the set's ten highest
+         *       versions as itself, whole, so a reader can sum the rest under `older`
+         *       again. A version not in the form `MAJOR.MINOR.PATCH` is `null`, and so is
+         *       the version of `unknown`, a request that named no SDK.
          *     - The figures are a series over the window, not a listing of resources, so
          *       they are not paged: every figure of the window comes back at once.
          *
@@ -5911,8 +5927,9 @@ export interface paths {
         /**
          * Retrieve an organization's data usage.
          * @description Returns data usage a day at a time, one figure per operation per surface
-         *     per metric per status class. A combination with usage anywhere in the
-         *     range carries a figure for every day of it, `0` on the days it had none.
+         *     per SDK and version per metric per status class. A combination carries a
+         *     figure only on the days it recorded usage: a day it recorded none has no
+         *     figure, and no figure is `0`.
          *     `requests` is recorded for every call that gets past the credential
          *     check; the other metrics count the work one kind of call did, so each
          *     appears only beside the operation that can emit it. A refused request
@@ -5969,6 +5986,22 @@ export interface paths {
          *       the invoice. The two studio surfaces are reported so the organization
          *       can see them, and are never counted. `surface` keeps one of them;
          *       omitted, all four are reported.
+         *     - Each figure names the SDK its requests named in `X-Mountaya-Client`,
+         *       `client_name`, and that SDK's version, `client_version`, as the
+         *       requests sent them. Neither changes what counts: whether a request is
+         *       counted, limited or invoiced never depends on the SDK it names. Each
+         *       series of figures, one operation, surface, metric and status class, ranks
+         *       its own versions: of each SDK, the ten highest that series recorded in
+         *       the window, among the requests of `used_publishable_key` when it is
+         *       given, are reported as themselves, and every lower one is summed under
+         *       `older`. A series therefore carries at most twelve figures of an SDK a
+         *       day, its ten highest versions, `older` and `null`, whatever versions
+         *       callers name. `resource_type`, `metric` and `surface` keep or leave out
+         *       whole series and never change which version a figure names, and the
+         *       figures of any set of series, added together, name each of the set's ten
+         *       highest versions as itself, whole, so a reader can sum the rest under
+         *       `older` again. A version not in the form `MAJOR.MINOR.PATCH` is `null`,
+         *       and so is the version of `unknown`, a request that named no SDK.
          *     - The figures are a series over the window, not a listing of resources, so
          *       they are not paged: every figure of the window comes back at once.
          *
@@ -6443,9 +6476,9 @@ export interface paths {
          *       it comes first. One that does not answers 404.
          *     - For a self-serve organization, the history is empty until its first
          *       card opens its Data API subscription. From then it grows by one invoice
-         *       for each billing period the subscription is in force, a period running
-         *       from the day of the month it opened to the same day of the next, each
-         *       billing the Data API requests of the period that has just closed, and by
+         *       for each billing period the subscription is in force, the calendar month
+         *       in UTC, each dated the 1st and billing the Data API requests of the month
+         *       that has just closed, and by
          *       the closing invoice of a subscription that ends. It never shrinks.
          *     - For an organization billed by its agreement with Mountaya, or awaiting
          *       one, the history holds the invoices issued to it and never a draft, so
@@ -6570,7 +6603,7 @@ export interface paths {
          *       then the organization holds `data`, which a key carrying `data` or `mcp`
          *       needs. It is metered: nothing is charged as it opens, and the requests the
          *       organization made are invoiced with tax at the end of each billing
-         *       period, a month counted from the day it opened.
+         *       period, the calendar month in UTC.
          *       The promotion code recorded by `postOrganizationBillingProvision` is
          *       applied to the organization's first subscription and to no later one.
          *       Where a subscription has not ended, none is opened, and its outstanding
@@ -6619,8 +6652,9 @@ export interface paths {
          *       an invoice whose payment is still processing. What that organization
          *       owes is settled on it, and this is called again once it is.
          *     - The subscription is opened on the card being saved. Nothing is charged
-         *       as it opens, unless the organization already owes an amount outside any
-         *       subscription, which its first invoice collects on that card at once.
+         *       as it opens: an amount the organization already owes outside any
+         *       subscription waits for the subscription's first monthly invoice, which
+         *       that card pays.
          *       When the card is refused as the subscription opens, the answer is a 400
          *       naming `setup_intent_id`: nothing is opened, and the card is saved but is
          *       not made the default. Another card opens the subscription.
@@ -17844,7 +17878,7 @@ export interface components {
          * @example {
          *       "id": "in_1QeChamonix",
          *       "number": "MTYA-0042",
-         *       "created_at": "2026-08-01T02:14:07Z",
+         *       "created_at": "2026-08-01T00:00:00Z",
          *       "total": 5700,
          *       "amount_due": 0,
          *       "currency": "eur",
@@ -17957,8 +17991,8 @@ export interface components {
          *     subscription is opened by the first card the organization saves, unless the
          *     customer, or that card, still owes an invoice, which is the `402` and opens
          *     nothing, and is
-         *     invoiced at the end of each billing period, a month counted from the day it
-         *     opened, for the requests made in it, so there is
+         *     invoiced at the end of each billing period, the calendar month in UTC, for
+         *     the requests made in it, so there is
          *     no interval to choose and the one thing a caller decides here is the
          *     promotion code.
          * @example {
@@ -17988,9 +18022,11 @@ export interface components {
          *       "status": "active",
          *       "collection_method": "charge-automatically",
          *       "currency": "eur",
-         *       "current_period_end_at": "2026-09-01T02:14:07Z",
+         *       "current_period_end_at": "2026-09-01T00:00:00Z",
          *       "cancel_at_period_end": false,
          *       "paused": false,
+         *       "ended_at": null,
+         *       "end_reason": null,
          *       "items": [
          *         {
          *           "price_id": "price_1QeDataRequests",
@@ -18043,6 +18079,23 @@ export interface components {
              *     canceled, which is a different thing to ask the payer to fix.
              */
             paused: boolean;
+            /**
+             * Format: date-time
+             * @description When the subscription ended, null while it has not. One that ran to the
+             *     end of its period ended at `current_period_end_at`; one ended inside it,
+             *     as at the end of dunning, ended earlier, while `current_period_end_at`
+             *     keeps the end of the month its period would have run to. The last day
+             *     it bills is the UTC day of the instant before it.
+             */
+            ended_at: Date | null;
+            /**
+             * @description Why the subscription ended, null while it has not, or when the payment
+             *     provider recorded no reason. An organization whose
+             *     subscription ended `payment-failed` still owes its unpaid invoices, the
+             *     final one included, and its first card or a reopen pays them before the
+             *     Data API opens again: `getOrganizationBillingInvoices` lists them.
+             */
+            end_reason: components["schemas"]["SubscriptionEndReason"] | null;
             /**
              * @description The discount on this subscription: on the Data API subscription, the one
              *     the promotion code given to `postOrganizationBillingProvision` put on it
@@ -18098,9 +18151,11 @@ export interface components {
          *         "status": "active",
          *         "collection_method": "charge-automatically",
          *         "currency": "eur",
-         *         "current_period_end_at": "2026-09-01T02:14:07Z",
+         *         "current_period_end_at": "2026-09-01T00:00:00Z",
          *         "cancel_at_period_end": false,
          *         "paused": false,
+         *         "ended_at": null,
+         *         "end_reason": null,
          *         "items": [
          *           {
          *             "price_id": "price_1QeDataRequests",
@@ -18115,8 +18170,8 @@ export interface components {
             /**
              * @description The metered Data API subscription. It carries the Data API line, which
              *     bills the requests the organization makes, the MCP server's included,
-             *     at the end of each billing period, a month counted from the day the
-             *     subscription opened. A line's price says
+             *     at the end of each billing period, the calendar month in UTC, from the
+             *     1st to its last day. A line's price says
              *     nothing a client should read a product from: `organization_capabilities`
              *     on `getMyOrganizations` says which products the organization holds. An
              *     organization that has never held one, as before its first card opens
@@ -18251,7 +18306,9 @@ export interface components {
          *       "valid": true,
          *       "label": "Early guide, 20% off",
          *       "percent_off": 20,
-         *       "duration": "repeating"
+         *       "duration": "repeating",
+         *       "duration_in_months": 2,
+         *       "covers_through": "2026-12-31"
          *     }
          */
         PromotionCodePreview: {
@@ -18299,6 +18356,24 @@ export interface components {
              *     to widen.
              */
             duration?: string | undefined;
+            /**
+             * Format: int64
+             * @description How many months a `repeating` code repeats for, as the payment provider
+             *     counts them from the moment the subscription opens. Present only when
+             *     `valid` is true and `duration` is `repeating`. `covers_through` says
+             *     which calendar months that covers.
+             */
+            duration_in_months?: number | undefined;
+            /**
+             * Format: date
+             * @description For a `repeating` code, the last day of usage, in UTC, it would cover if
+             *     the subscription it discounts opened now, as
+             *     `SubscriptionDiscount.covers_through` counts it: the part of the month
+             *     the subscription opens in and the full calendar months after it, so a
+             *     client can say what the code covers before the card is added. Present
+             *     only when `valid` is true and `duration` is `repeating`.
+             */
+            covers_through?: string | undefined;
         };
         /**
          * @description A single-use secret for collecting a card in the caller's own page rather
@@ -18329,17 +18404,28 @@ export interface components {
          */
         SubscriptionCollectionMethod: "charge-automatically" | "send-invoice";
         /**
+         * @description Why a subscription ended, so a client can tell the payer what happened and
+         *     what, if anything, is left to settle.
+         * @example payment-failed
+         * @enum {string}
+         */
+        SubscriptionEndReason: "requested" | "payment-failed" | "payment-disputed";
+        /**
          * @description The discount on a subscription. It is read from the subscription itself rather
          *     than remembered from the moment the code was given, so a client shows the
          *     active discount on every visit and not only on the one where the code was
          *     entered. It says how long the discount lasts and, when it stops, when, so a
          *     client never presents a discount that is about to lapse as a lasting one.
-         *     Absent from a subscription carrying no discount.
+         *     A subscription carrying more than one discount answers the code given at
+         *     signup when it carries one, else the first. Absent from a subscription
+         *     carrying no discount, and from one whose `ends_at` has passed, since no later
+         *     invoice carries it.
          * @example {
          *       "label": "Early guide, 20% off",
          *       "percent_off": 20,
          *       "duration": "repeating",
-         *       "ends_at": "2026-12-01T00:00:00Z"
+         *       "ends_at": "2027-01-01T00:00:00Z",
+         *       "covers_through": "2026-12-31"
          *     }
          */
         SubscriptionDiscount: {
@@ -18355,12 +18441,31 @@ export interface components {
             duration: string;
             /**
              * Format: date-time
-             * @description When the discount stops applying, for a `repeating` discount: invoices
-             *     issued after it carry no discount. Null for a `forever` discount, which
-             *     never ends, and for a `once` discount, which applies to a single
-             *     invoice and has no date of its own.
+             * @description When the discount stops applying, for a `repeating` discount: the start
+             *     of the day after `covers_through`, at 00:00 UTC, when the invoice for its
+             *     last month is issued; invoices issued after it carry no discount. Null
+             *     for a `forever` discount, which never ends, and for a `once` discount,
+             *     which applies to a single invoice and has no date of its own.
              */
             ends_at: Date | null;
+            /**
+             * Format: date
+             * @description The last day of usage, in UTC, that the discount covers, for a
+             *     `repeating` discount: the last day of the last calendar month it
+             *     discounts, every invoice for a later month being charged in full. A
+             *     discount repeating for two months or more covers the part of the month
+             *     the subscription opened in and as many full calendar months as it
+             *     repeats, less one, the month it opened in counting as the first of them
+             *     when it opened on the 1st; one repeating for a single month covers the
+             *     month the subscription opened in. So a code repeating for two months on a
+             *     subscription opened on 15 November covers its usage through 31 December,
+             *     and opened on 1 December, through 31 December too. A discount that did
+             *     not start with the subscription, one added to it later, covers the months
+             *     the payment provider discounts: through the day before the latest 1st, at
+             *     00:00 UTC, that comes strictly before the provider ends it. Null for a
+             *     `once` or `forever` discount.
+             */
+            covers_through: string | null;
             /**
              * @description How to name the discount to the payer, never empty: the discount's own
              *     name, else the promotion code it was applied with, else, for an unnamed
@@ -18395,9 +18500,11 @@ export interface components {
          *     answers `402` rather than failing silently. `active`, `trialing` and
          *     `incomplete` keep what it grants in force, and so does `past-due` once the
          *     subscription has paid an invoice. `past-due` is the window, at most 7 days,
-         *     in which a failed renewal is retried before the subscription is canceled. A
-         *     subscription that has never paid an invoice keeps nothing from its first
-         *     failed payment. No operation in this contract opens a subscription that
+         *     in which a failed renewal is retried. Once every retry has failed the
+         *     subscription reads `unpaid`, and Mountaya ends it, `canceled` with
+         *     `end_reason` `payment-failed`, raising a final invoice for the requests made
+         *     since the last one. A subscription that has never paid an invoice keeps
+         *     nothing from its first failed payment. No operation in this contract opens a subscription that
          *     reads `trialing`, `incomplete` or `incomplete-expired`: the Data API
          *     subscription is opened by the organization's first card and reads `active`
          *     from that moment, or is not opened at all when that card is refused, or
@@ -18436,21 +18543,35 @@ export interface components {
             value: string;
         };
         /**
-         * @description One day's data usage, for one operation, on one surface, on one metric, in
-         *     one status class. A day on which an operation both succeeded and failed yields one
-         *     point per class rather than one total, so availability is read from the same
-         *     payload as the volume that counts, which is the `requests` figures of class
+         * @description The SDK a request named itself as, in its `X-Mountaya-Client` header
+         *     (`mountaya-<language>/<version>`), which every official SDK sends on each
+         *     request it makes. It is reported as the request sent it, and whether the
+         *     request is counted, limited or invoiced never depends on it.
+         *     A client that is not one of the SDKs may send any of these values, so a
+         *     figure under one says what its requests claimed.
+         * @example sdk-typescript
+         * @enum {string}
+         */
+        UsageClientName: "sdk-typescript" | "sdk-swift" | "sdk-kotlin" | "sdk-dart" | "unknown";
+        /**
+         * @description One day's data usage, for one operation, on one surface, from one SDK at one
+         *     version, on one metric, in one status class. A day on which an operation
+         *     both succeeded and failed yields one point per class rather than one
+         *     total, so availability is read from the same payload as the volume that
+         *     counts, which is the `requests` figures of class
          *     `2xx` alone, one per root field answered without an error, what a monthly
          *     allowance counts and what a self-serve organization is invoiced for (the
          *     per-minute limit counts HTTP requests instead): every other metric measures work inside a
          *     request and is reported, not counted. A failed request records `requests`
          *     alone: the other metrics count work that did not happen. Only the `api` and
-         *     `mcp` surfaces count; `studio-online` and `studio-embedded` are reported and
-         *     never counted.
+         *     `mcp` surfaces count, whichever SDK they name; `studio-online` and
+         *     `studio-embedded` are reported and never counted.
          * @example {
          *       "date": "2026-08-22",
          *       "resource_type": "directions",
          *       "surface": "api",
+         *       "client_name": "sdk-typescript",
+         *       "client_version": "0.1.0",
          *       "metric": "requests",
          *       "status_class": "2xx",
          *       "value": 1284
@@ -18471,6 +18592,26 @@ export interface components {
              *     did, which is reported and never counted.
              */
             surface: components["schemas"]["UsageDataSurface"];
+            /**
+             * @description The SDK the requests named themselves as, in their `X-Mountaya-Client`
+             *     header. It is reported as they sent it and never decides what counts.
+             */
+            client_name: components["schemas"]["UsageClientName"];
+            /**
+             * @description The version of that SDK the requests named: one of the ten highest
+             *     versions of it that carry a figure in the point's series over the
+             *     requested window, a series being the points that differ from this one
+             *     only by day, SDK, version and figure, or `older` for every lower version
+             *     of it in that series, summed into one figure. `null` when the requests
+             *     named no version in the form `MAJOR.MINOR.PATCH`, when they were refused
+             *     before their operation ran (a `402`, a `403`, a `429`, or a `500` while
+             *     their credential was checked), and always when `client_name` is
+             *     `unknown`. A day records a bounded number of versions of an SDK for an
+             *     organization: every one when its requests name at most 32 that UTC day,
+             *     and past that a version named later in the day may be reported as
+             *     `null`.
+             */
+            client_version: string | null;
             /** @description What this figure counts, which decides how to read `value`. */
             metric: components["schemas"]["UsageMetric"];
             /**
@@ -18608,16 +18749,20 @@ export interface components {
          */
         UsageTileSurface: "api" | "studio-online" | "studio-embedded" | "embedding" | "share";
         /**
-         * @description One day's Tile API usage, for one kind of resource, from one surface, in one
-         *     status class. A day on which a resource was served from both the embed and
-         *     the API, or both succeeded and failed, yields one point per combination
-         *     rather than one total: a client that wants the combined figure adds them,
-         *     and a client that wants what the monthly allowance counts reads the `2xx`
-         *     points of the `api` and `embedding` surfaces, the only ones counted.
+         * @description One day's Tile API usage, for one kind of resource, from one surface, from
+         *     one SDK at one version, in one status class. A day on which a resource was
+         *     served from both the embed and the API, or both succeeded and failed, yields
+         *     one point per combination rather than one total: a client that wants the
+         *     combined figure adds them, and a client that wants what the monthly
+         *     allowance counts reads the `2xx` points of the `api` and `embedding`
+         *     surfaces, the only ones counted, whichever SDK they name, `terrain` aside,
+         *     which is never counted on any surface.
          * @example {
          *       "date": "2026-08-22",
          *       "resource_type": "itinerary",
          *       "surface": "api",
+         *       "client_name": "sdk-typescript",
+         *       "client_version": "0.1.0",
          *       "status_class": "2xx",
          *       "requests": 91043
          *     }
@@ -18632,6 +18777,26 @@ export interface components {
             resource_type: components["schemas"]["UsageTileResourceType"];
             /** @description Where the requests came from. */
             surface: components["schemas"]["UsageTileSurface"];
+            /**
+             * @description The SDK the requests named themselves as, in their `X-Mountaya-Client`
+             *     header. It is reported as they sent it and never decides what counts.
+             */
+            client_name: components["schemas"]["UsageClientName"];
+            /**
+             * @description The version of that SDK the requests named: one of the ten highest
+             *     versions of it that carry a figure in the point's series over the
+             *     requested window, a series being the points that differ from this one
+             *     only by day, SDK, version and figure, or `older` for every lower version
+             *     of it in that series, summed into one figure. `null` when the requests
+             *     named no version in the form `MAJOR.MINOR.PATCH`, when they were refused
+             *     before their operation ran (a `402`, a `403`, a `429`, or a `500` while
+             *     their credential was checked), and always when `client_name` is
+             *     `unknown`. A day records a bounded number of versions of an SDK for an
+             *     organization: every one when its requests name at most 32 that UTC day,
+             *     and past that a version named later in the day may be reported as
+             *     `null`.
+             */
+            client_version: string | null;
             /**
              * @description How the requests ended, so availability is read from the same payload as
              *     the volume the monthly allowance counts.
@@ -24579,9 +24744,7 @@ export interface components {
          *     organizations one user creates or the invitations one organization sends,
          *     to the next day in UTC, so it is at most 86400; for a spent monthly
          *     allowance, to the start of the organization's next billing period, the
-         *     first day after the days its Data API subscription's current invoice
-         *     bills, the next occurrence of the day of the month its agreement names, or
-         *     else the first day of the next calendar month, each at midnight in UTC.
+         *     first day of the next calendar month at midnight in UTC.
          *     Send the request again once it has passed, with a little jitter of your
          *     own; a request sent before then is refused again and counts toward the
          *     same window.
@@ -44287,7 +44450,7 @@ export interface operations {
         responses: {
             /**
              * @description Tile API usage a day at a time, one figure per kind of resource per
-             *     surface per status class.
+             *     surface per SDK and version per status class.
              */
             200: {
                 headers: {
@@ -44433,7 +44596,7 @@ export interface operations {
         responses: {
             /**
              * @description Data usage a day at a time, one figure per operation per surface per
-             *     metric per status class. Only the `requests` figures of class `2xx`
+             *     SDK and version per metric per status class. Only the `requests` figures of class `2xx`
              *     on the `api` and `mcp` surfaces are what the monthly allowance and
              *     the invoice count.
              */
@@ -44777,9 +44940,11 @@ export interface operations {
                          *         "status": "active",
                          *         "collection_method": "charge-automatically",
                          *         "currency": "eur",
-                         *         "current_period_end_at": "2026-09-01T02:14:07Z",
+                         *         "current_period_end_at": "2026-09-01T00:00:00Z",
                          *         "cancel_at_period_end": false,
                          *         "paused": false,
+                         *         "ended_at": null,
+                         *         "end_reason": null,
                          *         "items": [
                          *           {
                          *             "price_id": "price_1QeDataRequests",
@@ -45143,9 +45308,11 @@ export interface operations {
                          *         "status": "active",
                          *         "collection_method": "charge-automatically",
                          *         "currency": "eur",
-                         *         "current_period_end_at": "2026-09-01T02:14:07Z",
+                         *         "current_period_end_at": "2026-09-01T00:00:00Z",
                          *         "cancel_at_period_end": true,
                          *         "paused": false,
+                         *         "ended_at": null,
+                         *         "end_reason": null,
                          *         "items": [
                          *           {
                          *             "price_id": "price_1QeDataRequests",
@@ -56685,9 +56852,11 @@ export type PaymentMethodSepaDebit = _schemas["PaymentMethodSepaDebit"];
 export type PromotionCodePreview = _schemas["PromotionCodePreview"];
 export type SetupIntentSession = _schemas["SetupIntentSession"];
 export type SubscriptionCollectionMethod = _schemas["SubscriptionCollectionMethod"];
+export type SubscriptionEndReason = _schemas["SubscriptionEndReason"];
 export type SubscriptionDiscount = _schemas["SubscriptionDiscount"];
 export type SubscriptionStatus = _schemas["SubscriptionStatus"];
 export type TaxId = _schemas["TaxId"];
+export type UsageClientName = _schemas["UsageClientName"];
 export type UsageDataPoint = _schemas["UsageDataPoint"];
 export type UsageDataResourceType = _schemas["UsageDataResourceType"];
 export type UsageDataSurface = _schemas["UsageDataSurface"];

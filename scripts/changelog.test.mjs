@@ -141,9 +141,17 @@ const NOT_AN_EXPORT = new Set([
   // The contract's wire names a note explains: a response field, a header, an event, a body member,
   // a secret's prefix.
   "RateLimit",
+  "client_name",
+  "client_version",
+  "covers_through",
   "cursor",
+  "duration_in_months",
+  "end_reason",
+  "ended_at",
+  "ends_at",
   "etag",
   "reconnect",
+  "requested",
   "user_id",
   "whsk_",
   // Third-party, named because a note explains the relationship.

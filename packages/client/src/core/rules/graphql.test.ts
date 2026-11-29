@@ -182,7 +182,7 @@ describe("runOperation", () => {
   });
 
   it("names a spent monthly allowance on an enveloped 429, as REST does", async () => {
-    vi.useFakeTimers({ now: Date.UTC(2026, 10, 25), toFake: ["Date"] });
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30), toFake: ["Date"] });
     try {
       const error = await run(
         transportAnswering(
@@ -192,7 +192,7 @@ describe("runOperation", () => {
               "content-type": "application/json",
               "Retry-After": "86400",
               RateLimit: '"month";r=0;t=86400',
-              "RateLimit-Policy": '"month";q=300000;w=2678400',
+              "RateLimit-Policy": '"month";q=300000;w=2592000',
             },
             status: 429,
           },
@@ -202,7 +202,7 @@ describe("runOperation", () => {
       expect(error).toBeInstanceOf(MountayaRateLimitError);
       expect((error as MountayaRateLimitError).retryAfter).toBe(86400);
       expect((error as MountayaRateLimitError).message).toMatch(
-        /monthly allowance on this API is spent: it renews when the next billing period begins in 86400 seconds \(at 2026-11-26T00:00:00Z\), so this call is not repeated before then\./,
+        /monthly allowance on this API is spent: it renews when the next billing period begins in 86400 seconds \(at 2026-12-01T00:00:00Z\), so this call is not repeated before then\./,
       );
     } finally {
       vi.useRealTimers();

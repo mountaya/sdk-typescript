@@ -1,10 +1,9 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import type { MountayaMap, MountayaMapOptions, QueriedFeature } from "@mountaya/elements";
-import { localizedName } from "@mountaya/elements/i18n";
+import { formatDate, localizedName } from "@mountaya/elements/i18n";
 import { type ReadoutInput, type ReadoutRow, readoutRows } from "@mountaya/elements/layers";
 import {
-  dateTimeFormat,
   defaultUnits,
   formatDistance,
   formatElevation,
@@ -215,7 +214,7 @@ export const MapReadout = ({ client, map, strings }: MapReadoutProps) => {
     zoom: open.zoom,
   });
   const moment = (at: number): string =>
-    dateTimeFormat(locale, momentParts)?.format(at) ?? new Date(at).toISOString();
+    formatDate(locale, at, momentParts) ?? new Date(at).toISOString();
 
   // Placed beside the point, kept inside the map, and above the point in the map's lower half.
   const frame = map.raw.getContainer();

@@ -21,6 +21,7 @@
  * decimal mark beside the comma that parts two coordinates is ambiguous.
  */
 
+import { formatDate } from "@mountaya/elements/i18n";
 import { dateTimeFormat, numberFormat, relativeTimeFormat } from "@mountaya/elements/profile";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@mountaya/elements/units";
 
@@ -57,8 +58,9 @@ export interface StudioFormatters {
   readonly formatClock: (durationMs: number) => string;
   /**
    * An instant, as a date and a time, in the Gregorian calendar whatever calendar the locale
-   * keeps. A `Date` that holds no instant, and options naming a time zone the runtime's zone data
-   * does not hold, read as the empty string.
+   * keeps, and in the language's typography: in French, the first of a month is "1er" and the
+   * date never breaks across two lines. A `Date` that holds no instant, and options naming a time
+   * zone the runtime's zone data does not hold, read as the empty string.
    *
    * @default options `{ dateStyle: "medium", timeStyle: "short" }`
    */
@@ -200,7 +202,7 @@ export const createIntlFormatters = (locale: string): StudioFormatters => ({
     ).format(seconds)}`;
   },
   formatDateTime: (value, options = { dateStyle: "medium", timeStyle: "short" }) =>
-    Number.isNaN(value.getTime()) ? "" : (dateTimeFormat(locale, options)?.format(value) ?? ""),
+    formatDate(locale, value, options) ?? "",
   formatNumber: (value, options = {}) => numberFormat(locale, options).format(value),
   formatPercent: (value, options = percentOptions) =>
     numberFormat(locale, { ...options, style: "percent" }).format(value),

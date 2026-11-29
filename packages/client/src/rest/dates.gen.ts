@@ -111,7 +111,7 @@ export const organizationMemberEventObjectDates = { joined_at: true } as const;
 export const subscriptionDiscountDates = { ends_at: true } as const;
 
 /** The instants in `OrganizationSubscription`. */
-export const organizationSubscriptionDates = { current_period_end_at: true, discount: subscriptionDiscountDates } as const;
+export const organizationSubscriptionDates = { current_period_end_at: true, discount: subscriptionDiscountDates, ended_at: true } as const;
 
 /** The instants in `OrganizationSubscriptionEventObject`. */
 export const organizationSubscriptionEventObjectDates = { current_period_end_at: true } as const;
