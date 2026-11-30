@@ -3735,6 +3735,10 @@ export interface paths {
          *       Mountaya, as the agreement states, once an agreement covers it. Calls
          *       from the organization's own servers, which name no page, work either
          *       way.
+         *     - `terms_accepted` is required and must be `true`: the user the session token
+         *       names accepts the Terms of Service on the organization's behalf, and
+         *       Mountaya keeps a dated record of it. Left out, or `false`, the request is a
+         *       400 and nothing is created.
          *     - A name of more than 30 characters as sent, or of fewer than 2 once leading
          *       and trailing whitespace is trimmed, is a 400.
          *     - Send an `Idempotency-Key`: a create sent again without one makes a second
@@ -16913,8 +16917,8 @@ export interface components {
             white_label: boolean;
         };
         /**
-         * @description A new organization. The name is required. The website is optional and does
-         *     one thing: its host seeds the embed domain allowlist, so a new
+         * @description A new organization. The name and the acceptance of the Terms of Service are
+         *     required. The website is optional and does one thing: its host seeds the embed domain allowlist, so a new
          *     organization's keys work from its own site from the start. Omit it and the
          *     allowlist starts empty: no page but Mountaya's own can call the API with the
          *     organization's keys from a browser, and no site but Mountaya's own can frame
@@ -16926,7 +16930,8 @@ export interface components {
          *     the card it saves for the Data API.
          * @example {
          *       "name": "Compagnie des Guides",
-         *       "website": "https://guides.example.com"
+         *       "website": "https://guides.example.com",
+         *       "terms_accepted": true
          *     }
          */
         OrganizationCreateParams: {
@@ -16967,6 +16972,16 @@ export interface components {
              * @default false
              */
             agreement_requested?: boolean | undefined;
+            /**
+             * @description Whether the user the session token names accepts Mountaya's
+             *     [Terms of Service](https://mountaya.com/terms) on behalf of the new
+             *     organization, and confirms that it acts for business purposes. It must be
+             *     `true`: `false` is a `400` at `terms_accepted`, and nothing is created.
+             *     Mountaya keeps a dated record of the acceptance, with the version of the
+             *     terms and the user who accepted them, so send `true` only once that user
+             *     has accepted.
+             */
+            terms_accepted: boolean;
         };
         /**
          * @description One invitation: the address invited and the role it grants on acceptance.
@@ -37853,9 +37868,9 @@ export interface operations {
             cookie?: undefined;
         };
         /**
-         * @description The organization's name, optionally the website whose host seeds its
-         *     embed domain allowlist, and whether it is meant to be covered by an
-         *     agreement.
+         * @description The organization's name, the acceptance of the Terms of Service on its
+         *     behalf, optionally the website whose host seeds its embed domain
+         *     allowlist, and whether it is meant to be covered by an agreement.
          */
         requestBody: {
             content: {
@@ -43459,12 +43474,14 @@ export interface operations {
                  */
                 request_id?: string | undefined;
                 /**
-                 * @description Keep only the events this kind of actor made.
+                 * @description Keep only the events this kind of actor made. `user` includes what
+                 *     Mountaya's support made as a person, at their request.
                  * @example user
                  */
                 actor_type?: (string & components["schemas"]["WebhookEventActorType"]) | undefined;
                 /**
-                 * @description Keep only the events this person made.
+                 * @description Keep only the events this person made, or Mountaya's support made as this
+                 *     person, at their request.
                  * @example 1b9d4e72-0c35-4a8f-b6e1-5f2c7d904a18
                  */
                 actor_user_id?: string | undefined;
