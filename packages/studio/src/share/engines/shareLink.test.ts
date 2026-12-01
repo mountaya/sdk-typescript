@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { holds, type Same } from "../../../test/typeProbes.js";
 import type { StudioToolInputs, StudioToolOutputs } from "../../bus/contracts/studioTools.js";

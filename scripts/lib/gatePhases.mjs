@@ -4,7 +4,7 @@
  * Every `scripts/*.test.mjs` runs in one of two places. A gate that reads the tree as it is
  * written runs in `npm run lint`, through `lint:gates`, which the pre-commit hook runs as
  * `mise run ci:quick`, so a rule a change breaks stops the commit rather than the push. A gate
- * named below runs in `npm test`, through `test:scripts`, after turbo has built every package,
+ * named below runs in `npm test`, through `test:scripts`, after the task graph has built every package,
  * because it reads something a build writes or a checkout CI never has. `npm run verify` and CI
  * run both.
  *

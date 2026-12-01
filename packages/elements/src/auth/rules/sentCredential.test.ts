@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { isSameCredential, sentCredentialOf } from "./sentCredential.js";
 import { createTransformRequest } from "./transformRequest.js";

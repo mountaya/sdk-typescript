@@ -12,8 +12,9 @@ import { StudioProvider, type StudioProviderProps } from "./studio.js";
  * MountayaStudioProviderProps is what {@link MountayaStudioProvider} takes: the groups
  * `StudioProvider` takes, and the map and the client the elements read.
  */
-export interface MountayaStudioProviderProps<TCtx extends ToolBusContext = ToolBusContext>
-  extends StudioProviderProps<TCtx> {
+export interface MountayaStudioProviderProps<
+  TCtx extends ToolBusContext = ToolBusContext,
+> extends StudioProviderProps<TCtx> {
   /**
    * The client an element resolves an id through, when it is handed one instead of geometry.
    *

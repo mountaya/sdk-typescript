@@ -532,14 +532,6 @@ export const DECLARATION_NEEDS = [
 export const THIRD_PARTY_DIAGNOSTICS = [
   {
     code: "TS2834",
-    package: "@maplibre/geojson-vt",
-    reason:
-      "Its declarations import their siblings with no file extension, which Node's own " +
-      "resolution refuses in an ECMAScript module. The CommonJS leg resolves maplibre-gl's " +
-      "types under nodenext through the declarations of the React elements, and meets it.",
-  },
-  {
-    code: "TS2834",
     package: "@maplibre/vt-pbf",
     reason:
       "Its declarations import their siblings with no file extension, which Node's own " +
@@ -874,13 +866,11 @@ export const uncompiledProbes = (legs = LEGS, probes = probeNames()) => {
  */
 const WORKSPACE_BOUND = [
   ".next",
-  ".turbo",
   "dist",
   "next-env.d.ts",
   "node_modules",
   "package-lock.json",
   "package.json",
-  "turbo.json",
   "vite.config.ts",
 ];
 
@@ -1435,7 +1425,7 @@ const entriesModule = (entries) => {
  */
 export const COMMONJS_COPIES = {
   [CLIENT]:
-    "Its build leaves the CommonJS half unsplit (packages/client/tsup.config.ts states it), so " +
+    "Its build leaves the CommonJS half unsplit (packages/client/vite.config.ts states it), so " +
     "under require the root and ./browser each carry their own error classes, and an error a " +
     "client of one entry throws is no instanceof the class the other publishes.",
 };
@@ -1484,7 +1474,7 @@ export const checkSharedNames = (names, pairs, copies = COMMONJS_COPIES) => {
     } else if (two > 0) {
       failures.push(
         `${counted}, so a consumer who requires both holds two of each. Split the CommonJS ` +
-          "half of its build (`splitting: true` in its tsup.config.ts)",
+          "half of its build (take `cjs` out of `selfContained` in its vite.config.ts)",
       );
     }
   }

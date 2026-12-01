@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
 import { DirectionsControl, DownloadControl } from "./ActionControls.js";

@@ -1,5 +1,5 @@
 import type { LngLatBoundsLike } from "maplibre-gl";
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 /**
  * MapLibre's own module, read past the mock. A suite mocks `maplibre-gl` with what this file

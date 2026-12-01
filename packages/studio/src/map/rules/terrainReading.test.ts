@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { overlaySampleResultSchema, terrainChannelsOf } from "./terrainReading.js";
 

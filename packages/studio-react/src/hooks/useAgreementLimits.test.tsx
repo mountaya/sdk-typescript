@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { Itinerary } from "@mountaya/client";
 import { createStaticViewer } from "@mountaya/studio";
@@ -64,9 +64,8 @@ vi.mock("@mountaya/client-react", async (importOriginal) => {
   };
 });
 
-const { useAgreementLimits, useItineraryEntryUsage, useItineraryUsage } = await import(
-  "./useAgreementLimits.js"
-);
+const { useAgreementLimits, useItineraryEntryUsage, useItineraryUsage } =
+  await import("./useAgreementLimits.js");
 
 /** The ceiling these suites name when they want one to bite. */
 const capped: ViewerFixture = { limits: { itineraries: 2 } };

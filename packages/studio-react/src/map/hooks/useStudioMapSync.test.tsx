@@ -2,11 +2,11 @@
 
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ItineraryWithDetails, Layers, MountayaMap, Terrain } from "@mountaya/elements";
-import type { BaseTerrainConfig, MapClient } from "@mountaya/elements/editor";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { BaseTerrainConfig, MapClient } from "@mountaya/elements/editor";
 import type { ToolBusContext, ToolBusDispatch } from "@mountaya/studio";
 import { createUiStore, type UiStoreApi } from "@mountaya/studio";
 

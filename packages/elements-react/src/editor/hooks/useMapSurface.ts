@@ -16,9 +16,10 @@ import { useLatestRef } from "../../headless/hooks/useLatestRef.js";
 import {
   useMountayaMarkerIcons,
   useMountayaPaint,
+  useMountayaTokens,
 } from "../../headless/providers/MountayaElementsProvider.js";
 import type { ElementStyle } from "../../rules/elementStyle.js";
-import { mapContainerStyle } from "../../rules/mapContainerStyle.js";
+import { mapContainerStyle, withEdgeInset } from "../../rules/mapContainerStyle.js";
 
 /**
  * MapSurfaceProps configure the map `<EditorMapView>` and `<ViewerMapView>` build and name where
@@ -463,6 +464,7 @@ const announceReady = (
 interface MapSurfaceElement {
   readonly "aria-label"?: string | undefined;
   readonly className: string | undefined;
+  readonly "data-mtya-map": "";
   readonly ref: RefObject<HTMLDivElement | null>;
   readonly role?: "region" | undefined;
   readonly style: ElementStyle | undefined;
@@ -508,6 +510,7 @@ export const useMapSurface = (
   const containerRef = useRef<HTMLDivElement | null>(null);
   const providerMarkerIcons = useMountayaMarkerIcons();
   const paint = useMountayaPaint();
+  const tokens = useMountayaTokens();
   // The caller's transform, read when MapLibre makes each request. MapLibre reads the
   // function it is handed once, at construction, so the map is handed one that calls
   // whichever transform this prop holds at the request: a transform the caller rebuilds when
@@ -592,6 +595,7 @@ export const useMapSurface = (
     return () => {
       // Only a client that was handed out is reported as going.
       if (withdraw()) {
+        // oxlint-disable-next-line react/exhaustive-deps -- the handler of the last render is the one to call.
         handlersRef.current.onClientDestroy?.();
       }
 
@@ -613,7 +617,8 @@ export const useMapSurface = (
   return {
     ...(ariaLabel ? { "aria-label": ariaLabel, role: "region" as const } : {}),
     className,
+    "data-mtya-map": "",
     ref: containerRef,
-    style: mapContainerStyle(className, style),
+    style: withEdgeInset(mapContainerStyle(className, style), tokens),
   };
 };

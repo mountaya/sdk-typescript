@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { SEGMENT_ROUTE_REFUSED } from "@mountaya/elements/seams";
 

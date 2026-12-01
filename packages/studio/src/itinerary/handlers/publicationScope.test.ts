@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { makeApiCtx, makeItinerary } from "../../../test/itineraryTestHelpers.js";
 import { fakeStudioCache, fakeViewer, studioToolBus } from "../../testing/studio.js";

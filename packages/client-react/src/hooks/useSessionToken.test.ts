@@ -9,7 +9,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { Mountaya, type Session } from "@mountaya/client";
 
@@ -90,13 +90,11 @@ describe("useSessionToken", () => {
     // The one end-to-end case: the snapshot's four fields reach the result, and a change to any
     // of them re-renders. Everything about WHEN they change is the engine's suite.
     const expiresAt = new Date(start.getTime() + 3_600_000);
-    const mint = vi.fn(
-      async (): Promise<Session> => ({
-        expires_at: expiresAt,
-        token: "sess_1",
-        user_id: null,
-      }),
-    );
+    const mint = vi.fn(async (): Promise<Session> => ({
+      expires_at: expiresAt,
+      token: "sess_1",
+      user_id: null,
+    }));
 
     const view = renderHook(() => useSessionToken({ mint }));
 

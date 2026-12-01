@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 import type { ItinerarySegment, ItineraryWaypoint, ItineraryWithDetails } from "@mountaya/client";
 import type { MapClient, MapViewport } from "@mountaya/elements/editor";

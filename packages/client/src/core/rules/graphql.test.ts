@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import packageJson from "../../../package.json" with { type: "json" };
 import { exportItinerary, itinerary } from "../../data/operations.gen.js";

@@ -1,5 +1,5 @@
 import { fc, test as property } from "@fast-check/vitest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { ElevationPoint, ProfileRange } from "./elevation.js";
 import { nearestPointIndexAt } from "./elevation.js";

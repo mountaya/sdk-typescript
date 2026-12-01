@@ -1,9 +1,43 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite-plus";
 
-// happy-dom because this package is React components and hooks, and both need a document to
-// render into. `@mountaya/studio`, the package under it, runs under node for the opposite reason.
+import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
+import { packConfig } from "../../scripts/lib/packOptions.mjs";
+
 export default defineConfig({
+  // No banner: the Street View loader and its coverage probe live in `@mountaya/elements-react`, beside
+  // the control that reaches the same SDK, and that package owns the ambient types and declares
+  // `@types/google.maps` for them.
+  //
+  // Bundling a peer would be two copies: two renderers and hooks that throw, two WebGL contexts, or a
+  // `StudioProvider` context whose consumers resolve a different instance than its producer, which
+  // renders as every capability reading false. The entries share a design system, a glyph table, a set
+  // of primitives and the contexts a host provides, and that shared half is one chunk every entry points
+  // at, in either format, rather than a copy per entry.
+  //
+  // The `"use client"` directive every chunk carries is applied by `scripts/add-client-directive.mjs`.
+  //
+  // The entries are a map and never a list, so that two builds of one tree write the same files:
+  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
+  // `scripts/lib/packOptions.mjs`.
+  pack: packConfig({
+    directory: import.meta.dirname,
+    entry: {
+      index: "src/index.ts",
+      "copilot/index": "src/copilot/index.ts",
+      "embed/index": "src/embed/index.ts",
+      "headless/index": "src/headless/index.ts",
+      "import/index": "src/import/index.ts",
+      "map/index": "src/map/index.ts",
+      "testing/index": "src/testing/index.ts",
+      "video/index": "src/video/index.ts",
+    },
+    // No external does anything when it loads, for the reason `@mountaya/studio`'s configuration gives:
+    // the entries share their chunks, and one that reads a name of an external leaves the load of it
+    // in a chunk that reads none.
+    inertExternals: true,
+  }),
+  run: { tasks: gateTasks(import.meta.dirname) },
   resolve: {
     // Each sibling's source, for the reason the root `vitest.config.mts` gives.
     conditions: ["@mountaya/source", ...defaultClientConditions],
@@ -46,6 +80,8 @@ export default defineConfig({
     },
   },
   test: {
+    // happy-dom because this package is React components and hooks, and both need a document to
+    // render into. `@mountaya/studio`, the package under it, runs under node for the opposite reason.
     environment: "happy-dom",
     // A document loads nothing by itself here, so no test reaches a host it never named: the
     // embed preview's iframe, a stylesheet, a script and a popup each stay unfetched, and a load

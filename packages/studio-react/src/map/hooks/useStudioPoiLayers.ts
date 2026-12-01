@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import type { Layers } from "@mountaya/elements";
-import type { MapClient } from "@mountaya/elements/editor";
 import { useMountayaLayersManifest } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/editor";
 import {
   POIS_OVERLAY_SLUG,
   permittedEnrichmentOverlays,

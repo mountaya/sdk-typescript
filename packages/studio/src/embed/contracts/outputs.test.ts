@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { holds, type Same } from "../../../test/typeProbes.js";
 import { toolNoDataSchema } from "../../bus/contracts/shared.js";

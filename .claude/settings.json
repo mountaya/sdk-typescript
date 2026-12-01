@@ -314,7 +314,8 @@
       "Bash(npm run format *)",
       "Bash(npm run generate:readme *)",
       "Bash(npm run lint *)",
-      "Bash(npm run lint:biome *)",
+      "Bash(npm run lint:code *)",
+      "Bash(npm run lint:css *)",
       "Bash(npm run lint:examples *)",
       "Bash(npm run lint:gates *)",
       "Bash(npm run lint:naming *)",
@@ -328,10 +329,12 @@
       "Bash(npm run typecheck *)",
       "Bash(npm run typecheck:browser *)",
       "Bash(npm run typecheck:consumer *)",
+      "Bash(npm run typecheck:root *)",
       "Bash(npm run verify *)",
       "Bash(npm test *)",
-      "Bash(npx turbo run *)",
-      "Bash(npx vitest run *)"
+      "Bash(npx vp check *)",
+      "Bash(npx vp lint *)",
+      "Bash(npx vp test run *)"
     ]
   }
 }

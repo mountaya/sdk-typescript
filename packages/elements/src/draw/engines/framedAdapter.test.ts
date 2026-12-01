@@ -3,7 +3,7 @@
 import type { FeatureCollection, Polygon } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { TerraDraw, TerraDrawPolygonMode } from "terra-draw";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { DrawFrame } from "../rules/drawFrame.js";
 import { FramedMapLibreAdapter } from "./framedAdapter.js";

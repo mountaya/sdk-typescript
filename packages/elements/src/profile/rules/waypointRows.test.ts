@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { buildElevationSeries, cumulativeElevation, profileTotals } from "./elevation.js";
 import { itineraryWaypointRows, type Waypoint } from "./sections.js";

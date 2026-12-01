@@ -1,5 +1,5 @@
-import { poiCategoryStyles } from "@mountaya/elements/layers";
 import { type GlyphComponent, markerGlyphIcon } from "@mountaya/elements-react";
+import { poiCategoryStyles } from "@mountaya/elements/layers";
 
 /**
  * PoiFallbackGlyph is the mark a category outside the styled set is drawn with.

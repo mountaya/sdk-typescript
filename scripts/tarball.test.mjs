@@ -8,7 +8,7 @@
  * manifest can be entirely correct while its bytes are wrong.
  *
  * The defects this suite exists for pass `publint`, `attw` and the packaging gate alike: agent
- * memory notes under `src/.claude/`, test fixtures that import `vitest`, a `.d.ts` banner that
+ * memory notes under `src/.claude/`, test fixtures that import a test runner, a `.d.ts` banner that
  * references Google Maps types the package does not depend on. Each is a fact about what
  * `files: ["src"]` sweeps up rather than about what the manifest says.
  *
@@ -17,7 +17,7 @@
  *   - no `.claude/**`: agent scratch space is not a deliverable;
  *   - no stray `.md`: README and CHANGELOG are documentation, and everything else is a note;
  *   - the licence texts present: `files` promises them, and npm drops a promise it cannot keep;
- *   - nothing importing `vitest`: a specifier no manifest here declares, so it resolves in
+ *   - nothing importing a test runner: a specifier no manifest here declares, so it resolves in
  *     this checkout and fails in a consumer's;
  *   - no `*TestHelpers.*`: the fixtures live in `test/`, outside `files`, and a copy back
  *     inside `src` is how that would quietly undo itself;
@@ -41,7 +41,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { LICENCE_FILES } from "./lib/licenceFiles.mjs";
 
@@ -189,7 +189,7 @@ for (const { dir, manifest } of packages) {
         return (
           /\.(tsx?|jsx?|cts|mts)$/.test(file) &&
           existsSync(full) &&
-          /from ["']vitest(\/[^"']*)?["']/.test(readFileSync(full, "utf8"))
+          /from ["'](?:vitest|vite-plus)(\/[^"']*)?["']/.test(readFileSync(full, "utf8"))
         );
       });
 
@@ -316,7 +316,7 @@ describe("the shipped declarations", () => {
     expect(
       directivesCarried(declarations),
       "these shipped declarations carry a reference directive, which adds an ambient global to " +
-        "every consumer's program. Delete the directive (a tsup dts.banner is the usual source), " +
+        "every consumer's program. Delete the directive (a dts.banner of the build is the usual source), " +
         "and let the declaration name the types it needs through an import",
     ).toEqual([]);
   });

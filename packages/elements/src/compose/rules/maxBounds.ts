@@ -24,13 +24,13 @@ import { isBoundingBox, readBoxLock, wholeWorldLongitudes } from "./panLock.js";
 type LockEdges = readonly [west: number, south: number, east: number, north: number];
 
 /**
- * quoteLock writes a pan lock the way a refusal quotes it: the value the caller wrote, as
+ * quoteBounds writes bounds the way a refusal quotes them: the value the caller wrote, as
  * {@link printValue} writes it, and an `LngLatBounds` as its two corners.
  *
  * An `LngLatBounds` that holds no corner is quoted as the expression that builds one,
  * `new LngLatBounds()`. It has no corners to write, and its own `toArray` throws.
  */
-const quoteLock = (written: BoundingBox | LngLatBoundsLike): string => {
+export const quoteBounds = (written: BoundingBox | LngLatBoundsLike): string => {
   if (!(written instanceof maplibregl.LngLatBounds)) {
     return printValue(written);
   }
@@ -59,7 +59,7 @@ const readLockEdges = (written: LngLatBoundsLike): LockEdges => {
     const said = cause instanceof Error ? ` (MapLibre: ${cause.message})` : "";
 
     throw new MountayaElementsError(
-      `The maxBounds ${quoteLock(written)} cannot be read as a pan lock${said}. Pass bounds ` +
+      `The maxBounds ${quoteBounds(written)} cannot be read as a pan lock${said}. Pass bounds ` +
         "MapLibre reads, or null to lift the lock.",
       { cause },
     );
@@ -73,7 +73,7 @@ const readLockEdges = (written: LngLatBoundsLike): LockEdges => {
  * The refusal itself is {@link refuseMaxBoundsWithNoArea}, the rule the editor's client refuses a
  * lock through too, so one lock is refused in the same words by both. This adds the one thing
  * that rule cannot read: the quote of a lock written in one of MapLibre's own shapes
- * ({@link quoteLock}). A lock a turn or more wide never arrives here with its edges on one
+ * ({@link quoteBounds}). A lock a turn or more wide never arrives here with its edges on one
  * meridian: {@link wholeWorldLongitudes} has already written it a hair under a turn.
  *
  * @param edges The lock's edges as they are about to be handed to MapLibre.
@@ -82,7 +82,7 @@ const readLockEdges = (written: LngLatBoundsLike): LockEdges => {
  *   no height.
  */
 const refuseLockWithNoArea = (edges: LockEdges, written: BoundingBox | LngLatBoundsLike): void =>
-  refuseMaxBoundsWithNoArea(edges, isBoundingBox(written) ? written : quoteLock(written));
+  refuseMaxBoundsWithNoArea(edges, isBoundingBox(written) ? written : quoteBounds(written));
 
 /**
  * readMaxBounds writes a pan lock as `setMaxBounds` takes it. A `BoundingBox` is read by the one

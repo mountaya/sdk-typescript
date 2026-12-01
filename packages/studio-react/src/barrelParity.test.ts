@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../package.json" with { type: "json" };
 
@@ -864,7 +864,8 @@ describe("@mountaya/studio-react barrel parity", () => {
         graph.add(file);
 
         const source = readFileSync(file, "utf8");
-        for (const match of source.matchAll(/from\s*["']([^"']+)["']/g)) {
+        // With its names or without: a chunk loaded for what it loads is `import "./chunk.js"`.
+        for (const match of source.matchAll(/\b(?:from|import)\s*["']([^"']+)["']/g)) {
           const specifier = match[1] ?? "";
 
           expect(isHeavy(specifier), `${file} reaches ${specifier} eagerly`).toBe(false);

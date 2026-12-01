@@ -30,12 +30,12 @@
 
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
+import { useSettledBundle, useStableBundle } from "@mountaya/elements-react/headless";
 import type { PeerNameResolver } from "@mountaya/elements/collab";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import type { Translations } from "@mountaya/elements/i18n";
 import type { GeolocationSeam } from "@mountaya/elements/seams";
 import { languageEndonym, type MapLanguage } from "@mountaya/elements/style";
-import { useSettledBundle, useStableBundle } from "@mountaya/elements-react/headless";
 import type {
   CategoryActivities,
   ToolBusContext,
@@ -75,8 +75,8 @@ import type {
   StudioI18nConfig,
 } from "../../rules/studioConfig.js";
 import type { StudioDensity } from "../../theme/rules/density.js";
-import { studioTokenStyle } from "../../theme/rules/tokenStyle.js";
 import type { StudioTokens } from "../../theme/rules/tokens.js";
+import { studioTokenStyle } from "../../theme/rules/tokenStyle.js";
 import { useCapabilitySet } from "../hooks/useCapabilitySet.js";
 import { useStableMembers } from "../hooks/useStableMembers.js";
 
@@ -701,8 +701,9 @@ export interface StudioProviderProps<TCtx extends ToolBusContext = ToolBusContex
  * `grants.values()` hands over) yields its members once: the provider reads it once and holds
  * its members for as long as the host hands the same object.
  */
-export interface StudioProviderDataConfig<TCtx extends ToolBusContext = ToolBusContext>
-  extends StudioDataConfig {
+export interface StudioProviderDataConfig<
+  TCtx extends ToolBusContext = ToolBusContext,
+> extends StudioDataConfig {
   /** The tool bus every dispatch beneath this provider runs through. */
   readonly bus?: (ToolBusDispatch<TCtx> & ToolBusObserveOverrides) | null | undefined;
   /** The tool context handlers receive. Omit it and every action becomes a no-op. */

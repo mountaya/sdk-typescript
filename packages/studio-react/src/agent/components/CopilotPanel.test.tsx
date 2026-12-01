@@ -4,10 +4,10 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import type { AgentEngineConfig } from "@mountaya/elements/agent";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { AgentEngineConfig } from "@mountaya/elements/agent";
 import {
   createStaticViewer,
   createUiStore,
@@ -58,9 +58,8 @@ vi.mock("@mountaya/elements/agent", async (importOriginal) => {
   };
 });
 
-const { AgentThreadsProvider, useAgentThreads } = await import(
-  "../providers/AgentThreadsProvider.js"
-);
+const { AgentThreadsProvider, useAgentThreads } =
+  await import("../providers/AgentThreadsProvider.js");
 const { CopilotPanel } = await import("./CopilotPanel.js");
 const { usePromptPanel } = await import("../providers/PromptPanelConversation.js");
 

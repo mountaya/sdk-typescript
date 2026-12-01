@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ItinerarySegment, ItinerarySegmentGroup } from "./itinerary.js";
 import {

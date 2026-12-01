@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 /**
  * The scopes a reader's key carries before an example runs, held between the example's sources

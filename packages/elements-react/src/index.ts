@@ -243,10 +243,7 @@ export { OptionRow, type OptionRowProps } from "./primitives/components/OptionRo
 // a second joiner beside this one would be two answers to "what does `className=\"\"` mean"
 // in surfaces a consumer mounts side by side.
 export { cx } from "./primitives/rules/cx.js";
-export type {
-  GlyphComponent,
-  GlyphComponentProps,
-} from "./primitives/rules/glyphComponent.js";
+export type { GlyphComponent, GlyphComponentProps } from "./primitives/rules/glyphComponent.js";
 // A prop type the components of more than one entry point take, published from EACH of them
 // out of one declaration.
 //
@@ -288,8 +285,4 @@ export {
   useSearchKeyboard,
 } from "./search/hooks/useSearchKeyboard.js";
 export { elementTokenStyle } from "./theme/rules/tokenStyle.js";
-export {
-  type ElementTokenName,
-  type ElementTokens,
-  elementsTokens,
-} from "./theme/rules/tokens.js";
+export { type ElementTokenName, type ElementTokens, elementsTokens } from "./theme/rules/tokens.js";

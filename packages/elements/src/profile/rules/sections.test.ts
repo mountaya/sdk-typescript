@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import type { WaypointPropertyFormat } from "../../icons/rules/amenities.js";
 import {

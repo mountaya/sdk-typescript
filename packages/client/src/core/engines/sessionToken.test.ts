@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { Session } from "../../rest/schema.gen.js";
 import { MountayaConfigurationError, MountayaConnectionError } from "../rules/errors.js";

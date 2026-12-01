@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { AGENT_PANEL_SEARCH_KEYS, MAP_STATE_SEARCH_KEYS } from "../../search/rules/params.js";
 import {

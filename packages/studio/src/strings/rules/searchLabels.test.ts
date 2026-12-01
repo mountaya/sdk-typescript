@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { DataSchema } from "@mountaya/client";
 import type { SearchLabel, SearchLabelResolver, SearchWording } from "@mountaya/elements/search";

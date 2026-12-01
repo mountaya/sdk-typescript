@@ -3,7 +3,7 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { emailLocalPart, type PeerNameResolver } from "@mountaya/elements/collab";
 import type { ItineraryWithDetails } from "@mountaya/elements/data";

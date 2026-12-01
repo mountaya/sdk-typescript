@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 
-import type { MapClient } from "@mountaya/elements/editor";
-import { activityMarkerIcon } from "@mountaya/elements/icons";
 import { useMountayaMarkerIcons } from "@mountaya/elements-react";
 import { useMapLanguage } from "@mountaya/elements-react/editor";
+import type { MapClient } from "@mountaya/elements/editor";
+import { activityMarkerIcon } from "@mountaya/elements/icons";
 import {
   activityForId,
   inertStudioUrlSeam,

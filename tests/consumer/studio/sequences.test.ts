@@ -27,7 +27,7 @@
  */
 
 import type { Geometry, Polygon } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ItinerarySegment } from "@mountaya/client";
 import {

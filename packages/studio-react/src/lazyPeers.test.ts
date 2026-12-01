@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../package.json" with { type: "json" };
 import { moduleAt } from "../test/moduleReader.js";
@@ -22,7 +22,7 @@ import { moduleAt } from "../test/moduleReader.js";
  * - **The built artifact.** No published entry's eager graph names a library below. The eager
  *   graph is what a consumer downloads on import: the entry and every file an unbroken chain of
  *   static imports reaches. What sits behind an `import()` is a second request, made when the
- *   control mounts. This is the half that is true of what ships, since tsup hoists what entries
+ *   control mounts. This is the half that is true of what ships, since the bundler hoists what entries
  *   share into chunks and a chunk's imports are nobody's source line.
  * - **The source.** One module per library imports it as a value, and that module is reached
  *   through `import()` alone. This is the half that names the line to fix.
@@ -231,8 +231,8 @@ describe("@mountaya/studio-react lazy peers", () => {
     };
 
     beforeAll(() => {
-      // Turbo runs `build` before `test`, so this serves a suite run by itself. Conditional,
-      // because `tsup` cleans before it writes and an unconditional rebuild empties `dist` under
+      // The task graph runs `build` before `test`, so this serves a suite run by itself. Conditional,
+      // because the build cleans before it writes and an unconditional rebuild empties `dist` under
       // every suite reading it.
       if (!existsSync(join(ROOT, "dist", "index.js"))) {
         execFileSync("npm", ["run", "build"], { cwd: ROOT, stdio: "pipe" });

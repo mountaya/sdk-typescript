@@ -3,7 +3,7 @@
 import type { Feature, LineString, Position } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { GeoJSONStoreFeatures, TerraDraw } from "terra-draw";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import { MapEventEngine } from "../../compose/engines/events.js";

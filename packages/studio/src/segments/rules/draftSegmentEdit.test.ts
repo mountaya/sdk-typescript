@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { DIRECTIONS_VIA_MAX } from "@mountaya/elements/geo";
 

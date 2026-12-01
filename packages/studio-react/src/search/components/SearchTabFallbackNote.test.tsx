@@ -2,10 +2,10 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import type { SearchSnapshot } from "@mountaya/elements/search";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { SearchSnapshot } from "@mountaya/elements/search";
 import { createUiStore } from "@mountaya/studio";
 
 import type { StudioContextValue } from "../../headless/providers/studio.js";

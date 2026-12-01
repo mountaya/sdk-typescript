@@ -13,7 +13,7 @@
 
 import { join } from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 const PROGRAM = join(
   import.meta.dirname,

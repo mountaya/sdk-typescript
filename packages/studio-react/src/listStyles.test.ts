@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 // The editor list's stylesheet carries affordances that live entirely in CSS (the
 // gutter's accelerator reveal, the group chip's edit glyph, the empty row's opt-out of

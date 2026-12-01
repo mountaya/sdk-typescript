@@ -1,17 +1,12 @@
-import type { Mountaya } from "@mountaya/client";
-
-// @vitest-environment happy-dom
-
-// @vitest-environment happy-dom
-
-// @vitest-environment happy-dom
-
-// @vitest-environment happy-dom
-
 import { act, renderHook } from "@testing-library/react";
+// @vitest-environment happy-dom
+// @vitest-environment happy-dom
+// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import type { ReactNode } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
+import type { Mountaya } from "@mountaya/client";
 import type { ItineraryWithDetails, Layers } from "@mountaya/client";
 import type { ItineraryEmphasis, MapClient } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";

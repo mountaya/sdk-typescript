@@ -4,10 +4,10 @@ import { MantineProvider, Menu } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Profiler, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import {
   createStaticViewer,
   createUiStore,

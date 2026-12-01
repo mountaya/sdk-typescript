@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Geometry } from "geojson";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ItinerarySegment, ItineraryWithDetails } from "@mountaya/client";
 import type { ProfileSource, RouteGeometry } from "@mountaya/elements/camera";

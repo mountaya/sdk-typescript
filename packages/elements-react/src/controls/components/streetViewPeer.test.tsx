@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { MountayaMap } from "@mountaya/elements";
 
@@ -43,9 +43,8 @@ const fakeMap = (): MountayaMap => {
  * so a case that inherited another's page would be told nothing.
  */
 const load = async () => {
-  const { MountayaElementsProvider } = await import(
-    "../../headless/providers/MountayaElementsProvider.js"
-  );
+  const { MountayaElementsProvider } =
+    await import("../../headless/providers/MountayaElementsProvider.js");
   const { StreetViewControl } = await import("./StreetViewControl.js");
   const loader = await import("../rules/streetViewLoader.js");
 

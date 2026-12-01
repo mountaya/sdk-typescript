@@ -9,7 +9,7 @@ published on its own, so a product that wants a different arrangement assembles 
 npm install @mountaya/studio-react @mountaya/studio \
   @mountaya/elements-react @mountaya/elements \
   @mountaya/client-react @mountaya/client \
-  @tanstack/react-query maplibre-gl@6.18.0 react
+  @tanstack/react-query maplibre-gl@6.20.0 react
 ```
 
 Every name after the first is a peer, and every `@mountaya/*` name is installed at one version.
@@ -67,11 +67,11 @@ conversation until `behavior.copilot` states the host's co-pilot seam.
 ```tsx
 import { useState } from "react";
 
-import { Mountaya } from "@mountaya/client/browser";
 import { useSessionToken } from "@mountaya/client-react";
+import { Mountaya } from "@mountaya/client/browser";
 import { frElementsStrings } from "@mountaya/elements/i18n/fr";
-import { frStudioStrings } from "@mountaya/studio/strings/fr";
 import { MountayaStudio, MountayaStudioHost, type StudioI18nConfig } from "@mountaya/studio-react";
+import { frStudioStrings } from "@mountaya/studio/strings/fr";
 
 const PUBLISHABLE_KEY = "pk_…";
 

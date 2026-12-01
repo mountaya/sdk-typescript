@@ -2,10 +2,10 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
-import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 
 import { SWATCH_SIZE } from "../../rules/sizing.js";
 import { PlaceMark } from "./PlaceMark.js";

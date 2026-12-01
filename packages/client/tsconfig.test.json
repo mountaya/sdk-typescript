@@ -17,14 +17,11 @@
   // lets one shape serve a package with shared harnesses and a package whose suites each stand
   // alone.
   //
-  // `vitest.config.ts` is typechecked here as well: it is the suites' own configuration, and an
-  // option the runner renames or retypes then fails this check rather than passing silently
-  // into a run that ignores it.
-  //
-  // `tsup.config.ts` is typechecked here for the same reason: it is the build's configuration,
-  // and no other program reads it.
+  // `vite.config.ts` is typechecked here as well: it is what the build, the suites and the tasks are
+  // told, no other program reads it, and an option a tool renames or retypes then fails this check
+  // rather than passing silently into a run that ignores it.
   //
   // `bench` holds the benchmarks, which no suite imports: a symbol they measure that is renamed
   // or retyped fails this check rather than the next time someone runs them.
-  "include": ["src", "test", "bench", "tsup.config.ts", "vitest.config.ts"]
+  "include": ["src", "test", "bench", "vite.config.ts"]
 }

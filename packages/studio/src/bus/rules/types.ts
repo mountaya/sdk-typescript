@@ -321,7 +321,7 @@ export interface ToolBusContext {
  * and the typed `dispatch` of a {@link ToolBusDispatch} left at this default takes no name, so
  * `dispatchUnsafe` is the entry point until the registry is augmented or the inputs are named.
  */
-// biome-ignore lint/suspicious/noEmptyInterface: the empty body is the augmentation seam: a host fills it via declaration merging, and an interface (not a type alias) is what `declare module` can merge into.
+// oxlint-disable-next-line typescript/no-empty-interface -- the empty body is the augmentation seam: a host fills it via declaration merging, and an interface (not a type alias) is what `declare module` can merge into.
 export interface ToolDispatchRegistry {}
 
 /**
@@ -345,7 +345,7 @@ export type KnownToolInput<TName> = TName extends keyof ToolDispatchRegistry
  * answer's `data` as `unknown`, which is what a dispatch answers wherever this map does not hold
  * the name.
  */
-// biome-ignore lint/suspicious/noEmptyInterface: the empty body is the augmentation seam. A host fills it by declaration merging, and an interface (not a type alias) is what `declare module` can merge into.
+// oxlint-disable-next-line typescript/no-empty-interface -- the empty body is the augmentation seam. A host fills it by declaration merging, and an interface (not a type alias) is what `declare module` can merge into.
 export interface ToolOutputRegistry {}
 
 /**
@@ -435,11 +435,10 @@ export type ToolResultOf<TOutputs, TName> = [TName] extends [never]
   ? ToolResult
   : string extends TName
     ? ToolResult
-    :
-        | ToolFailure
-        | ToolSuccessByName<TOutputs>[[TName] extends [keyof TOutputs]
-            ? TName & keyof TOutputs
-            : typeof unstated];
+    : | ToolFailure
+      | ToolSuccessByName<TOutputs>[[TName] extends [keyof TOutputs]
+          ? TName & keyof TOutputs
+          : typeof unstated];
 
 /**
  * ToolBusDispatch is the structural slice of the bus a chained handler reaches for: the

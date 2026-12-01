@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { classifySteepness, STEEPNESS_OVERLAY_SLUG, STEEPNESS_THRESHOLDS } from "./steepness.js";
 

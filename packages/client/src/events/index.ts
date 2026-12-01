@@ -40,11 +40,7 @@ export type {
   AgentTransport,
   AgentWriteOptions,
 } from "./rules/agent.js";
-export {
-  agentTerminalEventTypes,
-  createAgentTransport,
-  decodeAgentFrame,
-} from "./rules/agent.js";
+export { agentTerminalEventTypes, createAgentTransport, decodeAgentFrame } from "./rules/agent.js";
 export type {
   CollabDurableChange,
   CollabEvent,

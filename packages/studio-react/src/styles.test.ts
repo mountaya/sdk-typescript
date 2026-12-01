@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 /**
  * What the studio's stylesheet has to hold as a whole, read off its rules.

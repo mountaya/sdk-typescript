@@ -13,7 +13,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { ToolBus } from "@mountaya/studio";
 

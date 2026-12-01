@@ -4,7 +4,7 @@ Render Mountaya data on [MapLibre GL JS](https://maplibre.org/): the map, and th
 elements around it share. It never calls `fetch`: it reads through the client you hand it.
 
 ```bash
-npm install @mountaya/elements maplibre-gl@6.18.0 @mountaya/client
+npm install @mountaya/elements maplibre-gl@6.20.0 @mountaya/client
 ```
 
 `maplibre-gl` is named at the release `@mountaya/elements` builds its map worker from, so the
@@ -1197,7 +1197,8 @@ by an address a bundler is expected to resolve. Where nothing resolves it, the b
 own server for an address it does not serve, and the map waits on a worker that never answers.
 In development the console says so once and names the address. Vite resolves it, and so do
 both of Next.js's bundlers, which is how `examples/studio-vite`, `examples/elements-video` and
-`examples/next-app` build. For a build that does not, serve
+`examples/next-app` build. The package's files served as they are published, from a CDN, need
+nothing: the worker is beside them. For a build that does not resolve it, serve
 `@mountaya/elements/maplibre-worker.mjs` from an address of your own and pass that address to
 MapLibre's `setWorkerUrl` before the first map is built.
 

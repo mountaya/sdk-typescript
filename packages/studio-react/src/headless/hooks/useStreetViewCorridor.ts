@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 
-import { routeLines } from "@mountaya/elements/geo";
 import type { StreetViewBounds } from "@mountaya/elements-react";
+import { routeLines } from "@mountaya/elements/geo";
 
 import { useStudioDispatch } from "./useStudioDispatch.js";
 import { useUiStore } from "./useUiStore.js";

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   ABSENT_PEER_REFUSALS,
@@ -387,7 +387,7 @@ describe("the names two entries share", () => {
     expect(failures).toEqual([
       `1 of 2 names two entries of ${STUDIO} share are two objects under require, so a ` +
         "consumer who requires both holds two of each. Split the CommonJS half of its build " +
-        "(`splitting: true` in its tsup.config.ts)",
+        "(take `cjs` out of `selfContained` in its vite.config.ts)",
     ]);
   });
 
@@ -817,7 +817,7 @@ describe("the legs", () => {
 
   it("leave behind what binds an example to this workspace", () => {
     expect(
-      ["package.json", "tsconfig.json", "tsconfig.source.json", "vite.config.ts", "turbo.json"]
+      ["package.json", "tsconfig.json", "tsconfig.source.json", "vite.config.ts"]
         .map(isWorkspaceBound)
         .every(Boolean),
     ).toBe(true);

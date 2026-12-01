@@ -2,10 +2,10 @@
 
 import { MantineProvider, rem } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import type { UnitFormatOptions } from "@mountaya/elements/profile";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { UnitFormatOptions } from "@mountaya/elements/profile";
 import {
   createUiStore,
   registerStudioTools,

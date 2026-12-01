@@ -4,10 +4,10 @@ import { MantineProvider } from "@mantine/core";
 import type { FileWithPath } from "@mantine/dropzone";
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import { convertDataSize } from "@mountaya/elements/units";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { convertDataSize } from "@mountaya/elements/units";
 import {
   createUiStore,
   IMPORT_FILE_MAX_SIZE,

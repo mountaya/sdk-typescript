@@ -2,7 +2,7 @@
 
 import { cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ItinerarySegment, ItineraryWithDetails } from "@mountaya/elements/data";
 import { createUiStore, type UiStoreApi, type VideoExport } from "@mountaya/studio";

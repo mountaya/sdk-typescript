@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { NOTICE_FILE } from "./compose-styles.mjs";
 import { LICENCE_FILES } from "./lib/licenceFiles.mjs";

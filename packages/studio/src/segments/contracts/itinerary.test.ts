@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { DIRECTIONS_VIA_MAX, SEGMENT_MIN_VIAS } from "@mountaya/elements/geo";
 

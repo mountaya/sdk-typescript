@@ -64,9 +64,7 @@ export { formatDistance, formatElevation, formatSlope, formatSpeed };
  * missing or non-finite rate passes through as null, so the formatter's own empty-string
  * fallthrough drops the readout.
  */
-export const speedKilometersPerHour = (
-  metersPerSecond: number | null | undefined,
-): number | null =>
+export const speedKilometersPerHour = (metersPerSecond: number | null | undefined): number | null =>
   metersPerSecond != null && Number.isFinite(metersPerSecond)
     ? convertSpeed(metersPerSecond, "meter-per-second", "kilometer-per-hour")
     : null;

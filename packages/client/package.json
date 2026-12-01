@@ -9,12 +9,11 @@
   "description": "The Mountaya API client: Map Studio API, Tile API and the GraphQL Data API, with no runtime dependencies.",
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.11",
     "@typescript/typescript6": "6.0.2",
     "publint": "0.3.25",
-    "tsup": "9.0.0",
     "typescript": "7.0.2",
-    "vitest": "5.0.5"
+    "vite-plus": "1.8.0"
   },
   "engines": {
     "node": ">=22.18.0"
@@ -99,14 +98,14 @@
   },
   "scripts": {
     "attw": "attw --pack .",
-    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup",
-    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup --watch",
+    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' vp pack",
+    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' vp pack --watch",
     "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
     "lint": "npm run typecheck && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
     "prepublishOnly": "npm run build && npm run publint && npm run attw",
     "publint": "publint",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vp test run",
+    "test:watch": "vp test watch",
     "typecheck": "node ../../scripts/typecheck.mjs"
   },
   "sideEffects": false,

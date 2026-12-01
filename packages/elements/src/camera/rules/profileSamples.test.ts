@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { bandValueAt, haversineKm, type InfoBand } from "../../profile/rules/routeProfile.js";

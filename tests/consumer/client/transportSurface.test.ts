@@ -20,7 +20,7 @@
  * whose accents survive the platform and die in the SDK.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import {
   type DateMask,

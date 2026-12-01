@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ComponentProps, createRef } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { allowedAttributes, type IconProvider } from "@mountaya/elements/icons";
 

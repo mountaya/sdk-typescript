@@ -1,5 +1,5 @@
 import { fc, test as propertyTest } from "@fast-check/vitest";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { CameraShot, RouteGeometry } from "./plan.js";
 import { bearingDegBetween } from "./route.js";

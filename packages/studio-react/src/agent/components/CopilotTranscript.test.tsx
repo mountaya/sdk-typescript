@@ -3,8 +3,9 @@
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type {
   ActivityEntry,
   MessageEntry,
@@ -13,7 +14,6 @@ import type {
   SuggestionsEntry,
   TranscriptEntry,
 } from "@mountaya/elements/agent";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import { createUiStore, type SuggestionCandidate } from "@mountaya/studio";
 import type { AgentThreadsState, ThreadState } from "@mountaya/studio/agent";
 

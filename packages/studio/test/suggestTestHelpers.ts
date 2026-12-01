@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { type Mock, vi } from "vitest";
+import { type Mock, vi } from "vite-plus/test";
 
 import type {
   CategoryActivities,

@@ -127,8 +127,10 @@ export type StudioPluginContribution<TView = never> = {
  * on it, so two plugins picking the same number render in the order they were installed and in
  * that order every time.
  */
-export interface StudioSlotEntry<TSlot extends StudioPluginSlot, TView = never>
-  extends StudioSlotContribution<TSlot, TView> {
+export interface StudioSlotEntry<
+  TSlot extends StudioPluginSlot,
+  TView = never,
+> extends StudioSlotContribution<TSlot, TView> {
   readonly pluginId: string;
   readonly qualifiedId: string;
   readonly sequence: number;

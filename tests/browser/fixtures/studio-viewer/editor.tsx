@@ -7,9 +7,9 @@ import {
   type MountayaMap,
   ZONE_FILL_SOURCE_LAYER,
 } from "@mountaya/elements";
-import type { MapClient } from "@mountaya/elements/map-client";
 import { MountayaElementsProvider, useMountayaLayersManifest } from "@mountaya/elements-react";
 import { EditorMapView } from "@mountaya/elements-react/editor";
+import type { MapClient } from "@mountaya/elements/map-client";
 import { createUiStore, selectBaseMapLocked } from "@mountaya/studio";
 import {
   MountayaStudioHost,
@@ -22,7 +22,6 @@ import {
   useStudioSegmentEditing,
   useStudioZoneSelection,
 } from "@mountaya/studio-react/map";
-
 import "@mountaya/studio-react/styles.css";
 
 import { TILE_EXTENT, type TilePosition, vectorTileDataUrl } from "../vectorTile";

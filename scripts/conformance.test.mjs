@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { afterAll, expect, test, vi } from "vitest";
+import { afterAll, expect, test, vi } from "vite-plus/test";
 import { parse } from "yaml";
 
 import { geoRunners } from "./lib/conformanceGeo.mjs";

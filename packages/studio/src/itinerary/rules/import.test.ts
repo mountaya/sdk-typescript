@@ -1,5 +1,5 @@
 import type { Geometry, LineString, MultiPoint } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 
 import { extractLineStrings, extractLines, extractVias } from "@mountaya/elements/geo";

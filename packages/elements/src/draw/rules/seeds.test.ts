@@ -1,5 +1,5 @@
 import type { Polygon, Position } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { SegmentEditOptions, ZoneEditOptions } from "../../editing/rules/types.js";
 import { MountayaElementsError } from "../../errors/rules/errors.js";

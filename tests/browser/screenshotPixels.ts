@@ -63,7 +63,7 @@ export const readScreenshot = (png: Buffer): ScreenshotPixels => {
   let bytesPerPixel = 0;
   const data: Buffer[] = [];
 
-  for (let offset = PNG_SIGNATURE.length; offset < png.length; ) {
+  for (let offset = PNG_SIGNATURE.length; offset < png.length;) {
     const length = png.readUInt32BE(offset);
     const type = png.toString("latin1", offset + 4, offset + 8);
     const body = png.subarray(offset + 8, offset + 8 + length);

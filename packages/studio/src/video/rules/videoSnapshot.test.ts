@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { fakeStudioClient } from "../../../test/clientTestHelpers.js";
 import { makeItinerary } from "../../../test/itineraryTestHelpers.js";

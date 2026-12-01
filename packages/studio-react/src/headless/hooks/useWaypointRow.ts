@@ -181,6 +181,7 @@ export const useWaypointRow = <TElement extends HTMLElement = HTMLDivElement>({
         },
       );
     });
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [beginWaypointEdit, deferredMove.schedule, failureRef, waypoint]);
 
   // The same window the move takes, exposed so a surface that puts something else on the body
@@ -189,6 +190,7 @@ export const useWaypointRow = <TElement extends HTMLElement = HTMLDivElement>({
     (action: () => void) => {
       deferredMove.schedule(action);
     },
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
     [deferredMove.schedule],
   );
 

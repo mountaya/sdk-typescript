@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { ZodError } from "zod";
 
 import { ROAD_ACCESS_KINDS } from "@mountaya/elements/data";

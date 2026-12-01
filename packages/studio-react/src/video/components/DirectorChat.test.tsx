@@ -4,7 +4,7 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { Mountaya, MountayaConflictError } from "@mountaya/client";
 import { MountayaProvider } from "@mountaya/client-react";
@@ -112,9 +112,8 @@ vi.mock("@mountaya/elements/agent", async () => {
 });
 
 const { DirectorChat } = await import("./DirectorChat.js");
-const { DirectorChatProvider, useDirectorChatSurface } = await import(
-  "../providers/DirectorChatProvider.js"
-);
+const { DirectorChatProvider, useDirectorChatSurface } =
+  await import("../providers/DirectorChatProvider.js");
 const { WizardDirectingIndicator } = await import("./WizardDirectingIndicator.js");
 
 // The director composer's autosize Textarea subscribes to FontFaceSet

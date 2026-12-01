@@ -167,7 +167,8 @@ import {
  * trustful, so {@link selectActiveEditEngine} is the one "an edit engine is running" predicate.
  */
 export interface UiState
-  extends ChromeSliceState,
+  extends
+    ChromeSliceState,
     CollabSliceState,
     CollectionsSliceState,
     DirectionsSliceState,
@@ -199,7 +200,8 @@ export interface UiState
  * importing this store directly (the one-mutation-surface invariant).
  */
 export interface UiActions
-  extends ActiveDraftSliceActions,
+  extends
+    ActiveDraftSliceActions,
     ChromeSliceActions,
     CollabSliceActions,
     CollectionsSliceActions,

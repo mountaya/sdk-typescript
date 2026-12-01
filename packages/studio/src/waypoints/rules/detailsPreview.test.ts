@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ItineraryWaypoint } from "@mountaya/elements/data";
 import { MountayaElementsError } from "@mountaya/elements/errors";

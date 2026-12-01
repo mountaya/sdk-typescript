@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { displayNameSchema } from "../../edit/rules/draftMetadata.js";
 import { frStudioStrings } from "../../strings/fr/rules/fr.js";

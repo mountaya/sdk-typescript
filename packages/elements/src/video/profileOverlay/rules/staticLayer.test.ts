@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { UnitFormatOptions } from "./contract.js";
 import { overlayPalette } from "./draw.js";

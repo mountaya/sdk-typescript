@@ -3,7 +3,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { Polygon } from "geojson";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { zoneLevelColors } from "@mountaya/elements";
 import type { MapClient, ZoneDraft } from "@mountaya/elements/editor";

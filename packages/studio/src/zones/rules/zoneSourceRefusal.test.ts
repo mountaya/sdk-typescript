@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaBadRequestError, MountayaConflictError } from "@mountaya/client";
 import { MountayaElementsError } from "@mountaya/elements/errors";

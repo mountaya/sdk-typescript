@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { MapClient } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";

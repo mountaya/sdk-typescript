@@ -445,9 +445,8 @@ export interface WaypointMediaLink extends WaypointLinkDetail {
 export const waypointMediaLinks = (
   details: WaypointDetails | undefined,
 ): readonly WaypointMediaLink[] =>
-  (details?.media?.links ?? []).map(
-    (link): WaypointMediaLink =>
-      waypointMediaLinkIsLink(link) ? { ...link, href: link.url.trim() } : link,
+  (details?.media?.links ?? []).map((link): WaypointMediaLink =>
+    waypointMediaLinkIsLink(link) ? { ...link, href: link.url.trim() } : link,
   );
 
 /**
@@ -581,13 +580,11 @@ export const waypointCard = (
   // it reads past the white space around it.
   links: waypointMediaLinks(details),
   photos: waypointMediaPhotos(details),
-  properties: (details?.properties ?? []).map(
-    (property): WaypointCardField => ({
-      ...(waypointPropertyIsLink(property) ? { href: property.value.trim() } : {}),
-      key: property.key,
-      label: property.label,
-      value: waypointPropertyValue(property, units, formatCutoffAt),
-    }),
-  ),
+  properties: (details?.properties ?? []).map((property): WaypointCardField => ({
+    ...(waypointPropertyIsLink(property) ? { href: property.value.trim() } : {}),
+    key: property.key,
+    label: property.label,
+    value: waypointPropertyValue(property, units, formatCutoffAt),
+  })),
   timing: waypointTimingRows(details, copy, units, formatCutoffAt),
 });

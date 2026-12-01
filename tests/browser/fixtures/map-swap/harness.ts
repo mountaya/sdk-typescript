@@ -9,7 +9,6 @@ import {
   MountayaMap,
 } from "@mountaya/elements";
 import { MapLibreClient } from "@mountaya/elements/editor";
-
 import "@mountaya/elements/styles.css";
 
 import { type PaintSample, sampleCenterOnRender } from "../canvasSample";

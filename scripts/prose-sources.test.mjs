@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   authoredFiles,
@@ -318,7 +318,7 @@ describe("a module's prose", () => {
       "// A line comment.", // 1
       'const url = "https://example.com/a//b";', // 2
       "const pattern = /\\/\\/ not a comment/;", // 3
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted line is source text.
+      // oxlint-disable-next-line no-template-curly-in-string -- the planted line is source text.
       "const template = `// neither ${url} // is this`;", // 4
       "/** A doc comment. */", // 5
       "export const View = () => <p>see // this text</p>;", // 6

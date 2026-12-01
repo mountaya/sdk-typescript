@@ -7,7 +7,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import ts from "@typescript/typescript6";
 import type { Position } from "geojson";
 import type { CSSProperties, ReactElement } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { MountayaMap } from "@mountaya/elements";
 import {
@@ -539,7 +539,7 @@ const SUBJECTS: readonly Subject[] = [
             hovered={false}
             polyline={PROBE_POLYLINE}
             revealed={false}
-            // biome-ignore lint/style/noNonNullAssertion: the fixture itinerary yields two rows.
+            // oxlint-disable-next-line typescript/no-non-null-assertion -- the fixture itinerary yields two rows.
             row={PROBE_ROWS[0]!}
             totalDistance={probeSeries.totalDistance}
             units={probeUnits}
@@ -701,7 +701,7 @@ const SUBJECTS: readonly Subject[] = [
         domain={probeDomain}
         grade={4}
         placement="top"
-        // biome-ignore lint/style/noNonNullAssertion: the fixture itinerary yields four samples.
+        // oxlint-disable-next-line typescript/no-non-null-assertion -- the fixture itinerary yields four samples.
         point={probeSeries.points[1]!}
         range={probeRange}
         series={probeSeries}

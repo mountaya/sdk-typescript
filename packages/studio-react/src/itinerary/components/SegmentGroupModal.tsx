@@ -138,6 +138,7 @@ const SegmentGroupBody = ({ target }: SegmentGroupBodyProps) => {
     const selected = new Set(segmentIds);
 
     return profileCharacteristics(chain.filter((segment) => selected.has(segment.id)));
+    // oxlint-disable-next-line react/exhaustive-deps -- the chain is the editor's own array, and a run is summed over a few segments.
   }, [chain, segmentIds]);
 
   const close = useCallback(() => {

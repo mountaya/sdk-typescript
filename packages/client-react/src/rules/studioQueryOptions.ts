@@ -78,8 +78,10 @@ import { studioResourceKey } from "./studioResourceKey.js";
  * default rather than a policy taken away. `enabled` is the one member a caller joins and never
  * replaces: a hook reads only while this gate and the caller's are both open.
  */
-export interface StudioQueryOptions<TBody extends { readonly data: unknown }, TData = TBody["data"]>
-  extends OperationQueryOptions<TBody> {
+export interface StudioQueryOptions<
+  TBody extends { readonly data: unknown },
+  TData = TBody["data"],
+> extends OperationQueryOptions<TBody> {
   /**
    * Whether the read may run now: false while its id is `undefined` or empty, and while the
    * client's credential scope is still to be told who the session acts as, so a hook bound to it
@@ -189,8 +191,9 @@ const requireId = (id: string | undefined, builder: string, resource: string): s
  * its own `enabled`, since a filter left `undefined` is a filter not sent, and the listing it
  * reads is the wider one.
  */
-export interface StudioInfiniteQueryOptions<TPage extends PagedResponse<unknown>>
-  extends OperationInfiniteQueryOptions<TPage> {
+export interface StudioInfiniteQueryOptions<
+  TPage extends PagedResponse<unknown>,
+> extends OperationInfiniteQueryOptions<TPage> {
   /** Joins the rows of every page read so far, in the listing's order. */
   readonly select: (pages: InfiniteData<TPage, string | null>) => TPage["data"];
   /**

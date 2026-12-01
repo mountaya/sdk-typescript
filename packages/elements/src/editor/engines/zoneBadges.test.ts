@@ -1,6 +1,6 @@
 import type { FeatureCollection, Point, Polygon } from "geojson";
 import type { AddLayerObject, FilterSpecification, Map as MapLibreMap } from "maplibre-gl";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { MapEventEngine } from "../../compose/engines/events.js";
 import { LayerRank } from "../../layers/rules/order.js";

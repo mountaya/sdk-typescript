@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import ts from "@typescript/typescript6";
 import { memo, type ReactNode } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import {
   createUiStore,

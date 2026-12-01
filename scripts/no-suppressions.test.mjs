@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, test } from "vite-plus/test";
 
 import {
   authoredFiles,
@@ -18,14 +18,13 @@ import {
  * other way.
  *
  * `AGENTS.md` has forbidden all three of them since it was written, tests included, and
- * **nothing enforced the third**: Biome rewrites a `ts-ignore` into an expect-error and has no
- * opinion at all about the latter, so a suppression added to a test file passed every gate in
+ * **nothing enforced the third**: the linter had an opinion about a `ts-ignore` and none about an
+ * expect-error, so a suppression added to a test file passed every gate in
  * the repository. There were twelve. A law nobody can run is a law that is true until somebody
  * is in a hurry.
  *
- * (The directives are named without their `@` throughout these comments. Biome's autofix for
- * `ts-ignore` does not read a comment as prose, and it rewrote this paragraph into a sentence
- * claiming the opposite of what it says the first time it was written with them.)
+ * (The directives are named without their `@` throughout these comments: the rule reads every
+ * comment of the tree, and this one is a comment.)
  *
  * **The suppressions the law is really about are the blanket ones.** `ts-ignore` and
  * `ts-nocheck` hide every error on a line or in a file, including the ones nobody was aiming

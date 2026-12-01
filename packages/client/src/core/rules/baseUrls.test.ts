@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { defaultBaseUrls } from "./transport.js";
 
@@ -8,10 +8,10 @@ import { defaultBaseUrls } from "./transport.js";
  * `tiles` and `rest` are each the `servers` entry of their own public bundle, and `data` has
  * none to read because the Data API is reached through a per-environment URL. All three
  * comparisons against those bundles live in `scripts/contract-checkout.test.mjs`, outside
- * turbo's graph.
+ * the task graph.
  *
  * **Here they would be unreliable.** A package suite's cache key is built from the package's
- * own inputs and the root files `globalDependencies` names; a checkout beside the repository is
+ * own inputs and the root files `ROOT_INPUTS` names; a checkout beside the repository is
  * neither, so editing `../schemas/openapi/api.yaml` and re-running `npm test` would replay a
  * cache hit and report that the default still matched: a correct comparison on the wrong
  * schedule.

@@ -166,6 +166,7 @@ export interface BrowserClientOptions extends Omit<ClientOptions, "credential"> 
  * MountayaTransport is the default entry's transport, as a type: the constructor below builds
  * that same class, so a transport this entry hands out is one the default entry's type describes.
  */
+// oxlint-disable-next-line no-redeclare -- a type and a value of one name, as a class is both.
 export type MountayaTransport = CoreTransport;
 
 /**

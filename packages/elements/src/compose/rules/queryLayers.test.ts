@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { LayerRank } from "../../layers/rules/order.js";
 import { queryLayerIds } from "./queryLayers.js";

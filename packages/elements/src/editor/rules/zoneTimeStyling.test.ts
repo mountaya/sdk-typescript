@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { ZONE_LEVELS } from "../../data/rules/zones.js";
 import { loadZoneStripeIcons } from "./icons.js";

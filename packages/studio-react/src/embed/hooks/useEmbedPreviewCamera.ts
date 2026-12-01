@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import type { CameraPose } from "@mountaya/elements/map-client";
 import { useLatestRef } from "@mountaya/elements-react";
+import type { CameraPose } from "@mountaya/elements/map-client";
 import { cameraMessageSchema, REQUEST_CAMERA_MESSAGE } from "@mountaya/studio";
 
 import { useStudioAppOrigin } from "../../headless/providers/studio.js";

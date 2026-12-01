@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { fakeStudioToolContext } from "../../testing/plugins.js";
 import { fakeViewer } from "../../testing/studio.js";

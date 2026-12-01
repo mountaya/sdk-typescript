@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
 import {

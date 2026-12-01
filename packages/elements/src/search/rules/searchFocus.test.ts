@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { DEGREES_PER_TURN } from "../../units/rules/conversions.js";
 import { searchFocus } from "./searchFocus.js";

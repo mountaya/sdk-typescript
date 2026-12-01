@@ -2,8 +2,7 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { Mountaya } from "@mountaya/client";
-import { MapView } from "@mountaya/elements-react";
-
+import { MapControls, MapView, MountayaElementsProvider } from "@mountaya/elements-react";
 import "@mountaya/elements-react/styles.css";
 
 import type { MapViewHarness, MapViewHeard, MapViewMountOptions } from "./mapViewWindow";
@@ -87,21 +86,31 @@ class MapViewHarnessImpl implements MapViewHarness {
     this.root = root;
     root.render(
       <StrictMode>
-        <MapView
-          client={client}
-          onAccessRequired={({ status, url }) => {
-            record.accessRequired.push(`${status} ${url === "" ? "" : new URL(url).pathname}`);
-          }}
-          onDestroy={() => {
-            record.destroyed += 1;
-          }}
-          onError={(error) => {
-            record.errors.push(error.message);
-          }}
-          onReady={() => {
-            record.ready += 1;
-          }}
-        />
+        <MountayaElementsProvider
+          tokens={
+            options.edgeInset === undefined ? undefined : { "--mtya-edge-inset": options.edgeInset }
+          }
+        >
+          <MapView
+            client={client}
+            onAccessRequired={({ status, url }) => {
+              record.accessRequired.push(`${status} ${url === "" ? "" : new URL(url).pathname}`);
+            }}
+            onDestroy={() => {
+              record.destroyed += 1;
+            }}
+            onError={(error) => {
+              record.errors.push(error.message);
+            }}
+            onReady={() => {
+              record.ready += 1;
+            }}
+          >
+            {options.controls === true ? (
+              <MapControls layers={false} position="top-right" preferences={false} />
+            ) : null}
+          </MapView>
+        </MountayaElementsProvider>
       </StrictMode>,
     );
 

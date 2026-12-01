@@ -3,8 +3,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
-import { Mountaya } from "@mountaya/client/browser";
 import { MountayaProvider } from "@mountaya/client-react";
+import { Mountaya } from "@mountaya/client/browser";
 
 interface ProvidersProps {
   readonly children: ReactNode;

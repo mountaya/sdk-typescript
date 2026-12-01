@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { TileSchema } from "@mountaya/client";
 import type { ItinerarySegment, ItineraryWithDetails } from "@mountaya/elements/data";

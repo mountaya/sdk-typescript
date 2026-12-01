@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { LayerRank, tileSourceLayerRanks } from "../../layers/rules/order.js";
 import type { TileLayer } from "../../rules/types.js";

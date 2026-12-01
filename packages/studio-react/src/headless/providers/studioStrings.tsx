@@ -19,8 +19,8 @@
 
 import { createContext, type ReactNode, use, useRef } from "react";
 
-import { mergeSection, type PartialDeep } from "@mountaya/elements/i18n";
 import { sameOverrides, sameWording } from "@mountaya/elements-react/headless";
+import { mergeSection, type PartialDeep } from "@mountaya/elements/i18n";
 import { type StudioStrings, studioStrings } from "@mountaya/studio/strings";
 
 import { useStudioProviderStrings } from "./studio.js";

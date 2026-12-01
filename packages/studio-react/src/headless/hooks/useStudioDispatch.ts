@@ -149,9 +149,8 @@ export const useStudioDispatch = (): UseStudioDispatch => {
   // Read at the call rather than closed over, so `dispatch` is one function for the caller's
   // life: a host that rebuilds its tool context moves no row's actions, and a dispatch sent
   // after the rebuild runs on the context that stands.
-  const slice = useLatestRef(
-    useStudioDispatchSlice<StudioToolContext, StudioToolInputs, StudioToolOutputs>(),
-  );
+  const slice =
+    useLatestRef(useStudioDispatchSlice<StudioToolContext, StudioToolInputs, StudioToolOutputs>());
   const { readPending, settle } = useStudioDispatchCount();
 
   const dispatch = useCallback<StudioDispatchFn>(

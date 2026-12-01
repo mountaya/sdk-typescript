@@ -11,7 +11,7 @@
  * transport writes it beside the credential on every request, a stream's open included.
  *
  * The version is read from this package's manifest, the one place a release moves it. The build
- * inlines what it reads: tsup bundles the manifest's `version` alone into the entry points, so
+ * inlines what it reads: the build bundles the manifest's `version` alone into the entry points, so
  * `dist` carries it as a literal and reads no file at run time, and a toolchain that resolves the
  * `@mountaya/source` condition reads the manifest that ships beside `src`.
  */

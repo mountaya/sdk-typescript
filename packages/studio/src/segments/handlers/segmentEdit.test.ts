@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { createMapClientSpy } from "@mountaya/elements/testing";
 
@@ -22,12 +22,10 @@ import { clampSeedPoint } from "../rules/engine.js";
 // branches on. vi.hoisted lifts the spy holders above the hoisted mock factory.
 const apiSpies = vi.hoisted(() => ({
   // Null is the answer of a seam that hands back no entity for what it created.
-  createSegment: vi.fn(
-    async (): Promise<{ id: string; name: string } | null> => ({
-      id: "seg-new",
-      name: "New segment",
-    }),
-  ),
+  createSegment: vi.fn(async (): Promise<{ id: string; name: string } | null> => ({
+    id: "seg-new",
+    name: "New segment",
+  })),
   updateSegment: vi.fn(async () => ({ id: "seg-a", name: "seg-a" })),
 }));
 

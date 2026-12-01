@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import clientManifest from "../../../../client/package.json" with { type: "json" };
 import { MountayaElementsError } from "../../errors/rules/errors.js";

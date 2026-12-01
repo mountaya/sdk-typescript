@@ -32,11 +32,7 @@ import { type ElevationDomain, extentDomain } from "./scaleFrame.js";
 
 // Declared in `scaleFrame.ts`, which an entry that frames a curve of its own reaches without the
 // series this module draws, and published from here beside the projections that read them.
-export {
-  type DistanceTick,
-  distanceTicks,
-  type ElevationDomain,
-} from "./scaleFrame.js";
+export { type DistanceTick, distanceTicks, type ElevationDomain } from "./scaleFrame.js";
 
 /** The width and height of the unit space. Both axes, because it is stretched on both. */
 export const PROFILE_VIEWBOX = 100;

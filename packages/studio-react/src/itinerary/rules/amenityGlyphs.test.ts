@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { amenityGlyph } from "@mountaya/elements/icons";
 import { waypointAmenitySchema } from "@mountaya/studio";

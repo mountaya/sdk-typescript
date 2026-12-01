@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { fc, test } from "@fast-check/vitest";
-import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
 import * as adminUnit from "../../admin/index.js";
 import type * as DataSchema from "../../data/schema.gen.js";

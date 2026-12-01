@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../package.json" with { type: "json" };
 
@@ -419,7 +419,7 @@ describe("@mountaya/elements never-rules", () => {
 
   it("ships no source that names a test runner or reaches into test/", () => {
     // Two spellings of one mistake: a module inside the tarball that only makes sense inside
-    // the suite. Both are silent. A shipped `vitest` import is a specifier the manifest cannot
+    // the suite. Both are silent. A shipped `vite-plus/test` import is a specifier the manifest cannot
     // declare, so it fails at a CONSUMER's resolver rather than here; a shipped import of
     // `../test/…` points outside `files` entirely, so the tarball carries the importer and not
     // the imported, and npm reports neither.
@@ -431,8 +431,8 @@ describe("@mountaya/elements never-rules", () => {
       const named = specifiersOf(file);
 
       expect(
-        named.filter((specifier) => /^vitest(?:\/|$)/.test(specifier)),
-        `${file} imports vitest`,
+        named.filter((specifier) => /^(?:vitest|vite-plus)(?:\/|$)/.test(specifier)),
+        `${file} imports a test runner`,
       ).toEqual([]);
       expect(
         named.filter((specifier) => /\.\.\/test\//.test(specifier)),
@@ -1022,10 +1022,10 @@ describe("@mountaya/elements never-rules", () => {
     // here can diverge through a misconfigured `external` or entry list, which is why the
     // artifact is built and read rather than assumed.
     beforeAll(() => {
-      // Turbo guarantees `build` ran before `test`, so this is here for a developer running the
+      // The task graph has `build` run before `test`, so this is here for a developer running the
       // suite on its own. It is CONDITIONAL for a reason that only shows up under concurrency:
-      // `tsup` cleans before it writes, so an unconditional rebuild empties this package's
-      // `dist` for the length of the build, and everything turbo scheduled against that
+      // the build cleans before it writes, so an unconditional rebuild empties this package's
+      // `dist` for the length of the build, and every task scheduled against that
       // directory reads the empty version. A dependent's declaration build fails as
       // `TS7016 implicitly has an 'any' type` on a package that plainly has declarations, and
       // this package's own `publint` fails as a list of missing files. Neither reads as a race.
@@ -1066,7 +1066,7 @@ describe("@mountaya/elements never-rules", () => {
     // peer reached from a second entry point is not optional: a consumer who imports the root
     // to render a map, and never draws, gets an unresolved module from a package they were
     // told cost them nothing. The only way to know is to read what the build emitted, because
-    // tsup hoists what entries share into chunks and one sideways import into a shared helper
+    // The bundler hoists what entries share into chunks and one sideways import into a shared helper
     // pulls that helper (and everything it imports) into the chunk both entries read.
     const notEditing = [...RENDERER_FREE_ENTRIES, ...RENDERER_BOUND_ENTRIES].filter(
       (name) => name !== "editor",
@@ -1178,7 +1178,7 @@ describe("@mountaya/elements never-rules", () => {
       // an entry whose every bare import is the renderer.
       //
       // Walked over the built graph rather than the source, because it is the bundler that
-      // decides. tsup emits one file per entry over the whole reachable graph and hoists every
+      // decides. The build emits one file per entry over the whole reachable graph and hoists every
       // bare import to the top of it, so a module reachable from the root puts its dependencies
       // in the root's chunk whether or not a barrel names them.
       const graph = new Set<string>();
@@ -1254,7 +1254,7 @@ describe("@mountaya/elements never-rules", () => {
       // in an `import type`-erased position; what must NOT appear is inlined client runtime,
       // so the probes are symbols only the client's runtime defines.
       //
-      // Read across the WHOLE artifact rather than out of `dist/index.js`. tsup emits shared
+      // Read across the WHOLE artifact rather than out of `dist/index.js`. The build emits shared
       // code into chunks beside the entries, so a rule that opened the entry alone would read one
       // file and answer for all of them, and inlined runtime lands in a chunk precisely because it
       // is shared.
@@ -1303,7 +1303,7 @@ describe("@mountaya/elements never-rules", () => {
       it(`ships a ./${entry} entry whose graph never reaches the renderer`, () => {
         const graph = new Set<string>();
 
-        // Walk the entry and every chunk it re-exports from, since tsup hoists what the
+        // Walk the entry and every chunk it re-exports from, since the bundler hoists what the
         // entries share into chunks: reading the entry alone would assert almost nothing.
         const walk = (file: string): void => {
           if (graph.has(file)) {

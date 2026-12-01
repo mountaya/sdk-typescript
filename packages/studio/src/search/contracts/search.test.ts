@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { poiCategorySchema } from "../../data/contracts/data.js";
 import { searchToolContracts } from "./search.js";

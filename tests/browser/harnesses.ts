@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
  * moves to another one in this table alone.
  */
 export const harnessPorts = {
+  "built-map": 4112,
   "map-swap": 4110,
   "studio-edit": 4102,
   "studio-map": 4100,
@@ -19,6 +20,7 @@ export type HarnessProject = keyof typeof harnessPorts;
 
 /** The global each harness's first page publishes its command surface under. */
 const harnessGlobals: Readonly<Record<HarnessProject, string>> = {
+  "built-map": "builtMapProbe",
   "map-swap": "swapProbe",
   "studio-edit": "studioEditHarness",
   "studio-map": "studioMapHarness",

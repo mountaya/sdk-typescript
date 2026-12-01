@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 /**
  * importAfresh imports modules over a new module registry, so a `lazy()` boundary one of them

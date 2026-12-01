@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";
 import { createIconProvider } from "../../icons/rules/provider.js";

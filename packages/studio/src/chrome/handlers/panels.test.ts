@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { inertStudioSaveFile } from "../../seams/rules/saveFile.js";
 import { fakeViewer, studioToolBus } from "../../testing/studio.js";

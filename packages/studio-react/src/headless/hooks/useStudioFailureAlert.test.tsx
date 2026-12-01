@@ -2,7 +2,7 @@
 
 import { render } from "@testing-library/react";
 import { useEffect } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { createUiStore, type ToolResult } from "@mountaya/studio";
 import { failureAlertFor, studioStrings } from "@mountaya/studio/strings";

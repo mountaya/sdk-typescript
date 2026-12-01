@@ -1,6 +1,6 @@
 // The transitive ESM graph behind one built entry point, and what it weighs.
 //
-// A package's size is not its entry file's size. tsup splits what entries share into chunks,
+// A package's size is not its entry file's size. The bundler splits what entries share into chunks,
 // so `dist/index.js` is a list of re-exports and the bytes are somewhere else — which means the
 // only honest answer to "what does importing this cost" is the walk: follow every relative
 // specifier from the entry, transitively, and add up what you reach.
@@ -10,9 +10,9 @@
 // bundler concatenates before it compresses and the shared vocabulary between two chunks
 // compresses once.
 //
-// Without comments, because tsup keeps some of them and a consumer's minified build keeps none.
+// Without comments, because the build keeps some of them and a consumer's minified build keeps none.
 // The comments written over class members and over the properties of an object literal stay in
-// the chunks tsup writes, and the ones over a module's declarations and inside a body do not.
+// the chunks the build writes, and the ones over a module's declarations and inside a body do not.
 // Weighed with them, a budget is spent on prose, and a sentence added to a member's docblock
 // fails a gate that is about code.
 //
@@ -178,7 +178,7 @@ export const walk = (entry) => {
  * group, and two modules that share a vocabulary compress together. Summing per-file gzip
  * sizes reports a number no consumer ever downloads.
  *
- * Without comments because tsup's output keeps the ones written over class members and over the
+ * Without comments because the build's output keeps the ones written over class members and over the
  * properties of an object literal, and a consumer's minified build keeps none. Weighed with
  * them, a budget is spent on prose: a sentence added to a member's docblock moves the number,
  * and rewording one fails a gate that is about code.

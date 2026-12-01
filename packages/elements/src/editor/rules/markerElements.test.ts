@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { DEFAULT_ACCENT } from "../../editing/rules/accent.js";
 import {

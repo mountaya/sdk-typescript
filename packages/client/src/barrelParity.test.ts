@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
+
+import { lint } from "../../../oxc.config.mjs";
 
 /**
  * What the entry points must and must not have in common.
@@ -227,9 +229,10 @@ describe("@mountaya/client barrel parity", () => {
     );
   });
 
-  it("keeps Biome's star-export exemption pointed at exactly the files that use one", () => {
-    // `performance/noReExportAll` is on for the repository, and off for the entry points that
-    // publish a unit's generated surface, the core's two and the admin unit's, alone.
+  it("keeps the linter's star-export exemption pointed at exactly the files that use one", () => {
+    // `mountaya/no-re-export-all` is on for the repository, and off for the entry points that publish a
+    // unit's generated surface, the core's two and the admin unit's, and for the one module of the
+    // elements that publishes the renderer's namespace.
     //
     // The rule reads `export * as ns from` as a barrel star export. It is not one here: those
     // namespaces (`data`, `rest`, `tiles`, `DataSelection`) ARE this package's published surface,
@@ -238,15 +241,12 @@ describe("@mountaya/client barrel parity", () => {
     // contract prints for it. What they cost a consumer is MEASURED, by
     // `scripts/bundle-size.test.mjs`, rather than guessed at by a lint rule.
     //
-    // `biome.json` is strict JSON and cannot carry that reasoning, which is why it is here, and
-    // here it is more than a comment: another file growing a star export fails this, so the
-    // exemption cannot quietly become the rule.
-    const config = JSON.parse(readFileSync(join(SRC, "..", "..", "..", "biome.json"), "utf8")) as {
-      overrides: { includes: string[]; linter?: { rules?: { performance?: unknown } } }[];
-    };
-    const exempted = config.overrides
-      .filter((override) => override.linter?.rules?.performance !== undefined)
-      .flatMap((override) => override.includes)
+    // Here it is more than a comment: another file of this package growing a star export fails this,
+    // so the exemption cannot quietly become the rule.
+    const exempted = (lint.overrides ?? [])
+      .filter((override) => override.rules?.["mountaya/no-re-export-all"] === "off")
+      .flatMap((override) => override.files)
+      .filter((file) => file.startsWith("packages/client/"))
       .sort();
 
     const starExports = ["index.ts", "browser.ts", "admin/index.ts"]

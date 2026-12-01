@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { createUiStore, type StudioUrlSeam } from "@mountaya/studio";
 import { fakeStudioUrlSeam } from "@mountaya/studio/testing";

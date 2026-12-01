@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createCheckedToolBus } from "../../testing/checkedBus.js";
 import { ToolBus } from "./bus.js";

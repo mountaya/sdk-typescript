@@ -1,5 +1,5 @@
 import type { AddLayerObject } from "maplibre-gl";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { paintOf, paintProperties, sameButPaint, sameValue } from "./paintDiff.js";
 

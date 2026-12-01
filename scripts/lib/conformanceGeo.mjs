@@ -11,7 +11,7 @@
 // name) and returns what the case expects, rebuilt from `input` alone: a runner that ignored its
 // input would pass against any file. It imports what it drives inside its own body, so a case
 // that fails names the rule and not a module that failed to load.
-import { expect, vi } from "vitest";
+import { expect, vi } from "vite-plus/test";
 
 import { wordOf } from "./conformanceWords.mjs";
 
@@ -705,9 +705,8 @@ export const geoRunners = {
 
   "geo.organization.watermark": async ({ fixtureBody, input }) => {
     const { organizationWatermark } = await import("@mountaya/elements/style");
-    const { watermarkArtwork } = await import(
-      "../../packages/elements/src/icons/rules/artwork.gen.ts"
-    );
+    const { watermarkArtwork } =
+      await import("../../packages/elements/src/icons/rules/artwork.gen.ts");
 
     expect(watermarkArtwork.viewBox, "the drawing's box").toEqual(fixtureBody.constants.viewBox);
 
@@ -715,9 +714,8 @@ export const geoRunners = {
   },
 
   "geo.readout.rows": async ({ fixtureBody, input }) => {
-    const { omtCategoryToPoiEnum, readoutRows, zoneLevelColors } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { omtCategoryToPoiEnum, readoutRows, zoneLevelColors } =
+      await import("@mountaya/elements/layers");
     const constants = fixtureBody.constants;
 
     // The tables the rows read, held through what the rules answer.
@@ -739,9 +737,8 @@ export const geoRunners = {
 
   "geo.panels.layout": async ({ fixtureBody, input }) => {
     const { panelLayout } = await import("@mountaya/elements/style");
-    const { elementsLayout } = await import(
-      "../../packages/elements/src/style/rules/layout.gen.ts"
-    );
+    const { elementsLayout } =
+      await import("../../packages/elements/src/style/rules/layout.gen.ts");
     const constants = fixtureBody.constants;
 
     expect(
@@ -782,9 +779,8 @@ export const geoRunners = {
 
   "geo.terrain.elevation-sample": async ({ fixtureBody, input }) => {
     const geo = await import("@mountaya/elements/geo");
-    const { METERS_PER_DEGREE_MEAN_SPHERE } = await import(
-      "../../packages/elements/src/geo/rules/geodesy.ts"
-    );
+    const { METERS_PER_DEGREE_MEAN_SPHERE } =
+      await import("../../packages/elements/src/geo/rules/geodesy.ts");
 
     expect(METERS_PER_DEGREE_MEAN_SPHERE, "the mean sphere's degree").toBeCloseTo(
       fixtureBody.constants.metersPerDegreeMeanSphere,
@@ -839,9 +835,8 @@ export const geoRunners = {
     // The rule both map engines refuse a lock through, which no entry point publishes. The class
     // is the elements family's, which the contract's ladder does not name, so the answer is
     // whether the lock is refused.
-    const { refuseMaxBoundsWithNoArea } = await import(
-      "../../packages/elements/src/geo/rules/camera.ts"
-    );
+    const { refuseMaxBoundsWithNoArea } =
+      await import("../../packages/elements/src/geo/rules/camera.ts");
     const { MountayaElementsError } = await import("@mountaya/elements/errors");
 
     try {
@@ -973,12 +968,10 @@ export const geoRunners = {
 
   "geo.camera.accuracy-bounds": async ({ fixtureBody, input }) => {
     // The rule the map's locate frames a fix by, which no entry point publishes.
-    const { accuracyBounds, LOCATE_MAX_ZOOM } = await import(
-      "../../packages/elements/src/geo/rules/camera.ts"
-    );
-    const { EQUATORIAL_CIRCUMFERENCE_METERS } = await import(
-      "../../packages/elements/src/geo/rules/webMercator.ts"
-    );
+    const { accuracyBounds, LOCATE_MAX_ZOOM } =
+      await import("../../packages/elements/src/geo/rules/camera.ts");
+    const { EQUATORIAL_CIRCUMFERENCE_METERS } =
+      await import("../../packages/elements/src/geo/rules/webMercator.ts");
 
     expect(EQUATORIAL_CIRCUMFERENCE_METERS, "the sphere's circumference").toBe(
       fixtureBody.constants.circumferenceMeters,
@@ -1310,9 +1303,8 @@ export const geoRunners = {
     // The elements' tokens are custom properties: the sheet assigns each its light value and,
     // under the dark scheme, its dark one, and a consumer's value is the inline style a root
     // writes through `elementTokenStyle`, which outranks every rule of the sheet in either scheme.
-    const { elementTokenStyle } = await import(
-      "../../packages/elements-react/src/theme/rules/tokenStyle.ts"
-    );
+    const { elementTokenStyle } =
+      await import("../../packages/elements-react/src/theme/rules/tokenStyle.ts");
     const { dark, light, rings } = await stylesheetTokens();
     const schemes = { dark, light: new Map() };
     const property = (token) => `--mtya-${token}`;
@@ -1475,13 +1467,11 @@ export const geoRunners = {
   "geo.icons.glyph-fallback": async ({ fixtureBody, input }) => {
     // The fallbacks are the elements' own, which a binding reads: the rule is read from source.
     const { placeGlyph } = await import("../../packages/elements/src/icons/rules/fallback.ts");
-    const { badgeFallback } = await import(
-      "../../packages/elements/src/profile/rules/amenityBadge.ts"
-    );
+    const { badgeFallback } =
+      await import("../../packages/elements/src/profile/rules/amenityBadge.ts");
     const { amenityGlyph } = await import("../../packages/elements/src/icons/rules/amenities.ts");
-    const { WAYPOINT_FALLBACK_GLYPH } = await import(
-      "../../packages/elements/src/icons/rules/waypoints.ts"
-    );
+    const { WAYPOINT_FALLBACK_GLYPH } =
+      await import("../../packages/elements/src/icons/rules/waypoints.ts");
 
     expect(WAYPOINT_FALLBACK_GLYPH, "the fallback pin").toBe(fixtureBody.constants.fallbackGlyph);
 
@@ -1620,9 +1610,8 @@ export const geoRunners = {
   "geo.format.altitude-range": async ({ fixtureBody, input }) => {
     const { formatAltitudeRange } = await import("@mountaya/elements/profile");
     // The table a band is written by, which no entry point publishes.
-    const { rangePatterns } = await import(
-      "../../packages/elements/src/profile/rules/unitPatterns.ts"
-    );
+    const { rangePatterns } =
+      await import("../../packages/elements/src/profile/rules/unitPatterns.ts");
 
     // The patterns the fixture states are the table's, value for value.
     expect(rangePatterns, "the range patterns a band is written in").toStrictEqual(
@@ -1827,9 +1816,8 @@ export const geoRunners = {
   },
 
   "geo.profile.slope-stretches": async ({ fixtureBody, input }) => {
-    const { GRADE_WINDOW_METERS, SLOPE_COLOR_STOPS, slopeColors } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { GRADE_WINDOW_METERS, SLOPE_COLOR_STOPS, slopeColors } =
+      await import("@mountaya/elements/profile");
 
     expect(GRADE_WINDOW_METERS, "the grade window").toBe(fixtureBody.constants.gradeWindowMeters);
     expect(
@@ -1854,9 +1842,8 @@ export const geoRunners = {
   },
 
   "geo.profile.scrub-grid": async ({ fixtureBody, input }) => {
-    const { buildSlices, distanceForSlice, HIT_SLICES } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { buildSlices, distanceForSlice, HIT_SLICES } =
+      await import("@mountaya/elements/profile");
 
     expect(HIT_SLICES, "the columns a scrub reads").toBe(fixtureBody.constants.columns);
 
@@ -1968,9 +1955,8 @@ export const geoRunners = {
   },
 
   "geo.profile.section-chips": async ({ fixtureBody, input }) => {
-    const { DEFAULT_SECTION_CHIP_STATS, sectionChipCells } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { DEFAULT_SECTION_CHIP_STATS, sectionChipCells } =
+      await import("@mountaya/elements/profile");
 
     expect(DEFAULT_SECTION_CHIP_STATS, "the figures a chip states by default").toStrictEqual(
       fixtureBody.constants.defaultStats,
@@ -2001,9 +1987,8 @@ export const geoRunners = {
   },
 
   "geo.profile.segment-rows": async ({ input }) => {
-    const { cumulativeElevation, itinerarySegmentRows } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { cumulativeElevation, itinerarySegmentRows } =
+      await import("@mountaya/elements/profile");
     const rows = itinerarySegmentRows(
       input.series,
       cumulativeElevation(input.series.points),
@@ -2015,9 +2000,8 @@ export const geoRunners = {
   },
 
   "geo.profile.waypoint-rows": async ({ input }) => {
-    const { cumulativeElevation, itineraryWaypointRows } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { cumulativeElevation, itineraryWaypointRows } =
+      await import("@mountaya/elements/profile");
 
     return itineraryWaypointRows(
       input.geometry,
@@ -2028,9 +2012,8 @@ export const geoRunners = {
   },
 
   "geo.profile.segment-table-cells": async ({ fixtureBody, input }) => {
-    const { DEFAULT_SEGMENT_TABLE_COLUMNS, segmentRowCell } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { DEFAULT_SEGMENT_TABLE_COLUMNS, segmentRowCell } =
+      await import("@mountaya/elements/profile");
 
     expect(DEFAULT_SEGMENT_TABLE_COLUMNS, "the columns a table draws by default").toStrictEqual(
       fixtureBody.constants.defaultColumns,
@@ -2045,9 +2028,8 @@ export const geoRunners = {
   },
 
   "geo.profile.waypoint-table-cells": async ({ fixtureBody, input }) => {
-    const { DEFAULT_WAYPOINT_TABLE_COLUMNS, waypointRowCell } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { DEFAULT_WAYPOINT_TABLE_COLUMNS, waypointRowCell } =
+      await import("@mountaya/elements/profile");
     const { placeGlyph } = await import("@mountaya/elements/icons");
     const { constants } = fixtureBody;
 
@@ -2147,9 +2129,8 @@ export const geoRunners = {
   },
 
   "geo.profile.waypoint-property-value": async ({ input }) => {
-    const { waypointPropertyIsLink, waypointPropertyValue } = await import(
-      "@mountaya/elements/profile"
-    );
+    const { waypointPropertyIsLink, waypointPropertyValue } =
+      await import("@mountaya/elements/profile");
     // The caller's formatter for an instant, handed the instant the field's value names, never
     // its text.
     const formatInstant =
@@ -2285,9 +2266,8 @@ export const geoRunners = {
     const { resolveElementsStrings } = await import("@mountaya/elements/i18n");
     const { frElementsStrings } = await import("@mountaya/elements/i18n/fr");
     // The rules every word of the table is written by, which no entry point publishes.
-    const { countedFormOf, countedText, filledText } = await import(
-      "../../packages/elements/src/i18n/rules/wordForms.ts"
-    );
+    const { countedFormOf, countedText, filledText } =
+      await import("../../packages/elements/src/i18n/rules/wordForms.ts");
 
     // Forms a host's words state in place of the table's are written by the rule the table's own
     // counted words are, in the words' language: English's for a language the table does not hold.
@@ -2363,12 +2343,10 @@ export const geoRunners = {
   },
 
   "geo.data.itinerary-cache": async ({ fixtureBody, input }) => {
-    const { ItineraryResourceEngine, invalidateItineraryResource } = await import(
-      "@mountaya/elements/data"
-    );
-    const { ITINERARY_RESOURCE_CACHE_CAPACITY } = await import(
-      "../../packages/elements/src/data/engines/itineraryResource.ts"
-    );
+    const { ItineraryResourceEngine, invalidateItineraryResource } =
+      await import("@mountaya/elements/data");
+    const { ITINERARY_RESOURCE_CACHE_CAPACITY } =
+      await import("../../packages/elements/src/data/engines/itineraryResource.ts");
 
     expect(ITINERARY_RESOURCE_CACHE_CAPACITY, "the answers kept per client").toBe(
       fixtureBody.constants.capacity,
@@ -2525,9 +2503,8 @@ export const geoRunners = {
   },
 
   "geo.search.section-order": async ({ fixtureBody, input }) => {
-    const { SEARCH_FILTERS, SEARCH_TARGETS, SECTION_ORDER } = await import(
-      "@mountaya/elements/search"
-    );
+    const { SEARCH_FILTERS, SEARCH_TARGETS, SECTION_ORDER } =
+      await import("@mountaya/elements/search");
 
     expect(SECTION_ORDER, "the order the sections render in").toEqual(
       fixtureBody.constants.sectionOrder,
@@ -2721,9 +2698,8 @@ export const geoRunners = {
   },
 
   "geo.layers.matrix-width": async ({ fixtureBody, input }) => {
-    const { MATRIX_LINE_MAX_WIDTH, MATRIX_LINE_MIN_WIDTH, matrixLineWidth } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { MATRIX_LINE_MAX_WIDTH, MATRIX_LINE_MIN_WIDTH, matrixLineWidth } =
+      await import("@mountaya/elements/layers");
 
     expect(
       { maxWidth: MATRIX_LINE_MAX_WIDTH, minWidth: MATRIX_LINE_MIN_WIDTH },
@@ -2767,9 +2743,8 @@ export const geoRunners = {
 
   "geo.layers.hovered-itinerary": async ({ fixtureBody, input }) => {
     const { hoveredItinerary } = await import("@mountaya/elements/layers");
-    const { SEGMENT_ID_PROPERTY, WAYPOINT_ID_PROPERTY } = await import(
-      "../../packages/elements/src/layers/rules/hover.ts"
-    );
+    const { SEGMENT_ID_PROPERTY, WAYPOINT_ID_PROPERTY } =
+      await import("../../packages/elements/src/layers/rules/hover.ts");
 
     expect(
       { segmentProperty: SEGMENT_ID_PROPERTY, waypointProperty: WAYPOINT_ID_PROPERTY },
@@ -2780,9 +2755,8 @@ export const geoRunners = {
   },
 
   "geo.layers.selection": async ({ input }) => {
-    const { ENRICHMENT_CATEGORY_SLUG, LayersSelectionEngine } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { ENRICHMENT_CATEGORY_SLUG, LayersSelectionEngine } =
+      await import("@mountaya/elements/layers");
     const catalogue = layersCatalogueOf(input.catalogue, ENRICHMENT_CATEGORY_SLUG);
     // Every command the map is given, each answered at once, and the one catalogue read, held
     // until the case lands it.
@@ -2834,9 +2808,8 @@ export const geoRunners = {
   },
 
   "geo.layers.selection-outcome": async ({ input }) => {
-    const { ENRICHMENT_CATEGORY_SLUG, LayersSelectionEngine } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { ENRICHMENT_CATEGORY_SLUG, LayersSelectionEngine } =
+      await import("@mountaya/elements/layers");
     const catalogue = layersCatalogueOf(input.catalogue, ENRICHMENT_CATEGORY_SLUG);
     // Every command any map is given and every catalogue read, held open until a step settles
     // it, numbered by the order sent, across maps.
@@ -2963,9 +2936,8 @@ export const geoRunners = {
   },
 
   "geo.layers.selection-instant": async ({ input }) => {
-    const { ENRICHMENT_CATEGORY_SLUG, LayersSelectionEngine } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { ENRICHMENT_CATEGORY_SLUG, LayersSelectionEngine } =
+      await import("@mountaya/elements/layers");
     const catalogue = layersCatalogueOf(input.catalogue, ENRICHMENT_CATEGORY_SLUG);
     // Every command any map is given and every catalogue read, held open until a step settles
     // it, numbered by the order sent, across maps: a pin is one of the commands.
@@ -3076,9 +3048,8 @@ export const geoRunners = {
   "geo.layers.tile-timestamp": async ({ fixtureBody, input }) => {
     const { timestampedSources } = await import("@mountaya/elements/layers");
     // The parameter's name, which no entry point publishes.
-    const { TIMESTAMP_PARAMETER } = await import(
-      "../../packages/elements/src/layers/rules/tileTimestamp.ts"
-    );
+    const { TIMESTAMP_PARAMETER } =
+      await import("../../packages/elements/src/layers/rules/tileTimestamp.ts");
 
     expect(TIMESTAMP_PARAMETER, "the parameter a server reads the instant from").toBe(
       fixtureBody.constants.parameter,
@@ -3117,9 +3088,8 @@ export const geoRunners = {
   },
 
   "geo.layers.time-window": async ({ fixtureBody, input }) => {
-    const { TIME_WINDOW_FUTURE_HOURS, TIME_WINDOW_PAST_HOURS, timeSliderWindow } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { TIME_WINDOW_FUTURE_HOURS, TIME_WINDOW_PAST_HOURS, timeSliderWindow } =
+      await import("@mountaya/elements/layers");
 
     expect(
       { futureHours: TIME_WINDOW_FUTURE_HOURS, pastHours: TIME_WINDOW_PAST_HOURS },
@@ -3141,13 +3111,11 @@ export const geoRunners = {
   },
 
   "geo.layers.time-slider": async ({ fixtureBody, input }) => {
-    const { timeSliderRelease, timeSliderTicks, timeSliderWindow } = await import(
-      "@mountaya/elements/layers"
-    );
+    const { timeSliderRelease, timeSliderTicks, timeSliderWindow } =
+      await import("@mountaya/elements/layers");
     // The days the ticks label, which no entry point publishes.
-    const { TIME_SLIDER_DAY_STOPS, TIME_SLIDER_LABELLED_DAYS } = await import(
-      "../../packages/elements/src/layers/rules/timeSlider.ts"
-    );
+    const { TIME_SLIDER_DAY_STOPS, TIME_SLIDER_LABELLED_DAYS } =
+      await import("../../packages/elements/src/layers/rules/timeSlider.ts");
 
     expect(
       {
@@ -3234,9 +3202,8 @@ export const geoRunners = {
     const { readItineraryRoute } = await import("@mountaya/elements/navigation");
     // How near a waypoint stands for the waypoint said there to take its name, which no entry
     // point publishes.
-    const { WAYPOINT_REACH_METERS } = await import(
-      "../../packages/elements/src/navigation/rules/itineraryRoute.ts"
-    );
+    const { WAYPOINT_REACH_METERS } =
+      await import("../../packages/elements/src/navigation/rules/itineraryRoute.ts");
 
     expect(WAYPOINT_REACH_METERS, "the reach a waypoint is named within").toBe(
       fixtureBody.constants.proximityMeters,
@@ -3248,9 +3215,8 @@ export const geoRunners = {
   },
 
   "geo.navigation.instruction-keys": async ({ fixtureBody, input }) => {
-    const { NAVIGATION_INSTRUCTION_KEYS, stepInstruction } = await import(
-      "@mountaya/elements/navigation"
-    );
+    const { NAVIGATION_INSTRUCTION_KEYS, stepInstruction } =
+      await import("@mountaya/elements/navigation");
     const { keys } = fixtureBody.constants;
 
     // The keys the strings resolve are every key the contract names, and no other.
@@ -3279,9 +3245,8 @@ export const geoRunners = {
   "geo.navigation.off-route": async ({ fixtureBody, input }) => {
     // The rule the navigation engine reads a position through, which no entry point publishes: a
     // consumer observes it as the status a position moves the engine to.
-    const { isOffRoute, isOffRouteAt, OFF_ROUTE_METERS } = await import(
-      "../../packages/elements/src/navigation/rules/offRoute.ts"
-    );
+    const { isOffRoute, isOffRouteAt, OFF_ROUTE_METERS } =
+      await import("../../packages/elements/src/navigation/rules/offRoute.ts");
 
     expect(OFF_ROUTE_METERS, "the threshold").toBe(fixtureBody.constants.offRouteMeters);
 
@@ -3383,9 +3348,8 @@ export const geoRunners = {
   "geo.navigation.prompts": async ({ fixtureBody, input }) => {
     // The rule an engine that speaks announces a route's maneuvers by, which no entry point
     // publishes: no engine of this SDK speaks, so the rule is read from the package's source.
-    const { duePrompt, guidancePlanOf, PROMPT_METERS, PROMPT_SLACK_METERS } = await import(
-      "../../packages/elements/src/navigation/rules/prompts.ts"
-    );
+    const { duePrompt, guidancePlanOf, PROMPT_METERS, PROMPT_SLACK_METERS } =
+      await import("../../packages/elements/src/navigation/rules/prompts.ts");
     const { followedRouteOf } = await import("@mountaya/elements/navigation");
     const { constants } = fixtureBody;
 

@@ -12,6 +12,39 @@ import { MAPLIBRE_WORKER_VERSION } from "./maplibreWorkerVersion.gen.js";
 let settled = false;
 
 /**
+ * An address on which the package's own specifier sits as it is written, beside a file of the
+ * package's own build: `dist` of a directory named `elements`, or of `elements@<version>`, which is
+ * how a CDN spells it.
+ */
+const specifierBesideOurBuild =
+  /(\/elements(?:@[^/]+)?\/dist\/)@mountaya\/elements\/(maplibre-worker\.mjs)$/;
+
+/**
+ * workerBesideBuild answers the address of the worker a script of the package's own build stands
+ * beside, for an address that is the package's specifier joined onto that script's.
+ *
+ * Two readers of the package leave the specifier as it is written and keep the address of the file
+ * that names it. Vite 8's dependency optimizer, which its development server runs over every
+ * installed package, joins the specifier onto the published file's directory as if it were a path
+ * (vitejs/vite#23045). A browser handed the published files themselves, by a CDN or a server of
+ * plain modules, does the same. Either way the worker is in that directory, so the address differs
+ * from the right one by the specifier's own scope and name, and those come out.
+ *
+ * A `./` written into the built file would not do instead. The optimizers of Vite 5, 6 and 7 move that
+ * file into `node_modules/.vite/deps`, where they resolve the package name and a `./` names a worker
+ * nobody put beside it.
+ *
+ * An address a bundler resolved is answered as it is, and so is the specifier joined onto a script
+ * that is none of the package's: beside a bundle of the consumer's own there is no worker to name,
+ * and `warnOnUnrewrittenWorker` says so.
+ *
+ * @param href The address the package's specifier resolved to.
+ * @returns The worker's address beside the build, or `href` where no file of the build is.
+ */
+export const workerBesideBuild = (href: string): string =>
+  href.replace(specifierBesideOurBuild, "$1$2");
+
+/**
  * ensureMapLibreWorker points MapLibre at the tile worker this package publishes, unless the
  * consumer has already pointed it somewhere themselves.
  *
@@ -27,7 +60,7 @@ let settled = false;
  * bundler resolves and emits, and it is matched SYNTACTICALLY: the specifier and
  * `import.meta.url` have to sit in the expression literally, which is why neither is lifted into
  * a variable here however much tidier that would read. Naming the package rather than a relative
- * path is what makes it survive the layouts this module is read under: `tsup` may place this
+ * path is what makes it survive the layouts this module is read under: the build may place this
  * code in any chunk at any depth, and the `@mountaya/source` condition resolves it straight out
  * of `src/`, so any `./` is right in one layout and wrong in another. A package name is the same
  * string from all of them.
@@ -44,10 +77,10 @@ let settled = false;
  * calling `setWorkerUrl` yourself (the exact-version escape hatch, and the CDN case where
  * MapLibre's own detection is already right) keeps working and is never second-guessed.
  *
- * **A build that resolves nothing is told so.** A bundler with no asset handling, and a module
- * served from a CDN, leave the expression to the browser, which joins the specifier onto the
- * chunk's own address. In development `warnOnUnrewrittenWorker` says so once, naming the address
- * and the `setWorkerUrl` call that replaces it.
+ * **A build that resolves nothing is told so.** A bundler with no asset handling leaves the
+ * expression to the browser, which joins the specifier onto the chunk's own address. In development
+ * `warnOnUnrewrittenWorker` says so once, naming the address and the `setWorkerUrl` call that
+ * replaces it.
  */
 export const ensureMapLibreWorker = (): void => {
   if (settled) {
@@ -66,7 +99,9 @@ export const ensureMapLibreWorker = (): void => {
   let workerUrl: string;
 
   try {
-    workerUrl = new URL("@mountaya/elements/maplibre-worker.mjs", import.meta.url).href;
+    workerUrl = workerBesideBuild(
+      new URL("@mountaya/elements/maplibre-worker.mjs", import.meta.url).href,
+    );
     setWorkerUrl(workerUrl);
   } catch {
     // The CJS build has no `import.meta.url`, so this throws there and nowhere else. A worker is

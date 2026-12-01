@@ -202,12 +202,14 @@ export const clampConfigToSafetyRules = (
     return config;
   }
 
+  /* oxlint-disable oxc/no-accumulating-spread -- a handful of keys, and each step answers a new config. */
   let next = config;
   for (const key of Object.keys(gatedBooleanRules).filter(isGatedBooleanKey)) {
     if (isFieldRestricted(key, safetyRules) && next[key]) {
       next = { ...next, [key]: false };
     }
   }
+  /* oxlint-enable oxc/no-accumulating-spread */
 
   return next;
 };

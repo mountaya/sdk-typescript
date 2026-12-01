@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 /**
  * Every vitest config in the repository undoes a test's changes before the next test runs, and
@@ -133,7 +133,6 @@ const SKIP = new Set([
   ".codegraph",
   ".entire",
   ".git",
-  ".turbo",
   "coverage",
   "dist",
   "node_modules",
@@ -910,12 +909,12 @@ describe("the judge", () => {
           ],
         },
       },
-      join(ROOT, "packages", "client", "vitest.config.ts"),
+      join(ROOT, "packages", "client", "vite.config.ts"),
     );
 
     expect(units.map(({ key }) => key)).toEqual([
-      "packages/client/vitest.config.ts [bare]",
-      "packages/client/vitest.config.ts [extended]",
+      "packages/client/vite.config.ts [bare]",
+      "packages/client/vite.config.ts [extended]",
     ]);
     expect(units.map(missingFrom)).toEqual([[...FLAGS, "setupFiles"], []]);
   });
@@ -1136,7 +1135,7 @@ describe("the repository's vitest configs", () => {
       expect.arrayContaining([
         "vitest.config.mts",
         "tests/consumer/vitest.config.mts",
-        ...packages.map((name) => `packages/${name}/vitest.config.ts`),
+        ...packages.map((name) => `packages/${name}/vite.config.ts`),
       ]),
     );
     expect(units.map(({ key }) => key)).toEqual(
@@ -1208,9 +1207,9 @@ describe("the repository's vitest configs", () => {
     // own.
     expect(underHappyDom.map(({ key }) => key)).toEqual(
       expect.arrayContaining([
-        "packages/elements-react/vitest.config.ts",
-        "packages/elements/vitest.config.ts",
-        "packages/studio-react/vitest.config.ts",
+        "packages/elements-react/vite.config.ts",
+        "packages/elements/vite.config.ts",
+        "packages/studio-react/vite.config.ts",
         "tests/consumer/vitest.config.mts [composition]",
       ]),
     );

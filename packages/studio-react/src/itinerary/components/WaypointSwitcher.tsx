@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 
+import { useMountayaScopedStrings } from "@mountaya/elements-react";
 import { itineraryWaypoint } from "@mountaya/elements/data";
 import { waypointSummary } from "@mountaya/elements/profile";
-import { useMountayaScopedStrings } from "@mountaya/elements-react";
 import { resolveWaypointName, type WaypointIcon, waypointDefaultNames } from "@mountaya/studio";
 
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";

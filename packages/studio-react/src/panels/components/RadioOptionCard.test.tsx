@@ -3,7 +3,7 @@
 import { MantineProvider, Radio } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { RadioOptionCard } from "./RadioOptionCard.js";
 

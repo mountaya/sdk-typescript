@@ -54,7 +54,7 @@ const dependencyCss = (specifier, layer) =>
 /** ownCss names a sheet in the composing package's own source tree. */
 const ownCss = (relative) => ({ kind: "own", relative });
 
-/** builtCss names a sheet in a workspace sibling's `dist`, which turbo has already built. */
+/** builtCss names a sheet in a workspace sibling's `dist`, which the task graph has already built. */
 const builtCss = (packageName, sheet = "styles.css") => ({ kind: "built", packageName, sheet });
 
 /**

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError, MountayaElementsNotFoundError } from "../../errors/rules/errors.js";
 import { LayerRank } from "../../layers/rules/order.js";

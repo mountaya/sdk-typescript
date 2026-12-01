@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import type { Geometry, Position } from "geojson";
 import { type ComponentProps, type FunctionComponent, type ReactNode, useState } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { ElevationPoint, ItinerarySegmentInput, Waypoint } from "@mountaya/elements/profile";
 

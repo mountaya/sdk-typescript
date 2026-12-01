@@ -19,7 +19,7 @@
  * refuse a vendor called `studioish` and nobody would find out until that vendor shipped.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 
 import {

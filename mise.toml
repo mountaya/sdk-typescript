@@ -28,10 +28,10 @@ depot = "2.103.29"
 # that read it, and fetches those siblings.lock pins (`sh .agents/siblings publish`, `checkout`).
 oras = "1.4.0"
 
-# What the runs leave behind that nothing uses: the turbo caches' artifacts written over a week
-# ago or past their newest 1 GB, which turbo never evicts, and the directory a failed
-# `npm run test:install` leg keeps for its failure to be read, once nothing has written to it for
-# an hour. The gate runs it first. `mise run clean -- --all` also deletes every build output, as
+# What the runs leave behind that nothing uses: the task cache once it holds over
+# 1 GB or nothing was written to it for a week, since the runner never evicts from it, and the
+# directory a failed `npm run test:install` leg keeps for its failure to be read, once nothing has
+# written to it for an hour. The gate runs it first. `mise run clean -- --all` also deletes every build output, as
 # `npm run clean` does, and `mise run clean -- --dry-run` only lists.
 [tasks.clean]
 description = "Delete what the runs left behind that nothing uses; --all deletes every build output too"
@@ -71,7 +71,7 @@ description = "Formatting and linting across every package"
 run = "npm run lint"
 
 [tasks.test]
-description = "Vitest across every package, and the script and consumer tests"
+description = "Every package's suite, and the script and consumer tests"
 run = "npm run test"
 
 [tasks.build]
@@ -79,8 +79,8 @@ description = "Every package"
 run = "npm run build"
 
 [tasks.format]
-description = "Biome's fixes over the whole tree"
-run = "npm run lint:biome -- --write"
+description = "The linters' fixes, then the formatter, over the whole tree"
+run = "npm run format"
 
 # Whether the renderer draws: CI runs it on every push as a job of its own beside the gate (the
 # `browser` job of .depot/workflows/ci.yml), so a release, which needs CI green on its commit,

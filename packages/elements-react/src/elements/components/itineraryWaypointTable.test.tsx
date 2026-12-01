@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Geometry, Position } from "geojson";
 import { type ComponentProps, useState } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { IconProvider } from "@mountaya/elements/icons";
 import type { ItineraryWaypointRow, Waypoint } from "@mountaya/elements/profile";

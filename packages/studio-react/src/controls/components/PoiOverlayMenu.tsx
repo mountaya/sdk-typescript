@@ -10,8 +10,8 @@ import {
 } from "@mantine/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
-import { poiCategoryStyles } from "@mountaya/elements/layers";
 import type { GlyphComponent } from "@mountaya/elements-react";
+import { poiCategoryStyles } from "@mountaya/elements/layers";
 import { POI_GROUP_COUNT, POI_GROUPS } from "@mountaya/studio";
 
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";

@@ -1,6 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { MAPLIBRE_WORKER_VERSION } from "./maplibreWorkerVersion.gen.js";
+
+/** The package, spelled apart from the paths below, which are no entry point of it. */
+const PACKAGE = "@mountaya/elements";
 
 /**
  * The module holds a module-scoped "already answered" flag, so every case below re-imports it
@@ -16,6 +19,14 @@ const load = async (maplibre: {
   vi.doMock("maplibre-gl", () => maplibre);
 
   return (await import("./workerUrl.js")).ensureMapLibreWorker;
+};
+
+/** The address rule alone, which reads no renderer. */
+const loadAddressRule = async () => {
+  vi.resetModules();
+  vi.doMock("maplibre-gl", () => fakeMapLibre());
+
+  return (await import("./workerUrl.js")).workerBesideBuild;
 };
 
 /** A MapLibre stand-in holding one worker URL, the way the real module does. */
@@ -136,6 +147,63 @@ test("says, in a browser, that no bundler rewrote the address it wrote", async (
   expect(warn).toHaveBeenCalledOnce();
   expect(warn).toHaveBeenCalledWith(expect.stringContaining(maplibre.written()));
 });
+
+test.each([
+  [
+    "Vite 8's development server, over an installed package",
+    `http://localhost:5173/node_modules/${PACKAGE}/dist/`,
+  ],
+  [
+    "Vite 8's development server, over a package pnpm stored",
+    `http://localhost:5173/node_modules/.pnpm/@mountaya+elements@0.2.0_zod@4.6.7/node_modules/${PACKAGE}/dist/`,
+  ],
+  [
+    "Vite 8's development server, over a package above the application",
+    `http://localhost:5173/@fs/work/node_modules/${PACKAGE}/dist/`,
+  ],
+  [
+    "Vite 8's development server, over a linked package",
+    "http://localhost:5173/@fs/work/packages/elements/dist/",
+  ],
+  ["the published files, from a CDN", "https://cdn.example/npm/@mountaya/elements@0.2.0/dist/"],
+])("names the worker beside the package's own build: %s", async (_label, directory) => {
+  // Both leave the specifier joined onto a directory that holds the worker, and no server answers
+  // that address. What proves the first in a browser is `tests/browser/specs/built-map`.
+  const workerBesideBuild = await loadAddressRule();
+
+  expect(workerBesideBuild(`${directory}@mountaya/elements/maplibre-worker.mjs`)).toBe(
+    `${directory}maplibre-worker.mjs`,
+  );
+});
+
+test.each([
+  ["an emitted asset", "https://app.example/assets/maplibre-worker-B1x9.mjs"],
+  [
+    "the package's own file, as a development server resolves the specifier",
+    `http://localhost:5173/node_modules/${PACKAGE}/dist/maplibre-worker.mjs`,
+  ],
+  [
+    "the specifier beside a bundle of the consumer's own",
+    "https://app.example/assets/@mountaya/elements/maplibre-worker.mjs",
+  ],
+  [
+    "the specifier beside a bundle a CDN built of the package",
+    "https://cdn.example/@mountaya/elements@0.2.0/es2022/@mountaya/elements/maplibre-worker.mjs",
+  ],
+  [
+    "the specifier beside a build that is another package's",
+    "https://app.example/node_modules/@acme/map-elements/dist/@mountaya/elements/maplibre-worker.mjs",
+  ],
+])(
+  "answers the address it is given where no file of the build names it: %s",
+  async (_label, href) => {
+    // An address with no worker of ours beside it stays as it is, so the development warning still
+    // recognises it and names it.
+    const workerBesideBuild = await loadAddressRule();
+
+    expect(workerBesideBuild(href)).toBe(href);
+  },
+);
 
 test("says nothing about the address where no browser is", async () => {
   // A worker is a browser's concern, and a server render or a test under Node starts none.

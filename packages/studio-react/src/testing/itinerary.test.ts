@@ -1,4 +1,4 @@
-import type { ItineraryWithDetails } from "@mountaya/elements/data";
+import { expect, test } from "vite-plus/test";
 /**
  * The published itinerary fixture's own conformance gate.
  *
@@ -9,7 +9,7 @@ import type { ItineraryWithDetails } from "@mountaya/elements/data";
  * are the shape half.
  */
 
-import { expect, test } from "vitest";
+import type { ItineraryWithDetails } from "@mountaya/elements/data";
 
 import { itineraryFixture, makeLineSegment, makePoiWaypoint } from "./itinerary.js";
 
@@ -52,10 +52,11 @@ test("fixture conforms to ItineraryWithDetails, has a climb segment, and carries
 test("a line of two hundred thousand positions builds without overflowing the stack", () => {
   // A recorded track is this long, and a spread of its altitudes into `Math.max` passes each
   // one as an argument: past the engine's limit the call throws a RangeError.
-  const positions = Array.from(
-    { length: 200_000 },
-    (_, index): GeoJSON.Position => [6.86, 45.83, 1_000 + (index % 900)],
-  );
+  const positions = Array.from({ length: 200_000 }, (_, index): GeoJSON.Position => [
+    6.86,
+    45.83,
+    1_000 + (index % 900),
+  ]);
 
   const segment = makeLineSegment({
     coordinates: positions,

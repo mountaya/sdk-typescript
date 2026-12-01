@@ -2,10 +2,10 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import type { MapLanguage } from "@mountaya/elements/style";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { MapLanguage } from "@mountaya/elements/style";
 
 import { elementTranslations, studioTranslations } from "../../../test/studioLanguages.js";
 import { StudioProvider } from "../../headless/providers/studio.js";
@@ -62,9 +62,8 @@ afterEach(() => vi.unstubAllGlobals());
 // happy-dom omits document.fonts, so provide an EventTarget covering add/remove.
 Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
 
-const { PromptPanelConversation, PromptPanelProvider, usePromptPanel } = await import(
-  "./PromptPanelConversation.js"
-);
+const { PromptPanelConversation, PromptPanelProvider, usePromptPanel } =
+  await import("./PromptPanelConversation.js");
 
 /**
  * renderComposer mounts the conversation body with a supplied panel context so a

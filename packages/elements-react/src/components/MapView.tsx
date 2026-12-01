@@ -18,9 +18,10 @@ import {
   useMountayaClient,
   useMountayaMarkerIcons,
   useMountayaPaint,
+  useMountayaTokens,
 } from "../headless/providers/MountayaElementsProvider.js";
 import type { ElementStyle } from "../rules/elementStyle.js";
-import { mapContainerStyle } from "../rules/mapContainerStyle.js";
+import { mapContainerStyle, withEdgeInset } from "../rules/mapContainerStyle.js";
 import { MapReadout } from "./MapReadout.js";
 import { MapWatermark } from "./MapWatermark.js";
 
@@ -385,6 +386,7 @@ export const MapView = (props: MapViewProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const providerMarkerIcons = useMountayaMarkerIcons();
   const providerPaint = useMountayaPaint();
+  const tokens = useMountayaTokens();
   const enclosingClient = useMountayaClient();
   const [readyMap, setReadyMap] = useState<MountayaMap | null>(null);
 
@@ -494,6 +496,7 @@ export const MapView = (props: MapViewProps) => {
       mapRef.current = null;
       setReadyMap(null);
       if (delivered) {
+        // oxlint-disable-next-line react/exhaustive-deps -- the handler of the last render is the one to call.
         handlersRef.current.onDestroy?.(map);
       }
 
@@ -547,7 +550,12 @@ export const MapView = (props: MapViewProps) => {
   // a control is placed against the map itself, under a provider that states the map. The
   // watermark renders there too, whatever the children, since no host turns it off.
   return (
-    <div className={className} ref={containerRef} style={mapContainerStyle(className, style)}>
+    <div
+      className={className}
+      data-mtya-map=""
+      ref={containerRef}
+      style={withEdgeInset(mapContainerStyle(className, style), tokens)}
+    >
       {readyMap === null ? null : (
         <MountayaElementsProvider
           client={enclosingClient === null ? options.client : undefined}

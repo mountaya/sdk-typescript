@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { CameraShot, RouteGeometry, ShotCamera } from "./plan.js";
 import { createCameraPlan, defaultCameraOutput } from "./plan.js";

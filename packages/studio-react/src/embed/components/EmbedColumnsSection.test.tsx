@@ -2,14 +2,14 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import { elementsStrings } from "@mountaya/elements/i18n";
 import {
   DEFAULT_SEGMENT_TABLE_COLUMNS,
   DEFAULT_WAYPOINT_TABLE_COLUMNS,
 } from "@mountaya/elements/profile";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import {
   defaultEmbedTableOptions,
   EMBED_SEGMENT_TABLE_COLUMNS,

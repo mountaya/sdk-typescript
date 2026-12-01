@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 
 import { type HighlightPart, highlightRanges, splitByRanges } from "./highlight.js";
 import type { MatchedRange } from "./types.js";

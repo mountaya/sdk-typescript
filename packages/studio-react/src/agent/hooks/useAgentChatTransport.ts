@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
-import { type AgentTransport, createAgentTransport } from "@mountaya/client/events";
 import { useMountaya, useMountayaOrNull } from "@mountaya/client-react";
+import { type AgentTransport, createAgentTransport } from "@mountaya/client/events";
 
 import { missingSeam } from "../../internal/rules/missingSeam.js";
 

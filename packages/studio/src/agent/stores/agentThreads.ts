@@ -27,10 +27,7 @@ import { SEARCH_TAB_ID } from "../../chrome/rules/tabs.js";
 // The role-structured entry shapes live in the shared agentChat conversation core
 // (the director store carries the identical turns), re-exported here so the
 // store's consumers keep one import site.
-export type {
-  MessageEntry,
-  TranscriptEntry,
-} from "@mountaya/elements/agent";
+export type { MessageEntry, TranscriptEntry } from "@mountaya/elements/agent";
 
 export { SEARCH_TAB_ID };
 

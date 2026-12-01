@@ -19,8 +19,6 @@
  * a registry module already imports every tool module: defining it beside either one would
  * close a dependency cycle.
  */
-export const defineRegistry = <T extends Record<string, { name: string }>>(
-  registry: {
-    [K in keyof T]: T[K] & { name: K };
-  },
-): T => registry;
+export const defineRegistry = <T extends Record<string, { name: string }>>(registry: {
+  [K in keyof T]: T[K] & { name: K };
+}): T => registry;

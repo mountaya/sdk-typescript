@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { defaultUnits } from "../../profile/rules/units.js";
 import { preferenceChoices, preferencePress } from "./preferenceChoices.js";

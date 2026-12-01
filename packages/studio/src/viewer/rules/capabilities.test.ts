@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { toolCapabilitySchema } from "../../bus/rules/types.js";
 import { studioCapabilitySchema } from "./capabilities.js";

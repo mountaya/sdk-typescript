@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { LngLatBoundsLike, StyleSpecification } from "maplibre-gl";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 
 import { Mountaya } from "@mountaya/client";
 
@@ -7852,6 +7852,23 @@ describe("a camera pose", () => {
     const { fake } = build({ maplibre: { fadeDuration: 0, maxZoom: 24 } });
 
     expect(fake.options).toMatchObject({ fadeDuration: 0, maxZoom: 24 });
+  });
+
+  test("fitBounds refuses a box that is no box by name, and moves nothing", () => {
+    const { fake, map } = build();
+
+    for (const [bounds, quoted] of [
+      [[6.8, 45.8, Number.NaN, 45.9], "fitBounds: bounds is [6.8,45.8,NaN,45.9]"],
+      [[6.8, 45.8, 6.9], "fitBounds: bounds is [6.8,45.8,6.9]"],
+      [new LngLatBounds(), "fitBounds: bounds is new LngLatBounds()"],
+    ] as const) {
+      const fit = () => map.fitBounds(bounds as never);
+
+      expect(fit).toThrow(MountayaElementsError);
+      expect(fit).toThrow(quoted);
+    }
+
+    expect(fake.flyToCalls).toEqual([]);
   });
 
   test("fitBounds refuses an option that is no number MapLibre can frame with, by name", () => {

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { failureAlertFor } from "../../strings/rules/failureAlert.js";
 import { studioStrings } from "../../strings/rules/studioCopy.js";

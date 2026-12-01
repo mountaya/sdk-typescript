@@ -88,10 +88,9 @@ export const SKIPPED_DIRECTORIES = {
       "examples/next-app from the sources this walk already reads.",
     where: "roots",
   },
-  ".turbo": { reason: "Turborepo's cache and task logs, written by a run.", where: "roots" },
   coverage: { reason: "A coverage report, written by a run.", where: "roots" },
   dist: {
-    reason: "Build output, written by tsup from the sources this walk already reads.",
+    reason: "Build output, written by the bundler from the sources this walk already reads.",
     where: "roots",
   },
   node_modules: { reason: "Installed dependencies: another project's text.", where: "anywhere" },

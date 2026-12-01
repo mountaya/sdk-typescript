@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { type ReactNode, useRef } from "react";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import { createUiStore, type UiStore } from "@mountaya/studio";

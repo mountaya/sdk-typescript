@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { buildElevationSeries } from "../../profile/rules/elevation.js";
 import { profileCharacteristics } from "../../profile/rules/routeProfile.js";

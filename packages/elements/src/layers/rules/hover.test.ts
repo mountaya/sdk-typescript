@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { hoveredItinerary, SEGMENT_ID_PROPERTY, WAYPOINT_ID_PROPERTY } from "./hover.js";
 

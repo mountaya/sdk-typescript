@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 
 import ts from "@typescript/typescript6";
 import * as maplibre from "maplibre-gl";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { maplibregl } from "@mountaya/elements";
 import { elementsStrings } from "@mountaya/elements/i18n";
@@ -498,7 +498,7 @@ describe("@mountaya/elements-react never-rules", () => {
 
   it("ships no source that names a test runner or reaches into test/", () => {
     // Two spellings of one mistake: a module inside the tarball that only makes sense inside
-    // the suite. Both are silent. A shipped `vitest` import is a specifier the manifest cannot
+    // the suite. Both are silent. A shipped `vite-plus/test` import is a specifier the manifest cannot
     // declare, so it fails at a CONSUMER's resolver rather than here; a shipped import of
     // `../test/…` points outside `files` entirely, so the tarball carries the importer and not
     // the imported, and npm reports neither.
@@ -509,8 +509,8 @@ describe("@mountaya/elements-react never-rules", () => {
       const named = specifiersOf(file);
 
       expect(
-        named.filter((specifier) => /^vitest(?:\/|$)/.test(specifier)),
-        `${file} imports vitest`,
+        named.filter((specifier) => /^(?:vitest|vite-plus)(?:\/|$)/.test(specifier)),
+        `${file} imports a test runner`,
       ).toEqual([]);
       expect(
         named.filter((specifier) => /\.\.\/test\//.test(specifier)),
@@ -739,7 +739,7 @@ describe("@mountaya/elements-react never-rules", () => {
     // does not know is a failure rather than a skip: the point is that adding one forces the
     // question "who installs this for the consumer" to be answered here.
     //
-    // The tsup config is scanned alongside the source because a `dts.banner` there is the one
+    // The build's config is scanned alongside the source because a `dts.banner` there is the one
     // way a reference reaches every emitted declaration: a reference written in a module is
     // dropped from them. A module's references are the ones the parser reports, which is what
     // tells a directive from a sentence quoting one. A banner is a string, so the config is read
@@ -749,7 +749,7 @@ describe("@mountaya/elements-react never-rules", () => {
         moduleAt(file).source.typeReferenceDirectives.map(({ fileName }) => fileName),
       ),
       ...[
-        ...code(join(ROOT, "tsup.config.ts")).matchAll(/\/\/\/\s*<reference\s+types="([^"]+)"/g),
+        ...code(join(ROOT, "vite.config.ts")).matchAll(/\/\/\/\s*<reference\s+types="([^"]+)"/g),
       ].flatMap(([, name]) => (name === undefined ? [] : [name])),
     ];
 
@@ -1236,10 +1236,10 @@ describe("@mountaya/elements-react never-rules", () => {
     // can diverge through a misconfigured `external` or entry list, which is why the artifact
     // is built and read rather than assumed.
     beforeAll(() => {
-      // Turbo guarantees `build` ran before `test`, so this is here for a developer running the
+      // The task graph has `build` run before `test`, so this is here for a developer running the
       // suite on its own. It is CONDITIONAL for a reason that only shows up under concurrency:
-      // `tsup` cleans before it writes, so an unconditional rebuild empties this package's
-      // `dist` for the length of the build, and everything turbo scheduled against that
+      // the build cleans before it writes, so an unconditional rebuild empties this package's
+      // `dist` for the length of the build, and every task scheduled against that
       // directory reads the empty version. A dependent's declaration build fails as
       // `TS7016 implicitly has an 'any' type` on a package that plainly has declarations, and
       // this package's own `publint` fails as dozens of missing files. Neither reads as a race.
@@ -1252,7 +1252,7 @@ describe("@mountaya/elements-react never-rules", () => {
     //
     // The source ban is the easy half. This is the half that matters: a consumer importing the
     // root or `./headless` must not pay for Mantine, and the only way to know that is to read
-    // what the build actually emitted. tsup hoists what entries share into chunks, so reading an
+    // what the build actually emitted. The bundler hoists what entries share into chunks, so reading an
     // entry file alone would assert almost nothing: the walk follows every relative re-export.
     //
     // The failure this prevents is silent. One import reaching sideways into a shared

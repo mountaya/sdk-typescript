@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MAP_ALERT_MESSAGE_MAX } from "../rules/mapAlert.js";
 import {

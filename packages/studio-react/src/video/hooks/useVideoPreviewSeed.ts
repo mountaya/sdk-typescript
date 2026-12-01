@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from "react";
 
 import type { TileSchema } from "@mountaya/client";
+import { useMountayaLayersManifest } from "@mountaya/elements-react";
 import type { MapClient } from "@mountaya/elements/editor";
 import { boundsOf } from "@mountaya/elements/geo";
 import { clampMapLanguage } from "@mountaya/elements/style";
-import { useMountayaLayersManifest } from "@mountaya/elements-react";
 import { resolveBaseTerrain, resolveDemUrl, selectVideoExportRoute } from "@mountaya/studio";
 
 import { useStudioPreferences } from "../../headless/hooks/useStudioPreferences.js";
@@ -162,7 +162,6 @@ export const useVideoPreviewSeed = (client: MapClient | null): void => {
   // are registered on the style that stands, a switch discards them with it, and the client keeps
   // none to replay. This effect is declared behind the base terrain's, so on a switch it runs
   // behind the swap.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the style and the raster key a switch
   useEffect(() => {
     if (!client || !seeded || !detail || !itineraryId) {
       return;
@@ -172,6 +171,7 @@ export const useVideoPreviewSeed = (client: MapClient | null): void => {
     if (icons.length > 0) {
       client.prewarmItineraryIcons(icons);
     }
+    // oxlint-disable-next-line mountaya/no-extra-effect-deps -- the style and the raster key a switch.
   }, [client, detail, itineraryId, seeded, styleUrl, terrainDemUrl]);
 
   // Focus the exported itinerary and dim the rest, so the flight shows the right route. The

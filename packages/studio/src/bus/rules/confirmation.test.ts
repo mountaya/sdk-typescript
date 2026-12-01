@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, it, vi } from "vitest";
+import { expect, expectTypeOf, it, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import { ToolBus } from "./bus.js";

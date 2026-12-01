@@ -24,10 +24,11 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { Mountaya } from "@mountaya/client";
 import type { StudioToolContext } from "@mountaya/studio";
+import { MountayaStudioHost, useStudioContext } from "@mountaya/studio-react";
 import {
   createDefaultStudioSeams,
   inertStudioLinks,
@@ -36,7 +37,6 @@ import {
   type StudioSeams,
   type StudioStorageKey,
 } from "@mountaya/studio/seams";
-import { MountayaStudioHost, useStudioContext } from "@mountaya/studio-react";
 
 // Every test mounts a tree; without this the next one renders into the previous one's document
 // and a `getByTestId` resolves whichever probe happens to be first.

@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { cameraForBounds } from "../../camera/rules/fit.js";
 import { fitCameraOn } from "./fitCamera.js";

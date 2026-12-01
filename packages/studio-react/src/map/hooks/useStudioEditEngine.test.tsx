@@ -2,7 +2,7 @@
 
 import { cleanup, renderHook } from "@testing-library/react";
 import { type ReactNode, useRef } from "react";
-import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, type Mock, test, vi } from "vite-plus/test";
 
 import type { MapClient } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";

@@ -6,6 +6,7 @@ import {
   type StudioStateFingerprint,
 } from "../../chrome/handlers/stateDelta.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";
+// oxlint-disable-next-line no-unused-vars -- named by a {@link} below, which an editor follows.
 import type { AgentThreadsEngine } from "../engines/agentThreads.js";
 
 /**

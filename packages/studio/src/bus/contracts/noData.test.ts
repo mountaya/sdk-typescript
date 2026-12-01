@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { toolNoDataSchema } from "./noData.js";
 import { toolNoDataSchema as fromShared } from "./shared.js";

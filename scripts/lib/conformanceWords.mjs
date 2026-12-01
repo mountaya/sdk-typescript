@@ -1,5 +1,5 @@
 // What every conformance runner module reads a case's words and a thrown value's name through.
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 
 /**
  * A thrown value's class, named the way the CONTRACT names it.

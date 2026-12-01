@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type { Mountaya } from "@mountaya/client";
 import type { ItinerarySurface, StudioToolContext } from "@mountaya/studio";

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 /**
  * What an OPTIONAL peer of this package is optional FOR.
@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
  * one entry, so an import of that entry is what asks for it.
  *
  * Neither says anything about a BUNDLER, and reading them as if they did is the mistake this
- * suite exists to prevent. tsup bundles the whole reachable graph into one file per entry and
+ * suite exists to prevent. the build bundles the whole reachable graph into one file per entry and
  * hoists every bare STATIC import to the top of it, so an entry whose graph touches a peer that
  * way carries a top-level `import … from "<peer>"` in its built JavaScript: resolvable, or the
  * build fails. Not lazily, not behind a branch: at parse time, for anyone who imports that
@@ -41,7 +41,7 @@ import { describe, expect, it } from "vitest";
  *
  * Read against `dist` rather than `src`, because what a consumer resolves is `dist` and the
  * difference between a hoisted import and a deferred one is made by the bundler rather than by
- * an export list. Turbo runs `build` before `test`, the same arrangement
+ * an export list. The task graph runs `build` before `test`, the same arrangement
  * `barrelParity.test.ts` relies on.
  */
 
@@ -167,8 +167,10 @@ const importsOf = (file: string) => {
   });
 
   return {
-    // esbuild emits single quotes and tsup's banner double ones, so both forms are read.
-    hoisted: split([...source.matchAll(/from\s*["']([^"']+)["']/g)].map((match) => match[1] ?? "")),
+    // With its names or without: a chunk loaded for what it loads is written `import "./chunk.js"`.
+    hoisted: split(
+      [...source.matchAll(/\b(?:from|import)\s*["']([^"']+)["']/g)].map((match) => match[1] ?? ""),
+    ),
     deferred: split(
       [...source.matchAll(/import\(\s*["']([^"']+)["']/g)].map((match) => match[1] ?? ""),
     ),
@@ -177,7 +179,7 @@ const importsOf = (file: string) => {
 
 /**
  * Whether `file`'s bundle reaches `peer` through an unbroken chain of STATIC imports, following
- * the chunk splits tsup emits.
+ * the chunk splits the build emits.
  *
  * Unbroken is the operative word. One `import()` anywhere along the chain and the rest of it is
  * behind a request, so the peer is no longer resolved by importing the entry, which is why

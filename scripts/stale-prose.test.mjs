@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   compareToBaseline,
@@ -712,7 +712,7 @@ describe("the tree", () => {
         "package.json",
         // What a build, a coverage run and a browser run write, at a root and at a workspace.
         "coverage/index.html",
-        ".turbo/cache.json",
+        "coverage/cache.json",
         "packages/probe/dist/index.js",
         "packages/probe/coverage/lcov.info",
         "packages/probe/node_modules/dep/index.js",

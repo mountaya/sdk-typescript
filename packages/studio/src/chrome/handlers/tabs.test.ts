@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { holds } from "../../../test/typeProbes.js";
 import { SEARCH_TAB_ID as STORE_SEARCH_TAB_ID } from "../../agent/stores/agentThreads.js";

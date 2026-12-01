@@ -2,7 +2,7 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 // happy-dom runs no floating-ui, so a real Tooltip never mounts its label. A spy stands in: it
 // records each tooltip's label and the events that open it, and renders its target inline.

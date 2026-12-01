@@ -19,7 +19,7 @@
  * merely wrong renders exactly as confidently as one that is right.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ItinerarySegment, ItinerarySegmentGroup, ItineraryWaypoint } from "@mountaya/client";
 import { applySegmentGroups, SEGMENT_GROUP_ID_PREFIX } from "@mountaya/elements/data";

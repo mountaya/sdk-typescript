@@ -6,7 +6,7 @@ import { setTimeout as nodeSetTimeout } from "node:timers";
 import { cleanup, render } from "@testing-library/react";
 import ts from "@typescript/typescript6";
 import { useEffect } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { moduleAt } from "../test/moduleReader.js";
 import { scopeTimeouts } from "../test/timeoutScope.js";
@@ -247,7 +247,7 @@ describe("a timeout no unmount reaches", () => {
   });
 });
 
-/** The `setupFiles` entries the package's `vitest.config.ts` lists, in the order it lists them. */
+/** The `setupFiles` entries the package's `vite.config.ts` lists, in the order it lists them. */
 const listedSetupFiles = (): readonly string[] => {
   const listed: string[] = [];
   const visit = (node: ts.Node): void => {
@@ -266,13 +266,13 @@ const listedSetupFiles = (): readonly string[] => {
 
     ts.forEachChild(node, visit);
   };
-  visit(moduleAt(join(import.meta.dirname, "..", "vitest.config.ts")).source);
+  visit(moduleAt(join(import.meta.dirname, "..", "vite.config.ts")).source);
 
   return listed;
 };
 
 /**
- * The `sequence.setupFiles` member the package's `vitest.config.ts` states, or undefined where it
+ * The `sequence.setupFiles` member the package's `vite.config.ts` states, or undefined where it
  * states none.
  */
 const statedSetupSequence = (): string | undefined => {
@@ -298,7 +298,7 @@ const statedSetupSequence = (): string | undefined => {
 
     ts.forEachChild(node, visit);
   };
-  visit(moduleAt(join(import.meta.dirname, "..", "vitest.config.ts")).source);
+  visit(moduleAt(join(import.meta.dirname, "..", "vite.config.ts")).source);
 
   return stated;
 };

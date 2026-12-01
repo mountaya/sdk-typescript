@@ -420,14 +420,12 @@ const WizardShell = ({
   const held = Boolean(directing) || recording;
   const entries = useMemo(
     () =>
-      VIDEO_STEP_ORDER.map(
-        (id): SectionNavEntry<VideoStep> => ({
-          disabled: held && id !== step,
-          glyph: stepGlyphs[id],
-          id,
-          label: words.video.steps[id].label,
-        }),
-      ),
+      VIDEO_STEP_ORDER.map((id): SectionNavEntry<VideoStep> => ({
+        disabled: held && id !== step,
+        glyph: stepGlyphs[id],
+        id,
+        label: words.video.steps[id].label,
+      })),
     [held, step, words],
   );
 

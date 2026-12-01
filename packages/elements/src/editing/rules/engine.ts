@@ -232,8 +232,10 @@ export interface SegmentEditEngine extends EditEngine<Position[], { color: strin
  * the side panel updates the visible marker the same way during a point session as
  * during a POI-pick session.
  */
-export interface WaypointEditEngine
-  extends EditEngine<WaypointDraftSnapshot, { color: string; icon: string }> {
+export interface WaypointEditEngine extends EditEngine<
+  WaypointDraftSnapshot,
+  { color: string; icon: string }
+> {
   /**
    * clearDraft takes the dropped marker off the map, returning a create to the nothing it opened
    * with: an undo back past the first placement. The engine stays armed and the next click places

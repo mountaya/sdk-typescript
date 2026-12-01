@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../package.json" with { type: "json" };
 
@@ -176,7 +176,7 @@ describe("@mountaya/client never-rules", () => {
 
   it("ships no source that names a test runner or reaches into test/", () => {
     // Two spellings of one mistake: a module inside the tarball that only makes sense inside
-    // the suite. Both are silent. A shipped `vitest` import is a specifier the manifest cannot
+    // the suite. Both are silent. A shipped `vite-plus/test` import is a specifier the manifest cannot
     // declare, so it fails at a CONSUMER's resolver rather than here; a shipped import of
     // `../test/…` points outside `files` entirely, so the tarball carries the importer and not
     // the imported, and npm reports neither.
@@ -187,8 +187,8 @@ describe("@mountaya/client never-rules", () => {
       const specifiers = specifiersOf(file);
 
       expect(
-        specifiers.filter((specifier) => /^vitest(\/|$)/.test(specifier)),
-        `${file} imports vitest`,
+        specifiers.filter((specifier) => /^(?:vitest|vite-plus)(\/|$)/.test(specifier)),
+        `${file} imports a test runner`,
       ).toEqual([]);
       expect(
         specifiers.filter((specifier) => specifier.includes("../test/")),

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 /**
  * This package's stylesheet and `@mountaya/elements-react`'s ship as ONE file, so a class name

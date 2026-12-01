@@ -1,6 +1,6 @@
 import { fc, test } from "@fast-check/vitest";
 import type { Polygon } from "geojson";
-import { describe, expect } from "vitest";
+import { describe, expect } from "vite-plus/test";
 
 import {
   frameLongitudeFor,

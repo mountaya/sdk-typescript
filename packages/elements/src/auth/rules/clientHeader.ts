@@ -9,7 +9,7 @@
  * is a type-only peer here, and nothing of it can be read at run time.
  *
  * The version is read from this package's manifest, the one place a release moves it. The build
- * inlines what it reads: tsup bundles the manifest's `version` alone, so `dist` reads no file at
+ * inlines what it reads: the build bundles the manifest's `version` alone, so `dist` reads no file at
  * run time.
  */
 

@@ -84,6 +84,7 @@ export const useItineraryPace = (
     serverSnapshot,
   );
 
+  // oxlint-disable-next-line react/exhaustive-deps -- it runs after every render on purpose, and an equal route writes nothing.
   useEffect(() => {
     engine.configure({ client, itineraryId, revision, speedKmh, surface });
     // The state answers the previous route while it stands, so a rate step writes nothing.

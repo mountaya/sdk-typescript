@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { RestSchema } from "@mountaya/client";
 import { ENRICHMENT_CATEGORY_SLUG, findOverlay } from "@mountaya/elements/layers";

@@ -3,7 +3,7 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterEach, expect, type MockInstance, test, vi } from "vite-plus/test";
 
 import { StudioSectionBoundary } from "./StudioSectionBoundary.js";
 

@@ -1,6 +1,7 @@
 import { Skeleton, Stack, Text } from "@mantine/core";
 import { useCallback, useMemo, useState } from "react";
 
+import { useMountayaMarkerIcons, useMountayaUiIcons } from "@mountaya/elements-react";
 import { extractPoint, extractVias, formatLngLat } from "@mountaya/elements/geo";
 import { placeGlyph } from "@mountaya/elements/icons";
 import {
@@ -10,7 +11,6 @@ import {
   projectWaypoints,
 } from "@mountaya/elements/profile";
 import { convertSpeed, METERS_PER_KILOMETER } from "@mountaya/elements/units";
-import { useMountayaMarkerIcons, useMountayaUiIcons } from "@mountaya/elements-react";
 import {
   buildExportFilename,
   type DirectionsTarget,

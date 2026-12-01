@@ -1,11 +1,11 @@
 import { Alert, Center, Loader } from "@mantine/core";
 import { useCallback, useMemo, useState } from "react";
 
+import { type ElementTokens, MountayaElementsProvider } from "@mountaya/elements-react";
+import { ItinerarySegmentTable, ItineraryWaypointTable } from "@mountaya/elements-react/elements";
 import { itineraryGeometry, itinerarySegments, itineraryWaypoints } from "@mountaya/elements/data";
 import { lucideIconProvider, lucideUiIconProvider } from "@mountaya/elements/icons";
 import { defaultUnits, type UnitFormatOptions } from "@mountaya/elements/profile";
-import { type ElementTokens, MountayaElementsProvider } from "@mountaya/elements-react";
-import { ItinerarySegmentTable, ItineraryWaypointTable } from "@mountaya/elements-react/elements";
 import type { EmbedConfig, EmbedTableElement, EmbedTableOptions } from "@mountaya/studio";
 
 import { useStudioFormatters } from "../../headless/providers/studio.js";

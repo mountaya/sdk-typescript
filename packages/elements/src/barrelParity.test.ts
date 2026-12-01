@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 /**
  * Parity between the root barrel and every subpath barrel.
@@ -243,15 +243,18 @@ const republishedFromElsewhere = (barrel: string): Set<string> => {
  * decompress it, so the number that matters to the thing being protected is the uncompressed
  * one.
  *
+ * The bundler writes a name the root re-exports twice, once where it takes it out of a chunk and once
+ * where it publishes it, so most of the file is two lists of names and none of it a declaration.
+ *
  * Lower it when it drops. That is the ratchet working, not a chore.
  */
-const ROOT_DECLARATION_CEILING_BYTES = 29_073;
+const ROOT_DECLARATION_CEILING_BYTES = 42_320;
 
 describe("@mountaya/elements barrel parity", () => {
   it("keeps the root declaration file under its recorded ceiling", () => {
     const declaration = join(SRC, "..", "dist", "index.d.ts");
 
-    // The suite runs after `build` under turbo. On its own, an absent artifact is reported as
+    // The suite runs after `build` in the task graph. On its own, an absent artifact is reported as
     // exactly that rather than as a passing rule: that is the failure mode a size gate cannot afford,
     // since "the file is not there" and "the file is small" are the same number.
     expect(existsSync(declaration), "dist/index.d.ts is missing: run the build first").toBe(true);

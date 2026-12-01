@@ -1,7 +1,7 @@
 import { getEventListeners } from "node:events";
 
 import { fc, test } from "@fast-check/vitest";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { CEILING_CODE, KEY_IN_USE_CODE, MountayaConfigurationError } from "./errors.js";
 import {

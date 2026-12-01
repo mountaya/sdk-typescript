@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { lucideIconProvider } from "./lucideMarkers.gen.js";
 import { lucideUiIconProvider } from "./lucideUi.gen.js";

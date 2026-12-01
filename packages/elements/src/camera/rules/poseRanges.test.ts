@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { generateSmartPlan } from "./modes.js";
 import type { CameraShot, RouteGeometry } from "./plan.js";

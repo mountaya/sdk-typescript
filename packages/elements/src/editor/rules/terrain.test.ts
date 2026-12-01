@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { METERS_PER_DEGREE_MEAN_SPHERE } from "../../geo/rules/geodesy.js";
 import { queryTerrainElevation, sampleTerrainAt } from "./terrain.js";

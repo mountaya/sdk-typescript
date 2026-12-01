@@ -31,17 +31,17 @@ export const useViewerActivation = (
   itineraryId: string | null,
   landed: { readonly id: string } | null | undefined,
 ): void => {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the store is what the dispatch writes to, through the context
   useEffect(() => {
     void dispatchRef.current("studio.itinerary.activate", { itineraryId });
+    // oxlint-disable-next-line mountaya/no-extra-effect-deps -- the store is what the dispatch writes to, through the context.
   }, [store, dispatchRef, itineraryId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the store is what the dispatch writes to, through the context
   useEffect(() => {
     if (!landed) {
       return;
     }
 
     void dispatchRef.current("studio.itinerary.activate", { itineraryId: landed.id });
+    // oxlint-disable-next-line mountaya/no-extra-effect-deps -- the store is what the dispatch writes to, through the context.
   }, [store, dispatchRef, landed]);
 };

@@ -1,10 +1,33 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite-plus";
 
-// happy-dom because this package is React components and hooks, and both need a document to
-// render into. `@mountaya/elements`, the package under it, runs under node for the opposite
-// reason and opts single suites into happy-dom.
+import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
+import { packConfig } from "../../scripts/lib/packOptions.mjs";
+
 export default defineConfig({
+  // The `"use client"` directive every chunk carries is applied by `scripts/add-client-directive.mjs`,
+  // whose header carries the whole argument.
+  //
+  // The declarations carry no banner. A `/// <reference types>` stamped on them is honoured by every
+  // consumer's compiler that reads them, so it would put an ambient namespace into the program of
+  // anyone importing any entry, whether or not they use what it describes. No declaration here names
+  // one: `loadStreetViewLibrary` resolves with no value, so the Street View loader's own reference
+  // serves its source alone and is dropped from the emitted declarations, which `src/boundary.test.ts`
+  // asserts on the build.
+  //
+  // The entries are a map and never a list, so that two builds of one tree write the same files:
+  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
+  // `scripts/lib/packOptions.mjs`.
+  pack: packConfig({
+    directory: import.meta.dirname,
+    entry: {
+      index: "src/index.ts",
+      "editor/index": "src/editor/index.ts",
+      "elements/index": "src/elements/index.ts",
+      "headless/index": "src/headless/index.ts",
+    },
+  }),
+  run: { tasks: gateTasks(import.meta.dirname) },
   resolve: {
     // Each sibling's source, for the reason the root `vitest.config.mts` gives.
     conditions: ["@mountaya/source", ...defaultClientConditions],
@@ -38,6 +61,9 @@ export default defineConfig({
     },
   },
   test: {
+    // happy-dom because this package is React components and hooks, and both need a document to
+    // render into. `@mountaya/elements`, the package under it, runs under node for the opposite
+    // reason and opts single suites into happy-dom.
     environment: "happy-dom",
     // A document loads nothing by itself here, so no test reaches a host it never named: an
     // iframe's page, a stylesheet, a script and a popup each stay unfetched, and a load the
@@ -60,8 +86,8 @@ export default defineConfig({
     // ExperimentalWarning in every file that touches it. Switching Node's off hands a test the
     // Storage a browser has, and a Node that keeps its own off accepts the flag as a no-op.
     execArgv: ["--no-experimental-webstorage"],
-    // Half the machine's cores: turbo runs this suite beside another package's, and two suites at
-    // vitest's default each start a worker per core but one.
+    // Half the machine's cores: the gate runs this suite beside another package's, and two suites at
+    // Vitest's default each start a worker per core but one.
     maxWorkers: "50%",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     // The flags and the module every vitest config in the repository loads, for the reasons

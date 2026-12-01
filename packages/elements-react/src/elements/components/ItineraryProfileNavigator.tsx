@@ -332,7 +332,7 @@ export const ItineraryProfileNavigator = ({
     // where a pointer physically is. `role="group"` says that and nothing more. A drag ends on
     // each of the three ways a pointer stops being held: it lifts, it leaves the strip, or the
     // browser cancels it for a scroll or a system gesture, which dispatches no `pointerup`.
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset is a form container, this is not one
+    // oxlint-disable-next-line mountaya/use-semantic-elements -- a fieldset is a form container, this is not one
     <div
       aria-label={profile.navigator}
       className={cx("mtya-profile-navigator", className)}

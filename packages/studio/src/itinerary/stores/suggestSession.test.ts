@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { createStore } from "zustand/vanilla";
 
 import { SUGGESTION_MAX_KEPT, type SuggestionCandidate } from "../rules/suggest.js";

@@ -2,7 +2,7 @@
 
 import { MantineProvider, Menu } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { MountayaElementsProvider } from "@mountaya/elements-react";
 

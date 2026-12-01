@@ -2,7 +2,7 @@
 
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { memo, type ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { ToolBusContext } from "@mountaya/studio";
 

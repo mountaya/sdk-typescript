@@ -13,11 +13,11 @@
   "dependencies": {
     "@mountaya/client": "0.1.0",
     "@mountaya/elements": "0.1.0",
-    "maplibre-gl": "6.18.0",
-    "mediabunny": "~1.61.6"
+    "maplibre-gl": "6.20.0",
+    "mediabunny": "~1.66.5"
   },
   "devDependencies": {
     "typescript": "7.0.2",
-    "vite": "8.3.4"
+    "vite": "8.4.0"
   }
 }

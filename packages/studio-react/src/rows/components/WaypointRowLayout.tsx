@@ -146,6 +146,7 @@ export const WaypointRowLayout = ({
   const startRename = useCallback(() => {
     onStartRename?.();
     rename.start();
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [onStartRename, rename.start]);
 
   useImperativeHandle(ref, () => ({ startRenaming: startRename }), [startRename]);

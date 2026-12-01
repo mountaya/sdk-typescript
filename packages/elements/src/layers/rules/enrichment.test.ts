@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { ENRICHMENT_CATEGORY_SLUG, isEnrichmentCategory, POIS_OVERLAY_SLUG } from "./enrichment.js";
 

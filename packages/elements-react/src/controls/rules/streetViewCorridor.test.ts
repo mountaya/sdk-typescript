@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { groundMetersPerPixel } from "@mountaya/elements/camera";
 

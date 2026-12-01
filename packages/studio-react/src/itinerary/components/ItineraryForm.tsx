@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 
-import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import { useMountayaLanguage } from "@mountaya/elements-react";
+import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import {
   activityForId,
   createFormChanged,

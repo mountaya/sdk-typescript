@@ -17,11 +17,7 @@
  * dependency graph.
  */
 
-export {
-  type FakeStudioToolSink,
-  fakeStudioToolContext,
-  fakeStudioToolSink,
-} from "./plugins.js";
+export { type FakeStudioToolSink, fakeStudioToolContext, fakeStudioToolSink } from "./plugins.js";
 export {
   emptyStudioToolBus,
   type FakeStudioBus,

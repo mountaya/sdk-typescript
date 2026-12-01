@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import { MapEventEngine } from "../../compose/engines/events.js";

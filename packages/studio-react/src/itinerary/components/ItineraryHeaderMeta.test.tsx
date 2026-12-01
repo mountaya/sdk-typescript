@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 // The component is a thin composition: it reads the segments off the itinerary
 // view, overlays the in-flight segment edit through useLiveAwareSegments,

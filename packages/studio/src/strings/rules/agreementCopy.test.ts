@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { frStudioStrings } from "../fr/rules/fr.js";
 import { enStrings } from "./en.js";

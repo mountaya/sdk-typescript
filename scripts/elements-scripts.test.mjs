@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 /**
  * The two generators of `@mountaya/elements`, run in the mode that writes nothing.
@@ -23,7 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * constant to what the script would write on the machine that runs it. `scripts/generate-glyphs.mjs
  * --check` runs here instead: it prints the glyph sets from the contract's glyph table, in the
  * `schemas` checkout beside this repository, and a package task's cache is keyed on the files
- * turbo knows, which that checkout is not (`contract-checkout.test.mjs` says why at length). What
+ * the task graph knows, which that checkout is not (`contract-checkout.test.mjs` says why at length). What
  * a check on one machine cannot show is that the answer is a property of the tree: a glyph table
  * ordered by the machine's own collation reads as drifted, on a tree nobody changed, wherever the
  * locale sorts another way. The check is run here under locales that do, and it answers the same

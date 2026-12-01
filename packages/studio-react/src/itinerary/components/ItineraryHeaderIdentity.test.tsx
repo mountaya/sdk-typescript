@@ -14,10 +14,10 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
-import { emptyLocales } from "@mountaya/elements/testing";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { emptyLocales } from "@mountaya/elements/testing";
 import type { CategoryActivities } from "@mountaya/studio";
 import { createUiStore, type UiStoreApi } from "@mountaya/studio";
 

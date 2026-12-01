@@ -4,7 +4,7 @@
  *
  *   npm run test:coverage
  *
- * Every package runs its own suite through its own `vitest.config.ts`, with coverage added from
+ * Every package runs its own suite through its own `vite.config.ts`, with coverage added from
  * here rather than written into every package's config: the scope is one decision, and a config
  * that restated it could drift from the others without anything noticing. The scope is `src/**`
  * minus what a number there would misreport:
@@ -36,7 +36,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { startVitest } from "vitest/node";
+import { startVitest } from "vite-plus/test/node";
 
 import { isDirectRun } from "./lib/directRun.mjs";
 
@@ -49,7 +49,7 @@ const packageNames = () =>
     .filter(
       (name) =>
         existsSync(join(PACKAGES, name, "src")) &&
-        existsSync(join(PACKAGES, name, "vitest.config.ts")),
+        existsSync(join(PACKAGES, name, "vite.config.ts")),
     )
     .sort();
 
@@ -139,7 +139,7 @@ const measure = async (name) => {
   console.log(`\ntest-coverage: @mountaya/${name}`);
 
   const vitest = await startVitest("test", [], {
-    config: join(root, "vitest.config.ts"),
+    config: join(root, "vite.config.ts"),
     coverage: coverageFor(root, name),
     root,
     run: true,

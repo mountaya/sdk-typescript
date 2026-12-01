@@ -1,7 +1,7 @@
 import { type DependencyList, type RefObject, useEffect } from "react";
 
-import type { MapClient } from "@mountaya/elements/editor";
 import { useLatestRef } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/editor";
 import type { EditFamily, EditTooltipTone, ToolBusDispatch, ToolResult } from "@mountaya/studio";
 
 import { useStudioEditorRoot } from "../../internal/providers/studioEditorRoot.js";
@@ -266,5 +266,6 @@ export const useStudioEditEngine = (
       client.unlockCursor();
       disarm?.(client);
     };
+    // oxlint-disable-next-line react/exhaustive-deps -- the caller's list is part of this one, as the hook's contract says.
   }, [client, configRef, enabled, studioRootRef, ...deps]);
 };

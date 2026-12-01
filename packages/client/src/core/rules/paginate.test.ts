@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { MountayaAdmin } from "../../admin/index.js";
 import { Mountaya as BrowserMountaya } from "../../browser.js";

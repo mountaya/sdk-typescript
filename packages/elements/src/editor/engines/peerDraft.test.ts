@@ -1,6 +1,6 @@
 import type { LineString, Point, Polygon } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import type { MapEventEngine } from "../../compose/engines/events.js";

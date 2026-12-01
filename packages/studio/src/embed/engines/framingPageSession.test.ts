@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { SessionTokenEngine } from "@mountaya/client";
 import { MountayaElementsError } from "@mountaya/elements/errors";

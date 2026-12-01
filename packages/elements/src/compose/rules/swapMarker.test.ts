@@ -1,5 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { SWAP_MARKER_SOURCE, withoutSwapMarker } from "./swapMarker.js";
 

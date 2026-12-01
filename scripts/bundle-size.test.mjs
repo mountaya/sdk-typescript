@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 
 import { measure } from "./lib/esmGraph.mjs";
 import { isModuleSubpath } from "./lib/moduleSubpaths.mjs";
@@ -28,7 +28,7 @@ import { isModuleSubpath } from "./lib/moduleSubpaths.mjs";
  * a consumer builds them, minified, tree-shaken, from the published `dist`, with every dependency
  * counted.
  *
- * **An entry is measured over its graph, not its file.** tsup splits what entries share into
+ * **An entry is measured over its graph, not its file.** The bundler splits what entries share into
  * chunks, so an entry file is a list of re-exports and the bytes are elsewhere. `lib/esmGraph.mjs`
  * follows every relative specifier transitively, takes each chunk's comments out, names each chunk
  * by its place in the walk rather than by its hash, and gzips what it reaches, concatenated. So a
@@ -44,7 +44,7 @@ import { isModuleSubpath } from "./lib/moduleSubpaths.mjs";
  * **A stylesheet is weighed as the file a consumer imports**, gzipped with its comments taken out,
  * since a composed sheet's banner is a comment and a consumer's build drops it.
  *
- * **A budget carries headroom, by one rule.** tsup moves its split points whenever any entry's
+ * **A budget carries headroom, by one rule.** The bundler moves its split points whenever any entry's
  * module set changes, so a figure moves by a few percent with no change to the entry's own code.
  * {@link budgetFor} states the budget for a figure, and the failure, the advice and the report all
  * answer by it, so following any of them leaves the same headroom.
@@ -86,7 +86,7 @@ const APP_BUILD_TIMEOUT_MS = 120_000;
  * its headroom, rounded up.
  *
  * The headroom is {@link HEADROOM_SHARE} of the figure or {@link HEADROOM_FLOOR_BYTES}, whichever
- * is larger. The share clears the spread a multi-chunk entry shows when tsup moves its split
+ * is larger. The share clears the spread a multi-chunk entry shows when the bundler moves its split
  * points, and the floor clears a small entry's, so a budget fails on growth and not on the
  * bundler's order.
  *

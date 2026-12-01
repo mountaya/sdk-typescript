@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { itineraryToRouteGeometry, resolveProfileSamples } from "@mountaya/elements/camera";
 import type { ItinerarySegment, ItineraryWithDetails } from "@mountaya/elements/data";

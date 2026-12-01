@@ -91,7 +91,8 @@ export interface WaypointListProps extends UseWaypointListOptions {
  * renders: the row's own facts as primitives, its waypoint by reference, and the host's slots.
  */
 interface WaypointListItemProps
-  extends WaypointListRow,
+  extends
+    WaypointListRow,
     Pick<
       WaypointListProps,
       | "agentLockHint"

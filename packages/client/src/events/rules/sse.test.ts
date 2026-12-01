@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { describe, expect } from "vitest";
+import { describe, expect } from "vite-plus/test";
 
 import { MountayaConfigurationError } from "../../core/rules/errors.js";
 import {
@@ -47,15 +47,13 @@ const sseRecord = fc
     id: fc.string().map(wireSafe),
     lineEnding: fc.constantFrom(...LINE_ENDINGS),
   })
-  .map(
-    ({ data, event, id, lineEnding }): SseRecord => ({
-      frame: { data: data.join("\n"), event, id },
+  .map(({ data, event, id, lineEnding }): SseRecord => ({
+    frame: { data: data.join("\n"), event, id },
+    lineEnding,
+    text: `${[`id: ${id}`, `event: ${event}`, ...data.map((line) => `data: ${line}`)].join(
       lineEnding,
-      text: `${[`id: ${id}`, `event: ${event}`, ...data.map((line) => `data: ${line}`)].join(
-        lineEnding,
-      )}${lineEnding}${lineEnding}`,
-    }),
-  );
+    )}${lineEnding}${lineEnding}`,
+  }));
 
 /**
  * PositionRecord pairs one serialized record, which may name no id or carry no data, with what

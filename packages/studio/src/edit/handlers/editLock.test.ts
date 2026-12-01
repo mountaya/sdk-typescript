@@ -1,4 +1,4 @@
-import { expect, type Mock, test, vi } from "vitest";
+import { expect, type Mock, test, vi } from "vite-plus/test";
 
 import { MountayaForbiddenError, type Zone } from "@mountaya/client";
 import type { CollabTransport } from "@mountaya/client/events";

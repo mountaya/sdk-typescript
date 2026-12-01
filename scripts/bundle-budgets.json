@@ -67,7 +67,7 @@
         "gz": 10
       },
       "./profile": {
-        "gz": 27
+        "gz": 29
       },
       "./seams": {
         "gz": 2
@@ -117,7 +117,7 @@
     },
     "@mountaya/studio": {
       ".": {
-        "gz": 118
+        "gz": 122
       },
       "./agent": {
         "gz": 88
@@ -184,7 +184,7 @@
   },
   "apps": {
     "elements-react-map": {
-      "initial": 614,
+      "initial": 644,
       "lazy": 6,
       "css": 17
     },
@@ -193,7 +193,7 @@
     },
     "studio-vite": {
       "initial": 1181,
-      "lazy": 786,
+      "lazy": 819,
       "css": 66
     }
   }

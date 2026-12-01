@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
-import type { MapClient } from "@mountaya/elements/editor";
 import { useMountayaLayersManifest } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/editor";
 import {
   activeSegmentLines,
   itineraryEmphasisFor,
@@ -90,7 +90,6 @@ export const useStudioMapSync = (client: MapClient | null, demUrl?: string): voi
   // The terrain's key is an input and is not read: a switch discards the sprites with the style
   // it replaces. This effect is declared behind the terrain's, so it runs behind every swap, the
   // first one on the mount included.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the terrain's key is what a switch is keyed on, it is not read
   useEffect(() => {
     if (!client || !activeItinerary) {
       return;
@@ -100,6 +99,7 @@ export const useStudioMapSync = (client: MapClient | null, demUrl?: string): voi
     if (icons.length > 0) {
       client.prewarmItineraryIcons(icons);
     }
+    // oxlint-disable-next-line mountaya/no-extra-effect-deps -- the terrain's key is what a switch is keyed on, it is not read.
   }, [client, activeItinerary, terrainKey]);
 
   useEffect(() => {

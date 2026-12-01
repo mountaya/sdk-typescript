@@ -3,12 +3,12 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 
 import type { ResourceRef } from "@mountaya/client";
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import type { ElevationPoint } from "@mountaya/elements/profile";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type {
   Activity,
   CategoryActivities,

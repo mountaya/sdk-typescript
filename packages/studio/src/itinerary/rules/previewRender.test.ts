@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { ItineraryWithDetails } from "@mountaya/client";
 import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";

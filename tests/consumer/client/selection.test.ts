@@ -21,7 +21,7 @@
  * few operations is a suite that reports the ones it names.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import {
   type DataSchema,

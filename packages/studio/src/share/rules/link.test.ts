@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { refuted } from "../../../test/typeProbes.js";
 import { shareSearchSchema } from "../../search/rules/params.js";

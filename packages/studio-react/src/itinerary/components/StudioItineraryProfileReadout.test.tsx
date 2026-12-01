@@ -3,11 +3,11 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type { ActivitySlug, ItinerarySegment } from "@mountaya/client";
-import { formatProportion, type UnitFormatOptions } from "@mountaya/elements/profile";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { formatProportion, type UnitFormatOptions } from "@mountaya/elements/profile";
 
 import type { SegmentOption } from "../../segments/components/SegmentSelect.js";
 import { itineraryFixture } from "../../testing/itinerary.js";

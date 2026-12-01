@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 
-import type { MapClient } from "@mountaya/elements/editor";
 import { useLatestRef } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/editor";
 import type { StudioCameraConstraints, StudioConstraintResolver } from "@mountaya/studio";
 
 /**

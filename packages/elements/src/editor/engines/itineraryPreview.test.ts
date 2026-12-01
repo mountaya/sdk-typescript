@@ -2,7 +2,7 @@
 
 import type { FeatureCollection } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import {

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { MountayaBadRequestError } from "@mountaya/client";
 import { extractVias, haversineMeters, segmentLineCoordinates } from "@mountaya/elements/geo";

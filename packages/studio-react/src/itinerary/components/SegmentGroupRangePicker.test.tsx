@@ -2,10 +2,10 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
-import type { ItinerarySegment } from "@mountaya/elements/data";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { ItinerarySegment } from "@mountaya/elements/data";
 import type { ItinerarySegmentGroup } from "@mountaya/studio";
 
 import { SegmentGroupRangePicker } from "./SegmentGroupRangePicker.js";

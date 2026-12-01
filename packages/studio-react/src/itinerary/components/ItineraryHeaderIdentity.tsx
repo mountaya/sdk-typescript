@@ -1,13 +1,13 @@
 import { Box, Group, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useMemo } from "react";
 
+import { useMountayaLanguage } from "@mountaya/elements-react";
 import { localizedName } from "@mountaya/elements/i18n";
 import {
   formatDistance,
   formatElevation,
   profileCharacteristics,
 } from "@mountaya/elements/profile";
-import { useMountayaLanguage } from "@mountaya/elements-react";
 import { activityForId } from "@mountaya/studio";
 
 import { useLiveAwareSegments } from "../../headless/hooks/useLiveAwareSegments.js";

@@ -8,7 +8,7 @@ import {
   type TerraDrawMouseEvent,
   TerraDrawSelectMode,
 } from "terra-draw";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { MapEventEngine } from "../../compose/engines/events.js";
 import {

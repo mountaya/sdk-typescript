@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { MountayaApiError, type Zone } from "@mountaya/client";
 

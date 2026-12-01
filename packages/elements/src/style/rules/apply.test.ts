@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import type { TileLayer, TileSource, TileSpecification } from "../../rules/types.js";

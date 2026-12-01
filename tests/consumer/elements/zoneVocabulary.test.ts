@@ -18,7 +18,7 @@
  * an edit whose mode the renderer does not recognise, and nothing between the two says so.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { DataSchema, RestSchema } from "@mountaya/client";
 import { zoneLevelColors } from "@mountaya/elements";

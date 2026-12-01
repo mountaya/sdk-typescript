@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { TILE_ZOOM_MAX, TILE_ZOOM_MIN } from "../../geo/rules/camera.js";
 import { groundMetersPerPixel } from "../../geo/rules/webMercator.js";

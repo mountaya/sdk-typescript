@@ -106,7 +106,6 @@ export const useStudioToolBus = (
 
   // The bus is built in a render, before that render commits and `toolsRef` holds its tools, so
   // the verbs it registers are seeded from this render's tools. A dispatch reads the ref.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the set of verbs; the tools are read once, as the seed
   return useMemo(() => {
     let seeding: typeof tools | null = tools;
     const created = new ToolBus<StudioToolContext, StudioToolInputs, StudioToolOutputs>({
@@ -123,5 +122,6 @@ export const useStudioToolBus = (
     seeding = null;
 
     return created;
+    // oxlint-disable-next-line react/exhaustive-deps -- keyed on the set of verbs; the tools are read once, as the seed.
   }, [recognizeAsHost, toolNames, toolsRef]);
 };

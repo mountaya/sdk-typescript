@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, test } from "vite-plus/test";
 
 import { authoredFiles } from "./lib/proseSources.mjs";
 
@@ -23,7 +23,7 @@ import { authoredFiles } from "./lib/proseSources.mjs";
  * to, and whether that fails at all depends on what the real thing reaches for.
  *
  * Neither the compiler nor the linter can see it. `vi.mock`'s first argument is a string
- * literal, so `tsc` has nothing to check and Biome has nothing to flag — which is why the only
+ * literal, so `tsc` has nothing to check and the linter has nothing to flag — which is why the only
  * way to hold it is a scan.
  *
  * Mountaya's platform carries the same gate, and it is here because the class bit this

@@ -1,6 +1,6 @@
 import type { Position } from "geojson";
 import type { GeoJSONStoreGeometries, TerraDraw, TerraDrawEventListeners } from "terra-draw";
-import { afterEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import {

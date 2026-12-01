@@ -1,5 +1,4 @@
 import type { TileSchema } from "@mountaya/client";
-
 import "@mountaya/elements/styles.css";
 
 // A harness is no host: the editor's layer ids and zone styling are read from their source

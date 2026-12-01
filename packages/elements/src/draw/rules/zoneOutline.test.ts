@@ -1,6 +1,6 @@
 import type { Position } from "geojson";
 import type { GeoJSONStoreFeatures } from "terra-draw";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import {
   drawnOutlineVerdict,

@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterEach, expect, type MockInstance, test, vi } from "vite-plus/test";
 
 import { ErrorBoundary } from "./ErrorBoundary.js";
 

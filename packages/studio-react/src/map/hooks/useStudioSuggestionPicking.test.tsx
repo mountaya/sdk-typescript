@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { EDIT_CROSS_CURSOR } from "@mountaya/elements";
 import type { MapClient, MapPointerMove, PointPickChange } from "@mountaya/elements/editor";

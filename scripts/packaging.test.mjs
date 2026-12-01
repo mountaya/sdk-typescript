@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it, test } from "vitest";
+import { describe, expect, it, test } from "vite-plus/test";
 
 import { ciTaskNodesOf, nodeFloorOf, nodePinOf } from "./ci.mjs";
 import {
@@ -213,6 +213,12 @@ test("the notice rule reads a missing file, a missing `files` entry and a stale 
   }
 });
 
+/** The formats one build configuration writes. */
+const formatsOf = ({ format }) => [format].flat();
+
+/** Whether one build configuration writes JavaScript, and not the declarations alone. */
+const writesModules = ({ dts }) => dts?.emitDtsOnly !== true;
+
 /** The JS entry points of one manifest: every subpath but `./package.json` and the stylesheets. */
 const entryPointsOf = (manifest) => moduleSubpathsOf(manifest);
 
@@ -220,12 +226,12 @@ const entryPointsOf = (manifest) => moduleSubpathsOf(manifest);
  * entryFaultsOf lists what is wrong with the entries one build configuration states, as
  * sentences, or nothing.
  *
- * **A map and never a list.** tsup hands an entry list to a glob, and the glob answers in the
- * order its directory reads finish, which is another order on every run. esbuild orders the
- * modules inside a shared chunk by its entry points, so two builds of one tree hold the same
- * modules in two orders, and a compressor weighs an order: two builds of one tree weigh
- * differently at an entry, by more than a budget clears that entry by. A map is handed to
- * esbuild as it is written, and every build of it is byte for byte the same.
+ * **A map and never a list.** A list is matched as globs, and what a glob answers is in the order
+ * its directory reads finish, which is another order on every run. A bundler orders the modules
+ * inside a shared chunk by its entry points, so two builds of one tree would hold the same modules
+ * in two orders, and a compressor weighs an order: they would weigh differently at an entry, by more
+ * than a budget clears that entry by. A map is handed to the bundler as it is written, and every
+ * build of it is byte for byte the same.
  *
  * **Each key is the path the build writes.** A map names every output itself, where a list has
  * the bundler derive it, so a key is held to its source's path from `src` without the extension:
@@ -570,7 +576,7 @@ for (const { dir, manifest } of packages) {
     it("gives CJS its own .d.cts declarations", () => {
       // Under "type": "module" a single .d.ts is read as ESM even when resolving `require`, so
       // a CJS consumer gets types that masquerade as ESM. The .d.cts twin is the fix, and it
-      // only exists because tsup's dts step emits both.
+      // only exists because the build emits both.
       for (const subpath of entryPoints) {
         expect(conditions(subpath).require?.types, subpath).toMatch(/\.d\.cts$/);
         expect(conditions(subpath).import?.types, subpath).toMatch(/\.d\.ts$/);
@@ -758,17 +764,45 @@ for (const { dir, manifest } of packages) {
     });
 
     it("states its build's entries as a map, one for each module it exports", async () => {
-      // The configuration as tsup reads it, so an entry a config computes is judged by its value.
-      const { default: config } = await import(join(dir, "tsup.config.ts"));
+      // The configuration as the build reads it, so an entry a config computes is judged by its value.
+      const { default: config } = await import(join(dir, "vite.config.ts"));
+      const builds = [config.pack].flat();
 
-      // One configuration object, which both formats are built from in every package here.
-      expect(Array.isArray(config) || typeof config !== "object", manifest.name).toBe(false);
-      expect(entryFaultsOf(config.entry, manifest), manifest.name).toEqual([]);
+      // A package whose entries share no chunk is built as one configuration per entry, so what a
+      // format holds is what all of its configurations hold together, each entry once.
+      for (const [what, built] of [
+        ["esm", builds.filter((build) => writesModules(build) && formatsOf(build).includes("esm"))],
+        ["cjs", builds.filter((build) => writesModules(build) && formatsOf(build).includes("cjs"))],
+        ["declarations", builds.filter((build) => build.dts !== false)],
+      ]) {
+        const names = built.flatMap(({ entry }) => Object.keys(entry ?? {}));
+        // Two configurations write the declarations of a package built per entry, one per extension.
+        const twins = what === "declarations" && built.length > 1 ? built.length : 1;
+
+        expect(built.length, `${manifest.name} builds no ${what}`).toBeGreaterThan(0);
+        expect(
+          [...new Set(names)].filter(
+            (name) => names.filter((other) => other === name).length !== twins,
+          ),
+          `${manifest.name}: these entries are built more or less than once as ${what}`,
+        ).toEqual([]);
+        expect(
+          built.length === 1
+            ? entryFaultsOf(built[0].entry, manifest)
+            : [
+                ...built
+                  .filter(({ entry }) => Array.isArray(entry))
+                  .map(() => "an entry is a list"),
+                ...entryFaultsOf(Object.assign({}, ...built.map(({ entry }) => entry)), manifest),
+              ],
+          `${manifest.name}, ${what}`,
+        ).toEqual([]);
+      }
     });
 
     it("type-checks every configuration file at its root", () => {
-      // A `*.config.ts` at a package's root is read by one tool and compiled by none: tsup and
-      // vitest each strip the types and run what is left, so an option a release renames or
+      // A `*.config.ts` at a package's root is read by its tool and compiled by none: the bundler
+      // and the test runner strip the types and run what is left, so an option a release renames or
       // retypes is passed on and ignored. The second program `typecheck` runs is the one that
       // names files outside `src`, so each configuration is held to its `include`.
       const configurations = readdirSync(dir).filter((name) => /\.config\.[cm]?ts$/.test(name));
@@ -777,8 +811,8 @@ for (const { dir, manifest } of packages) {
         readFileSync(join(dir, "tsconfig.test.json"), "utf8"),
       );
 
-      // The walk's control: every package here has a build and a suite, each with its file.
-      expect(configurations.length, manifest.name).toBeGreaterThan(1);
+      // The walk's control: every package here states its build and its suite in one file.
+      expect(configurations, manifest.name).toContain("vite.config.ts");
       expect(project.error, manifest.name).toBeUndefined();
       // The second program is compiled by the runner, which names it.
       expect(PROGRAMS, manifest.name).toContain("tsconfig.test.json");
@@ -1005,9 +1039,9 @@ for (const { dir, manifest } of packages) {
 
     it("devDepends on every @mountaya peer, so the build order can see it", () => {
       // A peer is the consumer's resolution and is NOT an edge in this workspace's graph.
-      // Turborepo derives build order from `dependencies` and `devDependencies`, so a package
-      // that peers a sibling and does not devDepend on it is a package turbo is free to build
-      // BEFORE the sibling it type-checks against.
+      // The task graph (`scripts/lib/gateTasks.mjs`) reads every field a sibling may be named in, and
+      // npm installs a sibling for the ones that are this package's own, so a package that peers a
+      // sibling and does not devDepend on it is one whose build may find no sibling at all.
       //
       // What that looks like is not a missing file. `tsc` resolves a sibling through its
       // published `exports`, whose `types` condition points into `dist`, so the build reports
@@ -1026,7 +1060,7 @@ for (const { dir, manifest } of packages) {
 
         expect(
           devDependencies[name],
-          `${manifest.name} peers ${name} without devDepending on it, so turbo may build it first`,
+          `${manifest.name} peers ${name} without devDepending on it, so npm may install none`,
         ).toBe(range);
       }
     });

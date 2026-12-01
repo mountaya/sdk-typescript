@@ -1,4 +1,4 @@
-// biome-ignore-all lint/a11y/noRedundantRoles: EVERY role in this file is written out on
+// oxlint-disable jsx-a11y/no-redundant-roles -- EVERY role in this file is written out on
 // purpose, and removing one is a regression the type checker cannot see. The narrow layout is
 // `display: block` on the table's own elements, and that DROPS their implicit table roles in every
 // engine, so a card-layout table would expose an accessibility tree of anonymous boxes. Restating

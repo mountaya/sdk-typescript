@@ -1004,7 +1004,8 @@ export interface MapClient {
    * The camera lands where the contract's fit computes it, as `cameraForBounds` of
    * `@mountaya/elements/camera` answers it for the canvas and the zoom window the map holds, and
    * as a map's own `fitBounds` lands it. A box whose west edge lies east of its east edge is read
-   * across the antimeridian, and a padding that leaves the canvas no room moves nothing.
+   * across the antimeridian. A padding that leaves the canvas no room moves nothing, and so does a
+   * box with an edge that is no number, where a map's own `fitBounds` refuses it.
    */
   fitBounds: (
     bounds: BoundingBox,
@@ -1023,7 +1024,8 @@ export interface MapClient {
    * at or under that zoom. The embed reads the resolved zoom to lower its pan floor to it, so the
    * initial framing is never clamped above the route's fit zoom in a short viewport (a 480 px
    * preview with a heavy bottom inset). Returns null when the padding leaves the canvas no room to
-   * frame the box in, so the caller falls back to its unrelaxed default.
+   * frame the box in, and for a box with an edge that is no number, so the caller falls back to its
+   * unrelaxed default.
    */
   cameraForBounds: (
     bounds: BoundingBox,

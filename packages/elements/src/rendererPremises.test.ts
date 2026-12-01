@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { MAP_ZOOM_DEFAULT_CEILING, MAP_ZOOM_FLOOR } from "./compose/rules/viewOptions.js";
 
@@ -65,18 +65,20 @@ describe("the renderer this package brings", () => {
   it("reads a bearing and a pitch stated as `undefined` as absent, where `jumpTo` is handed one", () => {
     // The map's constructor (compose/engines/mountayaMap.ts) spreads a camera key only when it
     // holds one, since MapLibre merges its options over its defaults and keeps a key whose
-    // value is `undefined`, which then reaches `jumpTo`. `jumpTo` leaves the transform alone
+    // value is `undefined`, which then reaches `jumpTo`. `jumpTo` leaves the view alone
     // for a bearing and a pitch that are `undefined`, so a key stated that way faces north and
     // looks straight down like a key left out. A release that drops either guard coerces
     // `+undefined` to NaN, and the spread is then what keeps the canvas from going blank.
     const camera = rendererFile("src/ui/camera.ts");
 
     expect(camera).toMatch(
-      /if \(options\.bearing !== undefined && tr\.bearing !== \+options\.bearing\) \{\s*bearingChanged = true;\s*tr\.setBearing\(\+options\.bearing\);/,
+      /const bearingChanged = options\.bearing !== undefined && getBearing\(view\) !== \+options\.bearing;/,
     );
+    expect(camera).toMatch(/if \(bearingChanged\) view = setBearing\(view, \+options\.bearing\);/);
     expect(camera).toMatch(
-      /if \(options\.pitch !== undefined && tr\.pitch !== \+options\.pitch\) \{\s*pitchChanged = true;\s*tr\.setPitch\(\+options\.pitch\);/,
+      /const pitchChanged = options\.pitch !== undefined && getPitch\(view\) !== \+options\.pitch;/,
     );
+    expect(camera).toMatch(/if \(pitchChanged\) view = setPitch\(view, \+options\.pitch\);/);
   });
 
   it("loads an image through fetch once its request states a header beyond `accept`", () => {
@@ -137,7 +139,7 @@ describe("the renderer this package brings", () => {
     expect(map).toMatch(/\btrackResize: true,/);
     expect(map).toMatch(/this\._resizeObserver\.observe\(this\._container\);/);
     expect(map).toMatch(
-      /this\._resizeInternal\(constrainTransform\);[\s\S]*?this\.fire\(new MapLibreEvent\('resize', eventData\)\);/,
+      /this\._resizeInternal\(constrainView\);[\s\S]*?this\.fire\(new MapLibreEvent\('resize', eventData\)\);/,
     );
   });
 

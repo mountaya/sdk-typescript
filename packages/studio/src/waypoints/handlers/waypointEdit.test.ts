@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import {
   collabSeamSpy,
@@ -34,12 +34,10 @@ const poisViewer = (): FakeViewer => {
 // mock factory.
 const apiSpies = vi.hoisted(() => ({
   // Null is the answer of a seam that hands back no entity for what it created.
-  createWaypoint: vi.fn(
-    async (): Promise<{ id: string; name: string | null } | null> => ({
-      id: "wp-new",
-      name: "New waypoint",
-    }),
-  ),
+  createWaypoint: vi.fn(async (): Promise<{ id: string; name: string | null } | null> => ({
+    id: "wp-new",
+    name: "New waypoint",
+  })),
   updateWaypoint: vi.fn(async () => ({ id: "wp-a", name: "wp-a" })),
 }));
 

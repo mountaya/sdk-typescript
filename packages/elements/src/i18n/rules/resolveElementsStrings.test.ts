@@ -1,5 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
-
+import { describe, expect, test, vi } from "vite-plus/test";
 /**
  * The merge that turns a partial override into a complete set of copy.
  *

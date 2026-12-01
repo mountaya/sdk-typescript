@@ -1,8 +1,8 @@
-import type { ItineraryWithDetails } from "@mountaya/elements/data";
-// @vitest-environment happy-dom
-
 import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+
+import type { ItineraryWithDetails } from "@mountaya/elements/data";
 
 /**
  * reads records every itinerary read the hook makes, so the assertions can pin WHICH

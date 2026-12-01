@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { frStudioStrings } from "../fr/rules/fr.js";
 import { CONFIRM_COPY_LABELS, confirmSentence } from "./confirmCopy.js";

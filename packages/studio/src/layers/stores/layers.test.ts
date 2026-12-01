@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { createUiStore } from "../../chrome/stores/uiStore.js";
 import { DEFAULT_ENABLED_POI_GROUP_IDS, POI_GROUP_IDS } from "../../search/rules/poiGroups.js";

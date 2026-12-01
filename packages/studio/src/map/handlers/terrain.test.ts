@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { type ItineraryWithDetails, type Layers, Mountaya } from "@mountaya/client";
 import type { OverlayFeature } from "@mountaya/elements/editor";

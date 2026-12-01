@@ -22,7 +22,7 @@
  * turns that into a fault a consumer can classify rather than a tab that dies.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { MountayaBillingError, MountayaError, MountayaTransport } from "@mountaya/client";
 import {

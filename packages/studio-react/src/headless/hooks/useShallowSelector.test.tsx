@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { useShallowSelector } from "./useShallowSelector.js";
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { Mountaya as BrowserMountaya } from "../../browser.js";
 import { Mountaya } from "../../index.js";

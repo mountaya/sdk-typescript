@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ItinerarySegment, ItineraryWithDetails } from "@mountaya/elements/data";
 import { haversineMeters } from "@mountaya/elements/geo";

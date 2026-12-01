@@ -3,7 +3,7 @@
 import { act, type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { IconProvider, MountayaMap } from "@mountaya/elements";
 import type { VideoSeam } from "@mountaya/elements/editor";

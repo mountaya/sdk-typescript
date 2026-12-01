@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 /**
  * The elements README's account of a drawn segment's geometry, held to the contract it restates.
@@ -15,7 +15,7 @@ import { describe, expect, test } from "vitest";
  * The budget is the contract's (`ItinerarySegment.geojson` in the schemas checkout), so the
  * README's numbers are read against the contract's own sentence rather than against a copy kept
  * here. It sits at the root beside `contract-checkout.test.mjs` for the reason that file gives: a
- * package suite reading the sibling checkout would replay a turbo cache hit after the contract
+ * package suite reading the sibling checkout would replay a cached pass after the contract
  * changed.
  */
 

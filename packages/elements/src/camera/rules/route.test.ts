@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { ItinerarySegment, ItineraryWithDetails } from "../../data/rules/itinerary.js";
 import { haversineMeters } from "../../geo/rules/geodesy.js";
@@ -865,10 +865,10 @@ const climb = (lengthMeters: number, elevationAt: (meters: number) => number): R
 
   return {
     elevations: Array.from({ length: vertices }, (_, index) => elevationAt(index * 100)),
-    line: Array.from(
-      { length: vertices },
-      (_, index): LngLat => [(index * 100) / METERS_PER_DEGREE_AT_EQUATOR, 0],
-    ),
+    line: Array.from({ length: vertices }, (_, index): LngLat => [
+      (index * 100) / METERS_PER_DEGREE_AT_EQUATOR,
+      0,
+    ]),
   };
 };
 

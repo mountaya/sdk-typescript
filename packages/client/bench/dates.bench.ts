@@ -11,7 +11,7 @@
  * rather than failing one.
  */
 
-import { test } from "vitest";
+import { test } from "vite-plus/test";
 
 import { parseJsonWithDates } from "../src/core/rules/dates.js";
 import { itineraryWithDetailsDates } from "../src/rest/dates.gen.js";

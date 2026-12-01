@@ -7,7 +7,7 @@
 
 import { createTheme, MantineProvider, MantineThemeProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { importAfresh } from "../../../test/freshModules.js";
 import { StudioFormStack } from "../../panels/components/StudioFormStack.js";

@@ -3,7 +3,7 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   MountayaAuthenticationError,
@@ -14,8 +14,8 @@ import {
   MountayaServerError,
 } from "@mountaya/client";
 import { useCollection, useMountaya } from "@mountaya/client-react";
-import { MountayaElementsError } from "@mountaya/elements/errors";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { MountayaElementsError } from "@mountaya/elements/errors";
 import { createUiStore, type ToolCapability } from "@mountaya/studio";
 
 import { elementTranslations } from "../../test/studioLanguages.js";

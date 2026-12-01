@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { ROAD_ACCESS_KINDS, roadAccessFeatures, roadAccessKindOf } from "./roadAccess.js";
 

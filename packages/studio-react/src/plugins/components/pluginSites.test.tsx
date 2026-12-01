@@ -4,13 +4,13 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { ActivitySlug, ItinerarySegment } from "@mountaya/client";
-import { createIconProvider } from "@mountaya/elements/icons";
-import type { UnitFormatOptions } from "@mountaya/elements/profile";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
 import { useProfilePlot } from "@mountaya/elements-react/elements";
+import { createIconProvider } from "@mountaya/elements/icons";
+import type { UnitFormatOptions } from "@mountaya/elements/profile";
 import {
   createUiStore,
   defaultStudioConfig,
@@ -82,9 +82,8 @@ const { SegmentRowMenu } = await import("../../segments/components/SegmentRowMen
 const { WaypointRow } = await import("../../rows/components/WaypointRow.js");
 const { ZoneActionsMenu } = await import("../../zone/components/ZoneActionsMenu.js");
 const { ItineraryActionsMenu } = await import("../../itinerary/components/ItineraryActionsMenu.js");
-const { StudioItineraryProfile } = await import(
-  "../../itinerary/components/StudioItineraryProfile.js"
-);
+const { StudioItineraryProfile } =
+  await import("../../itinerary/components/StudioItineraryProfile.js");
 
 /**
  * The two browser globals Mantine's responsive props and ScrollArea read, and which happy-dom

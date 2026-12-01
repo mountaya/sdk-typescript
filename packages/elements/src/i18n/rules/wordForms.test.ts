@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { countedFormOf, countedText, filledText } from "./wordForms.js";
 

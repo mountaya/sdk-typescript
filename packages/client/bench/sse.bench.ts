@@ -12,7 +12,7 @@
  * rather than failing one.
  */
 
-import { test } from "vitest";
+import { test } from "vite-plus/test";
 
 import { readEventStream } from "../src/events/rules/eventStream.js";
 import { SseFrameParser } from "../src/events/rules/sse.js";

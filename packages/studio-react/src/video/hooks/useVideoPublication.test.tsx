@@ -1,8 +1,8 @@
-import type { ItineraryWithDetails } from "@mountaya/elements/data";
-// @vitest-environment happy-dom
-
 import { renderHook } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+// @vitest-environment happy-dom
+import { expect, test, vi } from "vite-plus/test";
+
+import type { ItineraryWithDetails } from "@mountaya/elements/data";
 
 // Hoisted holders back the itinerary-read mock so each test sets the detail the hook
 // folds, and whether the query that would have fetched it was refused.

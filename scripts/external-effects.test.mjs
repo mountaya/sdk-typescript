@@ -3,22 +3,21 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it, test } from "vitest";
+import { describe, expect, it, test } from "vite-plus/test";
 
 /**
  * What a build may assume of an external it reads nothing from, and what a source may then ask
  * of one.
  *
- * tsup builds a package in passes: esbuild bundles, and Rollup then shakes each file esbuild
- * wrote, alone. esbuild drops the statements that read an external's names and keeps the import,
- * since it cannot know what loading the module does. Rollup prunes the names and keeps the
- * statement, for the same reason. What is left is a file that loads a package and reads nothing
- * from it: `require('zustand/vanilla');` on a line of its own in a CommonJS entry, paid by every
- * consumer who requires that entry and read by none of them.
+ * A bundler drops the statements that read an external's names and keeps the import, since it
+ * cannot know what loading the module does. What is left is a file that loads a package and reads
+ * nothing from it: `require("zustand/vanilla");` on a line of its own in a CommonJS entry, or a
+ * binding of it that nothing reads, paid by every consumer who requires that entry and read by none
+ * of them.
  *
- * `treeshake: { moduleSideEffects: "no-external" }` in a `tsup.config.ts` is the build stating
- * that no external does anything when it loads, so Rollup drops the statement with its names.
- * The option is silent in both directions, which is why the rules below stand around it.
+ * `inertExternals: true` in a package's `pack` block is the build stating that no external does
+ * anything when it loads, so the bundler drops the statement with its names. The option is silent in both directions, which is why the rules below
+ * stand around it.
  *
  * **No built file loads an external for its effects alone.** Read over every package's `dist`,
  * with no list of packages: a build that leaves such a load fails by its file, its line and the
@@ -31,17 +30,23 @@ import { describe, expect, it, test } from "vitest";
  * line and specifier before a build runs. A statement that compiles to one counts as one: under
  * `verbatimModuleSyntax`, `import { type A } from "x"` keeps its `from "x"` and binds nothing.
  *
- * **The option stands only beside the same promise about the package's own modules.** Rollup's
- * pass resolves nothing, so a sibling chunk is an external to it, and an entry's bare load of a
- * chunk goes with the rest. That is what a consumer's bundler already does with a package whose
- * manifest states `sideEffects: false`, so a build states the option only where the manifest
- * names no JavaScript as having effects.
+ * **The option stands only beside the same promise about the package's own modules.** A build that
+ * says loading another package does nothing, and a manifest that says loading this one does, are two
+ * answers to one question. `sideEffects: false` is what a consumer's bundler reads, so a build
+ * states the option only where the manifest names no JavaScript as having effects.
+ *
+ * **No built declaration imports an external for nothing.** A declaration has no effect to import
+ * for, and a line that binds no name still asks a consumer's compiler for the package: an optional
+ * peer nobody installed fails the type-check of an application that never reaches it.
  *
  * Runs from the root suite, after the builds, as `tarball.test.mjs` does: the first rule reads
  * `dist`, and an unbuilt package fails it by name.
  */
 
 const ROOT = join(import.meta.dirname, "..");
+
+/** How long reading one package's built files may take: the larger ones are parsed whole. */
+const WALK_TIMEOUT_MS = 60_000;
 
 /** Every workspace package, read from disk so a new directory is governed without an edit here. */
 const packages = readdirSync(join(ROOT, "packages"))
@@ -149,17 +154,59 @@ test("the source rule reads each spelling that compiles to a bare import, and no
   ]);
 });
 
+/** The external an expression loads: `require("x")`, or the same inside the interop helper. */
+const requiredBy = (expression) => {
+  if (expression === undefined || !ts.isCallExpression(expression)) {
+    return;
+  }
+
+  const [argument] = expression.arguments;
+
+  return ts.isIdentifier(expression.expression) && expression.expression.text === "require"
+    ? argument
+    : requiredBy(argument);
+};
+
+/** How many times each identifier is written in a module, its declaration among them. */
+const mentionsIn = (source) => {
+  const mentions = new Map();
+  const visit = (node) => {
+    if (ts.isIdentifier(node)) {
+      mentions.set(node.text, (mentions.get(node.text) ?? 0) + 1);
+    }
+
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+
+  return mentions;
+};
+
+/**
+ * How many mentions of a name are no reading of it: its declaration, and the line that hands it to
+ * the interop helper and takes the answer back (`x = __toESM(x);`), which names it twice.
+ */
+const unreadMentions = (text, name) => {
+  const written = name.replaceAll("$", "\\$");
+  const rewrapped = new RegExp(`^${written} = [\\w$.]*__toESM\\(${written}\\);$`, "m");
+
+  return rewrapped.test(text) ? 3 : 1;
+};
+
 /**
  * bareExternalLoadsOf lists the top-level statements of one built file that load an external and
- * read nothing from it, each as `{ line, specifier }`: `import "x";` in an ES module, and
- * `require("x");` as a statement of its own in a CommonJS one.
+ * read nothing from it, each as `{ line, specifier }`: `import "x";` in an ES module, and in a
+ * CommonJS one `require("x");` as a statement of its own, or the binding of one that no other line
+ * reads.
  *
- * A file is parsed only when a line of it opens like such a statement, which is how both
- * bundlers print one, so the walk over a whole `dist` costs a parse for the files in doubt alone.
- * The parse is what tells a statement from the same words inside a string a bundle carries.
+ * A file is parsed only when a line of it opens like such a statement, which is how the bundler
+ * prints one, so the walk over a whole `dist` costs a parse for the files in doubt alone. The parse
+ * is what tells a statement from the same words inside a string a bundle carries.
  */
 const bareExternalLoadsOf = (text, fileName = "module.js") => {
-  if (!/^(?:import\s*["']|require\(["'])/m.test(text)) {
+  if (
+    !/^(?:import\s*["']|require\(["']|(?:let|const|var) [\w$]+ = .*\brequire\(["'])/m.test(text)
+  ) {
     return [];
   }
 
@@ -171,6 +218,7 @@ const bareExternalLoadsOf = (text, fileName = "module.js") => {
     ts.ScriptKind.JS,
   );
   const found = [];
+  let mentions;
 
   for (const statement of source.statements) {
     let specifier;
@@ -184,6 +232,16 @@ const bareExternalLoadsOf = (text, fileName = "module.js") => {
       statement.expression.expression.text === "require"
     ) {
       specifier = statement.expression.arguments[0];
+    } else if (ts.isVariableStatement(statement)) {
+      mentions ??= mentionsIn(source);
+      const unread = statement.declarationList.declarations.find(
+        ({ initializer, name }) =>
+          requiredBy(initializer) !== undefined &&
+          ts.isIdentifier(name) &&
+          mentions.get(name.text) === unreadMentions(text, name.text),
+      );
+
+      specifier = unread && requiredBy(unread.initializer);
     }
 
     if (specifier !== undefined && ts.isStringLiteral(specifier) && isExternal(specifier.text)) {
@@ -207,6 +265,27 @@ test("the built rule reads a bare load in either module system, and no load that
       "index.cjs",
     ),
   ).toEqual([{ line: 3, specifier: "zustand/vanilla" }]);
+  // A binding that no line reads is the same load, and one a line reads is not.
+  expect(
+    bareExternalLoadsOf(
+      [
+        '"use strict";',
+        'let zod = require("zod");',
+        'let zustand_vanilla = require("zustand/vanilla");',
+        'let react_markdown = require("react-markdown");',
+        "react_markdown = __toESM(react_markdown);",
+        'let remark_gfm = require("remark-gfm");',
+        "remark_gfm = __toESM(remark_gfm);",
+        'const require_chunk = require("./chunk-AAAA.cjs");',
+        "exports.parse = zod.parse;",
+        "exports.plugins = [remark_gfm.default];",
+      ].join("\n"),
+      "index.cjs",
+    ),
+  ).toEqual([
+    { line: 3, specifier: "zustand/vanilla" },
+    { line: 4, specifier: "react-markdown" },
+  ]);
   expect(
     bareExternalLoadsOf(
       [
@@ -239,11 +318,24 @@ const isBuiltSource = (name) =>
 /** A file a build writes for a module system to load. */
 const isBuiltModule = (name) => /\.(?:js|cjs|mjs)$/.test(name);
 
+/** A declaration a build writes, for either module system. */
+const isBuiltDeclaration = (name) => /\.d\.c?ts$/.test(name);
+
 /** Whether one build configuration states that no external has effects. */
-const assumesInertExternals = (config) =>
-  typeof config.treeshake === "object" &&
-  config.treeshake !== null &&
-  config.treeshake.moduleSideEffects === "no-external";
+const assumesInertExternals = ({ treeshake }) =>
+  typeof treeshake === "object" &&
+  treeshake !== null &&
+  Array.isArray(treeshake.moduleSideEffects) &&
+  treeshake.moduleSideEffects.some(
+    ({ external, sideEffects }) => external === true && sideEffects === false,
+  );
+
+/** The build configurations of a package, as the build reads them, so a computed one is judged too. */
+const buildsOf = async (dir) => {
+  const { default: config } = await import(pathToFileURL(join(dir, "vite.config.ts")).href);
+
+  return [config.pack].flat();
+};
 
 /** Whether a manifest names no JavaScript module of its package as having effects. */
 const promisesInertModules = (manifest) =>
@@ -251,8 +343,12 @@ const promisesInertModules = (manifest) =>
   (Array.isArray(manifest.sideEffects) &&
     manifest.sideEffects.every((pattern) => pattern.endsWith(".css")));
 
-test("the option is read off a configuration as tsup takes it", () => {
-  expect(assumesInertExternals({ treeshake: { moduleSideEffects: "no-external" } })).toBe(true);
+test("the option is read off a configuration as the build takes it", () => {
+  const stating = (rule) => ({ treeshake: { moduleSideEffects: [rule] } });
+
+  expect(assumesInertExternals(stating({ external: true, sideEffects: false }))).toBe(true);
+  expect(assumesInertExternals(stating({ external: true, sideEffects: true }))).toBe(false);
+  expect(assumesInertExternals(stating({ external: false, sideEffects: false }))).toBe(false);
   expect(assumesInertExternals({ treeshake: true })).toBe(false);
   expect(assumesInertExternals({ treeshake: { moduleSideEffects: true } })).toBe(false);
   expect(assumesInertExternals({})).toBe(false);
@@ -272,56 +368,74 @@ const matched = new Set();
 
 for (const { dir, manifest } of packages) {
   describe(`${manifest.name} and the externals it loads`, () => {
-    it("leaves no built file loading an external for its effects alone", () => {
-      const dist = join(dir, "dist");
+    it(
+      "leaves no built file loading an external for its effects alone",
+      { timeout: WALK_TIMEOUT_MS },
+      () => {
+        const dist = join(dir, "dist");
 
-      expect(
-        statSync(dist, { throwIfNoEntry: false })?.isDirectory(),
-        `${manifest.name} is not built: this rule reads its dist`,
-      ).toBe(true);
+        expect(
+          statSync(dist, { throwIfNoEntry: false })?.isDirectory(),
+          `${manifest.name} is not built: this rule reads its dist`,
+        ).toBe(true);
 
-      const files = filesUnder(dist, isBuiltModule);
+        const files = filesUnder(dist, isBuiltModule);
 
-      // The walk's control: a package builds a file for each module system of an entry at the
-      // least.
-      expect(files.length, manifest.name).toBeGreaterThan(1);
-      builtFiles.push(...files);
+        // The walk's control: a package builds a file for each module system of an entry at the
+        // least.
+        expect(files.length, manifest.name).toBeGreaterThan(1);
+        builtFiles.push(...files);
 
-      const loads = files.flatMap((file) =>
-        bareExternalLoadsOf(readFileSync(file, "utf8"), file).map(({ line, specifier }) => ({
-          key: `${manifest.name} ${relative(dir, file)} ${specifier}`,
-          line,
-        })),
-      );
+        const loads = files.flatMap((file) =>
+          bareExternalLoadsOf(readFileSync(file, "utf8"), file).map(({ line, specifier }) => ({
+            key: `${manifest.name} ${relative(dir, file)} ${specifier}`,
+            line,
+          })),
+        );
 
-      for (const { key } of loads) {
-        if (key in MEANT_LOADS) {
-          matched.add(key);
+        for (const { key } of loads) {
+          if (key in MEANT_LOADS) {
+            matched.add(key);
+          }
         }
-      }
+
+        expect(
+          loads
+            .filter(({ key }) => !(key in MEANT_LOADS))
+            .map(({ key, line }) => `${key} (line ${line})`),
+          "each of these files loads a package and reads nothing from it. State " +
+            "`inertExternals: true` in the package's `pack` block, or name the load in MEANT_LOADS " +
+            "with the sentence that says why it is meant",
+        ).toEqual([]);
+      },
+    );
+
+    it("leaves no built declaration importing an external it reads nothing from", () => {
+      const declarations = filesUnder(join(dir, "dist"), isBuiltDeclaration);
+
+      // The walk's control: a package builds a declaration for each module system at the least.
+      expect(declarations.length, manifest.name).toBeGreaterThan(1);
 
       expect(
-        loads
-          .filter(({ key }) => !(key in MEANT_LOADS))
-          .map(({ key, line }) => `${key} (line ${line})`),
-        "each of these files loads a package and reads nothing from it. State " +
-          '`treeshake: { moduleSideEffects: "no-external" }` in the package\'s tsup.config.ts, or ' +
-          "name the load in MEANT_LOADS with the sentence that says why it is meant",
+        declarations.flatMap((file) =>
+          bareExternalImportsOf(readFileSync(file, "utf8"), file).map(
+            ({ line, specifier }) => `${relative(ROOT, file)}:${line} imports "${specifier}"`,
+          ),
+        ),
+        "a consumer's compiler resolves each of these packages for no name of it. The build drops " +
+          "such an import (`unreadTypes` in scripts/lib/packOptions.mjs)",
       ).toEqual([]);
     });
 
     it("asks no external for its effects where its build says none has any", async () => {
-      // The configuration as tsup reads it, so an option a config computes is judged by its value.
-      const { default: config } = await import(pathToFileURL(join(dir, "tsup.config.ts")).href);
-
-      if (!assumesInertExternals(config)) {
+      if (!(await buildsOf(dir)).some(assumesInertExternals)) {
         return;
       }
 
       expect(
         promisesInertModules(manifest),
-        `${manifest.name} builds as though no external has effects, and Rollup's pass takes a ` +
-          "sibling chunk for one: state `sideEffects: false` (or stylesheets alone) in its manifest",
+        `${manifest.name} builds as though no external has effects, and its manifest says loading ` +
+          "it has some: state `sideEffects: false` (or stylesheets alone)",
       ).toBe(true);
 
       const sources = filesUnder(join(dir, "src"), isBuiltSource);
@@ -346,9 +460,7 @@ test("at least one build states the option, so the source rule read a tree", asy
   const stating = [];
 
   for (const { dir, manifest } of packages) {
-    const { default: config } = await import(pathToFileURL(join(dir, "tsup.config.ts")).href);
-
-    if (assumesInertExternals(config)) {
+    if ((await buildsOf(dir)).some(assumesInertExternals)) {
       stating.push(manifest.name);
     }
   }

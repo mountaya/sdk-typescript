@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { Zone } from "@mountaya/client";
 import type { ItineraryWithDetails } from "@mountaya/elements/data";

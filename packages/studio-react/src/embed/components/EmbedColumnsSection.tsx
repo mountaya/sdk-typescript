@@ -1,7 +1,7 @@
 import { Divider, Stack, Text } from "@mantine/core";
 
-import type { SegmentTableColumn, WaypointTableColumn } from "@mountaya/elements/profile";
 import { useMountayaScopedStrings } from "@mountaya/elements-react";
+import type { SegmentTableColumn, WaypointTableColumn } from "@mountaya/elements/profile";
 import {
   defaultEmbedTableOptions,
   EMBED_SEGMENT_TABLE_COLUMNS,

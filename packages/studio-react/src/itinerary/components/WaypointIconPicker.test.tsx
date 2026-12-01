@@ -2,14 +2,14 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import {
   USER_WAYPOINT_ICONS,
   type UserWaypointIcon,
   WAYPOINT_ICON_GROUPS,
 } from "@mountaya/elements/icons";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 
 import { elementTranslations } from "../../../test/studioLanguages.js";
 import { WaypointIconPicker } from "./WaypointIconPicker.js";

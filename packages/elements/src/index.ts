@@ -302,12 +302,7 @@ export {
   type TerrainNeighbours,
 } from "./geo/rules/terrain.js";
 export { boundsTuple, pointTuple, viewportBoundsFrom } from "./geo/rules/tuples.js";
-export type {
-  BoundingBox,
-  FitBoundsPadding,
-  LngLat,
-  MapViewport,
-} from "./geo/rules/types.js";
+export type { BoundingBox, FitBoundsPadding, LngLat, MapViewport } from "./geo/rules/types.js";
 export { ACTIVITY_MARKER_PREFIX, activityMarkerIcon } from "./icons/rules/activities.js";
 export {
   AMENITY_GLYPHS,
@@ -338,11 +333,7 @@ export { placeGlyph } from "./icons/rules/fallback.js";
 export { lucideIconProvider } from "./icons/rules/lucideMarkers.gen.js";
 export { lucideUiIconProvider } from "./icons/rules/lucideUi.gen.js";
 export { glyphPaint, type ShapePaint } from "./icons/rules/paint.js";
-export {
-  allowedAttributes,
-  type GlyphElement,
-  parseGlyph,
-} from "./icons/rules/parse.js";
+export { allowedAttributes, type GlyphElement, parseGlyph } from "./icons/rules/parse.js";
 export {
   createIconProvider,
   fallbackProvider,
@@ -503,10 +494,7 @@ export {
   DEFAULT_AMENITY_STACK_MAX,
 } from "./profile/rules/amenityStacks.js";
 export { carriesElevation, type ProfileSpan, profileSpans } from "./profile/rules/axis.js";
-export {
-  type AxisLabelBox,
-  cullCrowdedLabels,
-} from "./profile/rules/axisCulling.js";
+export { type AxisLabelBox, cullCrowdedLabels } from "./profile/rules/axisCulling.js";
 export {
   CLIMB_CATEGORIES,
   type ClimbCategory,
@@ -870,11 +858,7 @@ export {
   sectionHasRows,
   sectionsForFilter,
 } from "./search/rules/filters.js";
-export {
-  type HighlightPart,
-  highlightRanges,
-  splitByRanges,
-} from "./search/rules/highlight.js";
+export { type HighlightPart, highlightRanges, splitByRanges } from "./search/rules/highlight.js";
 export { pickTarget, type SearchPick, type SearchPickCamera } from "./search/rules/pick.js";
 export {
   collectionRow,
@@ -884,10 +868,7 @@ export {
   wayRow,
   zoneRow,
 } from "./search/rules/rows.js";
-export {
-  createSearchViewport,
-  type SearchCameraSource,
-} from "./search/rules/searchViewport.js";
+export { createSearchViewport, type SearchCameraSource } from "./search/rules/searchViewport.js";
 export {
   type SearchOwed,
   shownSearchSnapshot,

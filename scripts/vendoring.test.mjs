@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 /**
  * A script shared by name across packages is either one file or a recorded decision.
@@ -177,6 +177,13 @@ const TWINNED_WITH_PLATFORM = {
       "script runs only beside a copy of this one, so the two travel together and are held " +
       "the same way.",
   },
+  "lib/gateTasks.mjs": {
+    platform: "lib/gateTasks.mjs",
+    reason:
+      "The task graph is stated the same way in both trees: an edge and an input named one by one, " +
+      "from the manifests. The two differ in the directories they read, in the scripts they run and " +
+      "in the root files those read, which is the table at the head of each.",
+  },
   "lint-file-structure.mjs": {
     platform: "lint-file-structure.mjs",
     reason:
@@ -185,6 +192,43 @@ const TWINNED_WITH_PLATFORM = {
       "carve-outs and the output shape are the same, and this copy adds the rules the SDK " +
       "packages are held to: one kind of file per directory, and no directory of a package " +
       "outside the walk without its sentence. Neither repository can import the other's.",
+  },
+  "lint/cssOrder.mjs": {
+    platform: "lint/cssOrder.mjs",
+    reason:
+      "One set of lint rules holds in both trees, and neither repository can import the other's. The " +
+      "copies are byte-identical, which the platform's `vendored-script-identity.test.mjs` holds: a " +
+      "change here turns that gate red until the same bytes land there.",
+  },
+  "lint/order.mjs": {
+    platform: "lint/order.mjs",
+    reason:
+      "The one order names are sorted in, by the lint rules and by the platform's JSON check, " +
+      "so a list reads the same in both trees. Held byte-identical, as `lint/cssOrder.mjs` is.",
+  },
+  "lint/plugin.mjs": {
+    platform: "lint/plugin.mjs",
+    reason:
+      "The rules the linter has none of its own for, which each tree is linted by and neither " +
+      "can import from the other. Held byte-identical, as `lint/cssOrder.mjs` is.",
+  },
+  "lint/rules.mjs": {
+    platform: "lint/rules.mjs",
+    reason:
+      "The rules every tree is linted by, each with the options that make it mean the same in " +
+      "both. Held byte-identical, as `lint/cssOrder.mjs` is.",
+  },
+  "lint/violations.mjs": {
+    platform: "lint/violations.mjs",
+    reason:
+      "One violation per lint rule, the rules either tree alone turns on among them. Held " +
+      "byte-identical, as `lint/cssOrder.mjs` is.",
+  },
+  "run-gate.mjs": {
+    platform: "run-gate.mjs",
+    reason:
+      "The guard around the task runner, which each repository runs its own graph through. The copies " +
+      "differ in the module they read the graph and their own entry from.",
   },
   "unit-conversions.test.mjs": {
     platform: "one-units-home.test.mjs",
@@ -231,13 +275,13 @@ const missingTwins = (sibling, twins) => {
     );
 };
 
-/** The scripts of one `scripts` directory that are no suite, with those of its `lib/`, by path. */
+/** The scripts of one `scripts` directory that are no suite, with its `lib/` and `lint/`, by path. */
 const scriptsIn = (dir) =>
   existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         if (entry.isDirectory()) {
-          return entry.name === "lib"
-            ? scriptsIn(join(dir, entry.name)).map((name) => `lib/${name}`)
+          return ["lib", "lint"].includes(entry.name)
+            ? scriptsIn(join(dir, entry.name)).map((name) => `${entry.name}/${name}`)
             : [];
         }
 

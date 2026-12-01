@@ -1,5 +1,5 @@
-import { type ItineraryWaypoint, itineraryWaypoint } from "@mountaya/elements/data";
 import { WaypointCard } from "@mountaya/elements-react/elements";
+import { type ItineraryWaypoint, itineraryWaypoint } from "@mountaya/elements/data";
 
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";
 import { useStudioFormatters } from "../../headless/providers/studio.js";

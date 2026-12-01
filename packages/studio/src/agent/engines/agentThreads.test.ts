@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { AgentTransport } from "@mountaya/client/events";
 import type { AgentEngineConfig, AgentErrorCopy } from "@mountaya/elements/agent";

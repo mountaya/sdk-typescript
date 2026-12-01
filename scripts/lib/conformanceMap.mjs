@@ -23,7 +23,7 @@
 // host, through the same code an application runs.
 import { isDeepStrictEqual } from "node:util";
 
-import { expect, vi } from "vitest";
+import { expect, vi } from "vite-plus/test";
 
 import { wordOf } from "./conformanceWords.mjs";
 
@@ -532,9 +532,8 @@ export const mapRunners = {
   },
 
   "map.edit.snap": async ({ fixtureBody, input }) => {
-    const { SNAP_THRESHOLD_PX, snapToActiveSegments } = await import(
-      "../../packages/elements/src/draw/rules/snap.ts"
-    );
+    const { SNAP_THRESHOLD_PX, snapToActiveSegments } =
+      await import("../../packages/elements/src/draw/rules/snap.ts");
 
     expect(SNAP_THRESHOLD_PX, "the magnet's radius").toBe(fixtureBody.constants.snapThresholdPx);
 
@@ -555,9 +554,8 @@ export const mapRunners = {
 
   "map.icons.marker-sprite": async ({ fixtureBody, input }) => {
     const { createIconProvider } = await import("@mountaya/elements/icons");
-    const { describeMarkerSprite, MARKER_SPRITE_PX } = await import(
-      "../../packages/elements/src/compose/rules/markerSprite.ts"
-    );
+    const { describeMarkerSprite, MARKER_SPRITE_PX } =
+      await import("../../packages/elements/src/compose/rules/markerSprite.ts");
 
     expect(MARKER_SPRITE_PX, "the sprite's size").toBe(fixtureBody.constants.spritePx);
 
@@ -573,9 +571,8 @@ export const mapRunners = {
 
   "map.icons.missing-image": async ({ fixtureBody, input }) => {
     const { waypointIconImageId } = await import("@mountaya/elements/icons");
-    const { poiIconImageId, readMarkerImageId } = await import(
-      "../../packages/elements/src/compose/rules/markerSprite.ts"
-    );
+    const { poiIconImageId, readMarkerImageId } =
+      await import("../../packages/elements/src/compose/rules/markerSprite.ts");
     const { heldGlyphs, prefixes } = fixtureBody.constants;
 
     // The prefixes answered, read off the ids the map names its sprites by, each a glyph and a
@@ -591,9 +588,8 @@ export const mapRunners = {
 
   "map.icons.stripe-pattern": async ({ fixtureBody, input }) => {
     const { roadAccessColors } = await import("@mountaya/elements/style");
-    const { roadAccessStripePattern } = await import(
-      "../../packages/elements/src/compose/rules/stripeImage.ts"
-    );
+    const { roadAccessStripePattern } =
+      await import("../../packages/elements/src/compose/rules/stripeImage.ts");
 
     expect(roadAccessColors, "each kind's colour").toEqual(fixtureBody.constants.kindColors);
     wordOf(roadAccessColors, input.kind, "the kind");
@@ -649,6 +645,7 @@ export const mapRunners = {
       }
     }
     const refusals = {
+      bounds: "position-refused",
       duration: "number-refused",
       fit: "kind-mismatch",
       maxZoom: "number-refused",
@@ -656,6 +653,15 @@ export const mapRunners = {
     };
 
     try {
+      if (input.bounds !== undefined) {
+        // A box the map is asked to frame itself, which draws nothing.
+        map.fitBounds(input.bounds, fit);
+        expect(calls, "the reads a framed box made").toEqual([]);
+        expect(fake.flyToCalls, "the one flight of a framed box").toHaveLength(1);
+
+        return { drawn: false, fit: fit ?? {}, refused: null };
+      }
+
       const { drawn } = await map.setItinerary("itinerary", "fit" in input ? { fit } : {});
       expect(fits.length, "one fit at most").toBeLessThanOrEqual(1);
       expect(fake.flyToCalls, "a flight for each fit").toHaveLength(fits.length);

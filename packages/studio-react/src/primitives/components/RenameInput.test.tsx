@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { MantineProvider, MantineThemeProvider } from "@mantine/core";
 import { act, cleanup, type RenderResult, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { densityThemes } from "../../theme/rules/density.js";
 import { RenameInput } from "./RenameInput.js";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { type DeclaredFields, declaredBody } from "./requestBody.js";
 
@@ -22,8 +22,8 @@ describe("declaredBody", () => {
     // stand, the closed body answers 400 naming the first of them.
     const read = { id: "itin-1", name: "Alps", revision: 3 };
 
-    expect(declaredBody(read, paramsFields)).toEqual({ name: "Alps" });
-    expect(Object.keys(declaredBody(read, paramsFields))).toEqual(["name"]);
+    expect(declaredBody<Params>(read, paramsFields)).toEqual({ name: "Alps" });
+    expect(Object.keys(declaredBody<Params>(read, paramsFields))).toEqual(["name"]);
   });
 
   it("leaves out a member set to undefined, as a JSON body does", () => {
@@ -35,7 +35,7 @@ describe("declaredBody", () => {
   it("answers a new object and leaves the value it was handed alone", () => {
     const value = { name: "Alps", stray: true };
 
-    expect(declaredBody(value, paramsFields)).not.toBe(value);
+    expect(declaredBody<Params>(value, paramsFields)).not.toBe(value);
     expect(value).toEqual({ name: "Alps", stray: true });
   });
 });

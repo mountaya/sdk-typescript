@@ -1,8 +1,8 @@
 import { ActionIcon, Group, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import type { CSSProperties, ReactNode } from "react";
 
-import { formatDistance, formatElevation } from "@mountaya/elements/profile";
 import { controlGlyphIcon, type GlyphComponent, uiGlyphIcon } from "@mountaya/elements-react";
+import { formatDistance, formatElevation } from "@mountaya/elements/profile";
 import { buildShareText, SOCIAL_SHARE_TARGETS, type SocialShareTargetId } from "@mountaya/studio";
 
 import { useStudioUnits } from "../../headless/hooks/useStudioUnits.js";

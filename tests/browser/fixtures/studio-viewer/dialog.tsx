@@ -2,7 +2,6 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { Mountaya } from "@mountaya/client";
 import { AppModal, FullscreenModal, MountayaStudioHost } from "@mountaya/studio-react";
-
 import "@mountaya/studio-react/styles.css";
 
 import type { DialogHarness, DialogKind, DialogLayout, DialogMountOptions } from "./dialogWindow";

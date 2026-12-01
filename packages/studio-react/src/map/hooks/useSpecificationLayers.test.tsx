@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { renderHook } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { TileLayer, TileSource, TileSpecification } from "@mountaya/elements";
 import type { MapClient } from "@mountaya/elements/map-client";

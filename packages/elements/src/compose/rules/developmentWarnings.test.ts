@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 
 import ts from "@typescript/typescript6";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 /**
  * Each warning is said once per page, held by a flag at module scope, so every case below loads
@@ -123,8 +123,8 @@ afterEach(() => {
 test.each([
   ["a chunk beside hashed assets", UNREWRITTEN],
   [
-    "a module served from a CDN",
-    "https://cdn.example/@mountaya/elements@0.1.0/dist/@mountaya/elements/maplibre-worker.mjs",
+    "a bundle a CDN built of the package",
+    "https://cdn.example/@mountaya/elements@0.1.0/es2022/@mountaya/elements/maplibre-worker.mjs",
   ],
 ])("a worker address no bundler rewrote is recognised: %s", async (_label, href) => {
   const { isUnrewrittenWorkerUrl } = await load();

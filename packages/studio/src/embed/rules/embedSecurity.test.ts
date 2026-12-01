@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { EmbeddedStudioDefaultProps } from "../../rules/types.js";
 import type { EmbedConfig } from "../../search/rules/params.js";

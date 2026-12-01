@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { placeGlyph } from "./fallback.js";
 import { createIconProvider } from "./provider.js";

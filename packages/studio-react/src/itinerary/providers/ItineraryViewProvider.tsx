@@ -46,9 +46,9 @@ export const useItineraryView = (): ItineraryView => {
   // depending on its reference. Reading the candidate through a ref would resolve the previous
   // one on the render the seed changes.
   const candidateSeed = selectedCandidate?.seed ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the seed, not the reference
   const previewView = useMemo<ItineraryView>(
     () => editorItineraryView({ draft, itinerary: null, selectedCandidate, suggestSurfaceShows }),
+    // oxlint-disable-next-line react/exhaustive-deps -- keyed on the seed, not the reference.
     [candidateSeed, draft, suggestSurfaceShows],
   );
   const persistedView = useMemo<ItineraryView>(

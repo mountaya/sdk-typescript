@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 
-import { Mountaya } from "@mountaya/client/browser";
 import {
   MountayaProvider,
   useItinerary,
   useMountaya,
   useSessionToken,
 } from "@mountaya/client-react";
+import { Mountaya } from "@mountaya/client/browser";
 import {
   createStaticViewer,
   createUiStore,
@@ -15,9 +15,9 @@ import {
   restStudioPersistence,
   type StudioToolContext,
 } from "@mountaya/studio";
+import { MountayaStudioProvider, useStudioCache } from "@mountaya/studio-react/headless";
 import { createStudioToolBus } from "@mountaya/studio/handlers";
 import { browserSaveFile } from "@mountaya/studio/seams";
-import { MountayaStudioProvider, useStudioCache } from "@mountaya/studio-react/headless";
 
 import { SegmentList } from "./SegmentList.js";
 

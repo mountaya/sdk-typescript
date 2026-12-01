@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { authoredFiles } from "./lib/proseSources.mjs";
 import {
@@ -22,12 +22,12 @@ import {
  * No `export` keyword that nothing needs.
  *
  * `AGENTS.md` has said "every published symbol is API" and "an accidental export is a support
- * obligation at the next major" since it was written, and **nothing enforced it**. Biome's
- * `noUnusedVariables` stops at the module boundary — putting `export` on a dead symbol is
+ * obligation at the next major" since it was written, and **nothing enforced it**. The linter's
+ * `no-unused-vars` stops at the module boundary — putting `export` on a dead symbol is
  * exactly what silences it — so the keyword was the one way to make an unused declaration
  * invisible to every gate in the repository. There were a hundred and twenty-six.
  *
- * The cost is not bytes. `tsup` drops what no entry point reaches and the tarball never grew.
+ * The cost is not bytes. The bundler drops what no entry point reaches and the tarball never grew.
  * The cost is that `export` stops meaning anything: a reader deciding whether they may change
  * a symbol looks at the keyword, and when a quarter of them are load-bearing and the rest are
  * decoration the keyword answers nothing and the answer has to be re-derived by hand, every
@@ -645,7 +645,7 @@ test("no hand-written module is published through a star", () => {
 });
 
 test("the walk reads source, never a build", () => {
-  // The root gates run as plain vitest, outside turbo's graph, so nothing orders this suite against
+  // The root gates run as plain vitest, outside the task graph, so nothing orders this suite against
   // a build — the arrangement `vitest.config.mts` declares the `@mountaya/source` condition for.
   // A walk that reached into `dist/` would be reading whatever the last build happened to leave
   // there, and would report a tree nobody edited.

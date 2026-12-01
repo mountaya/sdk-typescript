@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";

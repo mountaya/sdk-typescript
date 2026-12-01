@@ -6,16 +6,16 @@
 //   node scripts/clean.mjs --all        # every build output too, which is `npm run clean`
 //   node scripts/clean.mjs --dry-run    # lists, and deletes nothing
 //
-// Two things grow with every run, and nothing else trims them. Turbo keeps each task's outputs in
-// its cache under the hash of the task's inputs and never evicts an entry, so the cache grows by
-// every change a run sees: an artifact written more than a week ago goes, and past 1 GB the
-// oldest go. `npm run test:install` keeps the directory a failed leg installed into, so the
-// failure can be read, and each holds gigabytes of installed applications: a
+// Two things grow with every run, and nothing else trims them. The task runner keeps every task's
+// result in its cache and never evicts one, so the cache grows by every change a run sees: it goes
+// whole once it holds more than 1 GB, or once nothing has been written to it for a week. A run after
+// that runs every task once. `npm run test:install` keeps the directory a failed leg installed into,
+// so the failure can be read, and each holds gigabytes of installed applications: a
 // `mountaya-consumer-install-*` directory in the system's temporary directory goes once nothing
 // has been written to it for an hour.
 //
 // `--all` also deletes every build output, which the next run builds again: each package's and
-// example's `dist/` and `.turbo/`, the Next example's `.next/`, the turbo caches, `coverage/` and
+// example's `dist/`, the Next example's `.next/`, the task cache, `coverage/` and
 // the Playwright output. `node_modules` stays: a run starts with its own `npm ci`.
 
 import { existsSync, lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
@@ -25,11 +25,11 @@ import process from "node:process";
 
 import { isDirectRun } from "./lib/directRun.mjs";
 
-/** How long a turbo artifact is kept after it was written. */
-export const TURBO_KEPT_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
+/** How long the task cache is kept after the last write into it. */
+export const TASKS_KEPT_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
 
-/** How much of a turbo cache is kept, the newest artifacts first. */
-export const TURBO_KEPT_BYTES = 1024 ** 3;
+/** How much the task cache may hold. */
+export const TASKS_KEPT_BYTES = 1024 ** 3;
 
 /** How long after the last write into it a failed leg's install directory is kept. */
 export const INSTALL_KEPT_MILLISECONDS = 60 * 60 * 1000;
@@ -37,49 +37,19 @@ export const INSTALL_KEPT_MILLISECONDS = 60 * 60 * 1000;
 /** The prefix `scripts/consumer-install.mjs` names its install directories by. */
 export const INSTALL_PREFIX = "mountaya-consumer-install-";
 
-/** The turbo caches a run writes, from the root of the repository. */
-const TURBO_CACHES = [".turbo/cache", "node_modules/.cache/turbo"];
+/** The task cache a run writes, from the root of the repository. */
+const TASK_CACHE = "node_modules/.vite/task-cache";
 
 /** This repository's root, the directory above `scripts/`. */
 const ROOT = join(import.meta.dirname, "..");
 
 /**
- * artifactOf answers the artifact a turbo cache file belongs to: its name without the suffix that
- * tells the archive from its metadata, so the two files of one hash answer one artifact.
+ * deletesTaskCache answers whether the task cache goes, given what it weighs (`bytes`), when it was
+ * last written (`writtenAt`, milliseconds since the epoch) and the time it is now. It goes whole: an
+ * entry of it is no file of its own.
  */
-const artifactOf = (name) => name.replace(/(-meta\.json|\.tar\.zst|\.tar\.gz|\.tar)$/, "");
-
-/**
- * turboFilesToDelete answers which files of a turbo cache go, given each file's `name`, `bytes`
- * and `writtenAt` (milliseconds since the epoch) and the time it is now: every file of an artifact
- * written more than `TURBO_KEPT_MILLISECONDS` ago, then, newest first, every file of an artifact
- * that would take what is kept past `TURBO_KEPT_BYTES`. An artifact goes whole or not at all.
- */
-export const turboFilesToDelete = (files, now) => {
-  const artifacts = new Map();
-  for (const file of files) {
-    const artifact = artifacts.get(artifactOf(file.name)) ?? { bytes: 0, names: [], writtenAt: 0 };
-    artifact.bytes += file.bytes;
-    artifact.names.push(file.name);
-    artifact.writtenAt = Math.max(artifact.writtenAt, file.writtenAt);
-    artifacts.set(artifactOf(file.name), artifact);
-  }
-
-  const doomed = [];
-  let kept = 0;
-  for (const artifact of [...artifacts.values()].sort((a, b) => b.writtenAt - a.writtenAt)) {
-    if (
-      now - artifact.writtenAt > TURBO_KEPT_MILLISECONDS ||
-      kept + artifact.bytes > TURBO_KEPT_BYTES
-    ) {
-      doomed.push(...artifact.names);
-    } else {
-      kept += artifact.bytes;
-    }
-  }
-
-  return doomed.sort();
-};
+export const deletesTaskCache = ({ bytes, writtenAt }, now) =>
+  bytes > TASKS_KEPT_BYTES || now - writtenAt > TASKS_KEPT_MILLISECONDS;
 
 /**
  * installDirectoriesToDelete answers which entries of the temporary directory are install
@@ -96,20 +66,19 @@ export const installDirectoriesToDelete = (entries, now) =>
 
 /**
  * buildOutputsOf answers every build output under `root` that `--all` deletes and that exists:
- * the turbo caches, `coverage/`, the Playwright output, and each package's and example's `dist/`
- * and `.turbo/`, with each example's `.next/`.
+ * the task cache, `coverage/`, the Playwright output, and each package's and example's `dist/`,
+ * with each example's `.next/`.
  */
 export const buildOutputsOf = (root) => {
   const outputs = [
-    ".turbo",
-    "node_modules/.cache/turbo",
+    TASK_CACHE,
     "coverage",
     "tests/browser/test-results",
     "tests/browser/playwright-report",
   ];
   for (const [workspaces, kinds] of [
-    ["packages", ["dist", ".turbo"]],
-    ["examples", ["dist", ".next", ".turbo"]],
+    ["packages", ["dist"]],
+    ["examples", ["dist", ".next"]],
   ]) {
     const directory = join(root, workspaces);
     if (!existsSync(directory)) continue;
@@ -137,6 +106,15 @@ const human = (bytes) =>
     ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
     : `${Math.round(bytes / 1024 ** 2)} MB`;
 
+/** newestWriteUnder answers the newest write into `path` or anything under it. */
+const newestWriteUnder = (path) => {
+  const stat = lstatSync(path);
+
+  return stat.isDirectory()
+    ? Math.max(stat.mtimeMs, ...readdirSync(path).map((name) => newestWriteUnder(join(path, name))))
+    : stat.mtimeMs;
+};
+
 /** newestWriteOf answers the newest write into `path` or one of its direct children. */
 const newestWriteOf = (path) =>
   Math.max(
@@ -158,19 +136,14 @@ if (isDirectRun(import.meta.url)) {
   const now = Date.now();
   const doomed = [];
 
-  for (const cache of TURBO_CACHES) {
-    const directory = join(ROOT, cache);
-    if (!existsSync(directory) || flags.includes("--all")) continue;
-    const files = readdirSync(directory)
-      .map((name) => ({ name, stat: lstatSync(join(directory, name)) }))
-      .filter((file) => file.stat.isFile())
-      .map((file) => ({ bytes: file.stat.size, name: file.name, writtenAt: file.stat.mtimeMs }));
-    const names = turboFilesToDelete(files, now);
-    if (names.length > 0) {
+  const cache = join(ROOT, TASK_CACHE);
+  if (existsSync(cache) && !flags.includes("--all")) {
+    const held = { bytes: bytesUnder(cache), writtenAt: newestWriteUnder(cache) };
+    if (deletesTaskCache(held, now)) {
       doomed.push({
-        paths: names.map((name) => join(directory, name)),
-        what: `${names.length} file(s) of ${cache}`,
-        why: "written over a week ago, or past the newest 1 GB",
+        paths: [cache],
+        what: TASK_CACHE,
+        why: "over 1 GB, or written over a week ago",
       });
     }
   }

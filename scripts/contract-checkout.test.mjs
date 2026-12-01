@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { parse } from "yaml";
 
 import { defaultBaseUrls } from "@mountaya/client";
@@ -17,12 +17,12 @@ import { schemasCheckout } from "./lib/schemasCheckout.mjs";
  * studio restates.
  *
  * **They live at the root, outside every package, because of the cache.** A package's suite runs
- * under `turbo run test`, whose cache key is built from the files turbo knows a task reads: the
- * package's own inputs and the root files named in `globalDependencies`. The sibling checkout is
+ * under `npm test`, whose cache key is built from the files the task graph says a task reads: the
+ * package's own inputs and the root files named in `ROOT_INPUTS`. The sibling checkout is
  * neither, so a package suite that read it would replay a cache hit after `../schemas/VERSION`
  * changed and print a pass: a gate reporting on a neighbour it had not looked at, by the one route
- * `globalDependencies` does not cover. The root gates run as plain vitest at the root, outside
- * turbo, so there is no cache to replay, and every check that reads the sibling checkout sits
+ * `ROOT_INPUTS` does not cover. The root gates run as plain vitest at the root, outside
+ * the task graph, so there is no cache to replay, and every check that reads the sibling checkout sits
  * in this directory beside `conformance.test.mjs`.
  *
  * `version.test.ts` and `baseUrls.test.ts` hold what is checkable from inside the repository:
@@ -1222,9 +1222,8 @@ describe("the bounds the studio restates", () => {
     const file =
       bundle.paths["/v1/itineraries/preview"].post.requestBody.content["multipart/form-data"].schema
         .properties.file;
-    const { IMPORT_FILE_MAX_SIZE } = await import(
-      "../packages/studio/src/itinerary/rules/importFiles.ts"
-    );
+    const { IMPORT_FILE_MAX_SIZE } =
+      await import("../packages/studio/src/itinerary/rules/importFiles.ts");
 
     // The ceiling is data the bundle states, and the sentence beside it names the same figure,
     // so a reader of either one reads the bytes a file is held to.
@@ -1238,12 +1237,10 @@ describe("the bounds the studio restates", () => {
   it("holds the duplicate's and a group's identifier lists to the contract's maxItems", async () => {
     if (schemas === null) return void withoutCheckout("the identifier-list ceilings");
 
-    const { itineraryToolContracts } = await import(
-      "../packages/studio/src/itinerary/contracts/itinerary.ts"
-    );
-    const { itinerarySegmentsToolContracts } = await import(
-      "../packages/studio/src/segments/contracts/itinerary.ts"
-    );
+    const { itineraryToolContracts } =
+      await import("../packages/studio/src/itinerary/contracts/itinerary.ts");
+    const { itinerarySegmentsToolContracts } =
+      await import("../packages/studio/src/segments/contracts/itinerary.ts");
     const ids = (count) => Array.from({ length: count }, (_, index) => `id-${index}`);
     const duplicate = itineraryToolContracts["studio.itinerary.duplicate"].input;
     const group = itinerarySegmentsToolContracts["studio.itinerary.group.create"].input;
@@ -1273,12 +1270,10 @@ describe("the bounds the studio restates", () => {
   it("holds the waypoint contact the bus accepts to the contract's phone rule", async () => {
     if (schemas === null) return void withoutCheckout("the phone rule");
 
-    const { waypointContactSchema } = await import(
-      "../packages/studio/src/waypoints/contracts/itinerary.ts"
-    );
-    const { waypointPhoneShape } = await import(
-      "../packages/studio/src/waypoints/rules/details.ts"
-    );
+    const { waypointContactSchema } =
+      await import("../packages/studio/src/waypoints/contracts/itinerary.ts");
+    const { waypointPhoneShape } =
+      await import("../packages/studio/src/waypoints/rules/details.ts");
     const phone = schemas.WaypointContact.properties.phone;
     const contact = (value) => ({
       address: null,
@@ -1308,12 +1303,10 @@ describe("the bounds the studio restates", () => {
   it("holds a waypoint's web address and its field key to the contract's own patterns", async () => {
     if (schemas === null) return void withoutCheckout("the web address and the field key");
 
-    const { waypointPropertyKeyShape } = await import(
-      "../packages/studio/src/waypoints/rules/details.ts"
-    );
-    const { webAddressShape } = await import(
-      "../packages/elements/src/profile/rules/webAddress.ts"
-    );
+    const { waypointPropertyKeyShape } =
+      await import("../packages/studio/src/waypoints/rules/details.ts");
+    const { webAddressShape } =
+      await import("../packages/elements/src/profile/rules/webAddress.ts");
     const opening = (pattern) => new RegExp(pattern).source;
 
     // Every web address a waypoint carries states one pattern, and the shape the studio reads from
@@ -1414,9 +1407,8 @@ describe("the bounds the studio restates", () => {
     const tilesPath = join(SCHEMAS, "openapi", "tiles.yaml");
     if (!existsSync(tilesPath)) return void withoutCheckout("the tiles' revision token");
 
-    const { tileRevisionSchema } = await import(
-      "../packages/studio/src/layers/contracts/itinerary.ts"
-    );
+    const { tileRevisionSchema } =
+      await import("../packages/studio/src/layers/contracts/itinerary.ts");
     // A parameter sits on its path or on one of the path's operations.
     const revisions = Object.values(parse(readFileSync(tilesPath, "utf8")).paths)
       .flatMap((item) => [
@@ -1533,9 +1525,8 @@ describe("the webhook events", () => {
     if (!existsSync(path)) return void withoutCheckout("the webhook signature vectors");
 
     const vectors = JSON.parse(readFileSync(path, "utf8"));
-    const { constructWebhookEvent } = await import(
-      "../packages/client/src/webhooks/rules/constructWebhookEvent.ts"
-    );
+    const { constructWebhookEvent } =
+      await import("../packages/client/src/webhooks/rules/constructWebhookEvent.ts");
 
     // The extraction's controls: an empty list agrees with any verifier, and a tolerance other
     // than the client's default would hold the vectors to a rule the default does not apply.
@@ -1612,9 +1603,8 @@ describe("the members an answer reads null where it leaves them out", () => {
     const model = readModel();
     if (model === null) return void withoutCheckout("the members an answer reads null");
 
-    const { COLLAB_TARGET_PATH, renderCollabNulls, renderNullMasks, TARGET_PATH } = await import(
-      "./generate-null-masks.mjs"
-    );
+    const { COLLAB_TARGET_PATH, renderCollabNulls, renderNullMasks, TARGET_PATH } =
+      await import("./generate-null-masks.mjs");
 
     expect(
       readFileSync(TARGET_PATH, "utf8"),
@@ -1642,9 +1632,8 @@ describe("the units the client is divided into", () => {
     const model = readModel();
     if (model === null) return void withoutCheckout("the units of the Map Studio surface");
 
-    const { OPERATIONS_PATH, renderUnits, SCHEMA_PATH, TARGET_PATHS } = await import(
-      "./generate-units.mjs"
-    );
+    const { OPERATIONS_PATH, renderUnits, SCHEMA_PATH, TARGET_PATHS } =
+      await import("./generate-units.mjs");
     const modules = renderUnits(model, {
       operations: readFileSync(OPERATIONS_PATH, "utf8"),
       schema: readFileSync(SCHEMA_PATH, "utf8"),

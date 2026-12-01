@@ -344,8 +344,10 @@ export interface MountOptions {
  * string, a number, a boolean or null. A feature two layers drew, a line and the casing under it,
  * is answered once for each, each naming its own `layer`.
  */
-export interface QueriedFeature
-  extends Feature<Geometry, Record<string, boolean | number | string | null>> {
+export interface QueriedFeature extends Feature<
+  Geometry,
+  Record<string, boolean | number | string | null>
+> {
   /** The id of the layer that drew the feature. */
   readonly layer: string;
   /** The source layer the feature was read from, where its layer reads a vector source. */
@@ -538,15 +540,6 @@ export type MountayaMapEvent = keyof MountayaMapEvents;
 
 /** Unsubscribes a listener. Returned by `on` so a caller never needs the handler again. */
 export type Unsubscribe = () => void;
-
-/**
- * The map's construction options, declared in `mapOptions.ts` because they name the renderer.
- *
- * Re-exported for the façade, which reads its whole vocabulary from this module. The root barrel
- * publishes them from `mapOptions.ts` itself, so a renderer-free entry that shares this module
- * never reaches `maplibre-gl` through them.
- */
-export type { CameraConstraints, MountayaMapOptions, RawMap } from "./mapOptions.js";
 
 /**
  * The paint a caller may state for a raster a map adds on its behalf.

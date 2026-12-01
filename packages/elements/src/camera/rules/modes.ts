@@ -498,27 +498,25 @@ export const generateCinematicPlan: CameraPlanGenerator = (itinerary, params) =>
   const fractions = keyframeFractions();
   const fitZoom = routeFitZoom(line);
 
-  const shots = fractions.map(
-    (fraction, index): CameraShot => ({
-      at: fraction,
-      bearingMode: "follow",
-      holdMs: holdForKeyframe(framing, index),
-      id: shotId("cinematic", index),
-      pitchDeg: pitchForKeyframe(framing, index, framing.basePitch),
-      speedScale: 1,
-      zoom:
-        isIntro(index) || isOutro(index)
-          ? fitZoom
-          : zoomFor(
-              itinerary,
-              fraction,
-              latAtFraction(line, fraction),
-              lengthMeters,
-              framing.zoomBias,
-              modeEyeHeightMeters.cinematic,
-            ),
-    }),
-  );
+  const shots = fractions.map((fraction, index): CameraShot => ({
+    at: fraction,
+    bearingMode: "follow",
+    holdMs: holdForKeyframe(framing, index),
+    id: shotId("cinematic", index),
+    pitchDeg: pitchForKeyframe(framing, index, framing.basePitch),
+    speedScale: 1,
+    zoom:
+      isIntro(index) || isOutro(index)
+        ? fitZoom
+        : zoomFor(
+            itinerary,
+            fraction,
+            latAtFraction(line, fraction),
+            lengthMeters,
+            framing.zoomBias,
+            modeEyeHeightMeters.cinematic,
+          ),
+  }));
 
   // The one directorial decision: scan the deep-interior keyframes (2..n-3, never
   // adjacent to an establishing beat) for the steepest local grade; the first
@@ -569,27 +567,25 @@ export const generateDronePlan: CameraPlanGenerator = (itinerary, params) => {
   const lengthMeters = routeLengthMeters(line);
   const fitZoom = routeFitZoom(line);
 
-  const shots = keyframeFractions().map(
-    (fraction, index): CameraShot => ({
-      at: fraction,
-      bearingMode: "follow",
-      holdMs: holdForKeyframe(framing, index),
-      id: shotId("drone", index),
-      pitchDeg: pitchForKeyframe(framing, index, framing.basePitch),
-      speedScale: 1,
-      zoom:
-        isIntro(index) || isOutro(index)
-          ? fitZoom
-          : zoomFor(
-              itinerary,
-              fraction,
-              latAtFraction(line, fraction),
-              lengthMeters,
-              framing.zoomBias,
-              modeEyeHeightMeters.drone,
-            ),
-    }),
-  );
+  const shots = keyframeFractions().map((fraction, index): CameraShot => ({
+    at: fraction,
+    bearingMode: "follow",
+    holdMs: holdForKeyframe(framing, index),
+    id: shotId("drone", index),
+    pitchDeg: pitchForKeyframe(framing, index, framing.basePitch),
+    speedScale: 1,
+    zoom:
+      isIntro(index) || isOutro(index)
+        ? fitZoom
+        : zoomFor(
+            itinerary,
+            fraction,
+            latAtFraction(line, fraction),
+            lengthMeters,
+            framing.zoomBias,
+            modeEyeHeightMeters.drone,
+          ),
+  }));
 
   return parsePlan("drone", shots, params);
 };

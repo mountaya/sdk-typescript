@@ -14,11 +14,11 @@ import {
 } from "@testing-library/react";
 import ts from "@typescript/typescript6";
 import { type ReactNode, useEffect } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
-import type { TileRequestTransform } from "@mountaya/elements/map-client";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { TileRequestTransform } from "@mountaya/elements/map-client";
 import {
   createMemoryViewer,
   createUiStore,
@@ -549,9 +549,10 @@ test("a host-supplied confirm is the one the bus awaits, and its answer is the v
 
 test("a handler override replaces the published one for that verb alone", async () => {
   // `studio.alert.show` answers no data, and a handler is typed by its verb's answer.
-  const handler = vi.fn(
-    (): ToolResult<undefined> => ({ ok: true, summary: "handled by the host" }),
-  );
+  const handler = vi.fn((): ToolResult<undefined> => ({
+    ok: true,
+    summary: "handled by the host",
+  }));
   let studio: {
     bus?: { dispatch: (...args: never[]) => Promise<ToolResult> };
     context?: StudioToolContext;

@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, test } from "vite-plus/test";
 
 import { omtCategoryToPoiEnum, type PoiCategoryStyle, poiCategoryStyles } from "./pois.js";
 import { zoneLevelColors } from "./zones.js";

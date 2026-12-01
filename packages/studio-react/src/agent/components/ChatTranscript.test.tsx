@@ -3,11 +3,11 @@
 import { MantineProvider, rem } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type { QuestionEntry, SuggestionsEntry, TranscriptEntry } from "@mountaya/elements/agent";
 import type { UnitFormatOptions } from "@mountaya/elements/profile";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 
 import { SWATCH_SIZE } from "../../rules/sizing.js";
 import {

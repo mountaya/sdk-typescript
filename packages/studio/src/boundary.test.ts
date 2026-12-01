@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import elementsPackageJson from "../../elements/package.json" with { type: "json" };
 import packageJson from "../package.json" with { type: "json" };
@@ -1321,10 +1321,10 @@ describe("@mountaya/studio never-rules", () => {
     // can diverge through a misconfigured `external` or entry list, which is why the artifact is
     // built and read rather than assumed.
     beforeAll(() => {
-      // Turbo guarantees `build` ran before `test`, so this is here for a developer running the
-      // suite on its own. It is CONDITIONAL because `tsup` cleans before it writes: an
+      // The task graph has `build` run before `test`, so this is here for a developer running the
+      // suite on its own. It is CONDITIONAL because the build cleans before it writes: an
       // unconditional rebuild empties this package's `dist` for the length of the build, and
-      // everything turbo scheduled against that directory reads the empty version.
+      // every task scheduled against that directory reads the empty version.
       if (!existsSync(join(ROOT, "dist", "index.js"))) {
         execFileSync("npm", ["run", "build"], { cwd: ROOT, stdio: "pipe" });
       }
@@ -1523,7 +1523,7 @@ describe("@mountaya/studio never-rules", () => {
     // The `${}` below is the subject rather than a mistake: this is a source line quoted
     // verbatim so the pattern above can be held to matching it, and interpolating it would
     // test a different string than the one the source actually contains.
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: quoted source, not an interpolation.
+    // oxlint-disable-next-line no-template-curly-in-string -- quoted source, not an interpolation.
     expect("`wp-${Date.now()}`").toMatch(browser);
     expect("Math.floor(Math.random() * 1_000_000)").toMatch(browser);
 
@@ -1539,7 +1539,7 @@ describe("@mountaya/studio never-rules", () => {
     expect(
       probe(
         "export const placeAt = (lat: number, lng: number): string =>\n" +
-          // biome-ignore lint/suspicious/noTemplateCurlyInString: quoted source, not an interpolation.
+          // oxlint-disable-next-line no-template-curly-in-string -- quoted source, not an interpolation.
           "  `https://www.google.com/maps/@${lat},${lng},17z`;\n",
       ).code,
     ).toMatch(browser);

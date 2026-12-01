@@ -71,7 +71,7 @@ export const ControlTooltip = ({
 
   return (
     <ElementTokenScope>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the wrapper mirrors the child control's own hover and focus; the control itself carries the semantics. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the wrapper mirrors the child control's own hover and focus; the control itself carries the semantics. */}
       <div
         className={cx("mtya-tooltip-anchor", className)}
         onBlur={() => setOpen(false)}

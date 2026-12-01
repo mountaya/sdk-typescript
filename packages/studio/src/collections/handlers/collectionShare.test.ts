@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { MountayaApiError, MountayaForbiddenError, MountayaServerError } from "@mountaya/client";
 import { MountayaElementsError } from "@mountaya/elements/errors";

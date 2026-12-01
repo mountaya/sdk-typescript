@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { MapEventEngine } from "../../compose/engines/events.js";
 import { MapEventScopeEngine } from "./eventScope.js";

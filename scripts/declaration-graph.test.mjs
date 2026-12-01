@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { isModuleSubpath } from "./lib/moduleSubpaths.mjs";
 
@@ -32,7 +32,7 @@ import { isModuleSubpath } from "./lib/moduleSubpaths.mjs";
  * An entry is read from both `types` targets its `exports` names, the `.d.ts` and the `.d.cts`,
  * because each module system resolves its own. From each file the walk follows every relative
  * `import` and `export ... from`, every `import("...")` type, and every `/// <reference>` to a
- * file or a types package, into the chunks tsup splits the declarations into. A
+ * file or a types package, into the chunks the build splits the declarations into. A
  * `@mountaya/*` specifier is followed through that package's own `exports`, under the condition
  * the importing file was resolved under, so a studio entry importing `@mountaya/elements/editor`
  * is judged by everything that entry's declarations reach. Any other bare specifier ends the

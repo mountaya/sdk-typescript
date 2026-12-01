@@ -1,5 +1,5 @@
 import type { Geometry } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { createStore } from "zustand/vanilla";
 
 import type { RestSchema } from "@mountaya/client";

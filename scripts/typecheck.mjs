@@ -55,10 +55,8 @@ export const typecheckFaultOf = (script) =>
  * @throws {Error} When the package installs no TypeScript to check it with.
  */
 const typecheck = (directory) => {
-  const manifest = createRequire(join(directory, "package.json")).resolve(
-    "typescript/package.json",
-  );
-  const compiler = join(dirname(manifest), JSON.parse(readFileSync(manifest, "utf8")).bin.tsc);
+  const manifest = createRequire(join(directory, "package.json")).resolve("tsrs/package.json");
+  const compiler = join(dirname(manifest), JSON.parse(readFileSync(manifest, "utf8")).bin.tsrs);
 
   return PROGRAMS.map((project) => {
     if (!existsSync(join(directory, project))) {

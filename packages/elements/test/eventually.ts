@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 /**
  * eventually waits until `assertion` holds, polling on every turn of the event loop rather than

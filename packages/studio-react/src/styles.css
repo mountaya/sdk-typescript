@@ -1276,7 +1276,7 @@
    every rule suppressed here sets layout (cursor, padding, intrinsic size, a divider border).
    Reordering to satisfy the check would move a hover treatment past unrelated layout for a
    conflict that does not exist. */
-/* biome-ignore lint/style/noDescendingSpecificity: different properties; see above. */
+/* stylelint-disable-next-line no-descending-specificity -- different properties; see above. */
 .mtya-toggle-row-body * {
   cursor: pointer;
 }
@@ -2109,6 +2109,7 @@
  * it holds full opacity rather than Mantine's disabled fade. The not-allowed cursor and the
  * absent hover border carry the non-interactive state instead, and the count never dims.
  */
+/* stylelint-disable-next-line no-descending-specificity -- different properties: the hover clears the border alone. */
 .mtya-search-tabs-tab:where([data-disabled]) {
   opacity: 1;
 }
@@ -2926,14 +2927,14 @@
  * chevron press is work nobody sees. The reserved size is a single-line row: these
  * carry a name and at most a badge, so they never grow the way an editor row does.
  */
-/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+/* stylelint-disable-next-line no-descending-specificity -- different properties; see `.mtya-toggle-row-body *`. */
 .mtya-group-range-box > * {
   contain-intrinsic-size: auto 36px;
   padding: var(--mantine-spacing-xs);
   content-visibility: auto;
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+/* stylelint-disable-next-line no-descending-specificity -- different properties; see `.mtya-toggle-row-body *`. */
 .mtya-group-range-box > * + * {
   border-top: 1px solid var(--mantine-color-default-border);
 }
@@ -2992,7 +2993,7 @@
   border-radius: var(--mantine-radius-sm);
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+/* stylelint-disable-next-line no-descending-specificity -- different properties; see `.mtya-toggle-row-body *`. */
 .mtya-suggestion-list-box > * {
   padding: var(--mantine-spacing-xs);
   cursor: pointer;
@@ -3055,7 +3056,7 @@
   background-color: transparent;
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: different properties; see `.mtya-toggle-row-body *`. */
+/* stylelint-disable-next-line no-descending-specificity -- different properties; see `.mtya-toggle-row-body *`. */
 .mtya-suggestion-list-box > * + * {
   border-top: 1px solid var(--mantine-color-default-border);
 }

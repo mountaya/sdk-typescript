@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import type { Zone } from "@mountaya/client";
 import { createMapClientSpy } from "@mountaya/elements/testing";
@@ -29,29 +29,27 @@ vi.mock("@mountaya/elements/camera", async (importOriginal) => ({
 }));
 
 /** A saved zone whose polygon has no ring, so it has no bounds to frame and its anchor decides. */
-const zoneWithNoExtent = vi.hoisted(
-  (): Zone => ({
-    created_at: new Date("2026-01-01T00:00:00Z"),
-    created_by: { id: "user-1" },
-    description: "Saved closure",
-    end_at: null,
-    etag: '"d1"',
-    geojson: { geometry: { coordinates: [], type: "Polygon" }, properties: {}, type: "Feature" },
-    has_unpublished_changes: false,
-    id: "zone-1",
-    is_private: true,
-    level: "warning",
-    mode: "polygon",
-    name: "Saved closure",
-    organization_id: "org-1",
-    published_at: null,
-    revision: 2,
-    source: null,
-    start_at: null,
-    status: "draft",
-    updated_at: new Date("2026-01-01T00:00:00Z"),
-  }),
-);
+const zoneWithNoExtent = vi.hoisted((): Zone => ({
+  created_at: new Date("2026-01-01T00:00:00Z"),
+  created_by: { id: "user-1" },
+  description: "Saved closure",
+  end_at: null,
+  etag: '"d1"',
+  geojson: { geometry: { coordinates: [], type: "Polygon" }, properties: {}, type: "Feature" },
+  has_unpublished_changes: false,
+  id: "zone-1",
+  is_private: true,
+  level: "warning",
+  mode: "polygon",
+  name: "Saved closure",
+  organization_id: "org-1",
+  published_at: null,
+  revision: 2,
+  source: null,
+  start_at: null,
+  status: "draft",
+  updated_at: new Date("2026-01-01T00:00:00Z"),
+}));
 
 // The zone tools bind the REST adapter at module load, so the one read they make is stubbed.
 vi.mock("../../zones/handlers/restZones.js", async (importOriginal) => ({

@@ -20,7 +20,7 @@
  * None of the three throws anything a test written against a stub would notice.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import {
   Mountaya,

@@ -33,10 +33,10 @@ import type { MantineThemeOverride } from "@mantine/core";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import type { ElementStyle, MountayaElementsProviderProps } from "@mountaya/elements-react";
 import type { MountayaI18n, Translations } from "@mountaya/elements/i18n";
 import type { TileRequestTransform } from "@mountaya/elements/map-client";
 import type { MapLanguage, MapPaintOverrides } from "@mountaya/elements/style";
-import type { ElementStyle, MountayaElementsProviderProps } from "@mountaya/elements-react";
 import type {
   CategoryActivities,
   StudioHandlers,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { makeCtx, makeItinerary } from "../../../test/itineraryTestHelpers.js";
 import { holds, type Same } from "../../../test/typeProbes.js";

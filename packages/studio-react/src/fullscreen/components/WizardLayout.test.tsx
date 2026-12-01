@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { MantineProvider, rem, Tabs } from "@mantine/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { SectionNav, type SectionNavEntry } from "../../sections/components/SectionTabs.js";
 import { WizardLayout } from "./WizardLayout.js";

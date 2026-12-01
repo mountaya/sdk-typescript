@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { GROWN_FIX, ratchet, SHRINK_COMMAND, sizeOf } from "./lib/proseBaseline.mjs";
 import { danglingReferences, referenceIn } from "./lib/proseRules.mjs";
@@ -186,9 +186,6 @@ const EXEMPT = {
   "packages/studio-react/src/styles.css optionsDropdownCheckIcon":
     "A class inside Mantine's Combobox stylesheet, which its runtime carries and its " +
     "declarations never name.",
-  "scripts/generate-readme-props.mjs jsDoc":
-    "The parser's own property for attached doc comments, which the public TypeScript " +
-    "declarations leave out; the sentence is about exactly that absence.",
 };
 
 /**
@@ -316,7 +313,7 @@ describe("the resolver", () => {
           "MapClient.onViewportChange",
           "AbortController",
           "Promise",
-          "globalDependencies",
+          "updateInternalDependencies",
           "noUncheckedIndexedAccess",
           "LngLatBounds",
         ]),

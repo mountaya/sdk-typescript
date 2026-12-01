@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { WaypointEditBegin } from "../../waypoints/stores/waypointEdit.js";
 import { isZoneGeometryDirty } from "../../zones/rules/zoneForm.js";

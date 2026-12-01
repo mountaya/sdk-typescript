@@ -187,7 +187,7 @@ export const inventoryCountsIn = (text, { document = true } = {}) =>
  *
  * A doc comment's paragraphs are separated by a line holding only its asterisk. Joined onto the
  * line above, that asterisk is text: an editor's hover and the published declaration print it
- * after the full stop and run both paragraphs together as one. Neither the compiler nor Biome
+ * after the full stop and run both paragraphs together as one. Neither the compiler nor the linter
  * reads a comment's text, so nothing else notices.
  *
  * Only a line that closes a sentence (on a full stop, a colon, a semicolon, a question mark or an
@@ -1413,11 +1413,10 @@ const DECLARATIONS = [
 
 /**
  * The JSON files whose keys are configuration this repository declares: every manifest and
- * tsconfig, and the configuration of Turborepo, Biome and Changesets. A baseline or a budget
+ * tsconfig, and the configuration of Changesets. A baseline or a budget
  * file is data, and its keys declare nothing.
  */
-const CONFIGURATION =
-  /(?:^|\/)(?:package|turbo|biome|tsconfig[\w.-]*)\.json$|^\.changeset\/config\.json$/;
+const CONFIGURATION = /(?:^|\/)(?:package|tsconfig[\w.-]*)\.json$|^\.changeset\/config\.json$/;
 
 /** Whether a module's strings are wire values rather than test data: it is not a suite. */
 const holdsWireValues = (path) => !/\.test\.|(?:^|\/)tests?\/|^scripts\//.test(path);

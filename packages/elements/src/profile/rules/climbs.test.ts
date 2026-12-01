@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { climbAt, climbCategoryFor, detectClimbs } from "./climbs.js";
 import type { RouteProfilePoint } from "./routeProfile.js";

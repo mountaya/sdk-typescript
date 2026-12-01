@@ -4,7 +4,7 @@ import { MantineProvider } from "@mantine/core";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ShareLinkTarget, StudioToolContext, ToolResult } from "@mountaya/studio";
 import { ShareLinkEngine, type ShareLinkReadResult } from "@mountaya/studio/engines";
@@ -180,15 +180,13 @@ interface Frame {
  * (`test/commitFrames.tsx`): the frame a re-render records is the one that carried the new props
  * over the snapshot the engine held for the previous ones.
  */
-const dialogCommits = recordCommits(
-  ({ target }: { target: ShareLinkTarget }): Frame => ({
-    alert: document.querySelector("[role='alert']")?.textContent ?? "",
-    announced: document.querySelector("[aria-live='polite']")?.textContent ?? "",
-    link: document.querySelector("input")?.value ?? "",
-    spinning: document.querySelector("button[data-loading]") !== null,
-    target: target.id,
-  }),
-);
+const dialogCommits = recordCommits(({ target }: { target: ShareLinkTarget }): Frame => ({
+  alert: document.querySelector("[role='alert']")?.textContent ?? "",
+  announced: document.querySelector("[aria-live='polite']")?.textContent ?? "",
+  link: document.querySelector("input")?.value ?? "",
+  spinning: document.querySelector("button[data-loading]") !== null,
+  target: target.id,
+}));
 
 /** Every frame a caller's render has produced since the last case. */
 const frames = dialogCommits.frames;

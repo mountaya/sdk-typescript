@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import { convertLength } from "../../units/rules/conversions.js";
 import type { UnitLength } from "../../units/rules/preferences.js";

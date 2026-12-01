@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import ts from "@typescript/typescript6";
 import { type ReactNode, useEffect } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import type { z } from "zod";
 
 import { Mountaya, SessionTokenEngine } from "@mountaya/client/browser";
@@ -169,9 +169,8 @@ vi.mock("../../map/hooks/useEmbedConstraints.js", async (importOriginal) => ({
   },
 }));
 
-const { MountayaElementsProvider, useMountayaMarkerIcons, useMountayaUiIcons } = await import(
-  "@mountaya/elements-react"
-);
+const { MountayaElementsProvider, useMountayaMarkerIcons, useMountayaUiIcons } =
+  await import("@mountaya/elements-react");
 const { EDITOR_ROOT_ATTRIBUTE } = await import("../../internal/rules/editorRoot.js");
 const { MountayaStudioHost } = await import("../../host/components/MountayaStudioHost.js");
 const { MountayaStudioViewer } = await import("./MountayaStudioViewer.js");

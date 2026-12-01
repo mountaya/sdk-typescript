@@ -41,9 +41,10 @@ let containerReported = false;
  *
  * A bundler that resolves the expression emits the worker as an asset and writes that asset's
  * address in its place: a hashed name in a build, the package's own `dist` file on a development
- * server. Neither ends on the specifier. A build that leaves the expression alone, or a module
- * served from a CDN, evaluates it in the browser, where it names a path beside the chunk that a
- * server rarely answers.
+ * server. Neither ends on the specifier. A build that leaves the expression alone evaluates it in
+ * the browser, where it names a path beside the chunk that a server rarely answers. A module of the
+ * package's own build does too, and `workerBesideBuild` has replaced that address by the time this
+ * reads it.
  *
  * @param href The address MapLibre was pointed at.
  * @returns `true` when the address ends on the specifier, `false` for any other address and for a

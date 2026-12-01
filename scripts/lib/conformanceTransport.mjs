@@ -9,7 +9,7 @@
 // name) and returns what the case expects, rebuilt from `input` alone: a runner that ignored its
 // input would pass against any file. It imports what it drives inside its own body, so a case
 // that fails names the rule and not a module that failed to load.
-import { expect, vi } from "vitest";
+import { expect, vi } from "vite-plus/test";
 
 import { contractName, declaredName, wordOf } from "./conformanceWords.mjs";
 
@@ -419,9 +419,8 @@ export const transportRunners = {
     // run time too, by sending exactly the one value the client writes, which is asserted here
     // before the types' refusal is answered.
     if (input.headers !== undefined) {
-      const { MountayaTransport } = await import(
-        "../../packages/client/src/core/rules/transport.ts"
-      );
+      const { MountayaTransport } =
+        await import("../../packages/client/src/core/rules/transport.ts");
       let carried;
       const untyped = new MountayaTransport({
         credential: streamCredential,
@@ -511,9 +510,8 @@ export const transportRunners = {
       // built with, under the client's credential and the Tile API's default origin.
       map: {
         send: async () => {
-          const { createTransformRequest } = await import(
-            "../../packages/elements/src/auth/rules/transformRequest.ts"
-          );
+          const { createTransformRequest } =
+            await import("../../packages/elements/src/auth/rules/transformRequest.ts");
           requests.push(
             valuesOf(createTransformRequest(streamCredential)(input.url, "Tile").headers),
           );
@@ -807,9 +805,8 @@ export const transportRunners = {
     // caller's `FormData` to fetch untouched: the parts are written by the runtime's own
     // multipart encoder, as fetch writes them for that call, and read back off the body it sends.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
-    const { postItineraryPreview } = await import(
-      "../../packages/client/src/rest/operations.gen.ts"
-    );
+    const { postItineraryPreview } =
+      await import("../../packages/client/src/rest/operations.gen.ts");
     let sent;
     const transport = new MountayaTransport({
       baseUrls: { rest: "https://api.test" },
@@ -1076,9 +1073,8 @@ export const transportRunners = {
     // a 401 there something other than an authentication error.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
     const { runOperation } = await import("../../packages/client/src/core/rules/graphql.ts");
-    const { isMountayaApiError, isMountayaError, MountayaApiError } = await import(
-      "@mountaya/client"
-    );
+    const { isMountayaApiError, isMountayaError, MountayaApiError } =
+      await import("@mountaya/client");
     const requestId = "2c5ed6d8b8f7c706e9a0d5c5144ed90c";
     const transport = new MountayaTransport({
       baseUrls: { data: "https://data.test", rest: "https://api.test" },
@@ -1975,9 +1971,8 @@ export const transportRunners = {
     // policy allows two attempts after the first and waits no time of its own, within the budget
     // the case names, or the default where it names none.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
-    const { MountayaConflictError, MountayaIdempotentAnswerUnavailableError } = await import(
-      "../../packages/client/src/core/rules/errors.ts"
-    );
+    const { MountayaConflictError, MountayaIdempotentAnswerUnavailableError } =
+      await import("../../packages/client/src/core/rules/errors.ts");
 
     vi.useFakeTimers({ now: 0 });
     if (input.random !== undefined) {
@@ -2053,9 +2048,8 @@ export const transportRunners = {
     // sends the fixture's key, answered with a key in use as many times as the case says, and
     // then answered. The time each attempt leaves at is what the waits are read from.
     const { MountayaTransport } = await import("../../packages/client/src/core/rules/transport.ts");
-    const { MountayaConflictError } = await import(
-      "../../packages/client/src/core/rules/errors.ts"
-    );
+    const { MountayaConflictError } =
+      await import("../../packages/client/src/core/rules/errors.ts");
 
     vi.useFakeTimers({ now: 0 });
     vi.spyOn(Math, "random").mockReturnValue(input.random);
@@ -2493,9 +2487,8 @@ export const transportRunners = {
   },
 
   "transport.session.refresh": async ({ fixtureBody, input, name }) => {
-    const { MAX_TIMER_MS, MIN_TIMER_MS, REFRESH_MARGIN_MS, refreshSchedule } = await import(
-      "../../packages/client/src/core/rules/sessionSchedule.ts"
-    );
+    const { MAX_TIMER_MS, MIN_TIMER_MS, REFRESH_MARGIN_MS, refreshSchedule } =
+      await import("../../packages/client/src/core/rules/sessionSchedule.ts");
 
     // The fixture declares the three constants, so a language that reads them off the contract
     // and one that hard-codes them are checked against the same numbers. They are asserted here

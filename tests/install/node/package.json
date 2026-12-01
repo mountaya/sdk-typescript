@@ -5,7 +5,7 @@
   "description": "A Node program before the SDK is installed: a compiler and Node's types, with no bundler, no framework and no renderer.",
   "type": "module",
   "devDependencies": {
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2"
   }
 }

@@ -3,7 +3,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { Activity, type ReactNode, useEffect } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type {
   AgentEngineConfig,
@@ -114,9 +114,8 @@ vi.mock("@mountaya/elements/agent", async (importOriginal) => {
   };
 });
 
-const { DirectorChatProvider, useDirectorChat, useDirectorChatSurface } = await import(
-  "./DirectorChatProvider.js"
-);
+const { DirectorChatProvider, useDirectorChat, useDirectorChatSurface } =
+  await import("./DirectorChatProvider.js");
 
 afterEach(cleanup);
 

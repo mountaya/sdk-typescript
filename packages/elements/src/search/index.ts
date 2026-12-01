@@ -58,30 +58,15 @@ export {
   sectionHasRows,
   sectionsForFilter,
 } from "./rules/filters.js";
-export {
-  type HighlightPart,
-  highlightRanges,
-  splitByRanges,
-} from "./rules/highlight.js";
+export { type HighlightPart, highlightRanges, splitByRanges } from "./rules/highlight.js";
 export { pickTarget, type SearchPick, type SearchPickCamera } from "./rules/pick.js";
-export {
-  collectionRow,
-  itineraryRow,
-  placeRow,
-  poiRow,
-  wayRow,
-  zoneRow,
-} from "./rules/rows.js";
+export { collectionRow, itineraryRow, placeRow, poiRow, wayRow, zoneRow } from "./rules/rows.js";
 export {
   createSearchViewport,
   type MapViewport,
   type SearchCameraSource,
 } from "./rules/searchViewport.js";
-export {
-  type SearchOwed,
-  shownSearchSnapshot,
-  unansweredSearchSnapshot,
-} from "./rules/shown.js";
+export { type SearchOwed, shownSearchSnapshot, unansweredSearchSnapshot } from "./rules/shown.js";
 export {
   type BoundingBox,
   type CollectionRow,

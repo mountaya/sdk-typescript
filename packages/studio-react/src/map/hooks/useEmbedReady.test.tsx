@@ -3,7 +3,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { EMBED_COVER_MAX_MS } from "@mountaya/studio";
 import { EmbedReadyEngine } from "@mountaya/studio/engines";

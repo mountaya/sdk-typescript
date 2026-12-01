@@ -2,7 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 // happy-dom runs no floating-ui, so a real Tooltip never resolves its position into a
 // readable attribute. A spy stands in for Tooltip, recording the label + position the

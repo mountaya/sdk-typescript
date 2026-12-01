@@ -1,5 +1,5 @@
 import type { Geometry } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { LayerRank } from "../../layers/rules/order.js";

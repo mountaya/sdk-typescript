@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 
 import { useItinerarySpecification } from "@mountaya/client-react";
+import { useMapLanguage } from "@mountaya/elements-react/editor";
 import type { MapClient } from "@mountaya/elements/editor";
 import type { TileSpecification } from "@mountaya/elements/style";
-import { useMapLanguage } from "@mountaya/elements-react/editor";
 import type { EmbedConfig } from "@mountaya/studio";
 
 import { useAccessRestrictions } from "../../map/hooks/useAccessRestrictions.js";

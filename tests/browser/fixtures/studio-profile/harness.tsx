@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { type ElementStyle, SearchControl } from "@mountaya/elements-react";
+import { ItineraryProfile } from "@mountaya/elements-react/elements";
 import type {
   ElevationPoint,
   ElevationSeries,
@@ -8,9 +10,6 @@ import type {
   ProfileRange,
 } from "@mountaya/elements/profile";
 import { convertProportion } from "@mountaya/elements/units";
-import { type ElementStyle, SearchControl } from "@mountaya/elements-react";
-import { ItineraryProfile } from "@mountaya/elements-react/elements";
-
 import "@mountaya/elements-react/styles.css";
 
 import type {

@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 import { createStore } from "zustand/vanilla";
 
 import type { ItinerarySegment } from "@mountaya/elements/data";

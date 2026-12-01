@@ -8,7 +8,7 @@
  * `@maplibre/maplibre-gl-directions` and `mediabunny`, so a build that resolved any of them
  * statically fails here, under webpack and under Turbopack.
  *
- * biome-ignore-all lint/correctness/noUndeclaredDependencies: the manifest beside this module is
+ * `oxc.config.mjs` excuses it from the undeclared-dependency rule: the manifest beside this module is
  * the application before the SDK is installed. The install lines of the packages' READMEs bring
  * every package named here, which is what the leg proves.
  */

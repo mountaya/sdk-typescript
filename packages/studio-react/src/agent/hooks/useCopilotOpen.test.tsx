@@ -2,7 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 // A hoisted holder drives the editor resource each test reads: an active itinerary, an
 // active zone, an armed zone create session, or none (the user is on the itinerary list).

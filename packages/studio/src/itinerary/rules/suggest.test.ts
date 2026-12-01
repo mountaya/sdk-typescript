@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { LIVELY_PALETTE } from "@mountaya/elements/style";
 

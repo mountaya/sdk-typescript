@@ -2,7 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { CAMERA_MESSAGE, REQUEST_CAMERA_MESSAGE } from "@mountaya/studio";
 

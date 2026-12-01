@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import {
   createUiStore,
@@ -25,12 +25,10 @@ afterEach(cleanup);
 const context: ToolBusContext = { capabilities: new Set<ToolCapability>(["editor"]) };
 
 const mount = () => {
-  const dispatch = vi.fn(
-    async (..._args: unknown[]): Promise<ToolResult> => ({
-      ok: true,
-      summary: "",
-    }),
-  );
+  const dispatch = vi.fn(async (..._args: unknown[]): Promise<ToolResult> => ({
+    ok: true,
+    summary: "",
+  }));
   // A double of the two members the hook calls. The bus's own type carries every verb's input
   // and answer, which a double that answers one scripted result under every name cannot state.
   const bus = { dispatch, dispatchUnsafe: dispatch } as unknown as ToolBusDispatch<ToolBusContext>;

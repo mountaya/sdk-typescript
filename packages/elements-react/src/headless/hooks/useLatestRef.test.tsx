@@ -1,6 +1,6 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { type RefObject, Suspense, startTransition, useState } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
 import { useLatestRef } from "./useLatestRef.js";
 

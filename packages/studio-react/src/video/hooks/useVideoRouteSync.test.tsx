@@ -2,7 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { Mountaya } from "@mountaya/client";
 import type { ProfileSource } from "@mountaya/elements/camera";

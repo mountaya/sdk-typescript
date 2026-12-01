@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, memo, type ReactNode, useState } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { Camera, Layers, MountayaMap } from "@mountaya/elements";
 import { defaultUnits, type UnitFormatOptions } from "@mountaya/elements/profile";

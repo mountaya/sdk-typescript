@@ -69,7 +69,7 @@
  *    holding its process, which `sh .agents/siblings gate` stops on: a gate's suites and a
  *    release compete for one machine. The lock is created only where none stands, so two runs
  *    started at once cannot both hold it; a lock whose process is gone is taken over.
- * 2. Where something is left to publish: `npm ci`, the build on this Node with turbo's cache left
+ * 2. Where something is left to publish: `npm ci`, the build on this Node with the task cache left
  *    unread, a check that the build left the tree as committed, and `npm pack --dry-run` of each
  *    package, so a tarball that cannot be made stops the run before anything is tagged.
  * 3. It makes each tag on this commit, annotated and kept verbatim (`--cleanup=verbatim`, without
@@ -1918,9 +1918,9 @@ const build = ({ packages, version }) => {
     failed("npm ci");
   }
 
-  // turbo's hash leaves the Node version out, so a cached build would replay a build of another
-  // Node: the tarballs are built by the Node `mise.toml` pins, and turbo writes the result alone.
-  if (!step("npm", ["run", "build"], { TURBO_CACHE: "local:w" })) {
+  // Nothing is answered from the task cache: the tarballs are built here, by the Node `mise.toml`
+  // pins, from what is on the disk now.
+  if (!step("npm", ["run", "build"], { GATE_CACHE: "off" })) {
     failed("npm run build");
   }
 

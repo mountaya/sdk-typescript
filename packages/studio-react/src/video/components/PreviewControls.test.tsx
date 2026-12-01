@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { cameraPlanGenerators, type RouteGeometry } from "@mountaya/elements/camera";
 import { createUiStore, type UiStoreApi, type VideoExport } from "@mountaya/studio";

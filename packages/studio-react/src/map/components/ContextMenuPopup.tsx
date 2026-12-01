@@ -16,6 +16,12 @@ import {
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  checkStreetViewCoverage,
+  useMountayaLanguage,
+  useMountayaLayersManifest,
+  useZoomAtLeast,
+} from "@mountaya/elements-react";
 import type { ContextMenuZone, MapClient, PoiInfo } from "@mountaya/elements/editor";
 import { aspectCardinal, formatLngLat, metersToRoute, routeLines } from "@mountaya/elements/geo";
 import { localizedName } from "@mountaya/elements/i18n";
@@ -35,12 +41,6 @@ import {
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
 import { MILLISECONDS_PER_SECOND } from "@mountaya/elements/units";
-import {
-  checkStreetViewCoverage,
-  useMountayaLanguage,
-  useMountayaLayersManifest,
-  useZoomAtLeast,
-} from "@mountaya/elements-react";
 import {
   type ContextMenuReadoutRow,
   contextMenuReadout,

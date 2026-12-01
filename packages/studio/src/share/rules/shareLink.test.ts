@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { ToolErrorCode, ToolFailure, ToolResult } from "../../bus/rules/types.js";
 import { defaultStudioScope } from "../../viewer/rules/scope.js";

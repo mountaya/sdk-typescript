@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
+import { useMountayaLayersManifest } from "@mountaya/elements-react";
 import type { MapClient } from "@mountaya/elements/editor";
 import { DEGREES_PER_TURN } from "@mountaya/elements/units";
-import { useMountayaLayersManifest } from "@mountaya/elements-react";
 import {
   HILLSHADE_OVERLAY_SLUG,
   overlayInstant,

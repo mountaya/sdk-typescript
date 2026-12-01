@@ -1,10 +1,10 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite-plus";
 
 import { afterBuildIncludes } from "./scripts/lib/gatePhases.mjs";
 
 // Vitest config for `scripts/`, which is not an npm workspace and so is never reached by
-// `turbo run test`. Without this the `scripts/*.test.mjs` suites that keep the vendoring
+// `npm test`'s task graph. Without this the `scripts/*.test.mjs` suites that keep the vendoring
 // honest are dead files: they pass by never running, and a rule that stopped firing would
 // report a clean tree.
 //
@@ -22,7 +22,7 @@ export default defineConfig({
     // others through a `@mountaya/*` specifier, and without this line those two spellings run
     // against two different artifacts: a workspace link resolves through `exports`, whose
     // `import` condition points at `dist/`. Nothing orders the root suite against a build
-    // (the root gates run as plain vitest, outside turbo's graph, and the `lint` project before
+    // (the root gates run outside the task graph, and the `lint` project before
     // any build at all), so a specifier-shaped runner
     // would check whatever `dist/` happens to hold, and a mutation to the source it claims to
     // prove would leave it green. Every package's `exports` declares the `@mountaya/source`
@@ -52,7 +52,7 @@ export default defineConfig({
     // Two projects, cut by where a gate can run, for the reasons `scripts/lib/gatePhases.mjs`
     // gives: `lint` reads the tree as it is written and runs in `npm run lint`, which the
     // pre-commit hook runs, and `test` reads what a build writes and runs in `npm test`, after
-    // turbo has built every package. Each `extends` this block, so the resolution above and the
+    // the task graph has built every package. Each `extends` this block, so the resolution above and the
     // hygiene below are stated once and hold for both. `include` is stated on each project
     // alone, because a merge joins lists: a pattern written here would reach both.
     projects: [

@@ -3,13 +3,13 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ActivitySlug, ItinerarySegment, SpeedInfo } from "@mountaya/client";
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import { createIconProvider } from "@mountaya/elements/icons";
 import type { UnitFormatOptions } from "@mountaya/elements/profile";
 import type { MapLanguage } from "@mountaya/elements/style";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type { StudioViewer } from "@mountaya/studio";
 
 import { elementTranslations, studioTranslations } from "../../../test/studioLanguages.js";

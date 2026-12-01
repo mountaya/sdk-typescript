@@ -2,10 +2,10 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
-import type { ProfileCharacteristics, UnitFormatOptions } from "@mountaya/elements/profile";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { ProfileCharacteristics, UnitFormatOptions } from "@mountaya/elements/profile";
 
 import { Characteristics } from "./Characteristics.js";
 

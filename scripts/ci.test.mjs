@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { ciTaskNodesOf, ENVIRONMENT, nodeFloorOf, nodePinOf, planFor, STEPS } from "./ci.mjs";
 
@@ -121,7 +121,7 @@ describe("the ci task's Nodes", () => {
       "]",
       "",
       '[tasks."ci:quick"]',
-      'run = "mise exec node@20.0.0 -- npm run lint:biome"',
+      'run = "mise exec node@20.0.0 -- npm run lint:code"',
     ].join("\n");
 
     expect(ciTaskNodesOf(toml)).toEqual(["22.18.0"]);
@@ -282,7 +282,7 @@ describe("the environment every step runs under", () => {
     expect(ENVIRONMENT.CI).toBe("true");
   });
 
-  it("reads no turbo cache, so the floor cannot replay the ceiling's pass", () => {
-    expect(ENVIRONMENT.TURBO_CACHE).toBe("local:w");
+  it("reads no cached pass, so the floor cannot replay the ceiling's", () => {
+    expect(ENVIRONMENT.GATE_CACHE).toBe("off");
   });
 });

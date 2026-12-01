@@ -2,7 +2,7 @@
 
 import type { FunctionComponent } from "react";
 import { renderToString } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { createStaticViewer, createUiStore, type UiStore } from "@mountaya/studio";
 

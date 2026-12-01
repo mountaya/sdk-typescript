@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterAll, describe, expect, it, test } from "vitest";
+import { afterAll, describe, expect, it, test } from "vite-plus/test";
 
 import { GROWN_FIX, ratchet, SHRINK_COMMAND, sizeOf } from "./lib/proseBaseline.mjs";
 import {

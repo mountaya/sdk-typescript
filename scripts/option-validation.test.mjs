@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 import { EVERY_KIND, optionMembers, packageProgram } from "./lib/structureOptions.mjs";
 

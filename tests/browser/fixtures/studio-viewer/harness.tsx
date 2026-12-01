@@ -4,8 +4,8 @@ import type { z } from "zod";
 
 import { Mountaya } from "@mountaya/client";
 import { ITINERARY_LINE_SOURCE_LAYER, type MountayaMap } from "@mountaya/elements";
-import { embedFitPadding } from "@mountaya/elements/profile";
 import { useMountayaMap } from "@mountaya/elements-react";
+import { embedFitPadding } from "@mountaya/elements/profile";
 import {
   createUiStore,
   embedConfigSchema,
@@ -14,7 +14,6 @@ import {
 } from "@mountaya/studio";
 import { MountayaStudioHost, MountayaStudioViewer } from "@mountaya/studio-react";
 import { useStudioDispatch } from "@mountaya/studio-react/headless";
-
 import "@mountaya/studio-react/styles.css";
 
 import { vectorTileDataUrl } from "../vectorTile";

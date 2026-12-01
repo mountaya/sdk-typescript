@@ -55,8 +55,8 @@ import { printValue } from "../../errors/rules/print.js";
 import {
   accuracyBounds,
   LOCATE_MAX_ZOOM,
+  // oxlint-disable-next-line no-unused-vars -- named by a {@link} below, which an editor follows.
   maxBoundsLongitudes,
-  normalizeBoundingBox,
   specificationBounds,
 } from "../../geo/rules/camera.js";
 import { boundsOf } from "../../geo/rules/geometry.js";
@@ -122,6 +122,7 @@ import {
 import { type ControlMove, controlMoveTarget } from "../rules/cameraMoves.js";
 import { carryOwnLayers } from "../rules/carriedLayers.js";
 import { warnOnCollapsedContainer, warnOnMissingStylesheet } from "../rules/developmentWarnings.js";
+import { readFitBox } from "../rules/fitBox.js";
 import { fitCameraOn } from "../rules/fitCamera.js";
 import {
   emptyGeometrySlots,
@@ -136,6 +137,7 @@ import { appendGlyph, paintAttributes } from "../rules/glyphNode.js";
 import { drawnKeys, keyLayerIds } from "../rules/layerKeys.js";
 import { beforeIdForRank, placeRanked } from "../rules/layerOrder.js";
 import { layersManifestAddress } from "../rules/layersManifest.js";
+import type { CameraConstraints, MountayaMapOptions, RawMap } from "../rules/mapOptions.js";
 import { markerPinColor, markerPinSpec, styleMarkerPin } from "../rules/markerPin.js";
 import {
   markersAdded,
@@ -146,7 +148,6 @@ import {
 import { readMaxBounds } from "../rules/maxBounds.js";
 import { requireOverlay } from "../rules/overlayLookup.js";
 import { paintOf, paintProperties, sameButPaint, sameValue } from "../rules/paintDiff.js";
-import { isBoundingBox } from "../rules/panLock.js";
 import {
   type LayerPatch,
   layerPatchesMerged,
@@ -168,7 +169,6 @@ import type {
   AnalysisHandle,
   AnalysisId,
   Camera,
-  CameraConstraints,
   CameraPose,
   CollectionDrawOptions,
   DirectionsInput,
@@ -187,7 +187,6 @@ import type {
   MatrixResult,
   MountayaMapEvent,
   MountayaMapEvents,
-  MountayaMapOptions,
   MountedSpecification,
   MountOptions,
   Overlay,
@@ -195,7 +194,6 @@ import type {
   PoisResult,
   QueriedFeature,
   RasterPaint,
-  RawMap,
   Renderable,
   SearchInput,
   SearchResult,
@@ -2869,15 +2867,16 @@ export class MountayaMap {
    * the zoom window's ceiling, and the duration MapLibre gives the flight. A padding that leaves
    * the canvas no room to frame the box in moves nothing.
    *
-   * A `BoundingBox` is read in canonical form ({@link normalizeBoundingBox}): a box drawn from its
-   * north-east corner is framed the right way round, and a box that crosses the antimeridian,
-   * written with its east edge past 180 as `boundsOf` writes it, is framed across the line rather
-   * than up to it. Any other shape MapLibre takes for bounds is read by its corners as MapLibre
-   * reads them, a south-west corner east of the north-east one across the antimeridian, then in
-   * that form.
+   * A `BoundingBox` is read in canonical form, as `normalizeBoundingBox` of
+   * `@mountaya/elements/geo` writes one: a box drawn from its north-east corner is framed the right
+   * way round, and a box that crosses the antimeridian, written with its east edge past 180 as
+   * `boundsOf` writes it, is framed across the line rather than up to it. Any other shape MapLibre
+   * takes for bounds is read by its corners as MapLibre reads them, a south-west corner east of the
+   * north-east one across the antimeridian, then in that form.
    *
-   * @throws {MountayaElementsError} When `maxZoom` is no finite number, and when `duration`, or
-   *   `padding` on any side, is no finite number from 0 up. Nothing moves.
+   * @throws {MountayaElementsError} When `maxZoom` is no finite number, when `duration`, or
+   *   `padding` on any side, is no finite number from 0 up, and when the box, in that form, is not
+   *   four finite numbers. Nothing moves.
    */
   fitBounds(bounds: BoundingBox | LngLatBoundsLike, options: FitBoundsOptions = {}): void {
     if (this.destroyed) {
@@ -2885,7 +2884,7 @@ export class MountayaMap {
     }
 
     const { duration, ...fit } = readFitBoundsOptions(options, "fitBounds");
-    const camera = fitCameraOn(this.raw, this.toBoundingBox(bounds), {
+    const camera = fitCameraOn(this.raw, readFitBox(bounds, "fitBounds"), {
       ...fit,
       window: this.getZoomLimits(),
     });
@@ -2963,8 +2962,9 @@ export class MountayaMap {
    * of `null` lifts the lock, and a zoom limit of `null` goes back to the one a map is built
    * with when it is given none, a floor of -2 and a ceiling of 22.
    *
-   * A `BoundingBox` lock is read in canonical form ({@link normalizeBoundingBox}), so a box that
-   * crosses the antimeridian is locked across the line rather than cut at it. Any other shape
+   * A `BoundingBox` lock is read in canonical form, as `normalizeBoundingBox` of
+   * `@mountaya/elements/geo` writes one, so a box that crosses the antimeridian is locked across
+   * the line rather than cut at it. Any other shape
    * MapLibre takes for bounds is read as MapLibre reads it, corners in the order they are written,
    * so a pair whose west corner lies east of its east corner is locked across the line too.
    *
@@ -5633,32 +5633,6 @@ export class MountayaMap {
           { bearing: target.bearing, duration: RESET_NORTH_MS, pitch: target.pitch, roll: 0 }
         : { zoom: target.zoom },
     );
-  }
-
-  /**
-   * toBoundingBox reads any box {@link fitBounds} takes into the canonical
-   * `[west, south, east, north]` the contract's fit reads.
-   *
-   * A `BoundingBox` is normalized: one drawn from its north-east corner arrives inverted on both
-   * axes, and read as written it would frame the complement, which looks like the camera flying
-   * to the other side of the world. Any other shape is read by its corners as MapLibre's own fit
-   * reads them, a south-west corner east of the north-east one crossing the antimeridian, and
-   * normalized after. Either way a box across the line keeps its east edge past 180, which is how
-   * it is framed across the line rather than up to it.
-   */
-  private toBoundingBox(bounds: BoundingBox | LngLatBoundsLike): BoundingBox {
-    if (isBoundingBox(bounds)) {
-      return normalizeBoundingBox(bounds);
-    }
-
-    const corners = maplibregl.LngLatBounds.convert(bounds).adjustAntiMeridian();
-
-    return normalizeBoundingBox([
-      corners.getWest(),
-      corners.getSouth(),
-      corners.getEast(),
-      corners.getNorth(),
-    ]);
   }
 }
 

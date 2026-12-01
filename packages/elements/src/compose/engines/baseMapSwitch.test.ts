@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap, StyleSpecification, TransformStyleFunction } from "maplibre-gl";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { BaseMapSwitchEngine, type BaseMapSwitchHost, type LostContext } from "./baseMapSwitch.js";

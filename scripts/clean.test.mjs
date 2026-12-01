@@ -11,16 +11,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
   buildOutputsOf,
+  deletesTaskCache,
   INSTALL_KEPT_MILLISECONDS,
   INSTALL_PREFIX,
   installDirectoriesToDelete,
-  TURBO_KEPT_BYTES,
-  TURBO_KEPT_MILLISECONDS,
-  turboFilesToDelete,
+  TASKS_KEPT_BYTES,
+  TASKS_KEPT_MILLISECONDS,
 } from "./clean.mjs";
 
 /**
@@ -35,48 +35,21 @@ import {
 /** A moment to measure ages from. */
 const NOW = Date.UTC(2026, 10, 18, 12);
 
-/** A turbo cache file, `bytes` heavy, written `age` milliseconds before `NOW`. */
-const file = (name, bytes, age) => ({ bytes, name, writtenAt: NOW - age });
-
-describe("the turbo cache", () => {
-  it("keeps what was written this week and fits under the bound", () => {
-    expect(turboFilesToDelete([file("a.tar.zst", 10, 0), file("a-meta.json", 1, 0)], NOW)).toEqual(
-      [],
-    );
+describe("the task cache", () => {
+  it("stays while it was written this week and is under the bound", () => {
+    expect(deletesTaskCache({ bytes: 10, writtenAt: NOW }, NOW)).toBe(false);
   });
 
-  it("deletes an artifact written over a week ago, its archive and its metadata together", () => {
-    const old = TURBO_KEPT_MILLISECONDS + 1;
-    expect(
-      turboFilesToDelete(
-        [file("old.tar.zst", 10, old), file("old-meta.json", 1, old), file("new.tar.zst", 10, 0)],
-        NOW,
-      ),
-    ).toEqual(["old-meta.json", "old.tar.zst"]);
+  it("goes once nothing was written to it for over a week", () => {
+    const edge = NOW - TASKS_KEPT_MILLISECONDS;
+
+    expect(deletesTaskCache({ bytes: 10, writtenAt: edge }, NOW)).toBe(false);
+    expect(deletesTaskCache({ bytes: 10, writtenAt: edge - 1 }, NOW)).toBe(true);
   });
 
-  it("keeps an artifact written exactly a week ago", () => {
-    expect(turboFilesToDelete([file("edge.tar.zst", 10, TURBO_KEPT_MILLISECONDS)], NOW)).toEqual(
-      [],
-    );
-  });
-
-  it("deletes the oldest artifacts once the newest fill the bound", () => {
-    const half = TURBO_KEPT_BYTES / 2;
-    expect(
-      turboFilesToDelete(
-        [
-          file("newest.tar.zst", half, 1),
-          file("middle.tar.zst", half, 2),
-          file("oldest.tar.zst", 1, 3),
-        ],
-        NOW,
-      ),
-    ).toEqual(["oldest.tar.zst"]);
-  });
-
-  it("answers nothing for an empty cache", () => {
-    expect(turboFilesToDelete([], NOW)).toEqual([]);
+  it("goes once it holds more than the bound", () => {
+    expect(deletesTaskCache({ bytes: TASKS_KEPT_BYTES, writtenAt: NOW }, NOW)).toBe(false);
+    expect(deletesTaskCache({ bytes: TASKS_KEPT_BYTES + 1, writtenAt: NOW }, NOW)).toBe(true);
   });
 });
 
@@ -118,14 +91,14 @@ describe("the build outputs --all deletes", () => {
       "packages/client/dist",
       "packages/client/src",
       "examples/next-app/.next",
-      ".turbo",
+      "node_modules/.vite/task-cache",
       "coverage",
     ]) {
       mkdirSync(join(root, directory), { recursive: true });
     }
 
     expect(buildOutputsOf(root)).toEqual([
-      ".turbo",
+      "node_modules/.vite/task-cache",
       "coverage",
       "packages/client/dist",
       "examples/next-app/.next",

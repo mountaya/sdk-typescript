@@ -3,7 +3,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { LineString, Polygon } from "geojson";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { emailLocalPart } from "@mountaya/elements/collab";
 import type { ItinerarySegment } from "@mountaya/elements/data";

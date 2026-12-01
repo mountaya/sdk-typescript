@@ -69,7 +69,7 @@ export type OperationSelectionOf<S extends Surface, Op extends OperationIdOf<S>>
       ...args: infer P
     ) => unknown
     ? NonNullable<
-        NonNullable<P[2]> extends { readonly select?: infer Sel | undefined } ? Sel : never
+        NonNullable<P[2]> extends { readonly select?: (infer Sel) | undefined } ? Sel : never
       >
     : never
   : never;

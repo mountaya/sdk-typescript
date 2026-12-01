@@ -2,10 +2,10 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
-import { createIconProvider } from "@mountaya/elements/icons";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { createIconProvider } from "@mountaya/elements/icons";
 
 import { ActivityIcon } from "./ActivityIcon.js";
 

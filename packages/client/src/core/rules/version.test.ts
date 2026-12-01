@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { SCHEMA_VERSION } from "./version.gen.js";
 
@@ -16,10 +16,10 @@ import { SCHEMA_VERSION } from "./version.gen.js";
  *
  * **The comparison against that VERSION file is not here, and that is the point.** Here it
  * would be a gate reporting on a neighbour it had not looked at: a package suite runs under
- * `turbo run test`, whose cache key is built from the package's own inputs and the root files
- * `globalDependencies` names. A checkout beside the repository is neither, so updating it and
+ * `npm test`, whose cache key is built from the package's own inputs and the root files
+ * `ROOT_INPUTS` names. A checkout beside the repository is neither, so updating it and
  * re-running `npm test` would replay a cache hit and print a pass. It lives in
- * `scripts/contract-checkout.test.mjs`, outside turbo's graph entirely, beside the conformance
+ * `scripts/contract-checkout.test.mjs`, outside the task graph entirely, beside the conformance
  * suite that reads the same checkout.
  *
  * What is here is what this repository can answer on its own.

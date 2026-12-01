@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 /**
  * Every refusal the itinerary's handlers, stores and rules write out names its category.

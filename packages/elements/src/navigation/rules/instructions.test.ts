@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { NAVIGATION_INSTRUCTION_KEYS, stepInstruction } from "./instructions.js";
 import { NAVIGATION_MANEUVERS } from "./steps.js";

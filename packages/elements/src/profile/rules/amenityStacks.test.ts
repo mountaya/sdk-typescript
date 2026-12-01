@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { amenityStacks, DEFAULT_AMENITY_STACK_MAX } from "./amenityStacks.js";
 

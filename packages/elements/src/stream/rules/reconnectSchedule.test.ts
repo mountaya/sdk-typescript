@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MAX_TIMER_MS } from "../../rules/timers.js";
 import { reconnectDelayMs, retryAfterDelayMs } from "./reconnectSchedule.js";

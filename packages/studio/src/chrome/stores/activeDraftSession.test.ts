@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { type ItineraryDraft, itineraryDraftSchema } from "../../itinerary/rules/import.js";
 import { createUiStore } from "./uiStore.js";

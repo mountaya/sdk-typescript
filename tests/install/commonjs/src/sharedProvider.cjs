@@ -9,7 +9,7 @@
  * carried its own copy of the provider's module would read a context nobody provides, and render
  * in English.
  *
- * biome-ignore-all lint/correctness/noUndeclaredDependencies: the manifest beside this module is
+ * `oxc.config.mjs` excuses it from the undeclared-dependency rule: the manifest beside this module is
  * the application before the SDK is installed. The install line of the React elements' README
  * brings every package named here, which is what the leg proves.
  */

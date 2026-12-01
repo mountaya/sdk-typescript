@@ -3,14 +3,14 @@ import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 
 import type { MountayaMap, MountayaMapOptions } from "@mountaya/elements";
-import type { MapClient, TileRequestTransform } from "@mountaya/elements/editor";
-import type { EmbedProfileSections } from "@mountaya/elements/profile";
 import {
   type ElementStyle,
   MountayaElementsProvider,
   useLatestRef,
 } from "@mountaya/elements-react";
 import { useTilesAccessRequired, ViewerMapView } from "@mountaya/elements-react/editor";
+import type { MapClient, TileRequestTransform } from "@mountaya/elements/editor";
+import type { EmbedProfileSections } from "@mountaya/elements/profile";
 import type {
   EmbedConfig,
   EmbedSafetyRules,

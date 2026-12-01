@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, test } from "vitest";
+import { describe, expect, expectTypeOf, it, test } from "vite-plus/test";
 
 import type { ProfileVisibilityInput } from "../index.js";
 import {

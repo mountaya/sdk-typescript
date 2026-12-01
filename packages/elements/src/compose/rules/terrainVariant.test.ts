@@ -1,5 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { baseMapOf, readTerrainVariant, terrainVariantOfStyle } from "./terrainVariant.js";

@@ -2,7 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { MapClient, SegmentViaPromptEvent } from "@mountaya/elements/editor";
 import type { ToolBusContext, ToolBusDispatch } from "@mountaya/studio";

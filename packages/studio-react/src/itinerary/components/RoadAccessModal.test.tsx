@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { createUiStore, type StudioCapability, type UiStoreApi } from "@mountaya/studio";
 import { fakeStudioToolContext, studioToolBus } from "@mountaya/studio/testing";

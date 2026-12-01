@@ -371,15 +371,7 @@ const PdfGlyph = ({ icons, ink, name, size }: PdfGlyphProps) => {
  * draws Mantine into a page, this one draws the PDF renderer's primitives into a document, and
  * neither can stand in for the other.
  */
-const PdfStat = ({
-  glyph,
-  icons,
-  value,
-}: {
-  glyph: UiGlyph;
-  icons: IconProvider;
-  value: string;
-}) =>
+const PdfStat = ({ glyph, icons, value }: { glyph: UiGlyph; icons: IconProvider; value: string }) =>
   value.length > 0 ? (
     <View style={styles.stat}>
       <PdfGlyph icons={icons} ink={INK} name={glyph} size={11} />

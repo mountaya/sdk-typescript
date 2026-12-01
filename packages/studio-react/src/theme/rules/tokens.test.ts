@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { defaultMapPaint, resolveMapPaint } from "@mountaya/elements";
 import { elementsTokens } from "@mountaya/elements-react";
 
-import { studioTokenStyle } from "./tokenStyle.js";
 import { type StudioTokenName, studioTokens } from "./tokens.js";
+import { studioTokenStyle } from "./tokenStyle.js";
 
 /**
  * The token list and the stylesheets that declare and read it, held against each other.

@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 // The real color picker is code-split and pulls in Mantine's color-field widgets;
 // stub it with a button that fires onChangeEnd so the circle's recolor wiring is

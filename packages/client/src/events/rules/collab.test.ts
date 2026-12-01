@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import packageJson from "../../../package.json" with { type: "json" };
 import type { Credential } from "../../core/rules/auth.js";

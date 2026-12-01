@@ -2,7 +2,7 @@
 
 import type { LineString } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import { LayerRank } from "../../layers/rules/order.js";

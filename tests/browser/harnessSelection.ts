@@ -49,7 +49,7 @@ export const selectedProjects = (argv: readonly string[] = process.argv): Readon
     if (arg === PROJECT_FLAG) {
       // The flag takes every argument that follows it, up to the next option. With none, or
       // with an option straight after it, it names nothing.
-      for (let next = argv[index + 1]; next !== undefined && !next.startsWith("-"); ) {
+      for (let next = argv[index + 1]; next !== undefined && !next.startsWith("-");) {
         selected.add(next);
         index += 1;
         next = argv[index + 1];

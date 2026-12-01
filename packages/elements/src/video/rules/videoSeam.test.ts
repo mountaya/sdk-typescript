@@ -1,4 +1,4 @@
-import { expectTypeOf, test } from "vitest";
+import { expectTypeOf, test } from "vite-plus/test";
 
 import type { VideoSeam } from "../../editor/index.js";
 import type { VideoRunEngine } from "../engines/videoRun.js";

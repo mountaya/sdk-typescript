@@ -4,12 +4,12 @@ import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Geometry } from "geojson";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
-import type { ItineraryWaypoint } from "@mountaya/elements/data";
-import type { ElevationPoint } from "@mountaya/elements/profile";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
 import { ItineraryProfile } from "@mountaya/elements-react/elements";
+import type { ItineraryWaypoint } from "@mountaya/elements/data";
+import type { ElevationPoint } from "@mountaya/elements/profile";
 
 import { elementTranslations } from "../../../test/studioLanguages.js";
 import {

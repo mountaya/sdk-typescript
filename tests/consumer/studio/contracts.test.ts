@@ -22,7 +22,7 @@
  * own copy a sentence that does not describe what the reader did wrong.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { ZONE_MODES } from "@mountaya/elements/data";
 import {

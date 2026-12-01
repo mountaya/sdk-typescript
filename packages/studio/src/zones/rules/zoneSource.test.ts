@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { ZONE_RANGES_MAX, zoneRangeTypeSchema, zoneSourceSchema } from "./zoneSource.js";
 

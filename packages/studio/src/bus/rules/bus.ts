@@ -351,8 +351,7 @@ export class ToolBus<
   TCtx extends ToolBusContext,
   TInputs extends object = ToolDispatchRegistry,
   TOutputs extends object = ToolOutputRegistry,
-> implements ToolBusDispatch<TCtx, TInputs, TOutputs>
-{
+> implements ToolBusDispatch<TCtx, TInputs, TOutputs> {
   private readonly observers = new Set<ToolDispatchObserver>();
   private readonly tools = new Map<string, Tool<TCtx>>();
 

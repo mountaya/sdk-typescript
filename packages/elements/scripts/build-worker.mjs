@@ -94,7 +94,7 @@ const banner = `/**
 const outFile = path.join(ROOT, "dist", "maplibre-worker.mjs");
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
-// esbuild rather than tsup: tsup owns the package's own entry points and cleans `dist` before it
+// esbuild rather than the build: the build owns the package's own entry points and cleans `dist` before it
 // writes, and this is a lone third-party artifact with no relationship to them. `es2022` is
 // MapLibre 6's own target, so the output is transpiled no further than upstream ships it.
 execFileSync(

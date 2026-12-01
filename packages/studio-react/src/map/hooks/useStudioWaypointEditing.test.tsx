@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type {
   CategoryOverlays,
@@ -11,13 +11,13 @@ import type {
   MountayaMap,
   TileSource,
 } from "@mountaya/elements";
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type {
   MapClient,
   MapPointerMove,
   WaypointEngineDraftChange,
 } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import {
   createUiStore,
   type ToolBusContext,
@@ -50,9 +50,10 @@ const WAYPOINT_ID = "waypoint-1";
 // Arming dispatches nothing: the bus is reached only once the engine reports a placement. The
 // studio's bus validates a checked dispatch through the unchecked one, and this one does the
 // same, so a placement is read off `dispatchUnsafe` whichever of the two carried it.
-const dispatchUnsafe = vi.fn(
-  async (..._args: unknown[]): Promise<ToolResult> => ({ ok: true, summary: "" }),
-);
+const dispatchUnsafe = vi.fn(async (..._args: unknown[]): Promise<ToolResult> => ({
+  ok: true,
+  summary: "",
+}));
 const bus: ToolBusDispatch<ToolBusContext> = {
   dispatch: (...args: unknown[]) => dispatchUnsafe(...args),
   dispatchUnsafe,

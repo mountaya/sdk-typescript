@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { ROAD_ACCESS_KINDS } from "../../data/rules/roadAccess.js";
 import { lucideIconProvider } from "../../icons/rules/lucideMarkers.gen.js";

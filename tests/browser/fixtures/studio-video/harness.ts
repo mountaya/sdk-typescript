@@ -1,7 +1,6 @@
 import type { StyleSpecification } from "maplibre-gl";
 
 import { createCanvasFrameCapture, profileOverlayDesigns } from "@mountaya/elements/video";
-
 import "@mountaya/elements/styles.css";
 
 import { createTestMap, type TestMap } from "../testMap";

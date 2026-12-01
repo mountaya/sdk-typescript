@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 
 import type { Mountaya } from "@mountaya/client";
-import { browserGeolocation } from "@mountaya/elements/seams";
 import { useLatestRef } from "@mountaya/elements-react";
+import { browserGeolocation } from "@mountaya/elements/seams";
 import type {
   StudioCache,
   StudioPersistence,

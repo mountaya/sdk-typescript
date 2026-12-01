@@ -2,7 +2,7 @@ import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
 import type { CSSProperties } from "react";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { type ElementStyle, elementStyle } from "./elementStyle.js";
 

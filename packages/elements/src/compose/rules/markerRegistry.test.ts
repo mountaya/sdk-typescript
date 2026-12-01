@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { MountayaElementsError, MountayaElementsNotFoundError } from "../../errors/rules/errors.js";
 import {

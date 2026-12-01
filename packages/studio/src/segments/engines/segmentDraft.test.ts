@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { ItinerarySegment, ItineraryWithDetails, Mountaya } from "@mountaya/client";
 import { LIVE_SEGMENT_THROTTLE_MS } from "@mountaya/elements/collab";

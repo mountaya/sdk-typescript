@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 
 import { judgeWriters, parseModule, writtenAt } from "./lib/writers.mjs";
 

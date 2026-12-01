@@ -86,9 +86,4 @@ export {
   type TerrainNeighbours,
 } from "./rules/terrain.js";
 export { boundsTuple, pointTuple, viewportBoundsFrom } from "./rules/tuples.js";
-export type {
-  BoundingBox,
-  FitBoundsPadding,
-  LngLat,
-  MapViewport,
-} from "./rules/types.js";
+export type { BoundingBox, FitBoundsPadding, LngLat, MapViewport } from "./rules/types.js";

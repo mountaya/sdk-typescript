@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { createMapClientSpy } from "@mountaya/elements/testing";
 import {
@@ -32,9 +32,10 @@ type BusStub = Pick<ToolBus<StudioToolContext, StudioToolInputs>, "dispatchUnsaf
  * means the test wires only what it asserts on.
  */
 const makeBus = (): BusStub => {
-  const dispatchUnsafe: BusStub["dispatchUnsafe"] = vi.fn(
-    async (): Promise<ToolResult> => ({ ok: true, summary: "ok" }),
-  );
+  const dispatchUnsafe: BusStub["dispatchUnsafe"] = vi.fn(async (): Promise<ToolResult> => ({
+    ok: true,
+    summary: "ok",
+  }));
 
   return { dispatchUnsafe };
 };

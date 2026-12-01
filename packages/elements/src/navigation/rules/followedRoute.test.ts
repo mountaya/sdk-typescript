@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { routeLengthMeters } from "../../geo/rules/geodesy.js";
 import { followedRouteOf } from "./followedRoute.js";

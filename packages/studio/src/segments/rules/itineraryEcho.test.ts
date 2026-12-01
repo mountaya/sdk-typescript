@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { makeItinerary, makeSegment } from "../../../test/itineraryTestHelpers.js";
 import { isOlderItinerary } from "./itineraryEcho.js";

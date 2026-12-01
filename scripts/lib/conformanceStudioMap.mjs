@@ -18,7 +18,7 @@
 // (an overlay under a category, a render layer under a tile source), which is the shape the rules
 // are handed by a studio.
 
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 
 /** A manifest entry's display names in no language, which no rule here reads. */
 const noLocales = { de: null, en: null, es: null, fr: null, it: null, ja: null, zh: null };

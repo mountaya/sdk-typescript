@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 
+import { useLatestRef, useMountayaLayersManifest } from "@mountaya/elements-react";
 import type { MapClient, WaypointEngineDraftChange } from "@mountaya/elements/editor";
 import { findOverlay, paintZoomRange } from "@mountaya/elements/layers";
-import { useLatestRef, useMountayaLayersManifest } from "@mountaya/elements-react";
 import {
   POIS_OVERLAY_SLUG,
   recordWaypointDraftChange,

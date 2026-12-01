@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../../../package.json" with { type: "json" };
 import { CLIENT_HEADER_VALUE, CLIENT_VERSION } from "./clientHeader.js";

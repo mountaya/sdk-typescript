@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { diskVerdictOf, NEEDED_GIGABYTES, neededGigabytesOf } from "./check-disk.mjs";
 

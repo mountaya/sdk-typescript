@@ -3,7 +3,7 @@
 import { MantineProvider, rem } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { SWATCH_SIZE } from "../../rules/sizing.js";
 import { SuggestionRowLayout, SuggestionRowPin } from "./SuggestionRowLayout.js";

@@ -2,7 +2,7 @@
 
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vite-plus/test";
 
 import { createStaticViewer, createUiStore, type StudioToolContext } from "@mountaya/studio";
 import { StudioPluginEngine } from "@mountaya/studio/plugins";

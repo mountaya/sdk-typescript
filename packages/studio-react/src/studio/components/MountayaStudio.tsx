@@ -5,16 +5,16 @@ import { lazy, type ReactElement, Suspense, useEffect, useMemo, useRef, useState
 
 import { useMountaya } from "@mountaya/client-react";
 import type { MountayaMap, MountayaMapOptions } from "@mountaya/elements";
-import type { CollabEngine } from "@mountaya/elements/collab";
-import type { MapClient, MapViewport, TileRequestTransform } from "@mountaya/elements/editor";
-import type { EmbedProfileSections } from "@mountaya/elements/profile";
-import { timezoneViewport } from "@mountaya/elements/timezone";
 import {
   type ElementStyle,
   MountayaElementsProvider,
   useLatestRef,
 } from "@mountaya/elements-react";
 import { EditorMapView } from "@mountaya/elements-react/editor";
+import type { CollabEngine } from "@mountaya/elements/collab";
+import type { MapClient, MapViewport, TileRequestTransform } from "@mountaya/elements/editor";
+import type { EmbedProfileSections } from "@mountaya/elements/profile";
+import { timezoneViewport } from "@mountaya/elements/timezone";
 import {
   defaultStudioConfig,
   type StudioConfig,

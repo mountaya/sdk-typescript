@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 
-import { beforeEach, expect, expectTypeOf, test, vi } from "vitest";
+import { beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 
 import { MountayaElementsRejectionError } from "@mountaya/elements/errors";
 

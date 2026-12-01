@@ -2,8 +2,8 @@ import { Box, Paper } from "@mantine/core";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { MapClient } from "@mountaya/elements/editor";
 import { useLatestRef } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/editor";
 
 /**
  * MAP_POPUP_Z_INDEX floats an anchored popup above the map canvas and the custom
@@ -214,6 +214,7 @@ export const MapAnchoredPopup = ({
   const popupRef = useRef<HTMLDivElement>(null);
   const [rootWidth, setRootWidth] = useState<number | null>(null);
   const anchorX = point[0];
+  // oxlint-disable-next-line react/exhaustive-deps -- the width is read after every render on purpose, and one that did not change renders nothing again.
   useLayoutEffect(() => {
     const measured = popupRef.current?.offsetParent?.clientWidth ?? 0;
     setRootWidth(measured > 0 ? measured : null);

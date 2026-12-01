@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { renderToString } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { Session } from "@mountaya/client";
 
@@ -21,13 +21,11 @@ import { useSessionToken } from "./useSessionToken.js";
 test("useSessionToken renders on the server with no token and one on its way, and mints nothing there", () => {
   // An enabled engine that holds no token reports one on its way, whoever subscribes: the
   // browser's first render reads the same snapshot, so hydration agrees, and its subscribe mints.
-  const mint = vi.fn(
-    async (): Promise<Session> => ({
-      expires_at: new Date(Date.now() + 300_000),
-      token: "sess_1",
-      user_id: null,
-    }),
-  );
+  const mint = vi.fn(async (): Promise<Session> => ({
+    expires_at: new Date(Date.now() + 300_000),
+    token: "sess_1",
+    user_id: null,
+  }));
   const Readout = () => {
     const { isLoading, token } = useSessionToken({ mint });
 
@@ -43,13 +41,11 @@ test("getToken answers undefined in a server render, enabled or not, and asking 
   // `"use client"` builds that client in its first render, on the server. A request made there
   // reads the credential through `getToken`, which has no token to hand over: nothing subscribes
   // in a server render, so nothing was minted, and asking starts no mint either.
-  const mint = vi.fn(
-    async (): Promise<Session> => ({
-      expires_at: new Date(Date.now() + 300_000),
-      token: "sess_1",
-      user_id: null,
-    }),
-  );
+  const mint = vi.fn(async (): Promise<Session> => ({
+    expires_at: new Date(Date.now() + 300_000),
+    token: "sess_1",
+    user_id: null,
+  }));
   const Readout = ({ enabled }: { readonly enabled: boolean }) => {
     const { getToken } = useSessionToken({ enabled, mint });
     const answer = getToken();

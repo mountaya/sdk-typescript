@@ -1,5 +1,5 @@
 import type { Geometry, LineString } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { DEGREES_TO_RADIANS } from "../../units/rules/conversions.js";
 import { distanceToSegmentMeters, metersToRoute, routeLines } from "./corridor.js";

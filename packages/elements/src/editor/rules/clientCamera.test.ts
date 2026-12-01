@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createMountayaMapDouble } from "../../testing/mountayaMap.js";
 import { MapLibreClient } from "../engines/editorClient.js";

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../package.json" with { type: "json" };
 
@@ -85,7 +85,7 @@ describe("@mountaya/client-react never-rules", () => {
 
   it("ships no source that names a test runner or reaches into test/", () => {
     // Two spellings of one mistake: a module inside the tarball that only makes sense inside
-    // the suite. Both are silent. A shipped `vitest` import is a specifier the manifest cannot
+    // the suite. Both are silent. A shipped `vite-plus/test` import is a specifier the manifest cannot
     // declare, so it fails at a CONSUMER's resolver rather than here; a shipped import of
     // `../test/…` points outside `files` entirely, so the tarball carries the importer and not
     // the imported, and npm reports neither.
@@ -93,7 +93,9 @@ describe("@mountaya/client-react never-rules", () => {
     // The control is the file-count assertion above: both patterns here are absence rules, and
     // a walk that found nothing would pass them by having nothing to check.
     for (const file of files) {
-      expect(code(file), `${file} imports vitest`).not.toMatch(/from "vitest(\/[^"]*)?"/);
+      expect(code(file), `${file} imports a test runner`).not.toMatch(
+        /from "(?:vitest|vite-plus)(\/[^"]*)?"/,
+      );
       expect(code(file), `${file} reaches into test/`).not.toMatch(/from "[^"]*\.\.\/test\//);
     }
   });
@@ -504,7 +506,7 @@ describe("@mountaya/client-react/query never-rules", () => {
 
   describe("as built", () => {
     beforeAll(() => {
-      // Conditional, for the reason the sibling packages' artifact suites give: `tsup` cleans
+      // Conditional, for the reason the sibling packages' artifact suites give: the build cleans
       // before it writes, so an unconditional rebuild empties `dist/` for the length of the build
       // and every task reading it meanwhile reads nothing. Keyed on every module entry the
       // manifest names, so an entry added since the last build is built rather than reported

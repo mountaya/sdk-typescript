@@ -3,7 +3,7 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { createHighlighterCore } from "shiki/core";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { EmbedSnippetCode } from "./EmbedSnippetCode.js";
 

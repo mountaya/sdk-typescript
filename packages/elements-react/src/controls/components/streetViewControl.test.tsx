@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LineString } from "geojson";
 import { type ReactNode, useState } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { type Camera, LayerRank, type MountayaMap } from "@mountaya/elements";
 import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";

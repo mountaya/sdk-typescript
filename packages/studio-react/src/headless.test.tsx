@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, render, renderHook, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, describe, expect, it, test, vi } from "vite-plus/test";
 
 import type { ToolBusContext, ToolBusDispatch, ToolCapability, ToolResult } from "@mountaya/studio";
 

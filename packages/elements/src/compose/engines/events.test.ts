@@ -1,5 +1,5 @@
 import type { MapLayerMouseEvent, Map as MapLibreMap } from "maplibre-gl";
-import { expect, expectTypeOf, test, vi } from "vitest";
+import { expect, expectTypeOf, test, vi } from "vite-plus/test";
 
 import { MapEventEngine, type MapEvents } from "./events.js";
 

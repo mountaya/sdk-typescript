@@ -30,14 +30,8 @@ export {
   EmbedToggleSwitch,
   type EmbedToggleSwitchProps,
 } from "./components/EmbedFieldControl.js";
-export {
-  EmbedThemePicker,
-  type EmbedThemePickerProps,
-} from "./components/EmbedThemePicker.js";
-export {
-  EmbedTintPicker,
-  type EmbedTintPickerProps,
-} from "./components/EmbedTintPicker.js";
+export { EmbedThemePicker, type EmbedThemePickerProps } from "./components/EmbedThemePicker.js";
+export { EmbedTintPicker, type EmbedTintPickerProps } from "./components/EmbedTintPicker.js";
 export {
   EmbedWizard,
   type EmbedWizardProps,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { isStudioPluginError, StudioPluginError } from "./errors.js";
 import type { StudioPluginDefect } from "./validation.js";

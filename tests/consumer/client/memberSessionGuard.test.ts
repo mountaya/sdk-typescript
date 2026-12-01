@@ -18,7 +18,7 @@
  * is the evidence, and what it never recorded is the point.
  */
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import {
   type Credential,

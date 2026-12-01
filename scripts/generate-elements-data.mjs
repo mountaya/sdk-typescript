@@ -20,7 +20,7 @@
 // `scripts/contract-checkout.test.mjs` renders the modules from the checkout and compares them with
 // the files on disk, so a table that moved fails the root suite until this runs again. That check
 // sits there rather than in a package's lint for the reason its header gives: a package task's
-// cache is keyed on files turbo knows, and the sibling checkout is none of them.
+// cache is keyed on files the task graph knows, and the sibling checkout is none of them.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";

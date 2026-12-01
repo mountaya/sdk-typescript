@@ -2,10 +2,10 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-import type { CameraPlan, CameraShot } from "@mountaya/elements/camera";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { CameraPlan, CameraShot } from "@mountaya/elements/camera";
 import {
   createUiStore,
   type StudioToolContext,

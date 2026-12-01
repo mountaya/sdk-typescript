@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test, vi } from "vitest";
+import { expect, expectTypeOf, test, vi } from "vite-plus/test";
 
 import type { StudioEntitlement as RestStudioEntitlement } from "@mountaya/client";
 

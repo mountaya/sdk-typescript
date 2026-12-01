@@ -28,7 +28,7 @@
  *
  * The loader is imported DYNAMICALLY, and that is load-bearing rather than a style: an application
  * that never mounts a Street View surface never resolves the peer, and a bundler that saw a static
- * import would hoist the Maps JS API into every consumer's graph. tsup emits one file per entry
+ * import would hoist the Maps JS API into every consumer's graph. the build emits one file per entry
  * over the whole reachable graph, so a static import here is an `import … from
  * "@googlemaps/js-api-loader"` at the top of the root bundle whether or not the consumer holds a
  * key. `boundary.test.ts` holds that shape ("reaches the Maps JS API loader only through a dynamic

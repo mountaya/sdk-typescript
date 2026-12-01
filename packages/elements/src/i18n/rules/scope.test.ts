@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { frElementsStrings } from "../fr/rules/fr.js";
 import { type ElementsScope, inheritsWords, scopeOf } from "./scope.js";

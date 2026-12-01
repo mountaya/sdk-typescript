@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>built map harness</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Real-WebGL harness host for the packages as they are published. The module entry publishes
+      window.builtMapProbe, which builds a real MountayaMap over this container. Vite serves this
+      page with no @mountaya/source condition and pre-bundles the packages' builds, as it does in
+      an application that installed them.
+    -->
+    <div id="map"></div>
+    <script src="./harness.ts" type="module"></script>
+  </body>
+</html>

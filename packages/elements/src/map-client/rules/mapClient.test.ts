@@ -1,5 +1,5 @@
 import type { RequestParameters } from "maplibre-gl";
-import { describe, expect, expectTypeOf, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import type { TransformedRequest } from "../../auth/rules/transformRequest.js";
 import { createTransformRequest } from "../../auth/rules/transformRequest.js";

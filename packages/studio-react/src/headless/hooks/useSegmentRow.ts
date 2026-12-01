@@ -201,6 +201,7 @@ const useSegmentGeometryEdit = ({
         },
       );
     });
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [beginSegmentEdit, deferredEdit.schedule, failureRef, onEditGeometry, segmentId]);
 
   return { cancel: deferredEdit.cancel, editGeometry };
@@ -279,16 +280,19 @@ export const useSegmentRow = <TElement extends HTMLElement = HTMLDivElement>({
   const startRename = useCallback(() => {
     cancelEdit();
     rename.start();
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [cancelEdit, rename.start]);
 
   const onMouseEnter = useCallback(() => {
     setActive(true);
     emphasis.emphasise();
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [emphasis.emphasise]);
 
   const onMouseLeave = useCallback(() => {
     setActive(false);
     emphasis.restore();
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [emphasis.restore]);
 
   // Focus moving into the row reveals the `…` trigger; focus leaving the whole row (the

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import picomatch from "picomatch";
 import { glob } from "tinyglobby";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 
 import { coverageFor } from "./test-coverage.mjs";
 

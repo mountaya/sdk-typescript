@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, test } from "vite-plus/test";
 
 import type { ItinerarySegment } from "@mountaya/elements/data";
 

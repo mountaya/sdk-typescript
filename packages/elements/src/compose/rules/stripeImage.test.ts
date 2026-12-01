@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { ROAD_ACCESS_KINDS } from "../../data/rules/roadAccess.js";
 import { roadAccessColors } from "../../style/rules/roadAccessColors.js";

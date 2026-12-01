@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type {
   CategoryOverlays,
@@ -11,8 +11,8 @@ import type {
   Overlay,
   TileSource,
 } from "@mountaya/elements";
-import type { MapClient, MapViewport, MapViewportChange } from "@mountaya/elements/editor";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { MapClient, MapViewport, MapViewportChange } from "@mountaya/elements/editor";
 import {
   createStaticViewer,
   createUiStore,

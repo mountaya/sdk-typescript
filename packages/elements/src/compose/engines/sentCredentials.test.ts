@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { SENT_CREDENTIALS_KEPT } from "../../auth/rules/sentCredential.js";
 import { createTransformRequest } from "../../auth/rules/transformRequest.js";

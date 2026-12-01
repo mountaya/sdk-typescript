@@ -1,9 +1,9 @@
-import { type PublicationState, publicationColor } from "@mountaya/studio/strings";
-// @vitest-environment happy-dom
-
 import { MantineProvider } from "@mantine/core";
+// @vitest-environment happy-dom
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
+
+import { type PublicationState, publicationColor } from "@mountaya/studio/strings";
 
 import { PublicationDot } from "./PublicationDot.js";
 

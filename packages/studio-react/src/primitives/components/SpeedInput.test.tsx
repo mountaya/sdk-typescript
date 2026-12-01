@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 // Nothing is stubbed. Both forms of this control are the SAME Mantine NumberInput, and that
 // is the property under test: the stepper, the suffix, the minimum and the

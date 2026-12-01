@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { studioToolContracts } from "../contracts/studioTools.js";
 import { createStudioHandlers } from "./handlerRegistry.js";

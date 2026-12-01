@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 
 import {
   type ItineraryImportConfirmParams,
@@ -27,8 +27,8 @@ const jsonResponse = (body: unknown, status = 200): Response =>
  * the spy already installed as the global fetch.
  */
 const makeFetchSpy = (response: () => Response) => {
-  const spy = vi.fn(
-    (_url: string, _init: RequestInit): Promise<Response> => Promise.resolve(response()),
+  const spy = vi.fn((_url: string, _init: RequestInit): Promise<Response> =>
+    Promise.resolve(response()),
   );
   vi.stubGlobal("fetch", spy);
 
@@ -572,9 +572,8 @@ test.each([
 
 test("previewItineraryImport sends a preview once after a dropped connection", async () => {
   vi.useFakeTimers();
-  const spy = vi.fn(
-    (_url: string, _init: RequestInit): Promise<Response> =>
-      Promise.reject(new TypeError("fetch failed")),
+  const spy = vi.fn((_url: string, _init: RequestInit): Promise<Response> =>
+    Promise.reject(new TypeError("fetch failed")),
   );
   vi.stubGlobal("fetch", spy);
 

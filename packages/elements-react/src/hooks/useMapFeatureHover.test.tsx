@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 
 import type { MountayaMap } from "@mountaya/elements";
 
@@ -41,13 +41,11 @@ const fakeMap = () => {
   return {
     hover: (...properties: Record<string, unknown>[]) => {
       report(
-        properties.map(
-          (entry): GeoJSON.Feature => ({
-            geometry: { coordinates: [0, 0], type: "Point" },
-            properties: entry,
-            type: "Feature",
-          }),
-        ),
+        properties.map((entry): GeoJSON.Feature => ({
+          geometry: { coordinates: [0, 0], type: "Point" },
+          properties: entry,
+          type: "Feature",
+        })),
       );
     },
     report,

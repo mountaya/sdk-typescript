@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import * as scale from "./scale.js";
 import { distanceTicks, extentDomain } from "./scaleFrame.js";

@@ -1,10 +1,10 @@
 import { useState } from "react";
 
-import { Mountaya } from "@mountaya/client/browser";
 import { useSessionToken } from "@mountaya/client-react";
+import { Mountaya } from "@mountaya/client/browser";
 import { frElementsStrings } from "@mountaya/elements/i18n/fr";
-import { frStudioStrings } from "@mountaya/studio/strings/fr";
 import { MountayaStudio, MountayaStudioHost, type StudioI18nConfig } from "@mountaya/studio-react";
+import { frStudioStrings } from "@mountaya/studio/strings/fr";
 
 const PUBLISHABLE_KEY = "pk_…";
 

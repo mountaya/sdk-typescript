@@ -1775,6 +1775,9 @@ export class MapLibreViewClient implements MapClient {
    *
    * The box is read by its corners, as MapLibre reads one: a west edge east of the east one
    * crosses the antimeridian, which is how a caller writes such a box to the client.
+   *
+   * A box with an edge that is no number frames nothing, as one the padding leaves no room for: no
+   * camera stands at it, and MapLibre throws for one.
    */
   private fitCamera(
     bounds: BoundingBox,
@@ -1782,6 +1785,10 @@ export class MapLibreViewClient implements MapClient {
     maxZoom: number | undefined,
     floor: number,
   ): BoundsCamera | null {
+    if (!normalizeBoundingBox(bounds).every((edge) => Number.isFinite(edge))) {
+      return null;
+    }
+
     const [west, south, east, north] = bounds;
 
     return fitCameraOn(
@@ -3510,6 +3517,7 @@ export class MapLibreViewClient implements MapClient {
    */
   private editEngines(): EditEngineFactories | null {
     for (
+      // oxlint-disable-next-line unicorn/no-this-assignment -- the walk starts at the instance and climbs its prototypes.
       let holder: object | null = this;
       holder !== null;
       holder = Object.getPrototypeOf(holder)

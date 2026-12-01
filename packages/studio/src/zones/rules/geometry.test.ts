@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import type { ZodSafeParseResult } from "zod";
 
 import { EARTH_RADIUS_METERS } from "@mountaya/elements/geo";

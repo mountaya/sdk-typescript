@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { type DateMask, parseJsonWithDates } from "./dates.js";
 import { MountayaError } from "./errors.js";

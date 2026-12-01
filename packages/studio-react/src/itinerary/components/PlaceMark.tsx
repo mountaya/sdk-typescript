@@ -1,7 +1,7 @@
 import { Box } from "@mantine/core";
 
-import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import type { ElementStyle } from "@mountaya/elements-react";
+import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import type { WaypointIcon } from "@mountaya/studio";
 
 import { SWATCH_SIZE } from "../../rules/sizing.js";

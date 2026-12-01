@@ -2,7 +2,7 @@
 
 import { cleanup, screen } from "@testing-library/react";
 import type { Geometry, Position } from "geojson";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 
 import {
   buildElevationSeries,

@@ -626,6 +626,17 @@
 }
 
 /*
+ * MapLibre's credit line, which stands off the map's edges as far as the controls do, in the button
+ * it is on a narrow map and in the line it is on a wide one, so its end is in line with theirs.
+ * MapLibre's own sheet keeps 10 pixels round the button and none round the line, at two classes,
+ * which the attribute outranks whichever sheet loads last. The container is no token root: the
+ * value here is the roots' own, and a themed one is on the container's style.
+ */
+[data-mtya-map] .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: var(--mtya-edge-inset, 16px);
+}
+
+/*
  * The readout a right-click opens on a map, as the embed draws it: a card beside the point, above
  * the watermark, its rows a label over a value, the coordinates with their copy button.
  */
@@ -804,6 +815,7 @@
   clip-path: inset(50%);
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- a grid's option is meant to differ from this one. */
 .mtya-option {
   display: flex;
   gap: 8px;
@@ -829,6 +841,7 @@
   background: var(--mtya-control-bg-hover);
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- different properties: the hover paints the background alone. */
 .mtya-option:has(:disabled) {
   color: var(--mtya-control-fg-disabled);
   cursor: default;
@@ -858,6 +871,7 @@
   outline-offset: -2px;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- a grid's checked option takes this colour and adds a ring. */
 .mtya-option[data-checked="true"] {
   border-color: var(--mtya-accent);
 }
@@ -1850,6 +1864,7 @@
   }
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- different properties: the mark that goes nowhere sets its cursor alone. */
 .mtya-profile-waypoint:focus-visible {
   outline: 2px solid var(--mtya-focus-ring);
   outline-offset: 2px;

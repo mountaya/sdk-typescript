@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 
 import { LICENCE_FILES } from "./lib/licenceFiles.mjs";
 

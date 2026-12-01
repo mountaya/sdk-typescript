@@ -2,7 +2,7 @@
 
 import type { Position } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { MapEventEngine } from "../../compose/engines/events.js";
 import { CursorEngine, EDIT_CROSS_CURSOR } from "../../editing/engines/cursor.js";

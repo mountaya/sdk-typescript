@@ -5,7 +5,7 @@
  * against source, and it must report nothing. Each `undefined` below stands for a value a caller
  * forwards without knowing whether it holds one.
  *
- * biome-ignore-all lint/correctness/noUndeclaredDependencies: a consumer's module with no
+ * `oxc.config.mjs` excuses it from the undeclared-dependency rule, as a consumer's module with no
  * manifest of its own. The workspace links every `@mountaya/*` package at the root, as it does
  * for the suites beside this directory, which the rule's override for tests covers by name.
  */

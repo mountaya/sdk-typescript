@@ -2,7 +2,7 @@
 
 import { cleanup } from "@testing-library/react";
 import type { Geometry } from "geojson";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { mount, Profile } from "../../../test/itineraryFixture.js";
 

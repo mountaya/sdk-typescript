@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import {

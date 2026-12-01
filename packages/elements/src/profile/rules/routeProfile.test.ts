@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, test } from "vite-plus/test";
 
 import type {
   ItinerarySegment,

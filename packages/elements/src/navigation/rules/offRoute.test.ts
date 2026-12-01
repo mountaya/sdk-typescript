@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { METERS_PER_DEGREE_MEAN_SPHERE } from "../../geo/rules/geodesy.js";
 import { isOffRoute, isOffRouteAt, OFF_ROUTE_METERS } from "./offRoute.js";

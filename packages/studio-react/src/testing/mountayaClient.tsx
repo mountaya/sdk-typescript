@@ -14,8 +14,8 @@ import { type ReactNode, useState } from "react";
 
 import { Mountaya, type SessionTokenSource } from "@mountaya/client";
 import { MountayaProvider } from "@mountaya/client-react";
-import { MountayaElementsError } from "@mountaya/elements/errors";
 import { useLatestRef } from "@mountaya/elements-react/headless";
+import { MountayaElementsError } from "@mountaya/elements/errors";
 
 /** The methods a request of the client is sent with. */
 type RequestMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";

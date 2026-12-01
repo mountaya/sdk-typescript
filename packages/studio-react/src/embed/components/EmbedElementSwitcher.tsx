@@ -56,14 +56,12 @@ interface EmbedElementSwitcherProps {
 export const EmbedElementSwitcher = ({ onChange, value }: EmbedElementSwitcherProps) => {
   const words = useStudioScopedStrings(SECTIONS);
 
-  const options = EMBED_ELEMENTS.map(
-    (element): RailSwitcherOption<EmbedElement> => ({
-      description: words.embed.elements[element].description,
-      id: element,
-      mark: <ElementMark element={element} />,
-      name: words.embed.elements[element].name,
-    }),
-  );
+  const options = EMBED_ELEMENTS.map((element): RailSwitcherOption<EmbedElement> => ({
+    description: words.embed.elements[element].description,
+    id: element,
+    mark: <ElementMark element={element} />,
+    name: words.embed.elements[element].name,
+  }));
 
   return (
     <Stack gap="xxs">

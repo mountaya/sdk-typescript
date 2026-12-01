@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import type { Geometry, Position } from "geojson";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { ItinerarySegmentInput, Waypoint } from "@mountaya/elements/profile";
 

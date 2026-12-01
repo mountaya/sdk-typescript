@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from "react";
 
 import type { TileSource } from "@mountaya/elements";
+import { useMountayaLayersManifest } from "@mountaya/elements-react";
 import type { FeatureHit, MapClient } from "@mountaya/elements/editor";
 import { ZONE_FILL_SOURCE_LAYER } from "@mountaya/elements/layers";
-import { useMountayaLayersManifest } from "@mountaya/elements-react";
 import {
   drawnByItinerary,
   itineraryLayerIdsOf,

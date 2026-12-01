@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-unused-vars -- named by a {@link} below, which an editor follows.
 import type { VideoFlightEngine } from "../engines/videoFlight.js";
 import type { RouteGeometry } from "./plan.js";
 

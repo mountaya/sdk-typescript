@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
+import { useLatestRef } from "@mountaya/elements-react";
 import type { PeerNameResolver } from "@mountaya/elements/collab";
 import type { MapClient, PeerDraftEntity } from "@mountaya/elements/editor";
-import { useLatestRef } from "@mountaya/elements-react";
 import {
   type CollabPeerDraft,
   peerDraftGhosts,

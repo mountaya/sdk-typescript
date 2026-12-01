@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { createMapClientSpy } from "@mountaya/elements/testing";
 import { createUiStore, type UiStoreApi } from "@mountaya/studio";

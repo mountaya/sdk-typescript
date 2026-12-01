@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { resolveOrgEmbedDefaults } from "../../embed/rules/defaults.js";
 import { type EmbedConfig, embedConfigSchema } from "../../search/rules/params.js";

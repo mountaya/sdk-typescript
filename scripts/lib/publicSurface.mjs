@@ -6,7 +6,7 @@
 // sibling, and if no sibling imports it the keyword buys nothing at all while still reading, to
 // every later reader, as "this is API".
 //
-// Nothing in this repository could previously tell those two apart. Biome's `noUnusedVariables`
+// Nothing in this repository could previously tell those two apart. The linter's `no-unused-vars`
 // stops at the module boundary — an `export` on an otherwise-dead symbol is precisely what
 // silences it — and `barrelParity.test.ts` asks the mirror-image question, whether a barrel
 // agrees with its entry point, never whether a declaration deep in the tree is reachable from

@@ -1,7 +1,7 @@
 Third-party licences bundled in @mountaya/studio-react
 ======================================================
 
-Mantine (@mantine/core v9.8.1, @mantine/dates v9.8.1, @mantine/dropzone v9.8.1, @mantine/code-highlight v9.8.1), MIT
+Mantine (@mantine/core v9.8.3, @mantine/dates v9.8.3, @mantine/dropzone v9.8.3, @mantine/code-highlight v9.8.3), MIT
 --------------------------------------------------------------------------------------------------------------------
 dist/styles.css holds the stylesheets of @mantine/core, @mantine/dates, @mantine/dropzone and @mantine/code-highlight with their comments removed, wrapped in the cascade layer `mantine`.
 
@@ -27,7 +27,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-MapLibre GL JS (maplibre-gl v6.18.0), BSD-3-Clause
+MapLibre GL JS (maplibre-gl v6.20.0), BSD-3-Clause
 --------------------------------------------------
 dist/styles.css holds the stylesheet of maplibre-gl with its comments removed.
 

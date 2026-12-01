@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type { ToolBusContext, ToolBusDispatch, ToolCapability, UiStoreApi } from "@mountaya/studio";
 import { createUiStore } from "@mountaya/studio";

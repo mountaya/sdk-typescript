@@ -2,8 +2,8 @@ import type { RefObject } from "react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { currentMapHash } from "@mountaya/elements";
-import { convertDuration } from "@mountaya/elements/units";
 import { useLatestRef } from "@mountaya/elements-react";
+import { convertDuration } from "@mountaya/elements/units";
 import type {
   MapStateSearchKey,
   MirroredSearch,

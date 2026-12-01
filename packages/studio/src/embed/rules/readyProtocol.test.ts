@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { READY_MESSAGE, readyMessageSchema } from "./bridgeMessages.js";
 import { buildReadyPayload, EMBED_COVER_MAX_MS, resolveFramedError } from "./readyProtocol.js";

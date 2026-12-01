@@ -1,5 +1,5 @@
-import type { UiGlyph } from "@mountaya/elements/icons";
 import { type GlyphComponent, uiGlyphIcon } from "@mountaya/elements-react";
+import type { UiGlyph } from "@mountaya/elements/icons";
 import { REACHABILITY_GLYPH } from "@mountaya/studio";
 
 /**

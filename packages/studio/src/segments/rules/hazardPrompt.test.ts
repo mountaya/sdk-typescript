@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { RouteAdvisory } from "../../index.js";
 import { createHazardPromptGate } from "./hazardPrompt.js";

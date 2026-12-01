@@ -2,10 +2,10 @@ import { Anchor, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useId } from "@mantine/hooks";
 import { Fragment, type ReactNode, useCallback, useState } from "react";
 
-import { type ItineraryWaypoint, itineraryWaypoint } from "@mountaya/elements/data";
-import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import { useMountayaScopedStrings } from "@mountaya/elements-react";
 import { useWaypointCard } from "@mountaya/elements-react/elements";
+import { type ItineraryWaypoint, itineraryWaypoint } from "@mountaya/elements/data";
+import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import {
   type WaypointEditorSection,
   waypointAmenitySchema,

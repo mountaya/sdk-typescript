@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { measure, walk, weigh } from "./lib/esmGraph.mjs";
 
@@ -140,7 +140,7 @@ describe("the weight", () => {
       "export class Probe {\n  size = a;\n}\n";
     const commented = (chunk) =>
       `import { a } from "./${chunk}";\nexport const load = () => import('./${chunk}');\n` +
-      "export class Probe {\n  /** The size a probe keeps, which tsup leaves in its output. */\n" +
+      "export class Probe {\n  /** The size a probe keeps, which the build leaves in its output. */\n" +
       "  size = a; // kept beside the member\n}\n";
     const first = build({
       "chunk-Cc4k641X.js": "export const a = 1;\n",

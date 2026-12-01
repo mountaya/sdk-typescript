@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 // The scrim reads the provider's live `directing` flag through useDirectorChat; a
 // mutable holder lets each test drive that flag without standing up a real director

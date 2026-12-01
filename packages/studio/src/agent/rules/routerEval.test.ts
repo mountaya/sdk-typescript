@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { loadedAgentToolBus } from "../../../test/agentTestHelpers.js";
 import { PLAYBOOK } from "./playbook.gen.js";

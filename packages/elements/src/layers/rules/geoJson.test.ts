@@ -1,5 +1,5 @@
 import type { LineString, Point, Polygon } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type {
   DirectionsResult,

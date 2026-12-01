@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { cumulativeMeters } from "../../geo/rules/geodesy.js";
 import { navigationProgressAt } from "./progress.js";

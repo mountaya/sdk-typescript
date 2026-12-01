@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import { roadAccessFeatures } from "../../data/rules/roadAccess.js";

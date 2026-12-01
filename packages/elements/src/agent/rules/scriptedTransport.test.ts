@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import type { AgentEvent, AgentTransport } from "@mountaya/client/events";
 

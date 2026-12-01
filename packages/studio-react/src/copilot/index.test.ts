@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 /**
  * published reads the names the entry's barrel re-exports off its syntax, so the suite asserts

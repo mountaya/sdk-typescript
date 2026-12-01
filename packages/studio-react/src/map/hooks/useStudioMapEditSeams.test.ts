@@ -2,7 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import {
   createUiStore,

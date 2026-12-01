@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import clientManifest from "../../../../client/package.json" with { type: "json" };
 import manifest from "../../../package.json" with { type: "json" };

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { CARVE_OUTS, OUTSIDE_THE_CONVENTION, runLint } from "./lint-file-structure.mjs";
 

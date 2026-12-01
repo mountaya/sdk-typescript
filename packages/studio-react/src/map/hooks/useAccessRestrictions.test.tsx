@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type { MapClient } from "@mountaya/elements/map-client";
 import { createMapClientSpy } from "@mountaya/elements/testing";

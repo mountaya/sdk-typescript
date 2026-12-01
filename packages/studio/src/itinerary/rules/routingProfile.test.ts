@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vite-plus/test";
 
 import { haversineMeters } from "@mountaya/elements/profile";
 

@@ -73,10 +73,7 @@ export { usePeerLockLabels } from "./collab/hooks/usePeerLockLabel.js";
 // The one control stack that is a STUDIO's rather than a map's: it reads the open panel and the
 // active itinerary off the studio store, so it is published with the hooks it is built on and
 // not beside the zoom and compass controls a map has whether or not anyone is editing.
-export {
-  StudioControls,
-  type StudioControlsProps,
-} from "./controls/components/StudioControls.js";
+export { StudioControls, type StudioControlsProps } from "./controls/components/StudioControls.js";
 export {
   FullscreenHeader,
   type FullscreenHeaderProps,
@@ -407,28 +404,16 @@ export {
   useStudioZoneSelection,
 } from "./map/index.js";
 export { resolvePoiGlyph } from "./map/rules/poiGlyphs.js";
-export {
-  AppModal,
-  type AppModalProps,
-} from "./modals/components/AppModal.js";
-export {
-  ConfirmModal,
-  type ConfirmModalProps,
-} from "./modals/components/ConfirmModal.js";
-export {
-  ModalFooter,
-  type ModalFooterProps,
-} from "./modals/components/ModalFooter.js";
+export { AppModal, type AppModalProps } from "./modals/components/AppModal.js";
+export { ConfirmModal, type ConfirmModalProps } from "./modals/components/ConfirmModal.js";
+export { ModalFooter, type ModalFooterProps } from "./modals/components/ModalFooter.js";
 export {
   type DiscardGuard,
   type DiscardGuardCopy,
   type DiscardGuardOptions,
   useDiscardGuard,
 } from "./modals/hooks/useDiscardGuard.js";
-export {
-  RadioOptionCard,
-  type RadioOptionCardProps,
-} from "./panels/components/RadioOptionCard.js";
+export { RadioOptionCard, type RadioOptionCardProps } from "./panels/components/RadioOptionCard.js";
 export {
   SidenavContentBody,
   type SidenavContentBodyProps,
@@ -452,19 +437,13 @@ export {
   DescriptiveMenuItem,
   type DescriptiveMenuItemProps,
 } from "./primitives/components/DescriptiveMenuItem.js";
-export {
-  DialogSubject,
-  type DialogSubjectProps,
-} from "./primitives/components/DialogSubject.js";
+export { DialogSubject, type DialogSubjectProps } from "./primitives/components/DialogSubject.js";
 export {
   EmptyState,
   type EmptyStateProps,
   type EmptyStateSize,
 } from "./primitives/components/EmptyState.js";
-export {
-  ErrorAlert,
-  type ErrorAlertProps,
-} from "./primitives/components/ErrorAlert.js";
+export { ErrorAlert, type ErrorAlertProps } from "./primitives/components/ErrorAlert.js";
 export {
   FormErrorAlert,
   type FormErrorAlertProps,
@@ -473,10 +452,7 @@ export {
   LanguageSelect,
   type LanguageSelectProps,
 } from "./primitives/components/LanguageSelect.js";
-export {
-  ListSkeleton,
-  type ListSkeletonProps,
-} from "./primitives/components/ListSkeleton.js";
+export { ListSkeleton, type ListSkeletonProps } from "./primitives/components/ListSkeleton.js";
 export {
   OrganizationScopeIcon,
   type OrganizationScopeIconProps,
@@ -490,10 +466,7 @@ export {
   PrivacyControl,
   type PrivacyControlProps,
 } from "./primitives/components/PrivacyControl.js";
-export {
-  RenameInput,
-  type RenameInputProps,
-} from "./primitives/components/RenameInput.js";
+export { RenameInput, type RenameInputProps } from "./primitives/components/RenameInput.js";
 export {
   StudioSectionBoundary,
   type StudioSectionBoundaryProps,
@@ -502,10 +475,7 @@ export {
   UnitPickerField,
   type UnitPickerFieldProps,
 } from "./primitives/components/UnitPickerField.js";
-export {
-  WarningAlert,
-  type WarningAlertProps,
-} from "./primitives/components/WarningAlert.js";
+export { WarningAlert, type WarningAlertProps } from "./primitives/components/WarningAlert.js";
 export {
   ACTIVITY_BADGE_BACKGROUND,
   ACTIVITY_GLYPH_COLOR,
@@ -537,14 +507,8 @@ export type {
   SegmentRowGroupRail,
   SegmentRowProps,
 } from "./rows/components/SegmentRow.js";
-export {
-  StudioToggleRow,
-  type StudioToggleRowProps,
-} from "./rows/components/StudioToggleRow.js";
-export {
-  WaypointRow,
-  type WaypointRowProps,
-} from "./rows/components/WaypointRow.js";
+export { StudioToggleRow, type StudioToggleRowProps } from "./rows/components/StudioToggleRow.js";
+export { WaypointRow, type WaypointRowProps } from "./rows/components/WaypointRow.js";
 export { type MenuAction, menuActionIcons } from "./rules/menuActions.js";
 export {
   INPUT_LABEL_MARGIN_BOTTOM,
@@ -581,10 +545,7 @@ export {
   type ShareViewModalProps,
   type ShareViewModalStrings,
 } from "./share/components/ShareViewModal.js";
-export {
-  MountayaStudio,
-  type MountayaStudioProps,
-} from "./studio/components/MountayaStudio.js";
+export { MountayaStudio, type MountayaStudioProps } from "./studio/components/MountayaStudio.js";
 export {
   type EmbedZoomRange,
   MountayaStudioViewer,

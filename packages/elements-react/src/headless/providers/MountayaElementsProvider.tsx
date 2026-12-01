@@ -35,8 +35,8 @@ import {
 import { type Clock, systemClock } from "@mountaya/elements/seams";
 import type { MapLanguage, MapPaintOverrides } from "@mountaya/elements/style";
 
-import { elementTokenStyle } from "../../theme/rules/tokenStyle.js";
 import type { ElementTokens } from "../../theme/rules/tokens.js";
+import { elementTokenStyle } from "../../theme/rules/tokenStyle.js";
 import { useHeldByContent } from "../hooks/useHeldByContent.js";
 import { useSettledBundle, useStableBundle } from "../hooks/useStableBundle.js";
 

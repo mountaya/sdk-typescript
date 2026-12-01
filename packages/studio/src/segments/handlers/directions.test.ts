@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { makeItinerary } from "../../../test/itineraryTestHelpers.js";
 import { createUiStore, type UiStoreApi } from "../../chrome/stores/uiStore.js";

@@ -4,7 +4,7 @@ import { type ComboboxData, MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 
 import { allowlistForMode, allowlistMode } from "@mountaya/studio";
 
@@ -437,8 +437,10 @@ test("readOnly renders the control inert on its effective mode", async () => {
   expect(activeMode()).toBe("specific");
   expect(picker()?.readOnly).toBe(true);
 
-  // Choosing another mode on the inert select changes nothing and emits no value.
-  await chooseMode("All");
+  // The inert select offers no mode to choose, so nothing changes and no value is emitted.
+  fireEvent.click(modeSelect());
+  await act(async () => {});
+  expect(screen.queryAllByRole("option")).toEqual([]);
   expect(activeMode()).toBe("specific");
   expect(onChange).not.toHaveBeenCalled();
 });

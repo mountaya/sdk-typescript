@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { createStore } from "zustand/vanilla";
 
 import { VIDEO_RECORDING_PHASES } from "@mountaya/elements/camera";

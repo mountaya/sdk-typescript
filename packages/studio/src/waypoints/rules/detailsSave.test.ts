@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import type { ItineraryWaypoint } from "@mountaya/elements/data";
 import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";

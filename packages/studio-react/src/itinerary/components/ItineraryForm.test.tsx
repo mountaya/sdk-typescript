@@ -4,11 +4,11 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { Itinerary } from "@mountaya/client";
-import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import type { MirroredSearch, StudioUrlSeam } from "@mountaya/studio";
 import {
   type Activity,

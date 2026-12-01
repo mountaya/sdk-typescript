@@ -20,7 +20,7 @@
  * that looks like is a studio that silently stops saving.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import {
   type StudioCapability,

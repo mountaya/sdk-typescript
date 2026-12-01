@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { format } from "node:util";
 
-import { afterAll, beforeEach, expect, inject, vi } from "vitest";
+import { afterAll, beforeEach, expect, inject, vi } from "vite-plus/test";
 
 /**
  * The setup module every vitest config in this repository loads, and what it makes a test fail on

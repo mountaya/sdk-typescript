@@ -26,7 +26,7 @@
  *
  * **The BUNDLE is kept clear of it separately**, because a barrel does not govern that half.
  * `videoRecorder.ts` defaults its `encoderFactory` to `createVideoEncoder`, so the module is
- * reachable; tsup bundles the whole reachable graph into one file per entry and hoists every
+ * reachable; the build bundles the whole reachable graph into one file per entry and hoists every
  * static bare import to the top of it. So `createVideoEncoder` **awaits `import("mediabunny")`**
  * rather than importing it, and answers a `MountayaElementsError` naming the peer when it is
  * absent: `./video` builds with the encoder uninstalled, and only a consumer who actually starts

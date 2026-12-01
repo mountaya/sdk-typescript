@@ -23,6 +23,7 @@ import { selectedProjects, willRunProject } from "./harnessSelection.js";
  * filtered against the selection on the command line: running one project boots one Vite.
  */
 const harnessConfigFiles: Readonly<Record<HarnessProject, string>> = {
+  "built-map": "vite.built.config.ts",
   "map-swap": "vite.swap.config.ts",
   "studio-edit": "vite.edit.config.ts",
   "studio-map": "vite.map.config.ts",
@@ -114,6 +115,15 @@ export default defineConfig({
       timeout: 60_000,
       use: softwareGl,
     },
+    {
+      // Real-WebGL drawing out of the packages' BUILDS, through the dependency optimizer an
+      // application's development server runs them through. The other projects read source, where
+      // the address of MapLibre's worker is resolved another way.
+      name: "built-map",
+      testDir: "./specs/built-map",
+      timeout: 60_000,
+      use: softwareGl,
+    },
   ],
   reporter: process.env.CI ? "html" : "list",
   retries: process.env.CI ? 1 : 0,
@@ -121,7 +131,7 @@ export default defineConfig({
   use: { trace: "on-first-retry" },
   webServer: HARNESS_PROJECTS.filter((project) => willRunProject(selected, project)).map(
     (project) => ({
-      command: `vite --config ${harnessConfigFiles[project]}`,
+      command: `vp dev --config ${harnessConfigFiles[project]}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
       url: harnessUrl(project),

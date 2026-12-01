@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { createUiStore, type UiState } from "../../chrome/stores/uiStore.js";
 import { copilotOrganizationId } from "./copilotOrganization.js";

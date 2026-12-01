@@ -4,7 +4,7 @@ React elements for Mountaya: the map, its controls, and the surfaces that read M
 without one.
 
 ```bash
-npm install @mountaya/elements-react @mountaya/elements @mountaya/client maplibre-gl@6.18.0 react
+npm install @mountaya/elements-react @mountaya/elements @mountaya/client maplibre-gl@6.20.0 react
 ```
 
 `@mountaya/elements` and `react` are required peers of this package, so npm installs them whether
@@ -120,8 +120,8 @@ waits for it, and a token that rotates reaches the next request with nothing reb
 ```tsx
 import { useEffect, useState } from "react";
 
-import { Mountaya } from "@mountaya/client/browser";
 import { useSessionToken } from "@mountaya/client-react";
+import { Mountaya } from "@mountaya/client/browser";
 import { MapControls, MapView, useMountayaMap } from "@mountaya/elements-react";
 
 /**

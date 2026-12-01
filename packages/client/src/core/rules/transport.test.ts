@@ -5,7 +5,7 @@ import { inspect } from "node:util";
 
 import { fc, test } from "@fast-check/vitest";
 import ts from "@typescript/typescript6";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import packageJson from "../../../package.json" with { type: "json" };
 import { Mountaya as BrowserMountaya } from "../../browser.js";
@@ -4178,9 +4178,8 @@ describe("MountayaTransport response bodies", () => {
         // catches, and never an empty body, which would be an answer the API did not give.
         const transport = answeringTaken(200, take);
 
-        const failure = await (method === "request"
-          ? transport.request(args)
-          : transport.requestBinary(args)
+        const failure = await (
+          method === "request" ? transport.request(args) : transport.requestBinary(args)
         ).catch((error: unknown) => error);
 
         expect(failure).toBeInstanceOf(MountayaConnectionError);
@@ -4203,9 +4202,8 @@ describe("MountayaTransport response bodies", () => {
         // cannot be read is tolerated like one that never arrived.
         const transport = answeringTaken(404, take);
 
-        const failure = await (method === "request"
-          ? transport.request(args)
-          : transport.requestBinary(args)
+        const failure = await (
+          method === "request" ? transport.request(args) : transport.requestBinary(args)
         ).catch((error: unknown) => error);
 
         expect(failure).toBeInstanceOf(MountayaNotFoundError);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { MountayaConfigurationError } from "./errors.js";
 import { assertWebAddresses, bareHostPattern, hasUrlScheme } from "./webAddress.js";

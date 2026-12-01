@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { importProviderIdSchema } from "../rules/import.js";
 import { SUGGESTION_MAX_KEPT, SUGGESTION_TARGET_COUNT } from "../rules/suggest.js";

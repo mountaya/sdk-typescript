@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { VideoFlightEngine, type VideoFlightMap } from "../../camera/engines/videoFlight.js";
 import type { CameraPlan, RouteGeometry } from "../../camera/index.js";

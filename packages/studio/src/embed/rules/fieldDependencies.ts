@@ -76,12 +76,14 @@ export const fieldDependenciesUnmet = (
  * box that silently rechecks itself is a worse surprise than one the publisher sets again.
  */
 export const clampConfigToFieldDependencies = (config: EmbedConfig): EmbedConfig => {
+  /* oxlint-disable oxc/no-accumulating-spread -- a handful of keys, and each step answers a new config. */
   let next = config;
   for (const key of Object.keys(embedFieldDependencies).filter(isDependentFieldKey)) {
     if (next[key] && fieldDependenciesUnmet(key, next).length > 0) {
       next = { ...next, [key]: false };
     }
   }
+  /* oxlint-enable oxc/no-accumulating-spread */
 
   return next;
 };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type * as Browser from "../../browser.js";
 import type * as Root from "../../index.js";

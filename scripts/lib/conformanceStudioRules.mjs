@@ -16,7 +16,7 @@
 // Where a fixture states a constant its cases count against (the router's waypoint ceiling, the
 // fewest members a group holds), the runner holds the package's own constant equal to it, so a
 // figure that moved on one side alone fails every case that reads it.
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 
 import { wordOf } from "./conformanceWords.mjs";
 
@@ -109,12 +109,10 @@ export const studioRuleRunners = {
     const { createElement } = await import("react");
     const { renderToString } = await import("react-dom/server");
     const { Mountaya, MountayaConfigurationError } = await import("@mountaya/client");
-    const { useStudioSessionHeld } = await import(
-      "../../packages/studio-react/src/host/hooks/useStudioSessionHeld.ts"
-    );
-    const { StudioHostSurfaceProvider } = await import(
-      "../../packages/studio-react/src/host/providers/hostSurface.tsx"
-    );
+    const { useStudioSessionHeld } =
+      await import("../../packages/studio-react/src/host/hooks/useStudioSessionHeld.ts");
+    const { StudioHostSurfaceProvider } =
+      await import("../../packages/studio-react/src/host/providers/hostSurface.tsx");
 
     expect([undefined, "embedding", "studio-embedded"], "a product a host declares").toContain(
       input.host.surface,
@@ -148,9 +146,8 @@ export const studioRuleRunners = {
   },
 
   "studio.activities.engines": async ({ input }) => {
-    const { availableEnginesForActivity, defaultEngineForActivity } = await import(
-      "@mountaya/studio"
-    );
+    const { availableEnginesForActivity, defaultEngineForActivity } =
+      await import("@mountaya/studio");
 
     // The rule takes the activity's capabilities and nothing else of it, which is the rule: the
     // slug a case states never reaches the answer.

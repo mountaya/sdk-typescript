@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ToolResult } from "../../bus/rules/types.js";
 import { issuedShareTokenSchema } from "../../share/contracts/shareLink.js";

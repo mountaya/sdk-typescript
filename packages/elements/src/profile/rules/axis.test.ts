@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, test } from "vite-plus/test";
 
 import { carriesElevation, type ProfileSpan, profileSpans } from "./axis.js";
 import { buildElevationSeries, clampRange, type ProfileRange, profileLength } from "./elevation.js";

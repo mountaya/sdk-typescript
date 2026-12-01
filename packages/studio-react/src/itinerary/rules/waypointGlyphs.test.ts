@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import { waypointIconSchema } from "@mountaya/studio";

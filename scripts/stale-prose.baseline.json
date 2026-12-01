@@ -24,7 +24,6 @@
     "em-dash": 1
   },
   "packages/elements-react/src/search/components/SearchControl.tsx": {
-    "count": 1,
     "em-dash": 1
   },
   "packages/elements-react/tsconfig.json": {

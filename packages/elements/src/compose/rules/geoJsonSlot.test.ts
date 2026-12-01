@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { resolveMapPaint } from "../../style/rules/paint.js";
 import { geoJsonLayers } from "./geoJsonSlot.js";

@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type { ItineraryWithDetails } from "@mountaya/client";
 

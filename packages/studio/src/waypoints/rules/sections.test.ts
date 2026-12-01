@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { holds, type Same } from "../../../test/typeProbes.js";
 import { frStudioStrings } from "../../strings/fr/index.js";

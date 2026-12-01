@@ -12,6 +12,7 @@ import {
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useId, useMemo, useState } from "react";
 
+import { useMountayaLanguage, useMountayaLayersManifest } from "@mountaya/elements-react";
 import { localizedName } from "@mountaya/elements/i18n";
 import {
   isEnrichmentCategory,
@@ -20,7 +21,6 @@ import {
   timeSliderRelease,
   timeSliderTicks,
 } from "@mountaya/elements/layers";
-import { useMountayaLanguage, useMountayaLayersManifest } from "@mountaya/elements-react";
 import {
   filterEnrichmentOverlays,
   filterOverlayCategories,

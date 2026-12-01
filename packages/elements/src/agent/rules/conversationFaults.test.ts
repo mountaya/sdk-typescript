@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vite-plus/test";
 
 import {
   MountayaAuthenticationError,

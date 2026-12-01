@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 // The picker card drives the terrain, overlay and unit-preference grids. Its checked-state
 // contract is pinned by reading the stylesheet text rather than computed styles: a DOM

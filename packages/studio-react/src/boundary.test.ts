@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { UI_GLYPHS } from "@mountaya/elements/icons";
 
@@ -296,7 +296,7 @@ describe("@mountaya/studio-react never-rules", () => {
 
   it("ships no source that names a test runner or reaches into test/", () => {
     // Two spellings of one mistake: a module inside the tarball that only makes sense inside
-    // the suite. Both are silent. A shipped `vitest` import is a specifier the manifest cannot
+    // the suite. Both are silent. A shipped `vite-plus/test` import is a specifier the manifest cannot
     // declare, so it fails at a CONSUMER's resolver rather than here; a shipped import of
     // `../test/…` points outside `files` entirely, so the tarball carries the importer and not
     // the imported, and npm reports neither.
@@ -305,7 +305,9 @@ describe("@mountaya/studio-react never-rules", () => {
     // a walk that found nothing would pass them by having nothing to check.
     for (const file of files) {
       for (const specifier of specifiersOf(file)) {
-        expect(specifier, `${file} imports vitest`).not.toMatch(/^vitest(?:\/|$)/);
+        expect(specifier, `${file} imports a test runner`).not.toMatch(
+          /^(?:vitest|vite-plus)(?:\/|$)/,
+        );
         expect(specifier, `${file} reaches into test/`).not.toMatch(/\.\.\/test\//);
       }
     }
@@ -582,7 +584,7 @@ describe("@mountaya/studio-react never-rules", () => {
     // of `@mountaya/elements`, where each serves one entry and a consumer who imports none of
     // those entries installs none of them: a real promise, and one about the install and the
     // declarations only. This package imports `@mountaya/elements/editor` and `./video`, whose
-    // BUNDLES reach them all: tsup emits one file per entry over the whole reachable graph and
+    // BUNDLES reach them all: the build emits one file per entry over the whole reachable graph and
     // hoists every bare import to the top of it, so `dist/video/index.js` carries
     // `import … from "mediabunny"` whether or not the encoder is on that barrel. Undeclared, a
     // consumer's Vite build of `<MountayaStudio>` fails outright with
@@ -685,7 +687,7 @@ describe("@mountaya/studio-react never-rules", () => {
     // hoisted a sibling's copy to the root, and fails in a consumer's, as a module not found at the
     // moment they import the entry that reaches it.
     //
-    // It fails quietly in the build as well: tsup, seeing no declaration and therefore no reason to
+    // It fails quietly in the build as well: the bundler, seeing no declaration and therefore no reason to
     // externalize, inlines an undeclared package into `dist/index.js`, a second copy beside the
     // consumer's own. The list-equality assertions above would not catch it, because their failure
     // mode is the other direction: they hold a DECLARED set to what a reader signed off on, and a
@@ -989,10 +991,10 @@ describe("@mountaya/studio-react never-rules", () => {
 
   describe("the built artifact", () => {
     beforeAll(() => {
-      // Turbo guarantees `build` ran before `test`, so this is here for a developer running the
+      // The task graph has `build` run before `test`, so this is here for a developer running the
       // suite on its own. It is CONDITIONAL for a reason that only shows up under concurrency:
-      // `tsup` cleans before it writes, so an unconditional rebuild empties this package's
-      // `dist` for the length of the build, and everything turbo scheduled against that
+      // the build cleans before it writes, so an unconditional rebuild empties this package's
+      // `dist` for the length of the build, and every task scheduled against that
       // directory reads the empty version.
       if (!existsSync(join(ROOT, "dist", "index.js"))) {
         execFileSync("npm", ["run", "build"], { cwd: ROOT, stdio: "pipe" });
@@ -1002,7 +1004,7 @@ describe("@mountaya/studio-react never-rules", () => {
     /**
      * The entries whose built graph must not reach a design system.
      *
-     * Scoping the source ban is the easy half; this is the half that matters. tsup hoists what
+     * Scoping the source ban is the easy half; this is the half that matters. The bundler hoists what
      * entries share into chunks, so one import reaching sideways into a helper both entries
      * read is enough to pull Mantine, and everything behind it, into the chunk the
      * renderer-free entry loads, with nothing about the source looking wrong.

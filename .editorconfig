@@ -19,9 +19,8 @@ indent_style = tab
 indent_style = tab
 # <<< mountaya-ai
 
-; An editor hint, not a gate. Biome owns the formatting that is actually enforced, and
-; its `useEditorconfig` option is off by default, so this line exists to stop an editor
-; fighting `npm run lint`: it follows the line width in biome.json rather than leading it.
-; Change biome.json first; this file agrees with it afterwards.
+; An editor hint, not a gate. `vp fmt` owns the formatting that is actually enforced, and what it
+; is told is in `oxc.config.mjs`: this line exists to stop an editor fighting `npm run lint`, so it
+; follows the `printWidth` there rather than leading it. Change that one first.
 [*]
 max_line_length = 100

@@ -5,10 +5,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Geometry } from "geojson";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
-import { createIconProvider, type IconProvider } from "@mountaya/elements/icons";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { createIconProvider, type IconProvider } from "@mountaya/elements/icons";
 import type { DirectionsTarget, ManeuverType } from "@mountaya/studio";
 import type { StudioSaveFile } from "@mountaya/studio/seams";
 

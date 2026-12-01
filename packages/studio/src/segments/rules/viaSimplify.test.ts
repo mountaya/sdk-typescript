@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { simplifyToVias } from "./viaSimplify.js";
 

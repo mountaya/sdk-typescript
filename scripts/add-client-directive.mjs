@@ -31,7 +31,7 @@
 // Idempotent: a file that already carries the directive is left exactly as it is, so a re-run, a
 // watch rebuild, or a `build` invoked twice adds nothing and shifts no map.
 //
-// Usage: node scripts/add-client-directive.mjs   (run from `build`, after tsup)
+// Usage: node scripts/add-client-directive.mjs   (run from `build`, after the bundler)
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -159,7 +159,7 @@ const main = () => {
   try {
     dist = chunks(DIST);
   } catch {
-    die(`${DIST}/ does not exist. Run this after tsup, from the package root.`);
+    die(`${DIST}/ does not exist. Run this after the build, from the package root.`);
   }
 
   // A walk that found nothing would mark nothing and report success, which is the failure this
@@ -228,7 +228,9 @@ const main = () => {
   // listed here is built without code splitting.
   const offenders = exempt.flatMap((file) => {
     if (carriesDirective(readFileSync(file, "utf8"))) {
-      return [`${keyPath(file)} carries the directive; rebuild, since tsup cleans ${DIST}/ first`];
+      return [
+        `${keyPath(file)} carries the directive; rebuild, since the bundler cleans ${DIST}/ first`,
+      ];
     }
 
     const reached = new Set();

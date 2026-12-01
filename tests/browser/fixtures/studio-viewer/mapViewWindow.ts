@@ -5,6 +5,10 @@
 
 /** What a case states about the scene the page mounts. */
 export interface MapViewMountOptions {
+  /** Whether the map holds a control stack, which draws the zoom pair and the compass. */
+  controls?: boolean;
+  /** The edge inset the provider around the map states. Left out, the sheet's own. */
+  edgeInset?: string;
   /** The status the layers manifest is refused with. Left out, the manifest is answered. */
   manifestStatus?: number;
 }

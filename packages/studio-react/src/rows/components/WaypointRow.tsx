@@ -102,6 +102,7 @@ export const WaypointRow = memo(function WaypointRow({
     if (onBodyClick !== undefined) {
       row.deferBodyClick(onBodyClick);
     }
+    // oxlint-disable-next-line react/exhaustive-deps -- the method is the dependency, and the object it is read off is a new one on every render.
   }, [onBodyClick, row.deferBodyClick]);
 
   // A read-only row shows no trigger at all rather than one whose every item is denied. An

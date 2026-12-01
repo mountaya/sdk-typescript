@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import { type ItineraryWithDetails, MountayaApiError } from "@mountaya/client";

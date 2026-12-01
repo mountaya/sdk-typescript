@@ -5,7 +5,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { resolveStudioTheme, STUDIO_PORTAL_CLASS } from "../rules/mountayaStudioTheme.js";
 import { StudioPortalScope } from "./StudioPortalScope.js";

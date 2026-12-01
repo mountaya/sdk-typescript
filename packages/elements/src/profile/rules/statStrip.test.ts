@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { ResolvedCharacteristics } from "./sections.js";
 import { DEFAULT_STAT_STRIP_STATS, statStripCells } from "./statStrip.js";

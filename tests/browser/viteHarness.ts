@@ -42,7 +42,7 @@ const HARNESS_DEDUPE = [
 
 /**
  * The variable that turns a harness's live reload on, for a session a person drives by hand:
- * `MOUNTAYA_HARNESS_RELOAD=1 npx vite --config vite.edit.config.ts`.
+ * `MOUNTAYA_HARNESS_RELOAD=1 npx vp dev --config vite.edit.config.ts`.
  */
 export const HARNESS_RELOAD_VARIABLE = "MOUNTAYA_HARNESS_RELOAD";
 
@@ -82,3 +82,33 @@ export const harnessConfig = (root: string, port: number): UserConfig =>
       },
     },
   });
+
+/**
+ * The Vite shape of a harness that serves the packages' builds, as an application serves the packages
+ * it installed.
+ *
+ * It differs from the one above in what it resolves and in who reads it first. No
+ * `@mountaya/source`, so a package is its `dist/`, and `npm run build` comes first: a harness
+ * served over no build publishes nothing, and one served over an old build proves the old one. And
+ * the packages are named to the dependency optimizer, which leaves a linked package alone on its
+ * own account and pre-bundles an installed one.
+ *
+ * @param root The directory the harness's page is in.
+ * @param port The port it is served on.
+ * @param packages The packages the page imports.
+ */
+export const builtHarnessConfig = (
+  root: string,
+  port: number,
+  packages: readonly string[],
+): UserConfig => ({
+  ...harnessConfig(root, port),
+  optimizeDeps: {
+    // The optimizer's cache is keyed by the lockfile and the configuration, and a build moves neither,
+    // so a second run would be served the build before.
+    force: true,
+    include: [...packages],
+  },
+  resolve: { dedupe: [...HARNESS_DEDUPE] },
+  ssr: {},
+});

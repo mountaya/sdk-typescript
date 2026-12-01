@@ -3,7 +3,7 @@
 import type { Feature, LineString, Position } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { GeoJSONStoreFeatures, TerraDraw, TerraDrawMouseEvent } from "terra-draw";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { MapEventEngine } from "../../compose/engines/events.js";
 import { CursorEngine, EDIT_CROSS_CURSOR, EDIT_MOVE_CURSOR } from "../../editing/engines/cursor.js";
@@ -1655,7 +1655,7 @@ test("the engine clamps a click coordinate to nine decimals so the interactive w
   );
 
   // A >9-dp click coordinate (built by arithmetic so the source literal stays within
-  // precision — Biome noPrecisionLoss) would trip FakeTerraDraw's excessive-precision
+  // precision — the linter's `no-loss-of-precision`) would trip FakeTerraDraw's excessive-precision
   // throw if written raw. The engine clamps it to 9 dp first, so the append lands
   // cleanly (the fake never throws) and the stored coordinate is the clamped value.
   const preciseLng = 20 + 1e-12;

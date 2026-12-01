@@ -32,6 +32,7 @@ export class MountayaElementsError extends Error {
   // is optional and this family's is not. Dropping it makes
   // `new MountayaElementsNotFoundError()` compile, which is a thrown value carrying nothing
   // a caller can read.
+  // oxlint-disable-next-line no-useless-constructor -- it narrows the signature, as said above.
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
   }

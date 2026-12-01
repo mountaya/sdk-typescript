@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { FakePlacement } from "../../../test/placementFake.js";
 import { LayerRank } from "../../layers/rules/order.js";

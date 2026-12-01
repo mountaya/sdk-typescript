@@ -1,7 +1,7 @@
 Third-party licences bundled in @mountaya/elements
 ==================================================
 
-maplibre-gl (v6.18.0)
+maplibre-gl (v6.20.0)
 ---------------------------
 This package ships the renderer, so two of the files it publishes are MapLibre's:
 

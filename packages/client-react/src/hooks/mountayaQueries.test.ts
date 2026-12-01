@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, type UseMutationOptions } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactElement, type ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
 import {
   data,

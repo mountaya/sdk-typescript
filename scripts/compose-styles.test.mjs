@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterEach, describe, expect, it, test } from "vitest";
+import { afterEach, describe, expect, it, test } from "vite-plus/test";
 
 import {
   bannerOf,

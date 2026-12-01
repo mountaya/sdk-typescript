@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { activityMarkerIcon } from "./activities.js";
 import { lucideIconProvider } from "./lucideMarkers.gen.js";

@@ -2,8 +2,8 @@ import { Text } from "@mantine/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useCollections } from "@mountaya/client-react";
-import { localizedName } from "@mountaya/elements/i18n";
 import { useMountayaLanguage } from "@mountaya/elements-react";
+import { localizedName } from "@mountaya/elements/i18n";
 import {
   activityForId,
   canEditOwnedResource,

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { RouteGeometry } from "./plan.js";
 import { holdsRouteContent, routeContentOf, sameRouteContent } from "./routeContent.js";

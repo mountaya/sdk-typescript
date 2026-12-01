@@ -1,10 +1,10 @@
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentType, StrictMode, useEffect, useLayoutEffect } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
-import { lucideIconProvider, lucideUiIconProvider } from "@mountaya/elements/icons";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import { lucideIconProvider, lucideUiIconProvider } from "@mountaya/elements/icons";
 import { type ConfirmationRequest, routeHazardConfirmation } from "@mountaya/studio";
 import { studioStrings } from "@mountaya/studio/strings";
 import { frStudioStrings } from "@mountaya/studio/strings/fr";

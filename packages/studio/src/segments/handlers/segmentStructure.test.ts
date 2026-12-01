@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { errorForStatus, type ItinerarySegment, type ItineraryWithDetails } from "@mountaya/client";
 import type { MapViewport } from "@mountaya/elements/editor";

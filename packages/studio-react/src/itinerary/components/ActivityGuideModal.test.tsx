@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type {
   Activity,
@@ -11,8 +11,8 @@ import type {
   CategoryActivities,
   Locales,
 } from "@mountaya/client";
-import type { MapLanguage } from "@mountaya/elements/style";
 import { MountayaElementsProvider } from "@mountaya/elements-react";
+import type { MapLanguage } from "@mountaya/elements/style";
 
 import { elementTranslations, studioTranslations } from "../../../test/studioLanguages.js";
 import { StudioProvider } from "../../headless/providers/studio.js";

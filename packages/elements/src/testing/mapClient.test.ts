@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { RecordOutput } from "../editor/rules/camera.js";
 import { createMapClientSpy, createMapClientStub } from "./mapClient.js";

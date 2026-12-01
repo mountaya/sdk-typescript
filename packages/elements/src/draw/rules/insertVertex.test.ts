@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   clampCoordinatePrecision,
@@ -180,7 +180,7 @@ describe("nearestEdgeInsertion", () => {
 
 describe("clampCoordinatePrecision", () => {
   it("rounds each ordinate to nine decimal places", () => {
-    // Built by arithmetic so the source literal stays within precision (Biome
+    // Built by arithmetic so the source literal stays within precision (the linter's
     // noPrecisionLoss); the 1e-12 tail is below the 9-dp bound and rounds away.
     const clamped = clampCoordinatePrecision([6.170024872 + 1e-12, 45.5 + 1e-12]);
     expect(clamped).toEqual([6.170024872, 45.5]);

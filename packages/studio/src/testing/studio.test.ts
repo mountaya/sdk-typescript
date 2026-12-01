@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { makeItinerary } from "../../test/itineraryTestHelpers.js";
 import { studioToolContracts } from "../bus/contracts/studioTools.js";

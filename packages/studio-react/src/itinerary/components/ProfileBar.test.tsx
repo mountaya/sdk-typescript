@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
 import type { InfoBand } from "@mountaya/elements/profile";
 import { PROFILE_LABEL_COLUMN, PROFILE_PLOT_RIGHT_INSET } from "@mountaya/elements/profile";

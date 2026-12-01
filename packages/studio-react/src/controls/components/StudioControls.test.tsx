@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactNode, useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
-import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 import { MountayaElementsProvider, type StreetViewControlProps } from "@mountaya/elements-react";
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 import type {
   StudioConfig,
   ToolBusContext,

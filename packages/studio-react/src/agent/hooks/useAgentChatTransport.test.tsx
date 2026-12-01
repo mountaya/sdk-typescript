@@ -2,7 +2,7 @@
 
 import { cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { Mountaya, MountayaConfigurationError } from "@mountaya/client";
 import { MountayaProvider } from "@mountaya/client-react";
@@ -26,9 +26,8 @@ vi.mock("@mountaya/client/events", async (importOriginal) => ({
   },
 }));
 
-const { useAgentChatTransport, useAgentChatTransportWhile } = await import(
-  "./useAgentChatTransport.js"
-);
+const { useAgentChatTransport, useAgentChatTransportWhile } =
+  await import("./useAgentChatTransport.js");
 
 afterEach(() => {
   cleanup();

@@ -2,7 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 // Capture the position the SegmentIcon hands its Tooltip without depending on
 // floating-ui to compute a placement in happy-dom: a thin Tooltip stand-in records

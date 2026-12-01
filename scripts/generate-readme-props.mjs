@@ -599,7 +599,7 @@ const readableParent = (file, child, parent) => {
  * Every property of one interface, inherited ones first, each in the order it is declared.
  *
  * Declaration order rather than alphabetical, deliberately: the interface groups its props by
- * what they configure, and sorting the table would scatter the seams across it. Biome sorts
+ * what they configure, and sorting the table would scatter the seams across it. the linter sorts
  * the interface itself, so the order is stable without this script imposing one.
  *
  * A prop an interface inherits is a prop a consumer may pass, so each interface the subject

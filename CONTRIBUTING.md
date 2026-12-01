@@ -48,58 +48,76 @@ in the second. `publint` and `attw` read the published layout and the published 
 runs a line of it.
 
 `examples/next-app` is the one that builds against the packages' `dist`. Next.js's bundlers are
-handed no export condition, so turbo's `^build` builds the packages before it, and a change to a
-package reaches it after `npm run build`.
+handed no export condition, so `npm run build:examples` builds the packages before it, and a change
+to a package reaches it after `npm run build`.
 
-## Build order is real, and Turborepo owns it
+The examples hold no task of the graph and import nothing of Vite+: each is a consumer's application,
+on the bundler and the compiler a consumer installs, and its files are printed in the documentation
+as they are. `scripts/run-examples.mjs` runs a script in every one that has it. The root depends on
+`@vitejs/plugin-react` at another version than theirs, which is what has npm install theirs beside
+the Vite they declare rather than beside the root's `vite`, the Vite+ core under that name.
+
+## Build order is real, and the task graph owns it
 
 A workspace link is not a source link: `@mountaya/elements` resolves `@mountaya/client` through
-its published `exports`, whose `types` condition points at `dist/`. So `tsc` in one package
+its published `exports`, whose `types` condition points at `dist/`. So a type-check in one package
 reads another's **built** declarations, and a change to the client does not reach the elements'
 type-check until the client has been built. A package's suite is the exception: its
-`vitest.config.ts` puts the `@mountaya/source` condition first on `resolve.conditions` and
+`vite.config.ts` puts the `@mountaya/source` condition first on `resolve.conditions` and
 `ssr.resolve.conditions`, so a suite runs against its siblings' source (the root
 `vitest.config.mts` says why). A compiler-API probe inside a suite still reads the built
 declarations.
 
-You do not have to think about that. `lint`, `test`, `publint` and `attw` in `turbo.json` reach a
-built dependency before they check anything, so `npm run lint`, `npm test` and `npm run build`
-run from the root and the order is derived from the dependency graph rather than remembered.
+You do not have to think about that. `lint`, `test`, `publint` and `attw` in
+`scripts/lib/gateTasks.mjs` reach a built dependency before they check anything, so `npm run lint`,
+`npm test` and `npm run build` run from the root and the order is derived from the dependency graph
+rather than remembered.
 
-**`test` declares `["^test", "build"]`, and every part of that is load-bearing.** `turbo.json`
-is JSON and cannot say so beside the line, so it is said here. The boundary suites of the
+**The edges are written out, and a guard holds the plan to them.** `vp run` reads a package's
+workspace dependencies off the `workspace:` protocol, which npm does not have, so the order it would
+work out for itself holds nothing here and says nothing about it. `gateTasks` names each edge in
+full from the manifests. The runner's exit code is not enough either: a run that could not read its
+cache ends with 0 and nothing run. `scripts/run-gate.mjs` reads the plan before the run and the
+summary after it, and fails unless every task was planned once, in order, and reported as passed.
+
+**`test` waits for its dependencies' suites and for its own build, and both are load-bearing.** The
+boundary suites of the
 packages that publish a renderer-free or a design-system-free entry read `dist/` to prove the
 artifact keeps the promise the source graph makes, and build the package first where `dist/` is
-missing; `tsup` cleans before it writes. So there are two races, and they need different edges:
+missing; the build cleans before it writes. So there are two races, and they need different edges:
 
-- **`^test` orders a suite against its dependency's suite.** Without it, a dependency's in-suite
+- **`dependencies: ["test"]` orders a suite against its dependency's suite.** Without it, a dependency's in-suite
   build can empty its `dist/` while a dependent's probe type-checks against it. That surfaces as
   `TS7016: Could not find a declaration file for module '@mountaya/elements'`, a different
   failure each run, which is the tell.
-- **`build` orders a suite against its OWN build.** `^build` and `^test` are both *topological*:
-  they constrain a package's dependencies, never the package itself. Naming `build` keeps turbo
-  from starting a package's build and its suite at the same moment, into the same `dist/`, and it
-  makes the in-suite build a cache hit rather than a second compile. It also implies `^build`,
-  which is why `test` does not list it separately.
+- **`own: ["build"]` orders a suite against its OWN build.** The other edges constrain a package's
+  dependencies, never the package itself. Naming `build` keeps a package's build and its suite from
+  starting at the same moment, into the same `dist/`, and makes the in-suite build unneeded. A build
+  waits for its dependencies' builds, so a suite does as well.
 
-**`globalDependencies` names the root files a package task reads**, file by file and never by a
-glob: the root scripts the tasks run and the modules they import, the hygiene module, both
-tsconfig bases and `biome.json`. Turbo's global hash covers the root manifest, the lockfile and
-`turbo.json` and nothing else at the root, so a file a task reads and the list leaves out replays
-a cache hit when it changes: the check does not run, and reports that it passed. A file no task
-reads (a root suite, a budget, the Node pin) is left out, so editing it re-runs no package task.
-`scripts/turbo-inputs.test.mjs` derives the set from the packages and fails the list where the
-two differ.
+**`ROOT_INPUTS` names the root files a package task reads**, file by file and never by a glob: the
+root scripts the tasks run and the modules they import, the hygiene module, both tsconfig bases and
+what the linter is told. A task is hashed over its package's own files, its siblings' sources and
+builds, the lockfile and that list, so a root file a task reads and the list leaves out replays a
+cached pass when it changes: the check does not run, and reports that it passed. A file no task reads
+(a root suite, a budget, the Node pin) is left out, so editing it re-runs no package task.
+`scripts/gate-tasks.test.mjs` derives the set from the packages and fails the list where the two
+differ. The runner also watches what a task reads as it runs, which catches what a list forgets; it
+is not enough alone, because it hashes what it watched once the task has ended, and a file saved
+meanwhile would be recorded as the one the task read.
 
-`build` narrows its `inputs` to `$TURBO_DEFAULT$` minus `CHANGELOG.md`, `README.md` and the test
-files, which it provably does not read, so a README edit invalidates no artifact. `lint` keeps the
-full default, because `check-readme-snippets.mjs`, `generate-readme-exports.mjs --check` and
+A `build` leaves the test files and the Markdown out of its inputs, which it provably does not read,
+so a README edit invalidates no artifact. `lint` reads the Markdown, because
+`check-readme-snippets.mjs`, `generate-readme-exports.mjs --check` and
 `generate-readme-props.mjs --check` read `README.md` and must run again when it changes.
 
+A pass is replayed from the cache on a laptop alone: under `CI`, or with `GATE_CACHE=off`, every task
+runs. `npm run build` writes `dist/` back from the cache, and no other task writes anything back.
+
 **A `@mountaya/*` peer is also a devDependency, in every package that has one.** A peer is the
-CONSUMER's resolution and is not an edge in this workspace's graph, so turbo is free to build a
-package before a sibling it type-checks against, which reports as `TS7016` naming a `.js` path
-and suggesting an `@types` package that does not exist, and passes as often as it fails. The
+CONSUMER's resolution, and npm links a sibling for the fields that are the package's own: without the
+pair, a package may type-check against a sibling that is not installed, which reports as `TS7016`
+naming a `.js` path and suggesting an `@types` package that does not exist. The
 pairing is asserted by `scripts/packaging.test.mjs`, so a package that declares one without the
 other fails there rather than in a stranger's `tsc` run.
 

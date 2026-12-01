@@ -744,14 +744,12 @@ export const freehandCandidateOfRoute = (routed: ImportCandidate): ImportCandida
     return { ...routed, geojson: buildGeometryCollection(lines), mode: "linestring" };
   }
 
-  const fitted = lines.map(
-    (line, at): LineString => ({
-      coordinates: (kept[at] ?? [])
-        .map((index) => line.coordinates[index])
-        .filter((position): position is Position => position !== undefined),
-      type: "LineString",
-    }),
-  );
+  const fitted = lines.map((line, at): LineString => ({
+    coordinates: (kept[at] ?? [])
+      .map((index) => line.coordinates[index])
+      .filter((position): position is Position => position !== undefined),
+    type: "LineString",
+  }));
 
   return {
     ...routed,

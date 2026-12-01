@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { refuted } from "../../../test/typeProbes.js";
 import type { StudioToolInputs } from "../../bus/contracts/studioTools.js";

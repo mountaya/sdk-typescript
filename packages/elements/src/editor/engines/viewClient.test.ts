@@ -2,7 +2,7 @@
 
 import type { Polygon } from "geojson";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { RoadAccessInfo, TileSchema } from "@mountaya/client";
 
@@ -153,6 +153,7 @@ vi.mock("terra-draw", () => {
 
       this.started = true;
       this.registered = true;
+      // oxlint-disable-next-line unicorn/no-this-assignment -- the suite drives the instance the client built.
       mockDraw = this;
     }
     stop(): void {
@@ -3755,8 +3756,8 @@ test("setMiniBearingMarker arrow apex sits at the top-center of the SVG viewBox 
     });
   expect(points.length).toBeGreaterThanOrEqual(3);
 
-  const apex = points.reduce(
-    (min: PolygonPoint, current: PolygonPoint): PolygonPoint => (current.y < min.y ? current : min),
+  const apex = points.reduce((min: PolygonPoint, current: PolygonPoint): PolygonPoint =>
+    current.y < min.y ? current : min,
   );
   // Top-center of the viewBox at rotation 0 = the heading-0 (north) contract.
   expect(apex.x).toBe(viewBoxWidth / 2);
@@ -5848,6 +5849,20 @@ describe("fitBounds", () => {
 
     expect(fake.flyToCalls).toEqual([]);
   });
+
+  test.each([
+    ["a longitude", [6, 45, Number.NaN, 46]],
+    ["a latitude", [6, Number.NaN, 7, 46]],
+    ["every edge, of a box of six numbers", [6, 45, 0, 7, 46, 900]],
+  ] as [string, number[]][])(
+    "moves nothing, and answers no camera, for a box where %s is no number",
+    (_name, box) => {
+      client.fitBounds(box as [number, number, number, number]);
+
+      expect(fake.flyToCalls).toEqual([]);
+      expect(client.cameraForBounds(box as [number, number, number, number])).toBeNull();
+    },
+  );
 });
 
 test("prewarmTerrain resolves once the DEM tiles settle on the next idle", async () => {

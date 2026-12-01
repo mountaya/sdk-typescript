@@ -870,7 +870,6 @@ const useFollowToBottom = (
   // after a confirmation card appears or clears, and on every commit of a running stream. The
   // exhaustive list is EMPTY, and an effect with an empty list runs once on mount and never
   // follows the content again, which is the opposite of what a re-pin is for.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the list schedules, it does not read
   useLayoutEffect(() => {
     if (followFrameRef.current !== null) {
       return;
@@ -884,6 +883,7 @@ const useFollowToBottom = (
         pinnedTopRef.current = viewport.scrollTop;
       }
     });
+    // oxlint-disable-next-line mountaya/no-extra-effect-deps -- the list schedules, it does not read.
   }, [entries, pendingConfirmation, running]);
 
   // A frame still scheduled when the transcript unmounts would reach for a viewport that is

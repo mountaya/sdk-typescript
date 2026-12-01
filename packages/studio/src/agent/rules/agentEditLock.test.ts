@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { studioToolContracts } from "../../bus/contracts/studioTools.js";
 import { agentHandoffTarget } from "../../chrome/rules/agentSelectors.js";

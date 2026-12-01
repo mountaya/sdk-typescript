@@ -3,11 +3,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { memo, type ReactNode, StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { isMountayaApiError, Mountaya, type SessionTokenSource } from "@mountaya/client";
-import { Mountaya as BrowserMountaya } from "@mountaya/client/browser";
 import { mountayaKeys } from "@mountaya/client-react";
+import { Mountaya as BrowserMountaya } from "@mountaya/client/browser";
 import { MountayaElementsError } from "@mountaya/elements/errors";
 import { createMemoryViewer, type PlatformScopeAnswer, type StudioViewer } from "@mountaya/studio";
 

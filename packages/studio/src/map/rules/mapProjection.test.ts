@@ -1,5 +1,5 @@
 import type { LineString, Polygon } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import type { ItinerarySegment, RestSchema } from "@mountaya/client";
 import {

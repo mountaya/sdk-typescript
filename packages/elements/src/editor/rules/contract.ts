@@ -39,12 +39,7 @@ export type { SegmentEditMode, WaypointEditMode } from "../../data/rules/editMod
  * live where `@mountaya/studio` builds its schemas from them without resolving the renderer. They
  * are re-exported here because the zone edit options are typed in them.
  */
-export {
-  ZONE_LEVELS,
-  ZONE_MODES,
-  type ZoneLevel,
-  type ZoneMode,
-} from "../../data/rules/zones.js";
+export { ZONE_LEVELS, ZONE_MODES, type ZoneLevel, type ZoneMode } from "../../data/rules/zones.js";
 /**
  * The vocabulary an itinerary editor speaks: what a draft IS, what opens a session, and how a
  * routed answer comes back.

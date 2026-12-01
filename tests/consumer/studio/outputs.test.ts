@@ -24,7 +24,7 @@
 import path from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 
 import {
@@ -40,8 +40,8 @@ import {
   type ToolResultOf,
   toolNoDataSchema,
 } from "@mountaya/studio";
-import { emptyStudioToolBus, fakeStudioToolContext } from "@mountaya/studio/testing";
 import type { StudioDispatchFn } from "@mountaya/studio-react/headless";
+import { emptyStudioToolBus, fakeStudioToolContext } from "@mountaya/studio/testing";
 
 /** Requires `true`, so a probe that stopped holding fails to compile. */
 const held = <T extends true>(_probe: T): void => {};

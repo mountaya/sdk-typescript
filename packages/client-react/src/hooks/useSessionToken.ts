@@ -206,18 +206,16 @@ export const useSessionToken = ({
   // engine of a changed `enabled`, it answers the state that change leads to: no token in the
   // commit that signs out, and a token on its way in the commit that signs in, so a request made
   // there waits for the mint the effect starts rather than going out under the key alone.
-  const [session] = useState(
-    (): SessionTokenSource => ({
-      getSnapshot: () => {
-        if (rendered.current === configured.current) {
-          return engine.getSnapshot();
-        }
+  const [session] = useState((): SessionTokenSource => ({
+    getSnapshot: () => {
+      if (rendered.current === configured.current) {
+        return engine.getSnapshot();
+      }
 
-        return rendered.current ? enablingSnapshot : disabledSnapshot;
-      },
-      subscribe: (listener) => engine.subscribe(listener),
-    }),
-  );
+      return rendered.current ? enablingSnapshot : disabledSnapshot;
+    },
+    subscribe: (listener) => engine.subscribe(listener),
+  }));
 
   // Both move when a render COMMITS, and never in the render. React runs a render it may not
   // commit (a transition that suspends, one that a newer update interrupts), and a write made

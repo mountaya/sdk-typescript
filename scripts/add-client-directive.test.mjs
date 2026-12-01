@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterEach, describe, expect, it, test } from "vitest";
+import { afterEach, describe, expect, it, test } from "vite-plus/test";
 
 import {
   carriesDirective,
@@ -279,7 +279,7 @@ describe("a run with nothing to mark, or a table that describes no file", () => 
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
-      "add-client-directive: dist/ does not exist. Run this after tsup, from the package root.\n",
+      "add-client-directive: dist/ does not exist. Run this after the build, from the package root.\n",
     );
   });
 

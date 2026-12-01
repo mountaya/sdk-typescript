@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { studioCapabilitySchema } from "../../viewer/rules/capabilities.js";
 import type { StudioToolContext } from "../../viewer/rules/context.js";

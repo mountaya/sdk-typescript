@@ -7,7 +7,7 @@
  * plain `fetch`, with no client between, so each of its behaviours fails under its own name.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { always, inOrder, type ScriptedServer, startScriptedServer } from "./server.js";
 

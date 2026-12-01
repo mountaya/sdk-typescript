@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { loadedAgentToolBus } from "../../../test/agentTestHelpers.js";
 import { toolCapabilitySchema } from "../../bus/rules/types.js";

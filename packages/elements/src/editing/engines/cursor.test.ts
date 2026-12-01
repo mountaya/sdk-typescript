@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { MapEventEngine } from "../../compose/engines/events.js";
 import { DEFAULT_ACCENT } from "../rules/accent.js";

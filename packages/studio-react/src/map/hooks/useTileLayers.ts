@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 
 import type { TileSource } from "@mountaya/elements";
-import type { MapClient } from "@mountaya/elements/map-client";
 import { useMountayaLayersManifest } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/map-client";
 
 import { useHeldTileSources } from "./useHeldTileSources.js";
 

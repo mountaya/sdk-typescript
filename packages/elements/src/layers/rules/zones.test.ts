@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import * as zones from "./zones.js";
 import { ZONE_DEFAULT_COLOR, ZONE_FILL_SOURCE_LAYER, zoneLevelColors } from "./zones.js";

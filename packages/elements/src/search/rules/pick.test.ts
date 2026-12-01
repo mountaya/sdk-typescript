@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { POINT_ZOOM } from "../../camera/rules/zoom.js";
 import { pickTarget } from "./pick.js";

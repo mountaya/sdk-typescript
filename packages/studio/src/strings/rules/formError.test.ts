@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { makeCtx } from "../../../test/importTestHelpers.js";
 import type { ToolErrorCode, ToolResult } from "../../bus/rules/types.js";

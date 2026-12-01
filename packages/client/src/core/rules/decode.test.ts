@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { restSchemaDates } from "../../rest/dates.gen.js";
 import type { components } from "../../rest/schema.gen.js";

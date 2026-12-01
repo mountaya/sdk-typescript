@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 import type { ElementStyle } from "@mountaya/elements-react";
 import {
   CompassControl,
@@ -14,6 +13,7 @@ import {
   useMountayaScopedStrings,
   ZoomControl,
 } from "@mountaya/elements-react";
+import { STREETVIEW_MIN_ZOOM } from "@mountaya/elements/layers";
 import type { StudioConfig } from "@mountaya/studio";
 
 import { useAgentDriving } from "../../headless/hooks/useAgentDriving.js";

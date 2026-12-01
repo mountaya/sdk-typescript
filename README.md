@@ -139,12 +139,12 @@ sh .agents/setup --check   # what is missing, changing nothing
 | Command | What it does |
 | --- | --- |
 | `mise run lint` | Formatting and linting across every package |
-| `mise run test` | Vitest across every package, and the script and consumer tests |
+| `mise run test` | Every package's suite, and the script and consumer tests |
 | `mise run build` | Every package |
-| `mise run format` | Biome's fixes |
+| `mise run format` | The linters' fixes, then the formatter |
 | `mise run ci:quick` | What pre-commit runs: `lint` |
 | `mise run ci` | The gate, on the Node floor and then on the pinned Node, without Playwright. It first deletes what the runs left behind that nothing uses, and stops where the disk lacks room |
-| `mise run clean` | Delete what the runs left behind that nothing uses: old turbo cache artifacts and failed install legs' directories. `mise run clean -- --all` deletes every build output, `-- --dry-run` only lists |
+| `mise run clean` | Delete what the runs left behind that nothing uses: an old task cache and failed install legs' directories. `mise run clean -- --all` deletes every build output, `-- --dry-run` only lists |
 | `mise run ci:browser` | The Playwright suites, which CI runs on every push as a job of its own beside the gate |
 | `mise run version <X.Y.Z>` | Writes a release into the files: the changesets' bump and the changelogs |
 | `mise run release <X.Y.Z>` | Tags the pushed commit CI passed, publishes what npm lacks and waits for the mirror (a person's; `--check` changes nothing) |

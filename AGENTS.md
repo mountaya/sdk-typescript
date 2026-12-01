@@ -15,18 +15,25 @@ hand. Claude Code reaches this file through `CLAUDE.md`, which imports it and ad
 
 ## Tech stack
 
-TypeScript 7 (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `types: []`), tsup
-for builds, Vitest for tests, Biome for lint and format, Turborepo for the task graph, Changesets
-for the release train, npm workspaces. React 19 in every `*-react` package, MapLibre GL JS 6 in
-the rendering family, Mantine 9 in `studio-react` only.
+TypeScript 7 (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `types: []`) and
+Vite+ (`vp`): `vp pack` for builds (tsdown over Rolldown), `vp test` for tests (Vitest), `vp check`
+for lint and format (Oxlint and Oxfmt), `vp run` for the task graph. Stylelint for the stylesheets,
+which Oxlint does not read, Changesets for the release train, npm workspaces. React 19 in every
+`*-react` package, MapLibre GL JS 6 in the rendering family, Mantine 9 in `studio-react` only.
 
-TypeScript 7 is a native compiler and ships no compiler API. Type-checking runs its `tsc`; a module
-that reads a program, a source file or a checker imports `@typescript/typescript6`, the API
-companion, never `typescript`. tsup still imports `typescript`, so each package's `build` and
-`dev` preload `scripts/lib/typescriptApi.mjs`, which resolves that specifier to the companion.
-They also give Node a 4 GB heap: the declarations tsup bundles in a worker reach about 3 GB in
-`elements` and 2.6 GB in `studio`, past the 2 GB Node takes by default on a machine with 8 GB of
-memory, which CI's runner is.
+Vite+ is one version: `vite-plus` is exact in the root manifest, `vite` is the core it publishes,
+under an alias, and `vitest`, its coverage provider and `tsrs` are the versions it names.
+`scripts/toolchain-pins.test.mjs` holds them to its manifest and the lockfile to one of each, so
+moving it is the edits that test names. There is no `vite` command: `vp dev`, `vp build` and
+`vp preview` are. The examples are consumers, and keep the Vite a consumer installs.
+
+TypeScript 7 is a native compiler and ships no compiler API. Type-checking runs `tsrs`, which
+answers as its `tsc` does; a module that reads a program, a source file or a checker imports
+`@typescript/typescript6`, the API companion, never `typescript`. The declaration bundler imports
+`typescript`, so each package's `build` and `dev` preload `scripts/lib/typescriptApi.mjs`, which
+resolves that specifier to the companion, checked whole before it emits: a type error stops a build.
+They also give Node a 4 GB heap: the declarations reach about 3 GB in `elements` and 2.6 GB in
+`studio`, past the 2 GB Node takes by default on a machine with 8 GB of memory, which CI's runner is.
 
 The gate runs on two Node versions. The floor is the root manifest's `engines.node`, and every
 package's `engines.node` is the same `>=` range; the ceiling is the Node `mise.toml` pins. The
@@ -42,13 +49,14 @@ floor's release among them.
 ```bash
 npm run lint        # per package: both type-checks, the README generators, the snippet gate
                     # (and the glyph and worker checks of elements); then, once at the root:
-                    # lint:structure, lint:naming, Biome, the type-checks of tests/consumer
-                    # and tests/browser, and lint:gates, every root scripts/*.test.mjs that
+                    # lint:structure, lint:naming, lint:code (vp check), lint:css (Stylelint),
+                    # the type-checks of tests/consumer, tests/browser and the root's
+                    # configurations, and lint:gates, every root scripts/*.test.mjs that
                     # needs no build
 npm run format      # the repair half of lint: run it when lint reports formatting
 npm test            # every package suite, then the root gates that read a build
                     # (scripts/lib/gatePhases.mjs names them), then tests/consumer
-npm run build       # tsup, in dependency order
+npm run build       # vp pack, in dependency order
 npm run publint     # the published package layout
 npm run attw        # the published types, as each module system resolves them
 npm run verify      # lint, test, build, publint and attw: a change is done when it passes
@@ -62,8 +70,8 @@ npm run ci          # one run, on the Node it is started on: npm ci, verify, the
 
 npm run typecheck                         # the two type-checks alone, the tight loop
 npm run test:watch -w @mountaya/elements  # one package's suite, on save (a package script)
-npm run dev -w @mountaya/elements         # tsup --watch, for a package a sibling type-checks against
-npx vitest run scripts/<file>             # one root gate, whichever project collects it
+npm run dev -w @mountaya/elements         # vp pack --watch, for a package a sibling type-checks against
+npx vp test run scripts/<file>            # one root gate, whichever project collects it
 npm run lint:structure                    # the layout law, once at the root
 npm run lint:naming                       # the naming law, once at the root
 npm run generate:readme -w <package>      # rewrite a README's generated tables
@@ -75,13 +83,14 @@ npm run generate:units                    # rewrite which unit, the core or the 
 npm run lint:examples      # the examples type-check (examples/next-app against dist)
 npm run build:examples     # a real bundler builds each example
 npm run test:install       # pack, install each leg from a README's install line, build it (reaches the registry)
-npm run test:browser       # the Playwright suites under tests/browser: whether the renderer draws
+npm run test:browser       # the Playwright suites under tests/browser: whether the renderer draws (built-map reads dist: build first)
 npm run conformance        # the contract fixtures alone; writes the contract report into ../schemas
 npm run test:coverage      # each package's coverage of its own source; reports, never fails
-npm run clean              # every build output: dist/, .next/, the turbo caches, coverage/ and the Playwright output (`mise run clean -- --all`)
+npm run clean              # every build output: dist/, .next/, the task cache, coverage/ and the Playwright output (`mise run clean -- --all`)
 ```
 
-Scope a package command with `-w @mountaya/<name>`; turbo still builds what it depends on.
+Scope a package command with `-w @mountaya/<name>`. It runs that script alone, so what it depends on
+is built first: `npm run build`, which answers from the cache what did not change.
 Releasing is described in `.changeset/README.md`: `mise run version <X.Y.Z>`, which an agent may
 run, then the person's commit and push, CI, and the person's `mise run release <X.Y.Z>`.
 
@@ -90,8 +99,8 @@ run, then the person's commit and push, CI, and the person's `mise run release <
 `npm run ci` on the floor through `mise exec node@<floor>`, then on the pin, and a failure on the floor
 stops it before the ceiling runs. A release does not run it again: `scripts/release.mjs` tags only a
 commit CI finished green on, the browser job included. Before either run it deletes what the runs left behind that nothing uses (`scripts/clean.mjs`: the
-turbo caches' artifacts written over a week ago or past their newest 1 GB, which turbo never evicts,
-and the directory a failed or kept `test:install` leg left, an hour after anything last wrote to it),
+task cache once it holds over 1 GB or nothing was written to it for a week, since the runner never
+evicts from it, and the directory a failed or kept `test:install` leg left, an hour after anything last wrote to it),
 then stops where the disk has less than 15 GB free (`scripts/check-disk.mjs`; `MOUNTAYA_MIN_FREE_GB`
 asks for another figure, and CI is not checked): a run that fills the disk fails part-way and stops
 every other program on the machine that writes.
@@ -99,8 +108,8 @@ every other program on the machine that writes.
 `npm run ci` alone is one run, on the Node it is started on. It refuses a Node that is neither the
 floor nor the pin, a missing `../schemas` checkout and a missing `../ai` checkout before it
 starts, and runs every step under `CI=true` (the contract and skill gates then refuse a missing
-checkout instead of tolerating it) and `TURBO_CACHE=local:w` (turbo's hash leaves out the Node
-version). It is not `npm ci`, npm's clean install, which is its first step. Its header gives the
+checkout instead of tolerating it) and `GATE_CACHE=off` (no task is
+answered from an earlier pass). It is not `npm ci`, npm's clean install, which is its first step. Its header gives the
 reason for each step.
 
 `verify` covers `packages/*` and nothing else. The examples under `examples/` are workspaces, so
@@ -111,10 +120,11 @@ excuse a known refusal, and `scripts/consumer-install.test.mjs` fails an entry p
 an example no leg takes.
 
 `lint` and `format` are two commands on purpose: a gate reports and never repairs, since a gate
-that applied fixes would exit 0 with the violation still on the branch. Biome, `lint:structure`
-and `lint:naming` run once at the root and never per package: a per-package scope reaches nothing
-outside `packages/*`, and the naming law compares names across packages. There is no ESLint and no
-Prettier.
+that applied fixes would exit 0 with the violation still on the branch. `vp check`, Stylelint,
+`lint:structure` and `lint:naming` run once at the root and never per package: a per-package scope
+reaches nothing outside `packages/*`, and the naming law compares names across packages. Every rule
+is named in `scripts/lint/rules.mjs` and every one is an error; `scripts/lint/plugin.mjs` holds the
+rules Oxlint has no rule of its own for. There is no ESLint and no Prettier.
 
 ## One kind of file per directory
 
@@ -309,20 +319,22 @@ bundle for everything the studio places (`apiShape.test.tsx` derives it), and `c
 A hand edit is overwritten by the next generation, so a wrong shape is fixed in the description it
 was generated from, and a wrong member in the generator.
 
-## Build order is real, and Turborepo owns it
+## Build order is real, and the task graph owns it
 
 A workspace link is not a source link: a package resolves a sibling through its `exports`, whose
-`types` condition points at `dist/`, so `tsc` in one package, and a compiler-API probe inside a
-suite, read a sibling's built declarations. A package suite reads its siblings' source instead,
-through the `@mountaya/source` condition its `vitest.config.ts` states (the root
-`vitest.config.mts` says why). `turbo.json` encodes the order; read `CONTRIBUTING.md`'s "Build
-order is real" before touching it.
+`types` condition points at `dist/`, so a type-check in one package, and a compiler-API probe inside
+a suite, read a sibling's built declarations. A package suite reads its siblings' source instead,
+through the `@mountaya/source` condition its `vite.config.ts` states (the root
+`vitest.config.mts` says why). `scripts/lib/gateTasks.mjs` encodes the order; read
+`CONTRIBUTING.md`'s "Build order is real" before touching it. Run the graph through a root script
+(`npm run build`, `npm test`), which goes through `scripts/run-gate.mjs`, never through `vp run`
+alone: the runner answers 0 for a run in which a task never ran, and the guard does not.
 
-`globalDependencies` names, file by file and never by a glob, the root files a package task reads,
-and `scripts/turbo-inputs.test.mjs` fails the list where it differs from what the tasks read: a
-file missing from it replays a cache hit that reports a pass. A `tsup.config.ts` states its entries
-as a map from output path to source, never a list (`scripts/packaging.test.mjs` holds the map
-against `exports`).
+`ROOT_INPUTS` names, file by file and never by a glob, the root files a package task reads, and
+`scripts/gate-tasks.test.mjs` fails the list where it differs from what the tasks read: a file
+missing from it replays a cached pass after it changed. The `pack` block of a `vite.config.ts` states
+its entries as a map from output path to source, never a list (`scripts/packaging.test.mjs` holds the
+map against `exports`).
 
 ## The gates
 

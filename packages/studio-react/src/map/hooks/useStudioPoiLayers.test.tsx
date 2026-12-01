@@ -4,7 +4,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type {
   CategoryOverlays,
@@ -13,9 +13,9 @@ import type {
   TileLayer,
   TileSource,
 } from "@mountaya/elements";
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type { MapClient } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import {
   createStaticViewer,
   createUiStore,

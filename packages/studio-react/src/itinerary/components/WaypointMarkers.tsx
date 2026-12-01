@@ -1,11 +1,11 @@
 import { Box, Tooltip, UnstyledButton } from "@mantine/core";
 import { type CSSProperties, useMemo, useRef, useState } from "react";
 
+import type { GlyphComponent } from "@mountaya/elements-react";
+import { useProfilePlot } from "@mountaya/elements-react/elements";
 import type { ItineraryWaypoint } from "@mountaya/elements/data";
 import { DEFAULT_WAYPOINT_COLOR } from "@mountaya/elements/icons";
 import type { WaypointProjection } from "@mountaya/elements/profile";
-import type { GlyphComponent } from "@mountaya/elements-react";
-import { useProfilePlot } from "@mountaya/elements-react/elements";
 import { resolveWaypointName, waypointDefaultNames } from "@mountaya/studio";
 
 import { useStudioScopedStrings } from "../../headless/providers/studioStrings.js";

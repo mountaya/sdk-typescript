@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { useLatestRef } from "@mountaya/elements-react/headless";
 import type { EmbedProfileSections } from "@mountaya/elements/profile";
 import { type ProfileVisibility, resolveProfileVisibility } from "@mountaya/elements/profile";
-import { useLatestRef } from "@mountaya/elements-react/headless";
 
 /**
  * UseProfileVisibilityOptions wire the profile-visibility hook to the surface geometry it

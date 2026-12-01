@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useMemo } from "react";
 
-import type { SegmentEditMode } from "@mountaya/elements/data";
 import { useLatestRef } from "@mountaya/elements-react/headless";
+import type { SegmentEditMode } from "@mountaya/elements/data";
 import type {
   CollabResource,
   ItineraryViewSource,

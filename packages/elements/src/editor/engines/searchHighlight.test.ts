@@ -2,7 +2,7 @@
 
 import type { Feature } from "geojson";
 import type { AddLayerObject, Map as MapLibreMap, SourceSpecification } from "maplibre-gl";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import type { MapEventEngine } from "../../compose/engines/events.js";
 import { poiIconImageId } from "../../compose/rules/markerSprite.js";

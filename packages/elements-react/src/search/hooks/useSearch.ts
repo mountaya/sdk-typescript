@@ -205,9 +205,9 @@ export const useSearch = (input: UseSearchOptions): UseSearchResult => {
   // snapshot does not re-run on every render inside a typing pause. `branches` is read and
   // deliberately not depended on: a call site passes the list inline, a new array on every render
   // with the same names in it, so the memo is keyed on the names.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the names, not the array
   const unanswered = useMemo(
     () => unansweredSearchSnapshot(asked, { live, targets: branches }),
+    // oxlint-disable-next-line react/exhaustive-deps -- keyed on the names, not the array.
     [branchNames, asked, live],
   );
 

@@ -1,5 +1,5 @@
 import { Mp4OutputFormat, WebMOutputFormat } from "mediabunny";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { defaultCameraOutput } from "../../camera/rules/plan.js";
 import { containerExtension } from "../../camera/rules/presets.js";

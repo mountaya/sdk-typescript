@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { Camera as LiveCamera } from "../../compose/rules/types.js";
 import type { RecordingCamera } from "./camera.js";

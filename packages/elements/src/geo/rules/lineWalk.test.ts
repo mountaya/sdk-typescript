@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { haversineMeters } from "./geodesy.js";
 import { namesPlace, walkLine } from "./lineWalk.js";

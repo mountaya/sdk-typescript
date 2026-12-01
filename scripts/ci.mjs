@@ -15,7 +15,7 @@
  *    still holds a package the manifests dropped builds with a dependency nobody declares, and a
  *    lockfile out of step with a manifest fails here rather than on a contributor's next install.
  * 2. **`npm run verify`**: lint, test, build, publint and attw across every package, in the order
- *    `AGENTS.md` gives. Turbo derives the build order from the dependency graph, so a package
+ *    `AGENTS.md` gives. The task graph follows the dependencies, so a package
  *    always type-checks against a fresh build of what it consumes.
  * 3. **`npm run lint:examples`, then `npm run build:examples`**: whether a real application can
  *    build the packages, a bundler rather than `tsc` doing the resolving. A chunk missing its
@@ -68,9 +68,8 @@
  *   checkout there means a gate that never ran, and `scripts/skill-snippets.test.mjs` does the same
  *   with the `../ai` checkout whose skills it compiles. Playwright reads it too: `.only` fails the run,
  *   a failed test retries once with a trace, and the report is written as HTML.
- * - `TURBO_CACHE=local:w`. Turbo's hash does not include the Node version, so a cache read would
- *   replay the ceiling's pass on the floor and the floor would prove nothing. Every task runs, and
- *   its result is still written for the next ordinary command to read.
+ * - `GATE_CACHE=off`. Every task runs, and none is answered from an earlier pass
+ *   (`scripts/run-gate.mjs`). `CI=true` says the same; stated, a run reads it on its face.
  * - `NEXT_TELEMETRY_DISABLED=1`, which the install runner and the Next example set as well, stated
  *   here so the run says so on its face.
  *
@@ -107,8 +106,8 @@ export const STEPS = [
 /** The variables every step runs under, over the caller's own. */
 export const ENVIRONMENT = {
   CI: "true",
+  GATE_CACHE: "off",
   NEXT_TELEMETRY_DISABLED: "1",
-  TURBO_CACHE: "local:w",
 };
 
 /**

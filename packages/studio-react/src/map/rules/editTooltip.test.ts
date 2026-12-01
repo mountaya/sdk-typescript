@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { MapClient, MapPointerMove } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";

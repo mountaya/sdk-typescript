@@ -2,11 +2,11 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect } from "react";
 
 import type { MountayaMap, MountayaMapOptions } from "@mountaya/elements";
+import { useLatestRef } from "@mountaya/elements-react";
+import { ViewerMapView } from "@mountaya/elements-react/editor";
 import { type CameraPlan, representativeStillFraction } from "@mountaya/elements/camera";
 import type { MapClient, TileRequestTransform } from "@mountaya/elements/editor";
 import { MAX_TILE_CACHE_SIZE, VideoRunEngine } from "@mountaya/elements/video";
-import { useLatestRef } from "@mountaya/elements-react";
-import { ViewerMapView } from "@mountaya/elements-react/editor";
 
 import { useStudioDispatch } from "../../headless/hooks/useStudioDispatch.js";
 import { useUiStore } from "../../headless/hooks/useUiStore.js";

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
-import type { MapClient } from "@mountaya/elements/editor";
 import { useMountayaLayersManifest } from "@mountaya/elements-react";
+import type { MapClient } from "@mountaya/elements/editor";
 import { permittedClassicOverlay } from "@mountaya/studio";
 
 import { useUiStore } from "../../headless/hooks/useUiStore.js";

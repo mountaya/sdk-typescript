@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { loadedAgentToolBus } from "../../../test/agentTestHelpers.js";
 import { PLAYBOOK } from "./playbook.gen.js";

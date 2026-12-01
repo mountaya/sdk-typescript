@@ -42,11 +42,7 @@ export type {
   CollabTools,
 } from "./rules/dispatch.js";
 export { COLLAB_RESOURCE_KINDS } from "./rules/dispatch.js";
-export {
-  emailLocalPart,
-  type PeerNameResolver,
-  peerDraftInitials,
-} from "./rules/peerNames.js";
+export { emailLocalPart, type PeerNameResolver, peerDraftInitials } from "./rules/peerNames.js";
 export type {
   CollabScriptedTransport,
   RecordedSignal,

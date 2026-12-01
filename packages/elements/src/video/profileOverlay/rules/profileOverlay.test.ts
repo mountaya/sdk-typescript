@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { ProfileSample } from "../../../camera/rules/profileSamples.js";
 import type { UnitFormatOptions } from "../../../profile/index.js";

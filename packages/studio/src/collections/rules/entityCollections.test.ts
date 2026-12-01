@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { Collection } from "../../rules/types.js";
 import { projectEntityCollections } from "./entityCollections.js";

@@ -2,15 +2,15 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import type {
   SearchRow,
   SearchSection,
   SearchSectionState,
   SearchTargetName,
 } from "@mountaya/elements/search";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 
 import { StudioProvider } from "../../headless/providers/studio.js";
 import { CategoryTabs } from "./CategoryTabs.js";

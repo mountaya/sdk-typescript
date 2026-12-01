@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { LngLatBounds } from "maplibre-gl";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsError } from "../../errors/rules/errors.js";
 import { readMaxBounds } from "./maxBounds.js";

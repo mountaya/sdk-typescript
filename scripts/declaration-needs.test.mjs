@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { DECLARATION_NEEDS, DOM, entriesOf, LEGS } from "./consumer-install.mjs";
 

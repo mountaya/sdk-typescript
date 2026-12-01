@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { type SearchOwed, shownSearchSnapshot, unansweredSearchSnapshot } from "./shown.js";
 import type { SearchSnapshot } from "./types.js";

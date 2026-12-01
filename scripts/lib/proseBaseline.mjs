@@ -25,7 +25,7 @@ import { basename } from "node:path";
 
 /** The command that shrinks every prose baseline to what the tree holds. */
 export const SHRINK_COMMAND =
-  "PROSE_BASELINE=shrink npx vitest run scripts/stale-prose.test.mjs " +
+  "PROSE_BASELINE=shrink npx vp test run scripts/stale-prose.test.mjs " +
   "scripts/orphan-docblocks.test.mjs scripts/dangling-references.test.mjs";
 
 /** Whether this run was asked to shrink the baselines. */
@@ -179,7 +179,7 @@ export const shrinkBaseline = (counts, baseline) => {
   return ordered(shrunk);
 };
 
-/** Writes a baseline in the layout Biome formats JSON to, so a rewrite passes `lint:biome`. */
+/** Writes a baseline in the layout the formatter gives JSON, so a rewrite passes `lint:code`. */
 export const writeBaseline = (file, baseline) => {
   writeFileSync(file, `${JSON.stringify(ordered(baseline), null, 2)}\n`);
 };

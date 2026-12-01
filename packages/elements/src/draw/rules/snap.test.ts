@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { SNAP_THRESHOLD_PX, snapToActiveSegments } from "./snap.js";
 

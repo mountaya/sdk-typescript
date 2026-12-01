@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { holds, refuted, type Same } from "../../../test/typeProbes.js";
 import { defineRegistry } from "./defineRegistry.js";

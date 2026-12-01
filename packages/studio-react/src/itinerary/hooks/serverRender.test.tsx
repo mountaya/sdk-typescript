@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { renderToString } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { Mountaya } from "@mountaya/client";
 import type { StudioToolContext } from "@mountaya/studio";

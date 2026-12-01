@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { refuted } from "../../../test/typeProbes.js";
 import type { WaypointEditBegin } from "../../waypoints/stores/waypointEdit.js";

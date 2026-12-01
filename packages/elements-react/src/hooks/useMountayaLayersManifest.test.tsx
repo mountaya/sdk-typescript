@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
 import type { Layers, MountayaMap } from "@mountaya/elements";
 import { MountayaElementsRejectionError } from "@mountaya/elements/errors";

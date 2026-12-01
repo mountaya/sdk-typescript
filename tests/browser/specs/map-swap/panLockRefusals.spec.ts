@@ -11,11 +11,15 @@ import { serveAndOpen } from "./served.js";
  * wide a hair under a turn. Each rule states what MapLibre does with the lock it keeps from the
  * renderer. The first cases read that off the renderer itself, a renderer for each lock since
  * one that threw holds no camera afterwards, so a MapLibre release that takes one of these
- * locks fails here by the lock's name. The others hold the refusals: the words, and a map left
- * as it was.
+ * locks, or stops taking one, fails here by the lock's name. The others hold the refusals: the
+ * words, and a map left as it was.
+ *
+ * The renderer installed here holds a lock with no width and one exactly a turn wide. Releases the
+ * peer range admits throw on both, so the map keeps refusing the one and narrowing the other: what a
+ * caller is told does not depend on the renderer beside the map.
  *
  * A renderer handed one of those locks can throw from a frame as well as from the call: its
- * camera holds no finite zoom, so the matrices of its transform are never computed, and a frame
+ * camera holds no finite zoom, so its view is never projected, and a frame
  * drawn afterwards reads them while it places its labels. That error is the renderer's answer
  * to the lock the first cases hand it on purpose, past the map that refuses it, and it is held
  * to be exactly that; any other error a page of this file throws fails the case it was thrown
@@ -55,18 +59,21 @@ const limits = (page: Page) =>
   });
 
 /** The locks the renderer cannot hold, each handed to a renderer of its own. */
-const UNHELD_LOCKS = [
-  { lock: [5, 45, 7, 45], name: "a lock with no height" },
+const UNHELD_LOCKS = [{ lock: [5, 45, 7, 45], name: "a lock with no height" }] as const;
+
+/** The locks the renderer holds, each handed to a renderer of its own. */
+const HELD_LOCKS = [
+  { lock: [5, 45, 7, 46], name: "a lock with an area" },
   { lock: [5, 45, 5, 46], name: "a lock with no width" },
   { lock: [-180, -60, 180, 60], name: "a lock exactly a turn wide" },
 ] as const;
 
 /**
  * Whether a page error is the one a renderer holding a lock it cannot hold throws from a frame:
- * a TypeError raised while its transform computes the matrices of a camera with no zoom.
+ * a TypeError raised while it projects a camera with no zoom.
  */
 const thrownByUnheldLock = (error: Error): boolean =>
-  error.name === "TypeError" && (error.stack ?? "").includes("_calcMatrices");
+  error.name === "TypeError" && (error.stack ?? "").includes("_projectState");
 
 /** Hands the renderer a lock, moves the camera, and reads what each call threw. */
 const handRenderer = (page: Page, lock: readonly [number, number, number, number]) =>
@@ -90,7 +97,7 @@ const handRenderer = (page: Page, lock: readonly [number, number, number, number
         ]),
       ),
       moveThrew: thrownBy(() => raw?.jumpTo({ center: [6.2, 45.5], zoom: 9 })),
-      zoomIsFinite: Number.isFinite(raw?.getZoom()),
+      zoomIsFinite: thrownBy(() => raw?.getZoom()) === null && Number.isFinite(raw?.getZoom()),
     };
   }, lock);
 
@@ -101,7 +108,7 @@ test.describe("a lock the renderer cannot hold", () => {
         matches: thrownByUnheldLock,
         reason:
           "A renderer handed a lock it cannot hold computes a camera with no zoom on every " +
-          "frame from then on, and MapLibre's transform throws from each one. The case hands " +
+          "frame from then on, and MapLibre throws from each one. The case hands " +
           "the renderer such a lock to show that the map refuses one before it is handed over.",
       },
     ],
@@ -122,15 +129,17 @@ test.describe("a lock the renderer cannot hold", () => {
   }
 });
 
-test("the renderer takes a lock with an area", async ({ page }) => {
-  await build(page);
+for (const { lock, name } of HELD_LOCKS) {
+  test(`the renderer takes ${name}`, async ({ page }) => {
+    await build(page);
 
-  expect(await handRenderer(page, [5, 45, 7, 46])).toEqual({
-    lockThrew: null,
-    moveThrew: null,
-    zoomIsFinite: true,
+    expect(await handRenderer(page, lock)).toEqual({
+      lockThrew: null,
+      moveThrew: null,
+      zoomIsFinite: true,
+    });
   });
-});
+}
 
 for (const { defect, lock, name } of REFUSED_LOCKS) {
   test(`${name} is refused by the map and by the editor's client in one sentence, with nothing of the call applied`, async ({

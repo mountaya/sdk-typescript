@@ -2,7 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ItineraryWithDetails } from "@mountaya/elements/data";
 import { createUiStore, type UiStoreApi, type Zone } from "@mountaya/studio";

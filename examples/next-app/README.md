@@ -89,8 +89,8 @@ the prefix out, or states the variable the way its own shell does.
 
 This example builds against the packages' published `dist`, where its neighbours build against
 their SOURCE through the `@mountaya/source` export condition. That is the right way round for
-an application of yours, and here it means the packages are built before this is: turbo orders
-`npm run build:examples` that way, and a change to a package reaches this example after
+an application of yours, and here it means the packages are built before this is, as `npm run build:examples`
+does, and a change to a package reaches this example after
 `npm run build`.
 
 ## Where the default exports are

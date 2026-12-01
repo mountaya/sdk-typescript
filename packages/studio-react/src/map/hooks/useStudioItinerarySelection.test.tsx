@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { TileLayer, TileSource } from "@mountaya/elements";
 import type { ItineraryWithDetails } from "@mountaya/elements/data";

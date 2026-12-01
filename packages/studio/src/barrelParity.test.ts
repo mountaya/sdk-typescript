@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import packageJson from "../package.json" with { type: "json" };
 
@@ -344,7 +344,7 @@ describe("@mountaya/studio barrel parity", () => {
    *   declared it, and growth when it was private to a hook or a component there, since a
    *   decision written inside one emits no declaration. Most of the growth is the doc comment
    *   stating the rule's contract.
-   * - tsup's declaration bundler decides where a shared definition lands. A name an entry of
+   * - the declaration bundler decides where a shared definition lands. A name an entry of
    *   `./engines` names too is declared in a chunk both entries import, which this ceiling does
    *   not see, and a definition can move between this file and a chunk with no exported name
    *   changing. A jump with no new name behind it is the bundler moving a chunk.
@@ -361,7 +361,7 @@ describe("@mountaya/studio barrel parity", () => {
   it("keeps the root declaration file under its recorded ceiling", () => {
     const declaration = join(ROOT, "dist", "index.d.ts");
 
-    // The suite runs after `build` under turbo. On its own, an absent artifact is reported as
+    // The suite runs after `build` in the task graph. On its own, an absent artifact is reported as
     // exactly that rather than as a passing rule: the failure mode a size gate cannot afford,
     // since "the file is not there" and "the file is small" are the same number.
     expect(existsSync(declaration), "dist/index.d.ts is missing: run the build first").toBe(true);

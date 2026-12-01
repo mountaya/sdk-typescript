@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { TileSource } from "@mountaya/elements";
-import type { FeatureHit, FeatureSubscriptionOptions, MapClient } from "@mountaya/elements/editor";
 import { useMountayaLayersManifest } from "@mountaya/elements-react";
+import type { FeatureHit, FeatureSubscriptionOptions, MapClient } from "@mountaya/elements/editor";
 import {
   type ItineraryTileFeature,
   itineraryClickTarget,

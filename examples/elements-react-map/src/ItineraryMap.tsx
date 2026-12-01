@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { Mountaya } from "@mountaya/client/browser";
 import { useSessionToken } from "@mountaya/client-react";
+import { Mountaya } from "@mountaya/client/browser";
 import { MapControls, MapView, useMountayaMap } from "@mountaya/elements-react";
 
 /**

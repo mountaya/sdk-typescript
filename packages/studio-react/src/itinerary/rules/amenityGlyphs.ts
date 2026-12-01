@@ -1,5 +1,5 @@
-import { amenityGlyph } from "@mountaya/elements/icons";
 import { type GlyphComponent, markerGlyphTable } from "@mountaya/elements-react";
+import { amenityGlyph } from "@mountaya/elements/icons";
 import { type WaypointAmenity, waypointAmenitySchema } from "@mountaya/studio";
 
 /**

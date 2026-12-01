@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { EDIT_CROSS_CURSOR } from "@mountaya/elements";
-import type { MapClient, PointPickChange } from "@mountaya/elements/editor";
 import { useLatestRef } from "@mountaya/elements-react";
+import type { MapClient, PointPickChange } from "@mountaya/elements/editor";
 import { selectSuggestionSession } from "@mountaya/studio";
 
 import { useEscapeKey } from "../../headless/hooks/useEscapeKey.js";

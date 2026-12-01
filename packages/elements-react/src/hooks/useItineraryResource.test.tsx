@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import type { ItinerarySource, ItineraryWithDetails } from "@mountaya/elements/data";
 

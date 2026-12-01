@@ -11,16 +11,16 @@
     "@arethetypeswrong/cli": "0.18.5",
     "@maplibre/maplibre-gl-directions": "^0.10.1",
     "@mountaya/client": "0.1.0",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.11",
     "@typescript/typescript6": "6.0.2",
-    "happy-dom": "21.0.3",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
     "publint": "0.3.25",
     "terra-draw": "^1.38.0",
     "terra-draw-maplibre-gl-adapter": "^1.5.0",
-    "tsup": "9.0.0",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
-    "vitest": "5.0.5"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0"
   },
   "engines": {
     "node": ">=22.18.0"
@@ -324,16 +324,16 @@
   },
   "scripts": {
     "attw": "attw --pack . --exclude-entrypoints ./styles.css --exclude-entrypoints ./maplibre-worker.mjs",
-    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup && node scripts/build-worker.mjs && node ../../scripts/compose-styles.mjs",
-    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' tsup --watch",
+    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' vp pack && node scripts/build-worker.mjs && node ../../scripts/compose-styles.mjs",
+    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' vp pack --watch",
     "generate:glyphs": "node scripts/generate-glyphs.mjs",
     "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
     "generate:worker": "node scripts/build-worker.mjs",
     "lint": "npm run typecheck && node scripts/build-worker.mjs --check && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
     "prepublishOnly": "npm run build && npm run publint && npm run attw",
     "publint": "publint",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vp test run",
+    "test:watch": "vp test watch",
     "typecheck": "node ../../scripts/typecheck.mjs"
   },
   "sideEffects": [

@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test, vi } from "vitest";
+import { expect, expectTypeOf, test, vi } from "vite-plus/test";
 import type { z } from "zod";
 
 import type * as ElementsUnits from "@mountaya/elements/units";

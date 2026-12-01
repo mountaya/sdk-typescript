@@ -10,7 +10,7 @@ import { resolveBitrateBps, type VideoDimensions } from "./videoConstants.js";
  * This module is the ONLY place mediabunny is reached, and it reaches it DYNAMICALLY.
  *
  * mediabunny is an optional peer, and an optional peer imported statically is not optional in
- * practice: tsup emits one file per entry over the whole reachable graph and hoists every bare
+ * practice: the build emits one file per entry over the whole reachable graph and hoists every bare
  * import to the top of it, so a static import here would put `import … from "mediabunny"` at
  * the top of `dist/video/index.js`, resolvable or the build fails, for anyone who imported that
  * entry at all. A consumer's Vite build of `<MountayaStudio>` then fails with

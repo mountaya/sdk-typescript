@@ -7,6 +7,7 @@
   "scripts": {
     "lint": "tsc --noEmit",
     "test": "playwright test",
+    "test:built-map": "playwright test --project=built-map",
     "test:harness": "playwright test --project=harness",
     "test:map-swap": "playwright test --project=map-swap",
     "test:studio-edit": "playwright test --project=studio-edit",
@@ -21,12 +22,13 @@
     "@mountaya/elements-react": "0.1.0",
     "@mountaya/studio": "0.1.0",
     "@mountaya/studio-react": "0.1.0",
-    "@playwright/test": "1.64.1",
-    "maplibre-gl": "6.18.0",
+    "@playwright/test": "1.65.1",
+    "maplibre-gl": "6.20.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0",
     "zod": "4.6.7"
   }
 }

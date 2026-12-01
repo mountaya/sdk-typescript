@@ -7,7 +7,7 @@
  * that address to MapLibre's `setWorkerUrl` before the first map is built. `build.mjs` copies
  * the file beside the bundle.
  *
- * biome-ignore-all lint/correctness/noUndeclaredDependencies: the manifest beside this module is
+ * `oxc.config.mjs` excuses it from the undeclared-dependency rule: the manifest beside this module is
  * the application before the SDK is installed. The install line of the package's README brings
  * every package named here, which is what the leg proves.
  */
@@ -16,7 +16,6 @@ import { setWorkerUrl } from "maplibre-gl";
 
 import { Mountaya } from "@mountaya/client";
 import { MountayaMap } from "@mountaya/elements";
-
 import "@mountaya/elements/styles.css";
 
 // Before the first map: the package points MapLibre at its own worker only where no address is

@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 
 import { makeItinerary } from "../../../test/itineraryTestHelpers.js";
 import { memoryStudioPersistence } from "./persistence.js";

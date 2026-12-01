@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { z } from "zod";
 
 import {
@@ -31,7 +31,7 @@ import { cameraPlanSchema, videoPresetSchema } from "./video/contracts/cameraSch
  *
  * So the assertions live in the package that can see BOTH. An elements suite that reached across
  * the boundary for a schema would make `@mountaya/elements` depend on the package that depends
- * on it, a build graph Turbo refuses.
+ * on it, a task graph the runner refuses.
  */
 
 /** A degenerate itinerary whose two points are identical, so every length is zero. */

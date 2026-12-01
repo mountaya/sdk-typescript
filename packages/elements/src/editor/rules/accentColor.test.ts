@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { DEFAULT_ACCENT } from "../../editing/rules/accent.js";
 import { accentHexAt, hexColorOf } from "./accentColor.js";

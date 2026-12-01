@@ -2,7 +2,7 @@
 
 import { cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 
 import { MountayaElementsProvider } from "../../headless/providers/MountayaElementsProvider.js";
 import type { ElementStyle } from "../../rules/elementStyle.js";

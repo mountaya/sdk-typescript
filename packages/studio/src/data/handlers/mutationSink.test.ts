@@ -1,5 +1,5 @@
 import type { LineString } from "geojson";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { CategoryActivities, DataSchema, Mountaya } from "@mountaya/client";
 import { extractLines } from "@mountaya/elements/geo";

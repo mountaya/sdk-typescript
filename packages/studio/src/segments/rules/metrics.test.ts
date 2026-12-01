@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import type { Geometry } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { type LngLat, routeLengthMeters } from "@mountaya/elements/camera";
 import { segmentLineCoordinates } from "@mountaya/elements/geo";

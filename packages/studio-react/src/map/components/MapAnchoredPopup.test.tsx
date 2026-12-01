@@ -2,7 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import type { MapClient } from "@mountaya/elements/editor";
 import { createMapClientSpy } from "@mountaya/elements/testing";
@@ -105,7 +105,7 @@ const arrangeEdit = async (): Promise<Edit> => {
     dispatched,
     settled: async () => {
       // A dispatch may start another, so the list is read until it stops growing.
-      for (let seen = 0; seen < answers.length; ) {
+      for (let seen = 0; seen < answers.length;) {
         seen = answers.length;
         await Promise.all(answers);
       }

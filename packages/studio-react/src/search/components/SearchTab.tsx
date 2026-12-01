@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { useSearch, useSearchKeyboard } from "@mountaya/elements-react";
 import { dataLanguageFor } from "@mountaya/elements/i18n";
 import {
   createSearchViewport,
@@ -20,7 +21,6 @@ import {
   type SearchTargetName,
   sectionHasRows,
 } from "@mountaya/elements/search";
-import { useSearch, useSearchKeyboard } from "@mountaya/elements-react";
 import { createSearchFetch, type StudioToolContext, type ToolResult } from "@mountaya/studio";
 import { failureAlertFor } from "@mountaya/studio/strings";
 
@@ -585,7 +585,7 @@ export const SearchTab = ({ disabled }: SearchTabProps) => {
     // leaving the bar AND its dropdown; the dropdown stays a DOM child here even
     // though it floats out of flow, so tabbing into a row keeps the panel open. A
     // Mantine primitive carries no hook for this structural marker.
-    // biome-ignore lint/a11y/noStaticElementInteractions: the root hears focus arrive at and leave the controls inside it, the bar's and the dropdown's alike, and takes none itself.
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the root hears focus arrive at and leave the controls inside it, the bar's and the dropdown's alike, and takes none itself.
     <div data-search-root onBlur={onBlur} onFocus={onFocus}>
       <SearchInput
         activeDescendantId={open ? activeDescendantId : undefined}

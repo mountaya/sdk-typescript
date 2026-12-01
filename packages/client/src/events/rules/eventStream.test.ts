@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { describe, expect, vi } from "vitest";
+import { describe, expect, vi } from "vite-plus/test";
 
 import { readEventStream } from "./eventStream.js";
 import { MAX_SSE_BUFFER_CHARS, SseBufferOverflowError, type SseFrame } from "./sse.js";

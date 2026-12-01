@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { appendHistoryStep, EDIT_HISTORY_LIMIT } from "./history.js";
 

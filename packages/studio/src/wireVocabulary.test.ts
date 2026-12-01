@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import ts from "@typescript/typescript6";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 const CLIENT = join(SRC, "..", "..", "client", "src");

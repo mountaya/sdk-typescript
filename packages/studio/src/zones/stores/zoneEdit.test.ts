@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { createStore } from "zustand/vanilla";
 
 import { ZONE_LEVELS, ZONE_MODES } from "@mountaya/elements/data";

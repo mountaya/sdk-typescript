@@ -1,5 +1,5 @@
 import type { Geometry } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { haversineMeters } from "@mountaya/elements/profile";
 

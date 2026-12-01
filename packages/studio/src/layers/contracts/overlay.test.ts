@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { createUiStore } from "../../chrome/stores/uiStore.js";
 import { inertStudioSaveFile } from "../../seams/rules/saveFile.js";

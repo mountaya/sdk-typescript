@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { lucideUiIconProvider, type MountayaMap } from "@mountaya/elements";
 import { frElementsStrings } from "@mountaya/elements/i18n/fr";

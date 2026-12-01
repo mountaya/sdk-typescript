@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { createUiStore, selectZoneEditDirty } from "../../chrome/stores/uiStore.js";
 import type { Zone, ZoneSource } from "../../rules/types.js";

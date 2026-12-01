@@ -26,7 +26,7 @@
  * cache: if it did, every refresh would evict everything to distinguish a credential from itself.
  */
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { Mountaya, MountayaConfigurationError, SessionTokenEngine } from "@mountaya/client";
 import { MountayaAdmin } from "@mountaya/client/admin";

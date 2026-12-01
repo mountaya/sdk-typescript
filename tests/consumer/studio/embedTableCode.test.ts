@@ -17,7 +17,7 @@
 import path from "node:path";
 
 import ts from "@typescript/typescript6";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import {
   type BuildEmbedTableCodeInput,

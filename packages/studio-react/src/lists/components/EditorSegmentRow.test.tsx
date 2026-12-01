@@ -3,12 +3,12 @@
 import { MantineProvider } from "@mantine/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ResourceRef } from "@mountaya/client";
+import { MountayaElementsProvider } from "@mountaya/elements-react";
 import { emailLocalPart, type PeerNameResolver } from "@mountaya/elements/collab";
 import type { ItinerarySegment } from "@mountaya/elements/data";
-import { MountayaElementsProvider } from "@mountaya/elements-react";
 import {
   type CategoryActivities,
   type CollabResource,

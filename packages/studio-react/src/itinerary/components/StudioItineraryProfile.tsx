@@ -12,6 +12,10 @@ import {
   useState,
 } from "react";
 
+import {
+  ItineraryProfile as ProfileElement,
+  type ProfileStatKey,
+} from "@mountaya/elements-react/elements";
 import type { ItinerarySegment, ItineraryWaypoint } from "@mountaya/elements/data";
 import type { OverlayFeature } from "@mountaya/elements/editor";
 import {
@@ -20,10 +24,6 @@ import {
   PROFILE_PLOT_RIGHT_INSET,
   type UnitFormatOptions,
 } from "@mountaya/elements/profile";
-import {
-  ItineraryProfile as ProfileElement,
-  type ProfileStatKey,
-} from "@mountaya/elements-react/elements";
 import type { RestActivitySlug } from "@mountaya/studio";
 
 import { ActivityIcon } from "../../primitives/components/ActivityIcon.js";
@@ -316,7 +316,6 @@ const useProfileReveal = (
   // is not collapsed, the focus the region is held to have is read off the document again:
   // nothing in a part that was unmounted holds it, and a chart that stayed mounted still may.
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the two flags mount the region, they are not read
   useEffect(() => {
     if (collapsed) {
       return;
@@ -325,6 +324,7 @@ const useProfileReveal = (
     const region = regionRef.current;
     const focused = region?.ownerDocument.activeElement ?? null;
     setProfileFocused((region?.contains(focused) ?? false) && showsFocus(focused));
+    // oxlint-disable-next-line mountaya/no-extra-effect-deps -- the two flags mount the region, they are not read.
   }, [collapsed, hasElevation, showElevation]);
 
   return {

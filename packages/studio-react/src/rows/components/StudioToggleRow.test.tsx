@@ -3,7 +3,7 @@
 import { MantineProvider, MantineThemeProvider, ThemeIcon } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { densityThemes } from "../../theme/rules/density.js";
 import { StudioToggleRow } from "./StudioToggleRow.js";

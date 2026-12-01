@@ -1,6 +1,6 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 
 import type { UiStore, UiStoreApi } from "@mountaya/studio";
 import { createUiStore } from "@mountaya/studio";

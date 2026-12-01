@@ -234,7 +234,7 @@ export const PanelControl = ({
           />
         </ControlTooltip>
         {shown ? (
-          // biome-ignore lint/a11y/useSemanticElements: a fieldset groups the controls of a form, and a panel's rows are no form: a labelled group is what a disclosure names.
+          // oxlint-disable-next-line mountaya/use-semantic-elements -- a fieldset groups the controls of a form, and a panel's rows are no form: a labelled group is what a disclosure names.
           <div
             aria-label={label}
             className="mtya-panel-floating"

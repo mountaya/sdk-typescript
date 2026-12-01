@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { boundedInputJson, MAX_TOOL_INPUT_CHARS } from "./boundedInputJson.js";
 

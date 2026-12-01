@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { ProfileSource } from "@mountaya/elements/camera";
 import { createUiStore, type UiStoreApi, type VideoExport } from "@mountaya/studio";

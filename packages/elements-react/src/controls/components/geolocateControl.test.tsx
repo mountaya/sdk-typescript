@@ -3,7 +3,7 @@
 import { runInNewContext } from "node:vm";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { MountayaMap } from "@mountaya/elements";
 import { MountayaElementsError, MountayaElementsRejectionError } from "@mountaya/elements/errors";

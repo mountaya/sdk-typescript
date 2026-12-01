@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { makeItinerary } from "../../../test/itineraryTestHelpers.js";
 import { editorItineraryView } from "./editorView.js";

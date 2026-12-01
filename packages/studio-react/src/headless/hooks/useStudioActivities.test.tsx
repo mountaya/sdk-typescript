@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { activityCatalog } from "@mountaya/elements/testing";
 import type { CategoryActivities } from "@mountaya/studio";

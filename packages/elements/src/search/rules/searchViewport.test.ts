@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test, vi } from "vitest";
+import { expect, expectTypeOf, test, vi } from "vite-plus/test";
 
 import type { MapClient } from "../../map-client/rules/mapClient.js";
 import { createSearchViewport, type SearchCameraSource } from "./searchViewport.js";

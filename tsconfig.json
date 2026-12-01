@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // The configuration files at the root, which no package's program holds: what the linter, the
+  // formatter and the root suites are told is checked here and read by the tools alone.
+  "extends": ["./tsconfig.base.json", "./tsconfig.test.base.json"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "rootDir": "."
+  },
+  "include": ["vite.config.ts", "vitest.config.mts"]
+}

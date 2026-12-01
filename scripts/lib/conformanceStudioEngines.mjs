@@ -9,7 +9,7 @@
 // name) and returns what the case expects, rebuilt from `input` alone: a runner that ignored its
 // input would pass against any file. It imports what it drives inside its own body, so a case
 // that fails names the rule and not a module that failed to load.
-import { expect, vi } from "vitest";
+import { expect, vi } from "vite-plus/test";
 
 import { wordOf } from "./conformanceWords.mjs";
 
@@ -150,9 +150,8 @@ export const studioEngineRunners = {
     // Through the validation an install runs, read off the defects it reports. A runner that
     // answered the reserved question by splitting the id itself would prove a copy of the rule
     // rather than the rule.
-    const { validateStudioPlugin } = await import(
-      "../../packages/studio/src/plugins/rules/validation.ts"
-    );
+    const { validateStudioPlugin } =
+      await import("../../packages/studio/src/plugins/rules/validation.ts");
     const ids = await import("../../packages/studio/src/plugins/contracts/ids.ts");
 
     // The fixture states the two grammars and the reserved first segments, so a language that
@@ -332,12 +331,10 @@ export const studioEngineRunners = {
       // the one request each makes: the method and the path it takes are the answer, so a verb
       // that wrote another route than the shared resource's `share-link` fails here.
       const { Mountaya } = await import("@mountaya/client");
-      const { restStudioPersistence } = await import(
-        "../../packages/studio/src/data/rules/persistence.ts"
-      );
-      const collections = await import(
-        "../../packages/studio/src/collections/handlers/restCollections.ts"
-      );
+      const { restStudioPersistence } =
+        await import("../../packages/studio/src/data/rules/persistence.ts");
+      const collections =
+        await import("../../packages/studio/src/collections/handlers/restCollections.ts");
       const requests = [];
       const client = new Mountaya({
         baseUrls: { rest: "https://api.test" },
@@ -378,9 +375,8 @@ export const studioEngineRunners = {
     }
 
     if (input.ask === "tools") {
-      const { shareLinkToolContracts } = await import(
-        "../../packages/studio/src/share/contracts/shareLink.ts"
-      );
+      const { shareLinkToolContracts } =
+        await import("../../packages/studio/src/share/contracts/shareLink.ts");
 
       return Object.keys(shareLinkToolContracts).sort();
     }
@@ -397,9 +393,8 @@ export const studioEngineRunners = {
       // link the builder wrote, under the parameter the fixture names, and a read of an
       // operation a share link reaches is made with it as the whole credential. What that read
       // carried is the answer, so a token sent in the request line fails here.
-      const { MountayaTransport } = await import(
-        "../../packages/client/src/core/rules/transport.ts"
-      );
+      const { MountayaTransport } =
+        await import("../../packages/client/src/core/rules/transport.ts");
       const { header, path, tokenParameter } = fixtureBody.constants;
       const followed = new URL(link.buildShareSrc(input.origin, target));
       let requested;
@@ -538,9 +533,8 @@ export const studioEngineRunners = {
     // a case loads none of the studio's own handlers.
     const { ToolBus } = await import("../../packages/studio/src/bus/rules/bus.ts");
     const { toolNoDataSchema } = await import("../../packages/studio/src/bus/contracts/noData.ts");
-    const { createCheckedToolBus } = await import(
-      "../../packages/studio/src/testing/checkedBus.ts"
-    );
+    const { createCheckedToolBus } =
+      await import("../../packages/studio/src/testing/checkedBus.ts");
     const { z } = await import("zod");
 
     const buses = { checking: () => createCheckedToolBus(), shipped: () => new ToolBus() };
@@ -598,9 +592,8 @@ export const studioEngineRunners = {
     // step from one itinerary to another is a question the engine moves on from, where a step in
     // rate alone would keep the previous answer on screen, which is that engine's own rule and
     // none of the lifecycle's.
-    const { ItineraryPaceEngine } = await import(
-      "../../packages/studio/src/itinerary/engines/itineraryPace.ts"
-    );
+    const { ItineraryPaceEngine } =
+      await import("../../packages/studio/src/itinerary/engines/itineraryPace.ts");
 
     const requests = [];
     const open = [];
@@ -733,12 +726,10 @@ export const studioEngineRunners = {
     // The framing engine over a map double whose fits and paints wait for the case's steps. The
     // double's fit lands on one camera whatever it frames, so a pan lock is a function of the
     // canvas it is sized for and of nothing else, which is what lets `lockCovers` be read back.
-    const { EmbedFramingEngine } = await import(
-      "../../packages/studio/src/embed/engines/embedFraming.ts"
-    );
-    const { embedConstraintsFor } = await import(
-      "../../packages/studio/src/embed/rules/embedConstraints.ts"
-    );
+    const { EmbedFramingEngine } =
+      await import("../../packages/studio/src/embed/engines/embedFraming.ts");
+    const { embedConstraintsFor } =
+      await import("../../packages/studio/src/embed/rules/embedConstraints.ts");
     const { embedFitPadding } = await import("@mountaya/elements/profile");
     const { createMapClientStub } = await import("@mountaya/elements/testing");
 

@@ -1,15 +1,14 @@
 /**
  * The combobox pattern this file implements is the one WAI-ARIA specifies: a `listbox` of
- * `option`s that the input owns through `aria-activedescendant`. The three rules suppressed
+ * `option`s that the input owns through `aria-activedescendant`. The rules suppressed
  * here all push toward the shape that pattern deliberately avoids — options that are
  * focusable and take their own key events, which would put a second keyboard cursor beside the
  * input's and take Tab into a list the arrow keys already move through.
- *
- * biome-ignore-all lint/a11y/noNoninteractiveElementToInteractiveRole: `ul`/`li` are the only
- * valid markup for a list, and `listbox`/`option` the only valid roles for this pattern.
- * biome-ignore-all lint/a11y/useFocusableInteractive: focus stays on the input, by design.
- * biome-ignore-all lint/a11y/useKeyWithClickEvents: the input's keydown handles the list.
  */
+
+/* oxlint-disable jsx-a11y/no-noninteractive-element-to-interactive-role -- `ul`/`li` are the only valid markup for a list, and `listbox`/`option` the only valid roles for this pattern. */
+/* oxlint-disable jsx-a11y/click-events-have-key-events -- the input's keydown handles the list. */
+/* oxlint-disable mountaya/interactive-supports-focus -- focus stays on the input, by design. */
 
 import {
   type FocusEvent,
@@ -483,9 +482,7 @@ export const SearchControl = ({
   return (
     <ElementTokenScope>
       <div className={cx("mtya-search", className)} style={{ ...tokens, ...style }}>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the blur is scoped to the whole
-            control so a press on a chip or a retry does not close the list; the input inside
-            carries the combobox semantics. */}
+        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the blur is scoped to the whole control, so a press on a chip or a retry does not close the list; the input inside carries the combobox semantics. */}
         <div onBlur={reveal.onBlur} ref={reveal.rootRef}>
           <SearchField
             activeDescendant={activeRow === undefined ? undefined : `${listId}-${activeRow.id}`}

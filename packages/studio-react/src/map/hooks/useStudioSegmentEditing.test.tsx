@@ -4,7 +4,7 @@ import { cleanup, render, renderHook } from "@testing-library/react";
 import type { Position } from "geojson";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { Mountaya } from "@mountaya/client";
 import type { ItineraryWithDetails } from "@mountaya/elements";

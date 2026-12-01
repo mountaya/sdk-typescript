@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import ts from "@typescript/typescript6";
 import type { Polygon } from "geojson";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import {
   type DataSchema,

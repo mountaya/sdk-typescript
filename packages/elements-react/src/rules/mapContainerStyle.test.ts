@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
-import { mapContainerStyle } from "./mapContainerStyle.js";
+import { mapContainerStyle, withEdgeInset } from "./mapContainerStyle.js";
 
 describe("mapContainerStyle", () => {
   const fill = { height: "100%", width: "100%" };
@@ -38,5 +38,28 @@ describe("mapContainerStyle", () => {
     const style = {};
 
     expect(mapContainerStyle(undefined, style)).toBe(style);
+  });
+});
+
+describe("withEdgeInset", () => {
+  const fill = { height: "100%", width: "100%" };
+
+  test("answers the style itself where the provider states no inset", () => {
+    expect(withEdgeInset(fill, {})).toBe(fill);
+    expect(withEdgeInset(fill, { "--mtya-accent": "#e9501e" })).toBe(fill);
+    expect(withEdgeInset(undefined, {})).toBeUndefined();
+  });
+
+  test("adds the provider's inset to a container, sized or not", () => {
+    const tokens = { "--mtya-accent": "#e9501e", "--mtya-edge-inset": "24px" };
+
+    expect(withEdgeInset(fill, tokens)).toEqual({ ...fill, "--mtya-edge-inset": "24px" });
+    expect(withEdgeInset(undefined, tokens)).toEqual({ "--mtya-edge-inset": "24px" });
+  });
+
+  test("leaves a container the inset its own style states", () => {
+    const own = { "--mtya-edge-inset": "8px", height: 320 } as const;
+
+    expect(withEdgeInset(own, { "--mtya-edge-inset": "24px" })).toEqual(own);
   });
 });

@@ -1,5 +1,5 @@
 import type { Polygon } from "geojson";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ZoneDraft } from "@mountaya/elements/map-client";
 

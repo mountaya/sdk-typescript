@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { cumulativeMeters, METERS_PER_DEGREE_MEAN_SPHERE } from "../../geo/rules/geodesy.js";
 import { followedRouteOf } from "./followedRoute.js";

@@ -3,7 +3,7 @@
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { memo, type ReactNode, useEffect, useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { PanelControl } from "@mountaya/elements-react";
 import { createUiStore } from "@mountaya/studio";

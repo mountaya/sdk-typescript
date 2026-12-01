@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import type { ImportCandidate, ItineraryDraftSegment } from "./import.js";
 import { EMPTY_SEGMENTS, importSegmentCounts } from "./importTotals.js";

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import type { DataSchema, Mountaya } from "@mountaya/client";
 import { poiCategoryStyles } from "@mountaya/elements/layers";

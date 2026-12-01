@@ -1,7 +1,7 @@
 import { Box, Tooltip } from "@mantine/core";
 
-import { activityMarkerIcon } from "@mountaya/elements/icons";
 import { useMountayaMarkerIcons } from "@mountaya/elements-react";
+import { activityMarkerIcon } from "@mountaya/elements/icons";
 import type { RestActivitySlug } from "@mountaya/studio";
 
 import { MarkerGlyph } from "../../internal/components/MarkerGlyph.js";

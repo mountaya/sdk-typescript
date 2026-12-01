@@ -1,10 +1,10 @@
-import type { PublicationState } from "@mountaya/studio/strings";
-// @vitest-environment happy-dom
-
 import { MantineProvider, Tooltip } from "@mantine/core";
+// @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
+
+import type { PublicationState } from "@mountaya/studio/strings";
 
 import { PublicationBadge } from "./PublicationBadge.js";
 

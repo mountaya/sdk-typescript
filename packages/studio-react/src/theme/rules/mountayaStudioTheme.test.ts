@@ -1,5 +1,5 @@
 import { createTheme } from "@mantine/core";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { densityThemes } from "./density.js";
 import {

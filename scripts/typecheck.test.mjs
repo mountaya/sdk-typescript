@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { PROGRAMS, summaryOf, TYPECHECK_SCRIPT, typecheckFaultOf } from "./typecheck.mjs";
 
@@ -63,7 +63,7 @@ const STALL_MS = 2_000;
 
 /**
  * A compiler that prints nothing and answers late: the module a planted package installs as
- * `typescript/bin/tsc` where its case holds the ceiling. It ends by itself, so a run that was
+ * `tsrs/bin/tsrs` where its case holds the ceiling. It ends by itself, so a run that was
  * ended around it leaves no process behind for long.
  */
 const STALLED_COMPILER = `setTimeout(() => {}, ${STALL_MS});\n`;
@@ -77,7 +77,7 @@ afterAll(() => {
 /**
  * A package under a name, with the files given by path and the compiler this repository
  * installs linked where the package would install its own. A file written under
- * `node_modules/typescript` stands in for that compiler, and nothing is linked.
+ * `node_modules/tsrs` stands in for that compiler, and nothing is linked.
  */
 const plant = (name, files) => {
   const directory = join(planted, name);
@@ -88,13 +88,9 @@ const plant = (name, files) => {
     writeFileSync(join(directory, path), text);
   }
 
-  if (!Object.keys(files).some((path) => path.startsWith("node_modules/typescript/"))) {
+  if (!Object.keys(files).some((path) => path.startsWith("node_modules/tsrs/"))) {
     mkdirSync(join(directory, "node_modules"));
-    symlinkSync(
-      join(ROOT, "node_modules", "typescript"),
-      join(directory, "node_modules", "typescript"),
-      "dir",
-    );
+    symlinkSync(join(ROOT, "node_modules", "tsrs"), join(directory, "node_modules", "tsrs"), "dir");
   }
 
   return directory;
@@ -191,10 +187,10 @@ describe("a package's two programs", () => {
         plant("stalled", {
           ...CONFIGURATIONS,
           ...SOUND,
-          "node_modules/typescript/bin/tsc": STALLED_COMPILER,
-          "node_modules/typescript/package.json": JSON.stringify({
-            bin: { tsc: "./bin/tsc" },
-            name: "typescript",
+          "node_modules/tsrs/bin/tsrs": STALLED_COMPILER,
+          "node_modules/tsrs/package.json": JSON.stringify({
+            bin: { tsrs: "./bin/tsrs" },
+            name: "tsrs",
           }),
         }),
         STALL_MS / 4,

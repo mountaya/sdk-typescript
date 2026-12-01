@@ -9,6 +9,7 @@
  * number the answer states.
  */
 
+// oxlint-disable-next-line no-unused-vars -- named by a {@link} below, which an editor follows.
 import { defaultStudioScope, type StudioScopeSeam } from "./scope.js";
 import type { StudioEntitlement, StudioViewer } from "./viewer.js";
 

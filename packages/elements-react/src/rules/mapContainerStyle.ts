@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import type { ElementStyle } from "./elementStyle.js";
+import { type ElementStyle, elementStyle } from "./elementStyle.js";
 
 /**
  * The size of a map container nobody sized: it fills its parent. One object, so a container
@@ -33,4 +33,28 @@ export const mapContainerStyle = (
   }
 
   return className !== undefined && className.trim() !== "" ? undefined : fillStyle;
+};
+
+/** The token a control stands off the map's edges by. */
+const EDGE_INSET = "--mtya-edge-inset";
+
+/**
+ * withEdgeInset adds the provider's edge inset to a map container's style, where it was given one.
+ *
+ * The sheet stands MapLibre's credit line off the map's edges by the inset the controls keep. The
+ * line is drawn inside the container, and the container is no token root, so a themed inset
+ * reaches it here and the sheet's own value stands for every other map.
+ *
+ * @param base The container's style, as {@link mapContainerStyle} answers it.
+ * @param tokens The provider's token overrides.
+ * @returns `base` itself where the provider states no inset, and `base` with the inset under it
+ *   otherwise: a container whose own style sets the property keeps it.
+ */
+export const withEdgeInset = (
+  base: ElementStyle | undefined,
+  tokens: Readonly<Record<string, string>>,
+): ElementStyle | undefined => {
+  const inset = tokens[EDGE_INSET];
+
+  return inset === undefined ? base : elementStyle({ [EDGE_INSET]: inset, ...base });
 };

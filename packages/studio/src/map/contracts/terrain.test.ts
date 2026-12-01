@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { AREA_GRID_MIN, terrainToolContracts } from "./terrain.js";
 

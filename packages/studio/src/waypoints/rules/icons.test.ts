@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { USER_WAYPOINT_ICONS, WAYPOINT_ICON_GROUPS } from "@mountaya/elements/icons";
 

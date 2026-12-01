@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 
 import { overlayInstant as elementsOverlayInstant } from "@mountaya/elements/layers";
 import { convertDuration } from "@mountaya/elements/units";
