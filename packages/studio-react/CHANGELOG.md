@@ -19,6 +19,50 @@ every `@mountaya/*` package at one version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Patch Changes
+
+- 36204ef: The published JavaScript is smaller on disk, by a tenth to a third: it carries no doc comments,
+  which the declarations hold. Every entry point publishes the same names and types, and weighs the
+  same in a bundle.
+- 36204ef: The map's credit line stands as far from the map's edges as the controls do, `--mtya-edge-inset`, in
+  the button it is on a narrow map and in the line it is on a wide one, so its end is in line with
+  theirs. It stood 10 pixels away as a button and against the corner as a line. A provider's own
+  `--mtya-edge-inset` moves both.
+- ffe3229: The calendar of a studio date field reads each day out as the host's
+  `StudioFormatters.formatDateTime` writes a long date: "November 1, 2026" in English, "1er novembre
+  2026" in French, where it read "1 November 2026" and "1 novembre 2026". Every instant a studio
+  surface shows comes through the studio's formatters, so a French reader reads "1er" there too.
+- 36204ef: The published MapLibre worker is built from maplibre-gl 6.20.0, so install `maplibre-gl@6.20.0`
+  beside it. The peer range stays `^6.10.0`, and a map whose renderer is another release still says
+  so once in development.
+- 36204ef: `@mountaya/studio` depends on zustand 5.1.0, the release maplibre-gl 6.20.0 depends on, so an
+  application holds one copy, and on suncalc 2.1.4. `@mountaya/studio-react` depends on
+  `@react-pdf/renderer` 4.9.2.
+- 36204ef: A map draws its tiles on the development server of Vite 8, which asked for the tile worker at an
+  address nothing answers, so an application there removes the `optimizeDeps` or `setWorkerUrl` line it
+  wrote for that. So does a map of the published files served from a CDN.
+- Updated dependencies [ffe3229]
+- Updated dependencies [36204ef]
+- Updated dependencies [36204ef]
+- Updated dependencies [36204ef]
+- Updated dependencies [ffe3229]
+- Updated dependencies [ffe3229]
+- Updated dependencies [ffe3229]
+- Updated dependencies [ffe3229]
+- Updated dependencies [36204ef]
+- Updated dependencies [36204ef]
+- Updated dependencies [ffe3229]
+- Updated dependencies [148e25b]
+- Updated dependencies [ffe3229]
+- Updated dependencies [36204ef]
+  - @mountaya/client@0.2.0
+  - @mountaya/client-react@0.2.0
+  - @mountaya/elements@0.2.0
+  - @mountaya/elements-react@0.2.0
+  - @mountaya/studio@0.2.0
+
 ## [0.1.0]
 
 Initial public release: the package root, and the entry points `./headless`, `./map`,

@@ -9974,10 +9974,10 @@ export interface components {
         /**
          * @description Stream event carrying one incremental piece of streamed assistant text, a
          *     live preview of the turn's answer. Deltas are best-effort: one can be lost,
-         *     they are never replayed, and a turn the server retries streams its text
-         *     again, so they need not add up to the final text. The matching `message`
-         *     event carries that text in full and is authoritative: a client that renders
-         *     deltas live replaces them with it rather than rendering both.
+         *     they are never replayed, and a turn the server retries may stream only part
+         *     of its text, or none, so they need not add up to the final text. The matching
+         *     `message` event carries that text in full and is authoritative: a client that
+         *     renders deltas live replaces them with it rather than rendering both.
          * @example {
          *       "type": "message-delta",
          *       "text": "Looking at the second day"
@@ -16974,9 +16974,10 @@ export interface components {
             agreement_requested?: boolean | undefined;
             /**
              * @description Whether the user the session token names accepts Mountaya's
-             *     [Terms of Service](https://mountaya.com/terms) on behalf of the new
-             *     organization, and confirms that it acts for business purposes. It must be
-             *     `true`: `false` is a `400` at `terms_accepted`, and nothing is created.
+             *     [Terms of Service](https://www.mountaya.com/en/legal/terms-of-service/)
+             *     on behalf of the new organization, and confirms that it acts for business
+             *     purposes. It must be `true`: `false` is a `400` at `terms_accepted`, and
+             *     nothing is created.
              *     Mountaya keeps a dated record of the acceptance, with the version of the
              *     terms and the user who accepted them, so send `true` only once that user
              *     has accepted.

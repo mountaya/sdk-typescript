@@ -10,7 +10,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
     "@maplibre/maplibre-gl-directions": "^0.10.1",
-    "@mountaya/client": "0.1.0",
+    "@mountaya/client": "0.2.0",
     "@types/node": "26.6.11",
     "@typescript/typescript6": "6.0.2",
     "esbuild": "0.28.2",
@@ -308,7 +308,7 @@
   "name": "@mountaya/elements",
   "peerDependencies": {
     "@maplibre/maplibre-gl-directions": "^0.10.1",
-    "@mountaya/client": "0.1.0",
+    "@mountaya/client": "0.2.0",
     "maplibre-gl": "^6.10.0",
     "mediabunny": "^1.61.6",
     "terra-draw": "^1.38.0",
@@ -411,7 +411,7 @@
       ]
     }
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "peerDependenciesMeta": {
     "@maplibre/maplibre-gl-directions": {
       "optional": true

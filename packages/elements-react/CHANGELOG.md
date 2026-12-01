@@ -14,6 +14,34 @@ every `@mountaya/*` package at one version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Patch Changes
+
+- 36204ef: The published JavaScript is smaller on disk, by a tenth to a third: it carries no doc comments,
+  which the declarations hold. Every entry point publishes the same names and types, and weighs the
+  same in a bundle.
+- 36204ef: The map's credit line stands as far from the map's edges as the controls do, `--mtya-edge-inset`, in
+  the button it is on a narrow map and in the line it is on a wide one, so its end is in line with
+  theirs. It stood 10 pixels away as a button and against the corner as a line. A provider's own
+  `--mtya-edge-inset` moves both.
+- ffe3229: The point readout of `MapView` and the time readout of `LayersPanel` write their moment through
+  `formatDate` of `@mountaya/elements/i18n`, so a French reader reads "sam. 1er nov., 09:13" where
+  they read "sam. 1 nov., 09:13", and the moment never breaks across two lines. English reads as
+  before.
+- 36204ef: The published MapLibre worker is built from maplibre-gl 6.20.0, so install `maplibre-gl@6.20.0`
+  beside it. The peer range stays `^6.10.0`, and a map whose renderer is another release still says
+  so once in development.
+- 36204ef: A map draws its tiles on the development server of Vite 8, which asked for the tile worker at an
+  address nothing answers, so an application there removes the `optimizeDeps` or `setWorkerUrl` line it
+  wrote for that. So does a map of the published files served from a CDN.
+- Updated dependencies [36204ef]
+- Updated dependencies [36204ef]
+- Updated dependencies [ffe3229]
+- Updated dependencies [36204ef]
+- Updated dependencies [36204ef]
+  - @mountaya/elements@0.2.0
+
 ## [0.1.0]
 
 Initial public release: the package root, and the entry points `./editor`, `./elements`,

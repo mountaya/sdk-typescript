@@ -1,6 +1,6 @@
 {
   "name": "@mountaya/studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Mountaya map studio's rules, contracts and stores: renderer-free, framework-free, never calls fetch.",
   "keywords": [
     "mountaya",
@@ -201,8 +201,8 @@
     "zustand": "5.1.0"
   },
   "peerDependencies": {
-    "@mountaya/client": "0.1.0",
-    "@mountaya/elements": "0.1.0"
+    "@mountaya/client": "0.2.0",
+    "@mountaya/elements": "0.2.0"
   },
   "peerDependenciesMeta": {
     "@mountaya/client": {
@@ -211,8 +211,8 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
-    "@mountaya/client": "0.1.0",
-    "@mountaya/elements": "0.1.0",
+    "@mountaya/client": "0.2.0",
+    "@mountaya/elements": "0.2.0",
     "@types/node": "26.6.11",
     "@typescript/typescript6": "6.0.2",
     "publint": "0.3.25",

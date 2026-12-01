@@ -18,6 +18,44 @@ every `@mountaya/*` package at one version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Minor Changes
+
+- ffe3229: `formatDate` and `formatDateRange` of `@mountaya/elements/i18n` write a date, or a range of two,
+  through the bounded formatter cache of `@mountaya/elements/profile` in the language's typography.
+  In French, the first of a month beside a month written as a word is "1er" ("1er janv. 2027",
+  "vendredi 1er janvier 2027"), while a date in digits keeps its number ("01/01/2027", and "1/01/27"
+  in Belgian French), the spaces inside a date are no-break spaces so it never breaks across two
+  lines, and a range's ends
+  are always separated by a spaced dash ("1er – 31 déc.", where `Intl.DateTimeFormat` writes
+  "1–31 déc."). Every other language reads exactly as `Intl.DateTimeFormat` writes it. Both answer
+  `null` for a value that names no instant or a time zone the runtime does not hold. `dateTimeFormat`
+  is unchanged.
+
+### Patch Changes
+
+- 36204ef: The published JavaScript is smaller on disk, by a tenth to a third: it carries no doc comments,
+  which the declarations hold. Every entry point publishes the same names and types, and weighs the
+  same in a bundle.
+- 36204ef: `MountayaMap.fitBounds` refuses a box that is not four finite numbers in canonical form, such as one
+  with an edge that is no number, with a `MountayaElementsError` that names the call and quotes the
+  box, and moves nothing. It used to throw the renderer's own error. `MapClient.fitBounds` moves
+  nothing for one and `MapClient.cameraForBounds` answers null. SPEC `map.camera.fit-options`.
+- 36204ef: The published MapLibre worker is built from maplibre-gl 6.20.0, so install `maplibre-gl@6.20.0`
+  beside it. The peer range stays `^6.10.0`, and a map whose renderer is another release still says
+  so once in development.
+- 36204ef: A map draws its tiles on the development server of Vite 8, which asked for the tile worker at an
+  address nothing answers, so an application there removes the `optimizeDeps` or `setWorkerUrl` line it
+  wrote for that. So does a map of the published files served from a CDN.
+- Updated dependencies [ffe3229]
+- Updated dependencies [36204ef]
+- Updated dependencies [ffe3229]
+- Updated dependencies [ffe3229]
+- Updated dependencies [148e25b]
+- Updated dependencies [ffe3229]
+  - @mountaya/client@0.2.0
+
 ## [0.1.0]
 
 Initial public release: the package root, and the entry points `./agent`, `./camera`,

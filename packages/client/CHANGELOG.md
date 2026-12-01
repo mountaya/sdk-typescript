@@ -14,6 +14,51 @@ every `@mountaya/*` package at one version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Minor Changes
+
+- ffe3229: Contract v0.10.0. The admin unit's `SubscriptionDiscount` carries `covers_through`, the last day of
+  usage, in UTC, a repeating discount covers, and `PromotionCodePreview` carries
+  `duration_in_months` and `covers_through`, what a code would cover were the subscription opened
+  now. `covers_through` is required on `SubscriptionDiscount`, so code that builds one itself names it.
+  A repeating discount's `ends_at` is now the start of the day after `covers_through`.
+- ffe3229: Contract v0.10.0. The admin unit's `OrganizationSubscription` carries `ended_at` and
+  `end_reason`, a `SubscriptionEndReason` (`requested`, `payment-failed` or `payment-disputed`):
+  when and why the subscription ended, both null while it has not. A subscription whose payments
+  still fail after every retry now ends `payment-failed`, with a final invoice for the requests made
+  since the last one, and ends before its `current_period_end_at`. Both are required, so code that
+  builds an `OrganizationSubscription` itself names them.
+- 148e25b: Contract v0.10.0. The admin unit's `OrganizationCreateParams` requires `terms_accepted`, a boolean
+  that must be `true`: the user the session token names accepts the Terms of Service on the new
+  organization's behalf and confirms that it acts for business purposes, and Mountaya keeps a dated
+  record of it. `organizations.postOrganization({ body })` takes it from its caller, so pass `true`
+  only once that user has accepted; `false` is a `400` and makes nothing. The docs of
+  `WebhookEventActorType` and of the events listing's `actor_type` and `actor_user_id` say that a
+  change Mountaya's support makes as a person, at their request, reads as that person's.
+- ffe3229: Contract v0.10.0. The admin unit's usage report names the SDK behind each figure: `UsageDataPoint`
+  and `UsageTilePoint` carry `client_name`, a `UsageClientName` (`sdk-typescript`, `sdk-swift`,
+  `sdk-kotlin`, `sdk-dart` or `unknown`), and `client_version`, the version of that SDK its requests
+  named in `X-Mountaya-Client`, `"older"` for every version below the ten highest its series recorded
+  in the window, or `null`. Both are required, so code that builds these points itself names them.
+  They are reported as the requests sent them and never change what counts. A report carries a figure
+  only on the days a combination recorded usage.
+
+### Patch Changes
+
+- ffe3229: The billing docs describe the calendar-month billing period. Every organization's billing period
+  is now the calendar month in UTC, from the 1st to its last day, so a spent monthly allowance
+  renews on the 1st. The doc comments of `OrganizationSubscriptionSummary`,
+  `OrganizationBillingProvisionParams`, `BillingUnitKind` and `SubscriptionStatus`, of the billing
+  invoices and payment-method calls, and of the `Retry-After` header now say so. No type, method or
+  behaviour of the client changes.
+- 36204ef: The published JavaScript is smaller on disk, by a tenth to a third: it carries no doc comments,
+  which the declarations hold. Every entry point publishes the same names and types, and weighs the
+  same in a bundle.
+- Contract v0.10.0. The docs of `AgentMessageDeltaEvent` say that a turn the server retries may stream
+  only part of its text, or none: the `message` event carries it whole. The docs of
+  `OrganizationCreateParams.terms_accepted` give the Terms of Service's published address.
+
 ## [0.1.0]
 
 Initial public release: the package root, and the entry points `./admin`, `./browser`, `./events`.

@@ -11,7 +11,7 @@
     "@arethetypeswrong/cli": "0.18.5",
     "@googlemaps/js-api-loader": "^2",
     "@maplibre/maplibre-gl-directions": "^0.10.1",
-    "@mountaya/elements": "0.1.0",
+    "@mountaya/elements": "0.2.0",
     "@testing-library/react": "16.3.3",
     "@types/google.maps": "3.67.0",
     "@types/node": "26.6.11",
@@ -107,7 +107,7 @@
   "peerDependencies": {
     "@googlemaps/js-api-loader": "^2",
     "@maplibre/maplibre-gl-directions": "^0.10.1",
-    "@mountaya/elements": "0.1.0",
+    "@mountaya/elements": "0.2.0",
     "@types/google.maps": "^3.53.1",
     "maplibre-gl": "^6.10.0",
     "react": "^19",
@@ -159,7 +159,7 @@
   ],
   "type": "module",
   "types": "./dist/index.d.ts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "typesVersions": {
     "*": {
       "editor": [

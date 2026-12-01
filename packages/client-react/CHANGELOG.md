@@ -14,6 +14,21 @@ every `@mountaya/*` package at one version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Patch Changes
+
+- 36204ef: The published JavaScript is smaller on disk, by a tenth to a third: it carries no doc comments,
+  which the declarations hold. Every entry point publishes the same names and types, and weighs the
+  same in a bundle.
+- Updated dependencies [ffe3229]
+- Updated dependencies [36204ef]
+- Updated dependencies [ffe3229]
+- Updated dependencies [ffe3229]
+- Updated dependencies [148e25b]
+- Updated dependencies [ffe3229]
+  - @mountaya/client@0.2.0
+
 ## [0.1.0]
 
 Initial public release: the package root, and the entry point `./query`.
