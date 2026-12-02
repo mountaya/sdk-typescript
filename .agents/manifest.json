@@ -45,6 +45,10 @@
   },
   "siblings": ["ai", "schemas"],
   "setup": ["npm ci"],
+  "ciSetup": [
+    "# The gate's agent-setup check (apply.mjs --check) wants this clone's git hooks wired, as on a laptop. They never run here, but wiring them proves the install works in a clone with no Entire.",
+    "sh .githooks/install"
+  ],
   "ciJobs": [
     {
       "name": "gate",
