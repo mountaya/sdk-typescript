@@ -5,10 +5,10 @@ import { defaultBaseUrls } from "./transport.js";
 /**
  * The default hosts, as far as this repository can check them on its own.
  *
- * `tiles` and `rest` are each the `servers` entry of their own public bundle, and `data` has
- * none to read because the Data API is reached through a per-environment URL. All three
- * comparisons against those bundles live in `scripts/contract-checkout.test.mjs`, outside
- * the task graph.
+ * `tiles` and `rest` are each the `servers` entry of their own public bundle, and `data` has none
+ * to read because the Data API is reached through a per-environment URL. All three comparisons
+ * against those bundles live in `scripts/check/contract/contract-checkout.test.mjs`, outside the
+ * task graph.
  *
  * **Here they would be unreliable.** A package suite's cache key is built from the package's
  * own inputs and the root files `ROOT_INPUTS` names; a checkout beside the repository is

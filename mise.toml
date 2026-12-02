@@ -8,14 +8,14 @@
 # The gate runs on two Nodes: the floor every `engines.node` states, and the pin below. The
 # floor is written a second time, in the `ci` task, because a task that read it out of
 # package.json would need a template, and a template is what asks for trust.
-# scripts/packaging.test.mjs holds the two copies to each other, and the header of
-# scripts/ci.mjs gives the reason for each end. `min_version` is a floor, not a pin.
+# scripts/check/packaging/packaging.test.mjs holds the two copies to each other, and the header of
+# scripts/check/ci.mjs gives the reason for each end. `min_version` is a floor, not a pin.
 
-min_version = "2026.9.15"
+min_version = "2026.12.0"
 
 [tools]
 # The version this repository is developed on, the ceiling the gate runs on, and the Node a
-# release is built on: scripts/release.mjs refuses any other.
+# release is built on: scripts/release/release.mjs refuses any other.
 node = "26.10.0"
 
 # A different Node ships a different npm, and two npm versions do not always write the same
@@ -24,6 +24,7 @@ node = "26.10.0"
 npm = "11.21.0"
 # Reads CI's runs and runs its gate on local changes (`depot ci run --workflow .depot/workflows/ci.yml`).
 depot = "2.103.29"
+jq = "1.8.2"
 # Moves the git bundles of siblings in CI: publishes each pushed commit of this one for the repositories
 # that read it, and fetches those siblings.lock pins (`sh .agents/siblings publish`, `checkout`).
 oras = "1.4.0"
@@ -35,11 +36,11 @@ oras = "1.4.0"
 # `npm run clean` does, and `mise run clean -- --dry-run` only lists.
 [tasks.clean]
 description = "Delete what the runs left behind that nothing uses; --all deletes every build output too"
-run = "node scripts/clean.mjs"
+run = "node scripts/upkeep/clean.mjs"
 
 [tasks."disk:check"]
 description = "Refuse to start the gate where the disk it builds on lacks room for it"
-run = "node scripts/check-disk.mjs"
+run = "node scripts/upkeep/check-disk.mjs"
 
 # The whole gate, which CI runs on every push: it deletes what the runs left behind that nothing
 # uses and checks the disk has room, then `npm run ci` on the floor, then on the pin.
@@ -51,20 +52,39 @@ run = "node scripts/check-disk.mjs"
 # on the Node this repository is developed on.
 
 [tasks.ci]
-description = "npm run ci on the Node floor, then on the pinned Node, after clean and the disk check. CI runs it on every push"
+description = "The rendered files' check, then npm run ci on the Node floor, then on the pinned Node, after clean and the disk check. CI runs it on every push"
 run = [
+  { task = "agents:check" },
   { task = "clean" },
   { task = "disk:check" },
   "mise exec node@22.18.0 -- npm run ci",
   "npm run ci",
 ]
 
-# What every commit runs: formatting, linting, and every root gate that needs no build
-# (`npm run lint` takes them as `lint:gates`). The build, the package suites and the gates that
-# read a build wait for the push.
+# What every commit runs: the rendered files' check, formatting, linting, and every root gate
+# that needs no build (`npm run lint` takes them as `lint:gates`). The build, the package suites
+# and the gates that read a build wait for the push.
 [tasks."ci:quick"]
-description = "Formatting, linting and the root gates that need no build. The pre-commit hook runs it"
-run = "npm run lint"
+description = "The rendered files' check, formatting, linting and the root gates that need no build. The pre-commit hook runs it"
+run = [{ task = "agents:check" }, "npm run lint"]
+
+# The agent setup, the hooks, the CI workflows, the shared scripts under scripts/lib and
+# scripts/lint, the scripts' catalog and the AGENTS.md tooling block are rendered from
+# .agents/manifest.json by the `ai` sibling, so a hand edit of one is drift, which this fails on.
+# CI checks ai out at the commit siblings.lock pins, where a missing sibling is a failure; a clone
+# without it is told the check did not run.
+[tasks."agents:check"]
+description = "Whether every file the ai sibling renders here is what .agents/manifest.json renders"
+run = """
+if [ -f ../ai/scripts/apply.mjs ]; then
+  node ../ai/scripts/apply.mjs --check .
+elif [ -n "${CI:-}" ]; then
+  echo "agents:check: the ai sibling is missing, and CI checks it out at its pin (sh .agents/siblings checkout)." >&2
+  exit 1
+else
+  echo "agents:check: the ai sibling is not checked out beside this one, so the rendered files were not checked."
+fi
+"""
 
 [tasks.lint]
 description = "Formatting and linting across every package"
@@ -73,6 +93,13 @@ run = "npm run lint"
 [tasks.test]
 description = "Every package's suite, and the script and consumer tests"
 run = "npm run test"
+
+# Run by hand, never by the gate: it reports each package's number and fails only where a suite
+# does, since a threshold is a decision about each package (the header of
+# scripts/check/coverage.mjs).
+[tasks."test:coverage"]
+description = "What each package's own suite covers of its source, as one table across the packages; reports, never fails on a number"
+run = "node scripts/check/coverage.mjs"
 
 [tasks.build]
 description = "Every package"
@@ -99,8 +126,8 @@ run = [{ task = "build" }, "npx playwright install chromium", "npm run test:brow
 # everything a release can before it does anything.
 [tasks.version]
 description = "Writes a release into the files: the changesets' bump of every package, and the changelogs (an agent may run it)"
-run = "node scripts/version.mjs"
+run = "node scripts/release/version.mjs"
 
 [tasks.release]
 description = "Tags the pushed commit CI passed, pushes the tags, publishes what npm lacks and waits for the mirror; resumes when run again (a person's)"
-run = "node scripts/release.mjs"
+run = "node scripts/release/release.mjs"

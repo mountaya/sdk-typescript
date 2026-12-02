@@ -11,8 +11,9 @@ import { defaultClientConditions, defineConfig } from "vite";
  * failure mode an example exists to catch.
  *
  * It is also the one thing in this file a consumer should NOT copy. Their bundler resolves the
- * published `dist` under the default conditions, which is what `scripts/packaging.test.mjs`
- * holds every package to (its "resolves to source only under the scoped condition" rule).
+ * published `dist` under the default conditions, which is what
+ * `scripts/check/packaging/packaging.test.mjs` holds every package to (its "resolves to source only
+ * under the scoped condition" rule).
  */
 export default defineConfig({
   plugins: [react()],

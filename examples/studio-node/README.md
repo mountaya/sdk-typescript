@@ -66,4 +66,4 @@ condition nor the lib.
 
 `package.json` names `@mountaya/studio`, the `@mountaya/elements` it is built on and
 `@mountaya/client`, whose types the tool context names. It names no React, no React binding and
-no `maplibre-gl`, and `scripts/example-boundaries.test.mjs` holds each absence by name.
+no `maplibre-gl`, and `scripts/check/readme/example-boundaries.test.mjs` holds each absence by name.

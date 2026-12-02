@@ -1,0 +1,8 @@
+{
+  "packages/elements/src/draw/engines/segmentEngine.test.ts": {
+    "SegmentMap over buildSegmentMap": 1
+  },
+  "scripts/check/source/lint-naming.mjs": {
+    "parse over sources": 1
+  }
+}

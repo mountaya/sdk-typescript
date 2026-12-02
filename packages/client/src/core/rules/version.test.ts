@@ -14,13 +14,12 @@ import { SCHEMA_VERSION } from "./version.gen.js";
  * the shape that goes stale: a regeneration against a newer tag changes every schema file and
  * leaves that one alone, and nothing about the result fails to compile.
  *
- * **The comparison against that VERSION file is not here, and that is the point.** Here it
- * would be a gate reporting on a neighbour it had not looked at: a package suite runs under
- * `npm test`, whose cache key is built from the package's own inputs and the root files
- * `ROOT_INPUTS` names. A checkout beside the repository is neither, so updating it and
- * re-running `npm test` would replay a cache hit and print a pass. It lives in
- * `scripts/contract-checkout.test.mjs`, outside the task graph entirely, beside the conformance
- * suite that reads the same checkout.
+ * **The comparison against that VERSION file is not here, and that is the point.** Here it would be
+ * a gate reporting on a neighbour it had not looked at: a package suite runs under `npm test`,
+ * whose cache key is built from the package's own inputs and the root files `ROOT_INPUTS` names. A
+ * checkout beside the repository is neither, so updating it and re-running `npm test` would replay
+ * a cache hit and print a pass. It lives in `scripts/check/contract/contract-checkout.test.mjs`,
+ * outside the task graph entirely, beside the conformance suite that reads the same checkout.
  *
  * What is here is what this repository can answer on its own.
  */

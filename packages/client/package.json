@@ -98,15 +98,15 @@
   },
   "scripts": {
     "attw": "attw --pack .",
-    "build": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' vp pack",
-    "dev": "NODE_OPTIONS='--import=../../scripts/lib/typescriptApi.mjs --max-old-space-size=4096' vp pack --watch",
-    "generate:readme": "node ../../scripts/generate-readme-exports.mjs && node ../../scripts/generate-readme-props.mjs",
-    "lint": "npm run typecheck && node ../../scripts/generate-readme-exports.mjs --check && node ../../scripts/generate-readme-props.mjs --check && node ../../scripts/check-readme-snippets.mjs",
+    "build": "NODE_OPTIONS='--import=../../scripts/pack/typescriptApi.mjs --max-old-space-size=4096' vp pack",
+    "dev": "NODE_OPTIONS='--import=../../scripts/pack/typescriptApi.mjs --max-old-space-size=4096' vp pack --watch",
+    "generate:readme": "node ../../scripts/generate/generate-readme-exports.mjs && node ../../scripts/generate/generate-readme-props.mjs",
+    "lint": "npm run typecheck && node ../../scripts/generate/generate-readme-exports.mjs --check && node ../../scripts/generate/generate-readme-props.mjs --check && node ../../scripts/check/readme/check-readme-snippets.mjs",
     "prepublishOnly": "npm run build && npm run publint && npm run attw",
     "publint": "publint",
     "test": "vp test run",
     "test:watch": "vp test watch",
-    "typecheck": "node ../../scripts/typecheck.mjs"
+    "typecheck": "node ../../scripts/pack/typecheck.mjs"
   },
   "sideEffects": false,
   "type": "module",

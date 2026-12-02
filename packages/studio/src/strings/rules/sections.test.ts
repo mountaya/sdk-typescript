@@ -8,7 +8,7 @@ import { studioStrings } from "./studioCopy.js";
  * `StudioStrings` is published, so a consumer overrides any key it names, and a sentence stated
  * under two keys is one a surface reads half of. Whether a module reads a key at all is a rule
  * over this package and `@mountaya/studio-react` together, so it is held at the root, by
- * `scripts/studio-strings.test.mjs`.
+ * `scripts/check/prose/studio-strings.test.mjs`.
  */
 
 describe("the sections of the copy", () => {

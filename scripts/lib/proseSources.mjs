@@ -198,7 +198,7 @@ export const repositoryFiles = (root) => {
  * Each is the terms as Mountaya signs them, copied word for word, so a rule of the house style
  * applied to one (an em dash, a number spelled and then written, as in "thirty (30) days") is an
  * edit to the terms. The root's text changes where the terms are agreed, and
- * `scripts/packaging.test.mjs` holds every package's copy to it.
+ * `scripts/check/packaging/packaging.test.mjs` holds every package's copy to it.
  */
 const isLegalText = (path) =>
   LICENCE_FILES.includes(path.split("/").at(-1) ?? "") || path === EXAMPLES_LICENCE.file;

@@ -1,8 +1,8 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vite-plus";
 
-import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
-import { packConfig } from "../../scripts/lib/packOptions.mjs";
+import { gateTasks } from "../../scripts/check/gateTasks.mjs";
+import { packConfig } from "../../scripts/pack/packOptions.mjs";
 
 export default defineConfig({
   // The root entry, then one opt-in entry per family a consumer takes whole or not at all. `handlers`
@@ -21,8 +21,8 @@ export default defineConfig({
   // either would put code in this artifact that the never-rules say cannot be here.
   //
   // The entries are a map and never a list, so that two builds of one tree write the same files:
-  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
-  // `scripts/lib/packOptions.mjs`.
+  // `scripts/check/packaging/packaging.test.mjs` holds it. What every package is built with besides
+  // is stated in `scripts/pack/packOptions.mjs`.
   pack: packConfig({
     directory: import.meta.dirname,
     entry: {
@@ -37,11 +37,11 @@ export default defineConfig({
       "testing/index": "src/testing/index.ts",
       "time/index": "src/time/index.ts",
     },
-    // No external does anything when it loads, which the bundler is told so that a file loads only the
-    // externals it reads. `sideEffects: false` in the manifest is the same statement made to a
-    // consumer's bundler. `scripts/external-effects.test.mjs` holds the manifest to it, fails a source
-    // here that writes a bare import of an external, and reads every built file for a load the setting
-    // should have dropped.
+    // No external does anything when it loads, which the bundler is told so that a file loads only
+    // the externals it reads. `sideEffects: false` in the manifest is the same statement made to a
+    // consumer's bundler. `scripts/check/packaging/external-effects.test.mjs` holds the manifest to
+    // it, fails a source here that writes a bare import of an external, and reads every built file
+    // for a load the setting should have dropped.
     inertExternals: true,
   }),
   run: { tasks: gateTasks(import.meta.dirname) },
@@ -52,10 +52,10 @@ export default defineConfig({
     // copies of zod reports `instanceof ZodError` false, and two of zustand gives a test its own
     // store while the code under test writes another. Neither fails with an error message.
     //
-    // Every entry is a bare PACKAGE name, never a subpath. Vite reduces a specifier to its
-    // package id before testing this list, so `zustand/vanilla`, which is what the stores are
-    // actually imported as, would match nothing and dedupe nothing while reading exactly like
-    // the entry that would. `scripts/dedupe-specifiers.test.mjs` fails a subpath here.
+    // Every entry is a bare PACKAGE name, never a subpath. Vite reduces a specifier to its package
+    // id before testing this list, so `zustand/vanilla`, which is what the stores are actually
+    // imported as, would match nothing and dedupe nothing while reading exactly like the entry that
+    // would. `scripts/check/packaging/dedupe-specifiers.test.mjs` fails a subpath here.
     dedupe: ["@mountaya/client", "@mountaya/elements", "zod", "zustand"],
   },
   // The same list on the SSR side, which the root `vitest.config.mts` explains.
@@ -80,11 +80,11 @@ export default defineConfig({
     maxWorkers: "50%",
     include: ["src/**/*.test.ts"],
     // The flags and the module every vitest config in the repository loads, for the reasons
-    // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
+    // `scripts/check/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails
     // it, and so does a request that would leave the machine.
     restoreMocks: true,
-    setupFiles: ["../../scripts/vitest-hygiene.mjs"],
+    setupFiles: ["../../scripts/check/vitest-hygiene.mjs"],
     unstubEnvs: true,
     unstubGlobals: true,
   },

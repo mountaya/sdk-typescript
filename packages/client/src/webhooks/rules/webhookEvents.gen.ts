@@ -2,7 +2,7 @@
 //
 // The event each public webhook event type is delivered as, generated from the
 // mountaya/schemas contract (sdk/model.json, `rest.webhooks`) by
-// scripts/generate-webhook-events.mjs.
+// scripts/generate/generate-webhook-events.mjs.
 //
 // Edit the contract in mountaya/schemas, not this file.
 

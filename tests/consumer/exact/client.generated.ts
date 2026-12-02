@@ -2,9 +2,9 @@
  * What a consumer compiling with `exactOptionalPropertyTypes` writes against the generated half
  * of `@mountaya/client`: the types and the methods written from the contract.
  *
- * Nothing here runs. `scripts/optional-members.test.mjs` compiles this module with the flag on,
- * against source, and it must report nothing. Each `undefined` below stands for a value a caller
- * forwards without knowing whether it holds one: a filter a form left empty, a field a patch
+ * Nothing here runs. `scripts/check/source/optional-members.test.mjs` compiles this module with the
+ * flag on, against source, and it must report nothing. Each `undefined` below stands for a value a
+ * caller forwards without knowing whether it holds one: a filter a form left empty, a field a patch
  * leaves as it is.
  *
  * It sits beside `client.ts`, which covers the hand-written half, because the two halves are

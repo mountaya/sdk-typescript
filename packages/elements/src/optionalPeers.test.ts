@@ -114,7 +114,7 @@ const IN_DECLARATIONS = ["maplibre-gl"];
  */
 const RENDERER_FREE_ENTRIES = Object.keys(
   // The cast names the one member read here of this package's own manifest, whose shape
-  // `scripts/packaging.test.mjs` holds.
+  // `scripts/check/packaging/packaging.test.mjs` holds.
   (
     JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
       exports: Record<string, unknown>;

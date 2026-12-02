@@ -8,10 +8,10 @@ import { walkLine } from "./lineWalk.js";
  * length of its degree.
  *
  * Not a convenience. A repeated constant is a repeated DECISION: `EARTH_RADIUS_KM = 6371` and
- * `EARTH_RADIUS_METERS = 6371000` are the same sphere until somebody improves one of them, and
- * then a circle drawn by the zone builder and a distance measured by the elevation profile stop
- * agreeing about where a point is. The numeric-literal half of `scripts/one-declaration.test.mjs`
- * holds the radius to this file.
+ * `EARTH_RADIUS_METERS = 6371000` are the same sphere until somebody improves one of them, and then
+ * a circle drawn by the zone builder and a distance measured by the elevation profile stop agreeing
+ * about where a point is. The numeric-literal half of
+ * `scripts/check/source/one-declaration.test.mjs` holds the radius to this file.
  *
  * It is the contract's `geo.geodesy.haversine`. A distance along a line (the elevation profile's
  * distance axis, a camera path's arc length, a studio segment's length) is

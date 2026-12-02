@@ -51,11 +51,12 @@ runs a line of it.
 handed no export condition, so `npm run build:examples` builds the packages before it, and a change
 to a package reaches it after `npm run build`.
 
-The examples hold no task of the graph and import nothing of Vite+: each is a consumer's application,
-on the bundler and the compiler a consumer installs, and its files are printed in the documentation
-as they are. `scripts/run-examples.mjs` runs a script in every one that has it. The root depends on
-`@vitejs/plugin-react` at another version than theirs, which is what has npm install theirs beside
-the Vite they declare rather than beside the root's `vite`, the Vite+ core under that name.
+The examples hold no task of the graph and import nothing of Vite+: each is a consumer's
+application, on the bundler and the compiler a consumer installs, and its files are printed in the
+documentation as they are. `scripts/check/run-examples.mjs` runs a script in every one that has it.
+The root depends on `@vitejs/plugin-react` at another version than theirs, which is what has npm
+install theirs beside the Vite they declare rather than beside the root's `vite`, the Vite+ core
+under that name.
 
 ## Build order is real, and the task graph owns it
 
@@ -69,16 +70,17 @@ type-check until the client has been built. A package's suite is the exception: 
 declarations.
 
 You do not have to think about that. `lint`, `test`, `publint` and `attw` in
-`scripts/lib/gateTasks.mjs` reach a built dependency before they check anything, so `npm run lint`,
-`npm test` and `npm run build` run from the root and the order is derived from the dependency graph
-rather than remembered.
+`scripts/check/gateTasks.mjs` reach a built dependency before they check anything, so
+`npm run lint`, `npm test` and `npm run build` run from the root and the order is derived from the
+dependency graph rather than remembered.
 
 **The edges are written out, and a guard holds the plan to them.** `vp run` reads a package's
 workspace dependencies off the `workspace:` protocol, which npm does not have, so the order it would
 work out for itself holds nothing here and says nothing about it. `gateTasks` names each edge in
 full from the manifests. The runner's exit code is not enough either: a run that could not read its
-cache ends with 0 and nothing run. `scripts/run-gate.mjs` reads the plan before the run and the
-summary after it, and fails unless every task was planned once, in order, and reported as passed.
+cache ends with 0 and nothing run. `scripts/check/run-gate.mjs` reads the plan before the run and
+the summary after it, and fails unless every task was planned once, in order, and reported as
+passed.
 
 **`test` waits for its dependencies' suites and for its own build, and both are load-bearing.** The
 boundary suites of the
@@ -99,11 +101,11 @@ missing; the build cleans before it writes. So there are two races, and they nee
 root scripts the tasks run and the modules they import, the hygiene module, both tsconfig bases and
 what the linter is told. A task is hashed over its package's own files, its siblings' sources and
 builds, the lockfile and that list, so a root file a task reads and the list leaves out replays a
-cached pass when it changes: the check does not run, and reports that it passed. A file no task reads
-(a root suite, a budget, the Node pin) is left out, so editing it re-runs no package task.
-`scripts/gate-tasks.test.mjs` derives the set from the packages and fails the list where the two
-differ. The runner also watches what a task reads as it runs, which catches what a list forgets; it
-is not enough alone, because it hashes what it watched once the task has ended, and a file saved
+cached pass when it changes: the check does not run, and reports that it passed. A file no task
+reads (a root suite, a budget, the Node pin) is left out, so editing it re-runs no package task.
+`scripts/check/gateTasks.test.mjs` derives the set from the packages and fails the list where the
+two differ. The runner also watches what a task reads as it runs, which catches what a list forgets;
+it is not enough alone, because it hashes what it watched once the task has ended, and a file saved
 meanwhile would be recorded as the one the task read.
 
 A `build` leaves the test files and the Markdown out of its inputs, which it provably does not read,
@@ -115,30 +117,30 @@ A pass is replayed from the cache on a laptop alone: under `CI`, or with `GATE_C
 runs. `npm run build` writes `dist/` back from the cache, and no other task writes anything back.
 
 **A `@mountaya/*` peer is also a devDependency, in every package that has one.** A peer is the
-CONSUMER's resolution, and npm links a sibling for the fields that are the package's own: without the
-pair, a package may type-check against a sibling that is not installed, which reports as `TS7016`
-naming a `.js` path and suggesting an `@types` package that does not exist. The
-pairing is asserted by `scripts/packaging.test.mjs`, so a package that declares one without the
+CONSUMER's resolution, and npm links a sibling for the fields that are the package's own: without
+the pair, a package may type-check against a sibling that is not installed, which reports as
+`TS7016` naming a `.js` path and suggesting an `@types` package that does not exist. The pairing is
+asserted by `scripts/check/packaging/packaging.test.mjs`, so a package that declares one without the
 other fails there rather than in a stranger's `tsc` run.
 
 ## Node
 
 `npm run ci` runs the suite on two Node versions. The floor is the root `package.json`'s
-`engines.node`, the range every package publishes, and the ceiling is the version `mise.toml`
-pins, the one this repository is developed on, with the npm beside it. The `ci` task in `mise.toml`
-starts the floor's run with `mise exec node@<floor>`, so the floor is written there as well: a task
-that read it from the manifest would need a template, and mise asks before it trusts a file with
-one. `scripts/packaging.test.mjs` holds every package's `engines.node` and the task's floor to the
-root's, and the pin at or above it, so no copy can drift from what the suite runs on and the floor
-advertised to consumers stays a claim something checked. To move the floor, edit the root's
-`engines.node`, then the strings the packaging gate names. A shell where mise is activated is on
-the pinned Node in this directory, and `mise exec -- <command>` runs one command on it in any
+`engines.node`, the range every package publishes, and the ceiling is the version `mise.toml` pins,
+the one this repository is developed on, with the npm beside it. The `ci` task in `mise.toml` starts
+the floor's run with `mise exec node@<floor>`, so the floor is written there as well: a task that
+read it from the manifest would need a template, and mise asks before it trusts a file with one.
+`scripts/check/packaging/packaging.test.mjs` holds every package's `engines.node` and the task's
+floor to the root's, and the pin at or above it, so no copy can drift from what the suite runs on
+and the floor advertised to consumers stays a claim something checked. To move the floor, edit the
+root's `engines.node`, then the strings the packaging gate names. A shell where mise is activated is
+on the pinned Node in this directory, and `mise exec -- <command>` runs one command on it in any
 shell.
 
 The floor is a `>=` range rather than an exact pin because a later Node is supported. It is not
 the `mise.toml` pin because the two answer different questions: the runtime a contributor builds
 on is not the runtime a consumer runs on, and these packages ship to browsers, workers and React
-Native as well as to Node. The header of `scripts/ci.mjs` gives the reason for the floor's
+Native as well as to Node. The header of `scripts/check/ci.mjs` gives the reason for the floor's
 release.
 
 ## The commands
@@ -157,7 +159,7 @@ AGENTS.md's Commands, beside how to scope a command to one package.
 
 `test:install` is the one command that reaches the npm registry, which is why it is outside
 `verify`. It builds and packs the packages, then installs each leg of
-`scripts/consumer-install.mjs` into a clean directory under the system's temporary directory,
+`scripts/check/consumer-install.mjs` into a clean directory under the system's temporary directory,
 outside every workspace, with the install line a package's README gives and each `@mountaya/*`
 name replaced by its tarball. The leg then builds its application and type-checks it with
 `skipLibCheck: false` and `exactOptionalPropertyTypes: true`, which is where a peer the workspace
@@ -220,9 +222,8 @@ branch. If `npm run lint` complains about formatting, run `npm run format`.
 
 The packages are one release train at one version. See
 [`.changeset/README.md`](.changeset/README.md) for why that is a property of the manifests
-rather than a preference, for what a release note says, and for the rule that holds until the
-first publish: a consumer-visible change edits the package's `## [0.1.0]` CHANGELOG section and
-adds no changeset.
+rather than a preference, and for what a release note says: a consumer-visible change adds a
+changeset, and a released CHANGELOG section never changes.
 
 This repository alone checks and publishes the packages. A release runs from `main`, in this
 order (platform's `mise run release` runs it beside the other SDKs', one SDK at a time):
@@ -237,16 +238,20 @@ mise run release 0.2.0          # tags that commit, pushes the tags, publishes, 
 `mise run version` refuses a version the pending changesets do not lead to before it writes
 anything, then moves the notes changesets writes at the top of each CHANGELOG.md, with any written
 by hand under `## [Unreleased]`, into `## [<version>] - <today>`, the section each package's tag
-carries. `mise run release` (`scripts/release.mjs`, which `npm run release` also runs) runs no
-gate: it tags only the commit `origin`'s `main` is at, once CI finished green on it, the browser
+carries, refuses notes naming what no package publishes, and writes `package-lock.json` for the new
+versions. `mise run release` (`scripts/release/release.mjs`, which `npm run release` also runs) runs
+no gate: it tags only the commit `origin`'s `main` is at, once CI finished green on it, the browser
 job included, with `../ai` and `../schemas` clean at the commits `siblings.lock` pins, the npm
-account checked, and the tags and the registry free for the version. Its header names every
-refusal, collected into one report. It then builds and packs the tarballs, makes each
-`<name>@<version>` tag with its CHANGELOG section, pushes the tags to `origin` in one push
-(Entire takes no atomic push), publishes what the registry lacks in dependency order, asking
-for a one-time code where npm wants one, and waits until the read-only mirror,
-[`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript) on GitHub, lists them.
-The mirror is filled from `origin` by the Depot workflow mirror.yml, never by hand. Each step
+account checked, and the tags and the registry free for the version. Its header names every refusal,
+collected into one report. It then builds and packs the tarballs, makes each `<name>@<version>` tag
+with its CHANGELOG section, pushes the tags to `origin` in one push (Entire takes no atomic push),
+publishes what the registry lacks in dependency order, npm asking on the terminal for whatever
+second factor the account wants, waits after each publish until the registry serves it, and waits
+until the read-only mirror,
+[`mountaya/sdk-typescript`](https://github.com/mountaya/sdk-typescript) on GitHub, holds them.
+The mirror is filled from `origin` by the Depot workflow mirror.yml, or, where the workflow
+cannot reach GitHub, by a person running `bash .agents/mirror`, and the release reads that
+workflow's runs on Depot. Each step
 reads where it stands from the clone, `origin`, the mirror and the registry, so a run that
 stopped anywhere is taken up by running the same command again.
 
@@ -289,7 +294,7 @@ entire repo clone /et/mountaya/sdk-typescript
 cd sdk-typescript && sh .agents/setup
 ```
 
-**CI runs on Depot.** Every push to Entire runs the gate, `mise run ci` (tests and the build), on Depot CI, split into jobs that run in parallel (`gate`, `browser`), and each job shows as a check on the commit in Entire. Run `depot login` once, and `depot ci run list` and `depot ci logs <run>` read its runs from your terminal; `depot ci run --workflow .depot/workflows/ci.yml` runs it on your uncommitted changes, without a push. CI builds against the commits of the repositories beside this one that `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. `pre-commit` keeps the lock on what you tested: it stops while any sibling checked out beside this one has uncommitted or untracked files or a commit not yet pushed (any branch will do), naming each one, then pins each sibling whose HEAD moved forward and stages `siblings.lock`, and stops on a HEAD behind or diverged from its pin. A commit that changes `siblings.lock` itself, such as a rollback, or concludes a merge keeps the pins it sets, and `SIBLINGS_ALLOW_DRIFT=<name> git commit` leaves a pin where it is, never past uncommitted or unpushed work. `pre-push` stops a push whose commit carries no `siblings.lock`, or whose pin no remote branch holds or its sibling's CI never ran on, and `sh .agents/siblings status` shows where each pin stands. A release runs `sh .agents/siblings at-pins` before it tags, which stops unless every sibling is checked out, clean and at its pin, so the release tags what CI tested. A pin may name an unreleased commit on any branch. Every push publishes its commit as a git bundle, which the repositories that read this one fetch in CI: a commit can be pinned there once its run has passed its publish step. A push of `main` or of a release tag also reaches the read-only public mirror on GitHub, https://github.com/mountaya/sdk-typescript, from Depot CI: the mirror takes no change of its own, so clone, push and open trails here. `pre-commit` runs `mise run ci:quick`: formatting and linting, and `git commit --no-verify` skips it.
+**CI runs on Depot.** Every push to Entire runs the gate, `mise run ci` (tests and the build), on Depot CI, split into jobs that run in parallel (`gate`, `browser`), and each job shows as a check on the commit in Entire. Run `depot login` once, and `depot ci run list` and `depot ci logs <run>` read its runs from your terminal; `depot ci run --workflow .depot/workflows/ci.yml`, with the Depot CLI `mise.toml` pins, runs it on your uncommitted changes, without a push. CI builds against the commits of the repositories beside this one that `siblings.lock` pins, fetched as the bundles each sibling's own CI publishes on every push. `pre-commit` keeps the lock on what you tested: it stops while any sibling checked out beside this one has uncommitted or untracked files or a commit not yet pushed (any branch will do), naming each one, then pins each sibling whose HEAD moved forward and stages `siblings.lock`, and stops on a HEAD behind or diverged from its pin. A commit that changes `siblings.lock` itself, such as a rollback, or concludes a merge keeps the pins it sets, and `SIBLINGS_ALLOW_DRIFT=<name> git commit` leaves a pin where it is, never past uncommitted or unpushed work. `pre-push` stops a push whose commit carries no `siblings.lock`, or whose pin no remote branch holds or its sibling's CI never ran on, and `sh .agents/siblings status` shows where each pin stands. A release runs `sh .agents/siblings at-pins` before it tags, which stops unless every sibling is checked out, clean and at its pin, so the release tags what CI tested. A pin may name an unreleased commit on any branch. Every push publishes its commit as a git bundle, which the repositories that read this one fetch in CI: a commit can be pinned there once its run has passed its publish step. A push of `main` or of a release tag also reaches the read-only public mirror on GitHub, https://github.com/mountaya/sdk-typescript, from Depot CI: the mirror takes no change of its own, so clone, push and open trails here. `pre-commit` runs `mise run ci:quick`: formatting and linting, and `git commit --no-verify` skips it.
 
 **Review happens on trails.** Push a branch and open a trail with `entire trail create --branch <branch>`; `entire review` runs a multi-agent review of the branch first, if you want one. Merge on entire.com or by merging into `main` and pushing it: CI runs the gate either way.
 
@@ -297,7 +302,7 @@ cd sdk-typescript && sh .agents/setup
 
 - Git is read-only for an agent: it reads diffs, logs and status, and a person commits and pushes.
 - Entire's repository, trail, login and setup commands are yours. An agent reads trails, checkpoints and Brain, answers trail findings and records facts with `entire brain remember`; it suggests everything else.
-- `.claude/settings.json`, `.githooks/`, `.depot/workflows/ci.yml`, `.depot/workflows/mirror.yml`, `.agents/siblings` and `.agents/setup` are rendered from `.agents/manifest.json`. Change the manifest and run `node ../ai/scripts/apply.mjs`, never the files themselves.
+- `.claude/settings.json`, `.githooks/`, `.depot/workflows/ci.yml`, `.depot/workflows/mirror.yml`, `.agents/mirror`, `.agents/siblings` and `.agents/setup` are rendered from `.agents/manifest.json`. Change the manifest and run `node ../ai/scripts/apply.mjs`, never the files themselves.
 - Personal settings go in `.claude/settings.local.json`, which is never committed.
 
 **Recorded sessions.** Entire records your agent sessions as checkpoints and pushes them with your commits, where everyone who can read this repository can read them: that is what lets `entire search`, `entire experts` and a trail's resume work from any machine. Secrets and personal data are redacted on a best-effort basis. To keep yours on your machine, run `entire configure --local --skip-push-sessions` once.

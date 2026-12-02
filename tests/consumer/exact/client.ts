@@ -1,9 +1,9 @@
 /**
  * What a consumer compiling with `exactOptionalPropertyTypes` writes against `@mountaya/client`.
  *
- * Nothing here runs. `scripts/optional-members.test.mjs` compiles this module with the flag on,
- * against source, and it must report nothing. Each `undefined` below stands for a value a caller
- * forwards without knowing whether it holds one, which the flag refuses for a member typed
+ * Nothing here runs. `scripts/check/source/optional-members.test.mjs` compiles this module with the
+ * flag on, against source, and it must report nothing. Each `undefined` below stands for a value a
+ * caller forwards without knowing whether it holds one, which the flag refuses for a member typed
  * without `| undefined`.
  *
  * `oxc.config.mjs` excuses it from the undeclared-dependency rule, as a consumer's module with no

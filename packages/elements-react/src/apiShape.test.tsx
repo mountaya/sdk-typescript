@@ -72,8 +72,8 @@ import { SearchControl } from "./search/components/SearchControl.js";
  * and the element looks exactly as it did before they styled it.
  *
  * The names the handlers take are held at the root, for every React package at once:
- * `scripts/lib/handlerVocabulary.mjs` is the list, and `npm run lint:naming` reads every `on*`
- * member against it.
+ * `scripts/check/source/handlerVocabulary.mjs` is the list, and `npm run lint:naming` reads every
+ * `on*` member against it.
  *
  * The facade is mocked at one member only, `MountayaMap`, so `<MapView>` can be rendered
  * beside the rest without building a WebGL context. Everything else in @mountaya/elements is

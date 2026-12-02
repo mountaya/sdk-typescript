@@ -41,11 +41,11 @@ import type { StudioViewer } from "./viewer.js";
  *
  * `MapClient` is named from `@mountaya/elements/map-client`, the entry that declares the map
  * client's command surface as types and names no renderer, so this context's declarations
- * type-check for a consumer with no `maplibre-gl` installed. `@mountaya/elements/editor`
- * publishes the same interface beside `MapLibreClient`, and its declarations name MapLibre: a
- * type import from there erases from the JavaScript and still reaches the renderer through the
- * shipped `.d.ts`. `boundary.test.ts` refuses every import of a renderer-bound entry, type-only
- * included, and `scripts/declaration-graph.test.mjs` walks the built declarations to prove the
+ * type-check for a consumer with no `maplibre-gl` installed. `@mountaya/elements/editor` publishes
+ * the same interface beside `MapLibreClient`, and its declarations name MapLibre: a type import
+ * from there erases from the JavaScript and still reaches the renderer through the shipped `.d.ts`.
+ * `boundary.test.ts` refuses every import of a renderer-bound entry, type-only included, and
+ * `scripts/check/packaging/declaration-graph.test.mjs` walks the built declarations to prove the
  * rule held.
  */
 

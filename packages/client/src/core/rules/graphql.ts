@@ -50,9 +50,9 @@ type CallOptions = RequestOptions & Pick<DataOptions<unknown>, "timeoutMs">;
 /**
  * DATA_API_BUDGET_MS is the most the Data API spends on any operation before it answers a 504
  * itself, in milliseconds. The SDL's introduction states it once for every operation, and the
- * contract's model carries it on each as `timeoutMs`, which `scripts/contract-checkout.test.mjs`
- * holds this value to. Each attempt waits it plus the transport's margin, so the API's own 504
- * arrives before the client gives up on it.
+ * contract's model carries it on each as `timeoutMs`, which
+ * `scripts/check/contract/contract-checkout.test.mjs` holds this value to. Each attempt waits it
+ * plus the transport's margin, so the API's own 504 arrives before the client gives up on it.
  */
 export const DATA_API_BUDGET_MS = 30_000;
 

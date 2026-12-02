@@ -2,7 +2,7 @@
 //
 // The members a value of each Map Studio API schema, and the answer of each of its operations,
 // reads null where it leaves them out, generated from the mountaya/schemas contract
-// (sdk/model.json, `rest`) by scripts/generate-null-masks.mjs: every member a schema types
+// (sdk/model.json, `rest`) by scripts/generate/generate-null-masks.mjs: every member a schema types
 // required whose value may be null, which the types beside this file declare as `T | null`.
 //
 // Edit the contract in mountaya/schemas, not this file.

@@ -2004,7 +2004,7 @@ test("studio.video.download, on fakeStudioToolContext's default save, writes thr
   // `fakeStudioToolContext` names the inert seam as its save, so a suite built on it writes
   // nothing and reaches no document, and a reach into the page would be recorded here. The fake
   // always names a save, so the handler's own side (no fallback of its own for a context that
-  // names none) is held by `scripts/seam-defaults.test.mjs`, not by this test.
+  // names none) is held by `scripts/check/source/seam-defaults.test.mjs`, not by this test.
   const bus = makeBus();
   const blob = new Blob(["x"], { type: "video/mp4" });
   const videoMap = createMapClientSpy(vi.fn, {

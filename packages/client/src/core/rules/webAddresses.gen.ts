@@ -2,7 +2,7 @@
 //
 // Where the JSON body each operation of the Map Studio API takes holds a web address,
 // generated from the mountaya/schemas contract (sdk/model.json, `rest.operations`) by
-// scripts/generate-web-addresses.mjs: every member its request body types `format: uri`.
+// scripts/generate/generate-web-addresses.mjs: every member its request body types `format: uri`.
 //
 // Edit the contract in mountaya/schemas, not this file.
 

@@ -1,6 +1,6 @@
 /**
  * Ambient scope for the README's snippets, compiled alongside them by
- * scripts/check-readme-snippets.mjs. Nothing else reads this file.
+ * scripts/check/readme/check-readme-snippets.mjs. Nothing else reads this file.
  *
  * A README is a sequence of excerpts, and an excerpt names things the page established
  * earlier: the client from the quickstart, the id of the itinerary under discussion.

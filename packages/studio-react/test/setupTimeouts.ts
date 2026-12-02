@@ -16,7 +16,7 @@ import { scopeTimeouts } from "./timeoutScope.js";
  * `ReferenceError: window is not defined` in a worker whose tests all passed, and a run that
  * exits 1. `src/fileTimeouts.test.tsx` holds both sequences.
  *
- * `vite.config.ts` lists this module ahead of `scripts/vitest-hygiene.mjs`, and the order is
+ * `vite.config.ts` lists this module ahead of `scripts/check/vitest-hygiene.mjs`, and the order is
  * the point. `afterAll` hooks run in reverse order of registration, so the hook below is the
  * file's last. The hygiene module's own comes before it: its closing drain lets a timer the last
  * test started fire, and fails the file on what that timer prints. A scope that ended first

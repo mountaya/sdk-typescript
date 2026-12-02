@@ -5,6 +5,9 @@
     "deny": [
       "Bash(npm publish:*)",
       "Bash(npx changeset publish:*)",
+      "Bash(npm run release:*)",
+      "Bash(node scripts/release/release.mjs:*)",
+      "Bash(node ./scripts/release/release.mjs:*)",
       "Read(./packages/*/dist/**)",
       "Edit(./packages/*/dist/**)",
       "Edit(./packages/client/src/**/*.gen.ts)",
@@ -59,5 +62,16 @@
   ],
   "mirror": {
     "tags": ["@mountaya/*"]
-  }
+  },
+  "shared": [
+    { "from": "lint/plugin.mjs", "to": "scripts/lint/plugin.mjs" },
+    { "from": "lint/rules.mjs", "to": "scripts/lint/rules.mjs" },
+    { "from": "lint/cssOrder.mjs", "to": "scripts/lint/cssOrder.mjs" },
+    { "from": "lint/violations.mjs", "to": "scripts/lint/violations.mjs" },
+    { "from": "lint/order.mjs", "to": "scripts/lint/order.mjs" },
+    { "from": "lint/css.test.mjs", "to": "scripts/lint/css.test.mjs" },
+    { "from": "lint/rules.test.mjs", "to": "scripts/lint/rules.test.mjs" },
+    { "from": "snippets/check-readme-snippets.mjs", "to": "scripts/check/readme/check-readme-snippets.mjs" },
+    { "from": "snippets/lib/consumerSnippets.mjs", "to": "scripts/check/readme/lib/consumerSnippets.mjs" }
+  ]
 }

@@ -67,8 +67,8 @@ consumer's Next.js does.
 | `elements-video` | the video pipeline over the renderer | none |
 
 A quoted example is byte-identical to the snippet that quotes it, and
-`scripts/readme-examples.test.mjs` is what keeps that true, so the code you read in a README is
-the code you are about to run. `elements-video` is the flight of the elements README's
+`scripts/check/readme/readme-examples.test.mjs` is what keeps that true, so the code you read in a
+README is the code you are about to run. `elements-video` is the flight of the elements README's
 "Recording a fly-through", as a page.
 
 ### First, a publishable key
@@ -177,4 +177,4 @@ A package that bundles another project's work lists it, with that project's lice
 ([examples/LICENSE](examples/LICENSE)), so you can copy them into your own code freely.
 
 The licence is stated in one place, the root, and mirrored into each package;
-`scripts/packaging.test.mjs` fails on a copy that drifts.
+`scripts/check/packaging/packaging.test.mjs` fails on a copy that drifts.

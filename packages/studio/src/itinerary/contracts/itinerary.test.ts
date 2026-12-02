@@ -14,9 +14,9 @@ import {
  *
  * A duplicate names at most 1,000 segments and 5,000 waypoints, the ceilings the import confirm
  * puts on one request, and names neither to copy the whole source. A schema with a floor and no
- * ceiling passes a list the server refuses with a 400, which then fails as a round trip instead
- * of at the bus. `scripts/contract-checkout.test.mjs` reads the numbers off the bundle; this
- * holds the schemas to them from inside the repository.
+ * ceiling passes a list the server refuses with a 400, which then fails as a round trip instead of
+ * at the bus. `scripts/check/contract/contract-checkout.test.mjs` reads the numbers off the bundle;
+ * this holds the schemas to them from inside the repository.
  */
 const SEGMENT_IDS_MAX = 1_000;
 const WAYPOINT_IDS_MAX = 5_000;

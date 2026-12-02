@@ -77,12 +77,12 @@ const RENDERER_FREE_ELEMENTS = [
  * The renderer-free entries whose DECLARATIONS still name the renderer, so this package takes
  * values from them and never a type.
  *
- * `./style` runs without MapLibre, and its builders return MapLibre's own specification objects,
- * so its declarations import `maplibre-gl`; `scripts/declaration-graph.test.mjs` exempts it by
- * name for that reason. A colour or an attribution string taken from it erases to a literal in
- * this package's declarations. A type taken from it is a path from this package's `.d.ts` into
- * the renderer, which is why `MapLanguage` is named from `./i18n`, the entry that publishes it
- * with no renderer behind it.
+ * `./style` runs without MapLibre, and its builders return MapLibre's own specification objects, so
+ * its declarations import `maplibre-gl`; `scripts/check/packaging/declaration-graph.test.mjs`
+ * exempts it by name for that reason. A colour or an attribution string taken from it erases to a
+ * literal in this package's declarations. A type taken from it is a path from this package's
+ * `.d.ts` into the renderer, which is why `MapLanguage` is named from `./i18n`, the entry that
+ * publishes it with no renderer behind it.
  */
 const NAMES_RENDERER_TYPES_ELEMENTS = ["@mountaya/elements/style"];
 
@@ -737,14 +737,14 @@ describe("@mountaya/studio never-rules", () => {
   });
 
   it("reaches @mountaya/elements only through its renderer-free entries, types included", () => {
-    // A VALUE import from `./editor`, `./draw` or `./video` puts MapLibre in the runtime graph of
-    // a package that renders nothing. A TYPE import from one puts it in the declaration graph
+    // A VALUE import from `./editor`, `./draw` or `./video` puts MapLibre in the runtime graph of a
+    // package that renders nothing. A TYPE import from one puts it in the declaration graph
     // instead: it erases from the JavaScript and ships in every `.d.ts` that names the type, so a
     // consumer who took this package precisely because it is renderer-free still needs
     // `maplibre-gl` installed to type-check it. Both are refused, and the map client's shapes are
     // named from `./map-client`, which publishes them with no renderer in its declarations.
-    // `scripts/declaration-graph.test.mjs` walks the built declarations for the same promise;
-    // this rule is the source half, which names the offending file.
+    // `scripts/check/packaging/declaration-graph.test.mjs` walks the built declarations for the
+    // same promise; this rule is the source half, which names the offending file.
     const offenders = files.flatMap((file) =>
       elementsReachesIn(moduleAt(file)).map((reach) => `${relative(SRC, file)}: ${reach}`),
     );

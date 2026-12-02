@@ -9,9 +9,10 @@
  * and so is every member it does not type at all.
  *
  * Which members of which schema, and of which operation's answer, are required and nullable is the
- * contract's, printed from its model into `nullMasks.gen.ts` by `scripts/generate-null-masks.mjs`,
- * and for a collaboration frame into `events/rules/collabNulls.gen.ts`. This module reads neither,
- * so the feed's entry carries the walk and its own masks without the rest.
+ * contract's, printed from its model into `nullMasks.gen.ts` by
+ * `scripts/generate/generate-null-masks.mjs`, and for a collaboration frame into
+ * `events/rules/collabNulls.gen.ts`. This module reads neither, so the feed's entry carries the
+ * walk and its own masks without the rest.
  */
 
 /**

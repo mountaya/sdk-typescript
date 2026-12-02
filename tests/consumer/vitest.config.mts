@@ -61,10 +61,11 @@ const sourceConditions = () => ["@mountaya/source"];
 
 /**
  * The test hygiene each project states: the flags and the module every vitest config in the
- * repository loads, for the reasons `scripts/vitest-hygiene.mjs` gives. A spy, a stubbed global or
- * a stubbed variable lasts one test, output on `console.error` or `console.warn` that a test did
- * not declare fails it, and so does a request that would leave the machine. The scripted origin in
- * `client/server.ts` listens on 127.0.0.1, which the module does not count as the network.
+ * repository loads, for the reasons `scripts/check/vitest-hygiene.mjs` gives. A spy, a stubbed
+ * global or a stubbed variable lasts one test, output on `console.error` or `console.warn` that a
+ * test did not declare fails it, and so does a request that would leave the machine. The scripted
+ * origin in `client/server.ts` listens on 127.0.0.1, which the module does not count as the
+ * network.
  *
  * `--no-experimental-webstorage` as in the package configs that set it: Node 25 and later define a
  * `localStorage` of their own, which vitest leaves in place of the document's, so under happy-dom
@@ -78,7 +79,7 @@ const sourceConditions = () => ["@mountaya/source"];
 const hygiene = () => ({
   execArgv: ["--no-experimental-webstorage"],
   restoreMocks: true,
-  setupFiles: ["../../scripts/vitest-hygiene.mjs"],
+  setupFiles: ["../../scripts/check/vitest-hygiene.mjs"],
   unstubEnvs: true,
   unstubGlobals: true,
 });

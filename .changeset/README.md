@@ -5,22 +5,21 @@ and how far. `npm run changeset` writes one; `mise run version <X.Y.Z>` turns ev
 into version bumps and CHANGELOG entries; `mise run release <X.Y.Z>` tags the commit CI passed,
 pushes the tags, publishes what the registry lacks and waits for the mirror to list the tags.
 
-## Before the first publish, a change edits `## [0.1.0]`
+## A change a consumer can see adds a changeset
 
-Every manifest carries `0.1.0` and nothing has been published. A changeset now would make
-`npm run version` bump that unpublished version and prepend its history of intermediate names to
-release notes no consumer has read. So until `0.1.0` is on the registry, a change that a consumer
-can see edits the `## [0.1.0]` section of each package's `CHANGELOG.md`, in the voice of the
-shipped contract (what the API does), and no changeset is pending. The
-first publish releases the versions already on disk. From then on, a change adds a changeset as
-described below.
+Every manifest carries the version the registry serves, and a released section of a
+`CHANGELOG.md` never changes: its tag carries it verbatim, and the mirror's GitHub Release shows
+it. So a change a consumer can see adds a changeset (`npm run changeset`), written as described
+below, and the next `mise run version` turns it into the bump and the notes. A note no changeset
+fits, written by hand, goes under the package's `## [Unreleased]`, which the same run moves into
+the release's section.
 
 ## Releasing
 
 A release is run by a person, in order, from `main`, on its own or from platform's
 `mise run release`, which releases the SDKs one at a time:
 
-1. `mise run version <X.Y.Z>` (`scripts/version.mjs`) writes the release into the files and
+1. `mise run version <X.Y.Z>` (`scripts/release/version.mjs`) writes the release into the files and
    nothing else, so an agent may run it. It asks changesets which version the pending changesets
    lead to and refuses before writing anything where that is not `<X.Y.Z>`; otherwise it runs
    `npm run version`, which bumps every package of the `fixed` group, rewrites the exact pins and
@@ -30,47 +29,62 @@ A release is run by a person, in order, from `main`, on its own or from platform
    heading at the top of a changelog that opens on `## [Unreleased]`, since it reads no bracketed
    heading as a version, so the run moves that section, with anything written by hand under
    `## [Unreleased]`, into `## [<X.Y.Z>] - <today>` right below `## [Unreleased]`, which is left
-   empty. Last, it refuses a `CHANGELOG.md` that still holds no notes under `## [<X.Y.Z>]`, the
-   section the release writes into the package's tag. Run again, it finds that section and changes
-   nothing.
+   empty. It refuses a `CHANGELOG.md` that still holds no notes under `## [<X.Y.Z>]`, the section
+   the release writes into the package's tag, and notes that name in backticks what no package
+   publishes, as `scripts/release/changelog.test.mjs` would on the version commit. Last, it writes
+   `package-lock.json` for the versions the manifests now carry
+   (`npm install --package-lock-only`), which `changeset version` leaves naming the versions
+   before. Run again, it finds that section and the lockfile written, and changes nothing.
 2. The diff is reviewed, committed as `version: Release vX.Y.Z` (the commit message every
    Mountaya SDK's release takes) and pushed like any other change, and CI runs the gate on it,
    the browser suites included.
 3. `mise run release <X.Y.Z> --check` runs every check of the release and prints its plan,
    changing nothing; `mise run release <X.Y.Z>` then asks, `--yes` answering for it, and releases.
 
-`mise run release` (`scripts/release.mjs`, which `npm run release` runs as well) runs no gate:
-CI finished green on the exact commit is the proof, and its header names every refusal, all of
+`mise run release` (`scripts/release/release.mjs`, which `npm run release` runs as well) runs no
+gate: CI finished green on the exact commit is the proof, and its header names every refusal, all of
 them collected into one report before anything happens. It refuses a run off `main`, on a commit
 other than the one `origin`'s `main` is at, on a Node other than the one `mise.toml` pins, with
-changesets still pending or with anything uncommitted, so a release is always a reviewed bump of
-a commit everyone can check out, built on the runtime `npm run ci` runs the whole suite on. It
-refuses a commit CI did not finish green on (the run of the push of a branch; a tag's run and a
-run on uncommitted work stand for nothing), `../ai` or `../schemas` anywhere but checked out
-clean at the commits `siblings.lock` pins, a package that does not carry the version or whose
-changelog holds no notes for it, a tag of the release that stands on another commit or at another
-object here, on `origin` or on the mirror, a version the registry holds that no tag on this commit
-stands for, or a version behind one it holds, and an npm account that is logged in as nobody or
-holds no role in the `mountaya` organisation. It also refuses an install line of a README whose
-`maplibre-gl` names no version or another than `MAPLIBRE_WORKER_VERSION`, the release the
-published worker is built from. Moving that pin is a step of its own: the workspace's renderer,
-then the worker rebuilt (`npm run build -w @mountaya/elements`), then every install line. The
-tarballs carry no npm provenance attestation: the registry mints one only from a hosted build's
-identity token, and nothing here runs on a host.
+changesets still pending or with anything uncommitted, so a release is always a reviewed bump of a
+commit everyone can check out, built on the runtime `npm run ci` runs the whole suite on. It refuses
+a commit CI did not finish green on (the gate's workflow, ci.yml, on the newest run of the push of a
+branch, whatever mirror.yml did on the same run; a tag's run and a run on uncommitted work stand for
+nothing), `../ai` or `../schemas` anywhere but checked out clean at the commits `siblings.lock`
+pins, a package that does not carry the version or whose changelog holds no notes for it, a tag of
+the release that stands on another commit or at another object here, on `origin` or on the mirror, a
+version the registry holds that no tag on this commit stands for, or a version behind one it holds,
+and an npm account that is logged in as nobody or holds no role in the `mountaya` organisation. It
+also refuses an install line of a README whose `maplibre-gl` names no version or another than
+`MAPLIBRE_WORKER_VERSION`, the release the published worker is built from. Moving that pin is a step
+of its own: the workspace's renderer, then the worker rebuilt
+(`npm run build -w @mountaya/elements`), then every install line. The tarballs carry no npm
+provenance attestation: the registry mints one only from a hosted build's identity token, and
+nothing here runs on a host.
 
 Once it is through, it takes the release lock that `sh .agents/siblings gate` stops on, then
 runs `npm ci`, the build and `npm pack --dry-run` of each package on the clean tree, makes each
 tag, `<name>@<version>`, annotated on this commit with the package's `CHANGELOG.md` section for
 the version kept verbatim, and pushes the tags to `origin` in one push (Entire takes no atomic
-push). Only then does it publish, each package the registry lacks in dependency order, asking for
-a one-time code with the input hidden where npm wants one, and it waits until the registry
-serves the version as `latest` of every package: a `latest` left on a placeholder such as
-`0.0.0-stage`, which npm's staged publishing leaves, is refused with `npm dist-tag add` and
-`npm stage approve` as its fixes. Last, it waits up to ten minutes for the read-only mirror on
-GitHub, https://github.com/mountaya/sdk-typescript, to list the tags. The Depot workflow
-mirror.yml pushes every push of `main` and every release tag there from `origin`, and makes a
-GitHub Release of each tag, named as the tag is and noted with that section; nothing pushes to
-the mirror by hand. The last line names where the release is.
+push). Only then does it publish, each package the registry lacks in dependency order. npm runs
+on the release's terminal, so where the account asks for a second factor npm asks for it there,
+opening its approval in the browser or asking for an authenticator's code; tick npm's option to
+skip two-factor authentication for the next 5 minutes, and one approval covers every package.
+The registry accepts a publish before it serves it, so after each one the release waits until
+`npm view` lists the version and its tarball answers, whatever npm printed: up to ten minutes
+where npm succeeded, and one where it failed, in case an earlier publish is still being
+processed. A version that appears is published, and one that never does stops the run on npm's
+own message.
+It then waits until the registry serves the version as `latest` of every package: a `latest`
+left on a placeholder such as `0.0.0-stage`, which npm's staged publishing leaves, is refused
+with `npm dist-tag add` and `npm stage approve` as its fixes. Last, it waits up to ten minutes
+for the Depot workflow mirror.yml, which pushes every push of `main` and every release tag from
+`origin` to the read-only mirror on GitHub, https://github.com/mountaya/sdk-typescript, and makes
+a GitHub Release of each tag, named as the tag is and noted with that section. Where the workflow
+cannot reach GitHub, a person runs `bash .agents/mirror`, which does the same from a terminal;
+nothing else writes to the mirror. It reads the runs of the tags' push on Depot: one that finishes
+is confirmed by the mirror listing the tags, and one that fails or is cancelled stops the release
+at once with the end of its log, unless the mirror lists the tags all the same, which passes with
+a warning that their Releases were not checked. The last line names where the release is.
 
 Every step reads where it stands from the clone, `origin`, the mirror and the registry, and
 nothing keeps a state of its own: a tag made here is kept, a tag `origin` holds is not pushed
@@ -85,13 +99,13 @@ refusal is the first one the release reports.
 
 ## The packages are one release train, and `fixed` is why
 
-`config.json` puts every package in a `fixed` group, so they always carry the same version and
-are always published together. That is not a preference: it is what the manifests already
-require. Every `@mountaya/*` peer here is pinned EXACT (`"@mountaya/client": "0.3.0"`, not
-`^0.3.0`), which `scripts/packaging.test.mjs` asserts and explains: a caret on a `0.x` sibling
-makes the first ordinary breaking release unsatisfiable for every consumer at once. An exact
-pin is only installable if the sibling it names is published at that version, so a release of
-one is a release of all of them whether or not anything says so.
+`config.json` puts every package in a `fixed` group, so they always carry the same version and are
+always published together. That is not a preference: it is what the manifests already require. Every
+`@mountaya/*` peer here is pinned EXACT (`"@mountaya/client": "0.3.0"`, not `^0.3.0`), which
+`scripts/check/packaging/packaging.test.mjs` asserts and explains: a caret on a `0.x` sibling makes
+the first ordinary breaking release unsatisfiable for every consumer at once. An exact pin is only
+installable if the sibling it names is published at that version, so a release of one is a release
+of all of them whether or not anything says so.
 
 The group is listed in `config.json` by name, so **a new package has to be added to it**: a
 package missing from `fixed` versions on its own, and the first release that moved it would
@@ -122,7 +136,7 @@ The entry is read by somebody deciding whether to upgrade, so write it about the
 not about the diff. Name the export, say what changed about it, and say what a caller has to
 do. A `major` says what breaks and what replaces it.
 
-Contract-versus-package is a separate axis and is not versioned here: `@mountaya/client`
-records the `mountaya/schemas` tag it was generated from in `SCHEMA_VERSION`, and
-`scripts/contract-checkout.test.mjs` fails the gate where it is not the tag the `../schemas`
-checkout is on.
+Contract-versus-package is a separate axis and is not versioned here: `@mountaya/client` records the
+`mountaya/schemas` tag it was generated from in `SCHEMA_VERSION`, and
+`scripts/check/contract/contract-checkout.test.mjs` fails the gate where it is not the tag the
+`../schemas` checkout is on.

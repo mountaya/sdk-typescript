@@ -13,9 +13,10 @@
 //   node scripts/generate-glyphs.mjs
 //   node scripts/generate-glyphs.mjs --check    # non-zero on drift
 //
-// The check runs in the root suite, scripts/elements-scripts.test.mjs, and not in this package's
-// lint, for the reason scripts/contract-checkout.test.mjs gives: a package task's cache is keyed
-// on the files the task graph knows, and the sibling checkout is none of them.
+// The check runs in the root suite, scripts/check/contract/elements-scripts.test.mjs, and not in
+// this package's lint, for the reason scripts/check/contract/contract-checkout.test.mjs gives: a
+// package task's cache is keyed on the files the task graph knows, and the sibling checkout is none
+// of them.
 
 import fs from "node:fs";
 import { createRequire } from "node:module";

@@ -12,8 +12,8 @@
  * and a value with no scheme there is kept as the text the wire sent, as every string is.
  *
  * Which members of which body are web addresses is the contract's, printed per operation from its
- * model into `webAddresses.gen.ts` by `scripts/generate-web-addresses.mjs`, so the refusal reaches
- * the members the contract types `format: uri` and no other string.
+ * model into `webAddresses.gen.ts` by `scripts/generate/generate-web-addresses.mjs`, so the refusal
+ * reaches the members the contract types `format: uri` and no other string.
  */
 
 import { MountayaConfigurationError, refuseOption } from "./errors.js";

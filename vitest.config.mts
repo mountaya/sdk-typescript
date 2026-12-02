@@ -1,7 +1,7 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vite-plus";
 
-import { afterBuildIncludes } from "./scripts/lib/gatePhases.mjs";
+import { afterBuildIncludes } from "./scripts/check/gatePhases.mjs";
 
 // Vitest config for `scripts/`, which is not an npm workspace and so is never reached by
 // `npm test`'s task graph. Without this the `scripts/*.test.mjs` suites that keep the vendoring
@@ -49,7 +49,7 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: false,
-    // Two projects, cut by where a gate can run, for the reasons `scripts/lib/gatePhases.mjs`
+    // Two projects, cut by where a gate can run, for the reasons `scripts/check/gatePhases.mjs`
     // gives: `lint` reads the tree as it is written and runs in `npm run lint`, which the
     // pre-commit hook runs, and `test` reads what a build writes and runs in `npm test`, after
     // the task graph has built every package. Each `extends` this block, so the resolution above and the
@@ -73,11 +73,11 @@ export default defineConfig({
       },
     ],
     // The flags and the module every vitest config loads, for the reasons
-    // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
+    // `scripts/check/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails
     // it, and so does a request that would leave the machine.
     restoreMocks: true,
-    setupFiles: ["scripts/vitest-hygiene.mjs"],
+    setupFiles: ["scripts/check/vitest-hygiene.mjs"],
     unstubEnvs: true,
     unstubGlobals: true,
   },

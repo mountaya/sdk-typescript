@@ -579,9 +579,9 @@ fetchable() {
   return 0
 }
 
-# ci_run <name> <commit>: the latest CI run of ../<name> on <commit>, as Depot lists it. $ci is its
-# status (queued, running, finished, failed or cancelled) and $ci_id its id; or $ci is none where
-# its CI never ran on <commit>, or unknown where Depot cannot say, and $ci_why says why.
+# ci_run <name> <commit>: the latest CI run of ../<name> on <commit>, as Depot lists it. $ci is the
+# status of its ci.yml (queued, running, finished, failed or cancelled) and $ci_id the run's id; or
+# $ci is none where its CI never ran on <commit>, or unknown where Depot cannot say, and $ci_why says why.
 ci_run() {
   ci=unknown
   ci_id=""
@@ -601,19 +601,40 @@ ci_run() {
     ci_why="depot is not installed (mise.toml pins it: mise install)"
     return 0
   fi
+  ci_jq=$(command -v jq 2>/dev/null) || ci_jq=$(mise which jq 2>/dev/null) || ci_jq=""
+  if [ -z "$ci_jq" ]; then
+    ci_why="jq, which reads depot's answers, is not installed (mise.toml pins it: mise install)"
+    return 0
+  fi
   # Every status: with none named, depot lists queued and running runs alone.
   if ! ci_out=$("$ci_depot" ci run list --repo "$ci_repo" --sha "$2" --status queued --status running --status finished --status failed --status cancelled -n 50 --output json </dev/null 2>&1); then
     ci_why="depot cannot list its CI runs: $(printf '%s\n' "$ci_out" | sed -n 1p)"
     return 0
   fi
-  # Depot lists a run for each push, the latest first, and others on the same commit (a tag's push,
-  # which runs mirror.yml alone, `depot ci run` on uncommitted work, a schedule) that publish no
-  # bundle: CI's is the latest one a push of a branch started. Then one key and its value a line,
-  # whether depot prints its JSON over many lines or one.
-  ci_out=$(printf '%s\n' "$ci_out" | awk 'BEGIN { RS = "}" } /"ref": *"refs\/heads\// && /"trigger": *"push"/ { print; exit }' | tr ',{' '\n\n')
-  ci=$(printf '%s\n' "$ci_out" | sed -n 's/^[[:space:]]*"status":[[:space:]]*"\([a-z_]*\)".*/\1/p' | sed -n 1p)
-  ci_id=$(printf '%s\n' "$ci_out" | sed -n 's/^[[:space:]]*"run_id":[[:space:]]*"\([^"]*\)".*/\1/p' | sed -n 1p)
-  [ -n "$ci" ] || ci=none
+  # Depot lists a run for each push, and others on the same commit (a tag's push, which runs
+  # mirror.yml alone, `depot ci run` on uncommitted work, a schedule) that publish no bundle: CI's
+  # is the newest one a push of a branch started, the latest created_at, and on a tie the first
+  # listed, as depot lists the newest first.
+  ci_id=$(printf '%s\n' "$ci_out" | "$ci_jq" -r '[(. // [])[] | select(.trigger == "push" and ((.ref // "") | startswith("refs/heads/")))] | to_entries | sort_by([(.value.created_at // ""), -.key]) | last | .value.run_id // empty' 2>/dev/null) || {
+    ci_id=""
+    ci_why="depot's list of runs is no JSON: $(printf '%s\n' "$ci_out" | sed -n 1p)"
+    return 0
+  }
+  if [ -z "$ci_id" ]; then
+    ci=none
+    return 0
+  fi
+  # The run's own status is the worst of every workflow the push started, mirror.yml's among
+  # them, whose failure says nothing of the gate: CI's is the status of the run's ci.yml.
+  if ! ci_out=$("$ci_depot" ci status "$ci_id" --output json </dev/null 2>&1); then
+    ci_why="depot cannot describe run $ci_id: $(printf '%s\n' "$ci_out" | sed -n 1p)"
+    return 0
+  fi
+  ci=$(printf '%s\n' "$ci_out" | "$ci_jq" -r '[.workflows[]? | select(.workflow_path == "ci.yml" or ((.workflow_path // "") | endswith("/ci.yml")))][0].status // empty' 2>/dev/null) || ci=""
+  if [ -z "$ci" ]; then
+    ci=unknown
+    ci_why="depot describes no ci.yml in run $ci_id"
+  fi
 }
 
 

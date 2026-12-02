@@ -62,11 +62,11 @@ for the map to draw a tile.
 
 ## What here an application of yours does not copy
 
-`vite.config.ts` names the `@mountaya/source` export condition, so this builds against the
-packages' TypeScript and not their `dist`. That is what makes the example a gate: a change to a
-component is compiled by the next build with nothing in between. A consumer's bundler resolves
-`dist` under the default conditions, which is what `scripts/packaging.test.mjs` holds every
-package to.
+`vite.config.ts` names the `@mountaya/source` export condition, so this builds against the packages'
+TypeScript and not their `dist`. That is what makes the example a gate: a change to a component is
+compiled by the next build with nothing in between. A consumer's bundler resolves `dist` under the
+default conditions, which is what `scripts/check/packaging/packaging.test.mjs` holds every package
+to.
 
 The same file answers `/api/mountaya-session` from the dev server, with the secret key read
 from the dev server's environment. That stands in for your backend, and for `vite` alone: a
@@ -75,13 +75,14 @@ is the one `packages/client/README.md` shows under "Minting a session token".
 
 ## Why the component is its own file
 
-`src/ItineraryMap.tsx` is byte-identical to a fenced block in
-`packages/elements-react/README.md`, and `scripts/readme-examples.test.mjs` fails when the two
-drift. The component takes the key and the id as props for that reason: the block a reader
-copies names no bundler's environment.
+`src/ItineraryMap.tsx` is byte-identical to a fenced block in `packages/elements-react/README.md`,
+and `scripts/check/readme/readme-examples.test.mjs` fails when the two drift. The component takes
+the key and the id as props for that reason: the block a reader copies names no bundler's
+environment.
 
 ## What the manifest says
 
 `package.json` names `@mountaya/client-react` beside the elements, for `useSessionToken`, and
 `@tanstack/react-query` because it is a peer of that package. It names no studio package, and
-`scripts/example-boundaries.test.mjs` holds that: a map with an itinerary on it needs no studio.
+`scripts/check/readme/example-boundaries.test.mjs` holds that: a map with an itinerary on it needs
+no studio.

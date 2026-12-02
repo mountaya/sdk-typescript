@@ -67,8 +67,8 @@ const sessionEndpoint = (env: Record<string, string>): Plugin => ({
  * built last.
  *
  * It is the one thing in this file a consumer does not copy. Their bundler resolves the published
- * `dist` under the default conditions, which is what `scripts/packaging.test.mjs` holds every
- * package to.
+ * `dist` under the default conditions, which is what `scripts/check/packaging/packaging.test.mjs`
+ * holds every package to.
  */
 export default defineConfig(({ mode }) => ({
   // Every variable, the unprefixed ones included: the endpoint above runs in the dev server

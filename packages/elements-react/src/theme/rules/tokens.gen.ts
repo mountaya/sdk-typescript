@@ -1,7 +1,7 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // The colours and the dash the elements are drawn with, from the tokens table of mountaya/schemas
-// (sdk/elements/tokens.json), printed by scripts/generate-elements-data.mjs.
+// (sdk/elements/tokens.json), printed by scripts/generate/generate-elements-data.mjs.
 // Regenerate with: npm run generate:elements
 
 /**

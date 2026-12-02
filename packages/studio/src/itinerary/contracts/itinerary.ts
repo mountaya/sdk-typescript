@@ -61,9 +61,9 @@ const candidateSeedSchema = z.number().int();
  * IDENTIFIER_LIST_MAX is the ceiling the contract puts on an identifier array a request on the
  * Map Studio API carries where no larger one applies: a group's members.
  *
- * Restated rather than left to the server because this is the copy that refuses an input before
- * a request is built from it: a 257-id list is a bounded input error here and a failed round
- * trip there. `scripts/contract-checkout.test.mjs` holds it to the bundle's `maxItems`.
+ * Restated rather than left to the server because this is the copy that refuses an input before a
+ * request is built from it: a 257-id list is a bounded input error here and a failed round trip
+ * there. `scripts/check/contract/contract-checkout.test.mjs` holds it to the bundle's `maxItems`.
  */
 export const IDENTIFIER_LIST_MAX = 256;
 

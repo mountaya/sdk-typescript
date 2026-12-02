@@ -73,10 +73,10 @@ import { assertWebAddresses, bareHostPattern } from "./webAddress.js";
  * only when the contract does. `data` has no published server URL to read (the Data API is
  * reached through a URL set per environment), so it is stated here.
  *
- * `scripts/contract-checkout.test.mjs` compares every entry against the contract checkout beside
- * the repository, which is what keeps this object derived rather than hand-kept: a default that
- * drifts from the published server URL is a first call that reaches the wrong host, and nothing
- * else in the toolchain would notice.
+ * `scripts/check/contract/contract-checkout.test.mjs` compares every entry against the contract
+ * checkout beside the repository, which is what keeps this object derived rather than hand-kept: a
+ * default that drifts from the published server URL is a first call that reaches the wrong host,
+ * and nothing else in the toolchain would notice.
  */
 export const defaultBaseUrls: Readonly<Record<Surface, string>> = {
   /** The Data API, stated here since the Data API publishes no server URL to read. */

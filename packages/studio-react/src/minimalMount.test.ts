@@ -258,10 +258,10 @@ describe("the minimal mount", () => {
   test("the README's quoted example states no prop the studio would derive", () => {
     // The second way the floor rises, and the only one with no type error behind it. The
     // getting-started snippet is held byte-identical to a runnable example by
-    // `scripts/readme-examples.test.mjs`, so whatever it teaches is what a consumer copies,
-    // and a snippet that hands over a hand-built `transformRequest` teaches the consumer to
-    // state their credential twice, drop the map's language, and hardcode a tile host their
-    // own client may not be pointed at. Each of those vanishes by saying nothing.
+    // `scripts/check/readme/readme-examples.test.mjs`, so whatever it teaches is what a consumer
+    // copies, and a snippet that hands over a hand-built `transformRequest` teaches the consumer to
+    // state their credential twice, drop the map's language, and hardcode a tile host their own
+    // client may not be pointed at. Each of those vanishes by saying nothing.
     const readme = readFileSync(README, "utf8");
     const quoted = [...readme.matchAll(/<!--\s*example:\s*(\S+)\s*-->/g)].flatMap(
       (match) => match[1] ?? [],

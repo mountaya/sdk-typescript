@@ -8,8 +8,8 @@ import { defaultClientConditions, defineConfig } from "vite";
  * flight engine is compiled by this build on the next run, with no `npm run build` in between.
  *
  * It is also the one thing in this file a consumer should NOT copy. Their bundler resolves the
- * published `dist` under the default conditions, which is what `scripts/packaging.test.mjs` holds
- * every package to.
+ * published `dist` under the default conditions, which is what
+ * `scripts/check/packaging/packaging.test.mjs` holds every package to.
  */
 export default defineConfig({
   resolve: {

@@ -1,8 +1,8 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vite-plus";
 
-import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
-import { packConfig } from "../../scripts/lib/packOptions.mjs";
+import { gateTasks } from "../../scripts/check/gateTasks.mjs";
+import { packConfig } from "../../scripts/pack/packOptions.mjs";
 
 export default defineConfig({
   // No banner: the Street View loader and its coverage probe live in `@mountaya/elements-react`, beside
@@ -15,11 +15,12 @@ export default defineConfig({
   // of primitives and the contexts a host provides, and that shared half is one chunk every entry points
   // at, in either format, rather than a copy per entry.
   //
-  // The `"use client"` directive every chunk carries is applied by `scripts/add-client-directive.mjs`.
+  // The `"use client"` directive every chunk carries is applied by
+  // `scripts/pack/add-client-directive.mjs`.
   //
   // The entries are a map and never a list, so that two builds of one tree write the same files:
-  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
-  // `scripts/lib/packOptions.mjs`.
+  // `scripts/check/packaging/packaging.test.mjs` holds it. What every package is built with besides
+  // is stated in `scripts/pack/packOptions.mjs`.
   pack: packConfig({
     directory: import.meta.dirname,
     entry: {
@@ -106,7 +107,7 @@ export default defineConfig({
     execArgv: ["--no-experimental-webstorage"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     // The flags and the module every vitest config in the repository loads, for the reasons
-    // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
+    // `scripts/check/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails
     // it, and so does a request that would leave the machine.
     //
@@ -126,7 +127,7 @@ export default defineConfig({
     // hooks in whichever order their imports settle.
     restoreMocks: true,
     sequence: { setupFiles: "list" },
-    setupFiles: ["./test/setupTimeouts.ts", "../../scripts/vitest-hygiene.mjs"],
+    setupFiles: ["./test/setupTimeouts.ts", "../../scripts/check/vitest-hygiene.mjs"],
     unstubEnvs: true,
     unstubGlobals: true,
   },

@@ -1,7 +1,7 @@
 import { defineConfig } from "vite-plus";
 
-import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
-import { packConfig } from "../../scripts/lib/packOptions.mjs";
+import { gateTasks } from "../../scripts/check/gateTasks.mjs";
+import { packConfig } from "../../scripts/pack/packOptions.mjs";
 
 export default defineConfig({
   // Two entry points, not one with a conditional export. `browser.ts` deliberately does not
@@ -10,9 +10,10 @@ export default defineConfig({
   // bundler resolves the Node entry into a browser build.
   //
   // The `@mountaya/source` export condition in package.json points at src/, and `files` ships src
-  // beside dist (minus the suite) so it resolves for a real install. scripts/packaging.test.mjs
-  // asserts both halves. It is what spares a consuming checkout a rebuild per edit (the loop where a
-  // change appears not to have landed), and every @mountaya package carries it for that reason.
+  // beside dist (minus the suite) so it resolves for a real install.
+  // scripts/check/packaging/packaging.test.mjs asserts both halves. It is what spares a consuming
+  // checkout a rebuild per edit (the loop where a change appears not to have landed), and every
+  // @mountaya package carries it for that reason.
   //
   // The condition is namespaced rather than named `development` for the reason a published condition
   // has to be: `development` is one Vite sets for every consumer by default, so every application
@@ -32,8 +33,8 @@ export default defineConfig({
   // adds an endpoint, and that is not a regression.
   //
   // The entries are a map and never a list, so that two builds of one tree write the same files:
-  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
-  // `scripts/lib/packOptions.mjs`.
+  // `scripts/check/packaging/packaging.test.mjs` holds it. What every package is built with besides
+  // is stated in `scripts/pack/packOptions.mjs`.
   pack: packConfig({
     directory: import.meta.dirname,
     entry: {
@@ -42,11 +43,11 @@ export default defineConfig({
       browser: "src/browser.ts",
       "events/index": "src/events/index.ts",
     },
-    // Each CommonJS entry bundles its own copy of what the entries share, so under `require` the root
-    // and `./browser` publish separate error classes and an error a client of one entry throws is no
-    // `instanceof` the class the other publishes. `COMMONJS_COPIES` in `scripts/consumer-install.mjs`
-    // states that copy, and the install matrix fails the statement once the two entries share their
-    // classes under `require`.
+    // Each CommonJS entry bundles its own copy of what the entries share, so under `require` the
+    // root and `./browser` publish separate error classes and an error a client of one entry throws
+    // is no `instanceof` the class the other publishes. `COMMONJS_COPIES` in
+    // `scripts/check/consumer-install.mjs` states that copy, and the install matrix fails the
+    // statement once the two entries share their classes under `require`.
     selfContained: ["cjs"],
   }),
   run: { tasks: gateTasks(import.meta.dirname) },
@@ -56,13 +57,13 @@ export default defineConfig({
     // base URL read off `location`) is reached by stubbing those globals rather than by a DOM.
     include: ["src/**/*.test.ts"],
     // The flags and the module every vitest config in the repository loads, for the reasons
-    // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
+    // `scripts/check/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails
     // it, and so does a request that would leave the machine. So the globals a test stubs are
     // the runner's to undo, and a transport under test answers through a stubbed `fetch` or
     // the client's own `fetch` option, never a real host.
     restoreMocks: true,
-    setupFiles: ["../../scripts/vitest-hygiene.mjs"],
+    setupFiles: ["../../scripts/check/vitest-hygiene.mjs"],
     unstubEnvs: true,
     unstubGlobals: true,
   },

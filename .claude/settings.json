@@ -96,7 +96,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v node >/dev/null 2>&1; then exit 0; fi; exec node \"$CLAUDE_PROJECT_DIR/scripts/verified-tree.mjs\" stop'",
+            "command": "sh -c 'if ! command -v node >/dev/null 2>&1; then exit 0; fi; exec node \"$CLAUDE_PROJECT_DIR/scripts/check/verified-tree.mjs\" stop'",
             "timeout": 30,
             "type": "command"
           }
@@ -154,7 +154,7 @@
       {
         "hooks": [
           {
-            "command": "sh -c 'if ! command -v node >/dev/null 2>&1; then exit 0; fi; exec node \"$CLAUDE_PROJECT_DIR/scripts/verified-tree.mjs\" turn'",
+            "command": "sh -c 'if ! command -v node >/dev/null 2>&1; then exit 0; fi; exec node \"$CLAUDE_PROJECT_DIR/scripts/check/verified-tree.mjs\" turn'",
             "timeout": 30,
             "type": "command"
           }
@@ -244,6 +244,10 @@
       "Bash(mise tasks run release:*)",
       "Bash(bash ./scripts/release.sh:*)",
       "Bash(node scripts/release.mjs run:*)",
+      "Bash(bash scripts/release/release.sh:*)",
+      "Bash(bash ./scripts/release/release.sh:*)",
+      "Bash(node scripts/release/release.mjs run:*)",
+      "Bash(node ./scripts/release/release.mjs run:*)",
       "Bash(npm publish:*)",
       "Bash(npx changeset publish:*)",
       "Bash(dart pub publish:*)",
@@ -253,6 +257,9 @@
       "Bash(bash scripts/central-upload.sh:*)",
       "Bash(security find-generic-password:*)",
       "Bash(security dump-keychain:*)",
+      "Bash(npm run release:*)",
+      "Bash(node scripts/release/release.mjs:*)",
+      "Bash(node ./scripts/release/release.mjs:*)",
       "Read(./packages/*/dist/**)",
       "Edit(./packages/*/dist/**)",
       "Edit(./packages/client/src/**/*.gen.ts)",

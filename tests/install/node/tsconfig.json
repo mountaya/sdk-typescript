@@ -6,7 +6,7 @@
     "exactOptionalPropertyTypes": true,
     // `DOM` is here for the studio alone. Its declarations name `HTMLElement` through
     // `@mountaya/elements`, so a Node program that checks them needs the DOM library, and
-    // `DECLARATION_NEEDS` in `scripts/consumer-install.mjs` names each entry that does. The
+    // `DECLARATION_NEEDS` in `scripts/check/consumer-install.mjs` names each entry that does. The
     // runner checks every entry without this library, and fails this line as stale once no entry
     // of the client or the studio is on that list.
     "lib": ["ES2023", "DOM"],

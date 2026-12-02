@@ -1,7 +1,7 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // The measures the elements are laid out by, from the tokens table of mountaya/schemas
-// (sdk/elements/tokens.json), printed by scripts/generate-elements-data.mjs.
+// (sdk/elements/tokens.json), printed by scripts/generate/generate-elements-data.mjs.
 // Regenerate with: npm run generate:elements
 
 /**

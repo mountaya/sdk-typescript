@@ -3,7 +3,7 @@
 // Every named schema of the admin unit, re-exported from schema.gen.ts so that an entry point
 // publishes the unit without a hand-maintained list. Printed from the mountaya/schemas
 // contract (sdk/model.json, the `unit` of each of `rest.schemas`) by
-// scripts/generate-units.mjs.
+// scripts/generate/generate-units.mjs.
 //
 // Edit the contract in mountaya/schemas, not this file.
 

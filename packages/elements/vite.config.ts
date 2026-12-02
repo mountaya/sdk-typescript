@@ -1,8 +1,8 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vite-plus";
 
-import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
-import { packConfig } from "../../scripts/lib/packOptions.mjs";
+import { gateTasks } from "../../scripts/check/gateTasks.mjs";
+import { packConfig } from "../../scripts/pack/packOptions.mjs";
 
 export default defineConfig({
   // The root entry, then one entry per family a consumer takes without the rest. The root, editor,
@@ -27,13 +27,14 @@ export default defineConfig({
   // and is never bundled: the artifact holds no client code, so "never calls fetch" is a property of
   // the build rather than a promise about the source.
   //
-  // CSS is not built here. `../../scripts/compose-styles.mjs` writes dist/styles.css from maplibre-gl's
-  // own stylesheet and the package's sheet, with a licence banner, which is why that entry is dist-only
-  // while every JavaScript entry also resolves to src under the `@mountaya/source` condition.
+  // CSS is not built here. `../../scripts/pack/compose-styles.mjs` writes dist/styles.css from
+  // maplibre-gl's own stylesheet and the package's sheet, with a licence banner, which is why that
+  // entry is dist-only while every JavaScript entry also resolves to src under the
+  // `@mountaya/source` condition.
   //
   // The entries are a map and never a list, so that two builds of one tree write the same files:
-  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
-  // `scripts/lib/packOptions.mjs`.
+  // `scripts/check/packaging/packaging.test.mjs` holds it. What every package is built with besides
+  // is stated in `scripts/pack/packOptions.mjs`.
   pack: packConfig({
     directory: import.meta.dirname,
     entry: {
@@ -80,7 +81,7 @@ export default defineConfig({
     // Every entry is a bare PACKAGE name, never a subpath. Vite reduces a specifier to its
     // package id before testing this list, so `zustand/vanilla` would match nothing and dedupe
     // nothing, while reading exactly like the entry that would.
-    // `scripts/dedupe-specifiers.test.mjs` fails a subpath here.
+    // `scripts/check/packaging/dedupe-specifiers.test.mjs` fails a subpath here.
     dedupe: ["@mountaya/client", "maplibre-gl", "zod", "zustand"],
   },
   // The same list on the SSR side, which the root `vitest.config.mts` explains.
@@ -120,11 +121,11 @@ export default defineConfig({
     maxWorkers: "50%",
     include: ["src/**/*.test.ts"],
     // The flags and the module every vitest config in the repository loads, for the reasons
-    // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
+    // `scripts/check/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails
     // it, and so does a request that would leave the machine.
     restoreMocks: true,
-    setupFiles: ["../../scripts/vitest-hygiene.mjs"],
+    setupFiles: ["../../scripts/check/vitest-hygiene.mjs"],
     unstubEnvs: true,
     unstubGlobals: true,
   },

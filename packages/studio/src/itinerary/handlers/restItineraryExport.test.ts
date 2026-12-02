@@ -292,7 +292,7 @@ test("the export tool, on fakeStudioToolContext's default save, writes through t
   // `fakeStudioToolContext` names the inert seam as its save, so a suite built on it writes
   // nothing and reaches no document, and a reach into the page would be recorded here. The fake
   // always names a save, so the handler's own side (no fallback of its own for a context that
-  // names none) is held by `scripts/seam-defaults.test.mjs`, not by this test.
+  // names none) is held by `scripts/check/source/seam-defaults.test.mjs`, not by this test.
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async () => blobResponse(null)),

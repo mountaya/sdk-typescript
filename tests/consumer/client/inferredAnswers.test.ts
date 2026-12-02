@@ -8,7 +8,7 @@
  * is no such name. So every bound method is handed on here with no return type and compiled
  * under `declaration: true`, against the packages' source, for both entry points that hold the
  * class, and every method the admin unit binds to that class, through `new MountayaAdmin(client)`.
- * The `node` leg of `scripts/consumer-install.mjs` compiles the same module against the
+ * The `node` leg of `scripts/check/consumer-install.mjs` compiles the same module against the
  * declarations a tarball ships, where the build has laid the types out in other files.
  */
 

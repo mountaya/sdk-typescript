@@ -1,7 +1,7 @@
 // GENERATED FILE. DO NOT EDIT.
 //
 // The elements' words in French, from the words table of mountaya/schemas
-// (sdk/elements/words.json), printed by scripts/generate-elements-data.mjs.
+// (sdk/elements/words.json), printed by scripts/generate/generate-elements-data.mjs.
 // Regenerate with: npm run generate:elements
 
 /**

@@ -5,13 +5,13 @@ import packageJson from "../package.json" with { type: "json" };
 /**
  * What this package's manifest says that no rule can derive.
  *
- * The packaging rules every published package here keeps (condition order, the `.d.cts` twin,
- * the scoped source condition, `files`, `typesVersions`, the dependency pinning policy, the Node
- * floor) are asserted for all of them at once in `scripts/packaging.test.mjs`, from each
+ * The packaging rules every published package here keeps (condition order, the `.d.cts` twin, the
+ * scoped source condition, `files`, `typesVersions`, the dependency pinning policy, the Node floor)
+ * are asserted for all of them at once in `scripts/check/packaging/packaging.test.mjs`, from each
  * manifest on disk, so no package can ship without them.
  *
- * What is left here is the exception, and `scripts/packaging.test.mjs` fails if a rule it owns
- * grows back in this file.
+ * What is left here is the exception, and `scripts/check/packaging/packaging.test.mjs` fails if a
+ * rule it owns grows back in this file.
  */
 
 describe("@mountaya/elements packaging", () => {

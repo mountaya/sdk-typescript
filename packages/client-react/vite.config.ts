@@ -1,19 +1,20 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vite-plus";
 
-import { gateTasks } from "../../scripts/lib/gateTasks.mjs";
-import { packConfig } from "../../scripts/lib/packOptions.mjs";
+import { gateTasks } from "../../scripts/check/gateTasks.mjs";
+import { packConfig } from "../../scripts/pack/packOptions.mjs";
 
 export default defineConfig({
-  // Every peer stays an import. Bundling React or TanStack Query into a binding package would give the
-  // consumer a second copy of each, which for React means two renderers and hooks that throw, and for
-  // TanStack Query means two caches that never see each other's writes. The `"use client"` directive
-  // the root's files carry is applied by `scripts/add-client-directive.mjs`, whose header carries the
-  // whole argument, and whose `DIRECTIVE_FREE` list names the `./query` files it leaves unmarked.
+  // Every peer stays an import. Bundling React or TanStack Query into a binding package would give
+  // the consumer a second copy of each, which for React means two renderers and hooks that throw,
+  // and for TanStack Query means two caches that never see each other's writes. The `"use client"`
+  // directive the root's files carry is applied by `scripts/pack/add-client-directive.mjs`, whose
+  // header carries the whole argument, and whose `DIRECTIVE_FREE` list names the `./query` files it
+  // leaves unmarked.
   //
   // The entries are a map and never a list, so that two builds of one tree write the same files:
-  // `scripts/packaging.test.mjs` holds it. What every package is built with besides is stated in
-  // `scripts/lib/packOptions.mjs`.
+  // `scripts/check/packaging/packaging.test.mjs` holds it. What every package is built with besides
+  // is stated in `scripts/pack/packOptions.mjs`.
   pack: packConfig({
     directory: import.meta.dirname,
     entry: {
@@ -71,11 +72,11 @@ export default defineConfig({
     maxWorkers: "50%",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     // The flags and the module every vitest config in the repository loads, for the reasons
-    // `scripts/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
+    // `scripts/check/vitest-hygiene.mjs` gives: a spy, a stubbed global or a stubbed variable lasts
     // one test, output on `console.error` or `console.warn` that a test did not declare fails
     // it, and so does a request that would leave the machine.
     restoreMocks: true,
-    setupFiles: ["../../scripts/vitest-hygiene.mjs"],
+    setupFiles: ["../../scripts/check/vitest-hygiene.mjs"],
     unstubEnvs: true,
     unstubGlobals: true,
   },

@@ -6,11 +6,11 @@
  * publish under no name of its own stops such a module from compiling (TS2883), and its author
  * annotates every export by hand.
  *
- * The module is written from the client it is given and never listed, so an operation the
- * contract adds takes its line the day the client is regenerated. It is plain text because two
- * readers compile it: the suite beside this file, against source, and the `node` leg of
- * `scripts/consumer-install.mjs`, against the declarations a tarball ships. This file holds no
- * syntax Node cannot strip, since that runner imports it as it is.
+ * The module is written from the client it is given and never listed, so an operation the contract
+ * adds takes its line the day the client is regenerated. It is plain text because two readers
+ * compile it: the suite beside this file, against source, and the `node` leg of
+ * `scripts/check/consumer-install.mjs`, against the declarations a tarball ships. This file holds
+ * no syntax Node cannot strip, since that runner imports it as it is.
  */
 
 /**

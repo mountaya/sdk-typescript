@@ -2,12 +2,12 @@
  * @mountaya/studio-react: the studio surface.
  *
  * Kept apart from `@mountaya/elements-react`'s sheet because the two serve different consumers.
- * That one paints the map controls and the elevation profile, and every application mounting a
- * zoom button loads it. This one paints the studio, which is opted into by installing this
- * package: the same split the built-graph gate holds for the JavaScript, applied to the CSS so
- * an application that never renders a studio never downloads its rules. The sheet this package
- * publishes composes Mantine's, then that one, then this one (`scripts/compose-styles.mjs`), so
- * a studio's application imports `@mountaya/studio-react/styles.css` and nothing else.
+ * That one paints the map controls and the elevation profile, and every application mounting a zoom
+ * button loads it. This one paints the studio, which is opted into by installing this package: the
+ * same split the built-graph gate holds for the JavaScript, applied to the CSS so an application
+ * that never renders a studio never downloads its rules. The sheet this package publishes composes
+ * Mantine's, then that one, then this one (`scripts/pack/compose-styles.mjs`), so a studio's
+ * application imports `@mountaya/studio-react/styles.css` and nothing else.
  *
  * The theming seam is the same one: every dimension and colour reads a `--mtya-*` custom
  * property with a default, so an application restyles by setting a handful of variables on any
@@ -42,7 +42,7 @@
  *
  * It is a DEFAULT rather than a decision taken away from the consumer, and the precedence is
  * the same one every `--mtya-*` default below relies on: Mantine writes its variables from a
- * `<style>` element the provider renders inside the React tree, which resolves after a sheet
+ * `\3c style>` element the provider renders inside the React tree, which resolves after a sheet
  * loaded in the head, so a theme declaring its own `xxs` overrides this and a theme that does
  * not gets a working step.
  *
@@ -1915,7 +1915,7 @@
  * panel height there.
  *
  * The height lives here rather than on the Image's `h` style prop on purpose: a responsive
- * Mantine style prop injects a per-instance <style> element beside the element, which would sit
+ * Mantine style prop injects a per-instance \3c style> element beside the element, which would sit
  * inside every card (extra nodes on a grid that renders dozens), and it pollutes the card's text
  * content. One class covers every card.
  */
@@ -2847,7 +2847,7 @@
  * breakpoint so more cells fit before the strip has to scroll at all.
  *
  * The gap lives here rather than on the Group's responsive `gap` prop on purpose:
- * a responsive Mantine style prop injects a per-instance <style> element beside
+ * a responsive Mantine style prop injects a per-instance \3c style> element beside
  * the element, which would land inside the very row whose height is load-bearing
  * for the elevation panel's fit budget.
  */
@@ -2865,7 +2865,7 @@
  * The segment chooser in the profile's header, which narrows where the studio does.
  *
  * A CSS rule rather than a responsive style prop. Mantine's `w={{ base: 120, sm: 180 }}` injects
- * a per-instance `<style>` element beside the field and measures the VIEWPORT, so a studio in a
+ * a per-instance `\3c style>` element beside the field and measures the VIEWPORT, so a studio in a
  * narrow pane of a wide window would read the window and stay wide. This measures the studio,
  * and costs no extra node.
  */

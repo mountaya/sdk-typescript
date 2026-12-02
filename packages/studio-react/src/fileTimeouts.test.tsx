@@ -318,7 +318,7 @@ describe("the package's setup", () => {
     // registered first and run last.
     expect(listedSetupFiles()).toEqual([
       "./test/setupTimeouts.ts",
-      "../../scripts/vitest-hygiene.mjs",
+      "../../scripts/check/vitest-hygiene.mjs",
     ]);
   });
 

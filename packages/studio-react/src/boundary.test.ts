@@ -590,11 +590,11 @@ describe("@mountaya/studio-react never-rules", () => {
     // consumer's Vite build of `<MountayaStudio>` fails outright with
     // `[MISSING_EXPORT] … "__vite-optional-peer-dep:mediabunny"`.
     //
-    // So the rule is the one `@googlemaps/js-api-loader` already states, read from the other
-    // end: optional where a consumer might want the map without the feature, required here
-    // because an ASSEMBLED studio draws (terra-draw and its adapter), snaps a drawn line to a
-    // road network (the routing plugin) and records (mediabunny). Each is RANGED, for a registry
-    // it keeps per module instance: `scripts/packaging.test.mjs` holds the reason per package,
+    // So the rule is the one `@googlemaps/js-api-loader` already states, read from the other end:
+    // optional where a consumer might want the map without the feature, required here because an
+    // ASSEMBLED studio draws (terra-draw and its adapter), snaps a drawn line to a road network
+    // (the routing plugin) and records (mediabunny). Each is RANGED, for a registry it keeps per
+    // module instance: `scripts/check/packaging/packaging.test.mjs` holds the reason per package,
     // and `elements/src/optionalPeers.test.ts` holds which entries make each one required so this
     // list cannot drift from the graph underneath it.
 

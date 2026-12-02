@@ -239,7 +239,7 @@ describe("@mountaya/client barrel parity", () => {
     // the shape `namespaces.test.ts` asserts and the thing a caller reaches for as
     // `mountaya.data.directions`, and each unit's types are re-exported whole from the list the
     // contract prints for it. What they cost a consumer is MEASURED, by
-    // `scripts/bundle-size.test.mjs`, rather than guessed at by a lint rule.
+    // `scripts/check/packaging/bundle-size.test.mjs`, rather than guessed at by a lint rule.
     //
     // Here it is more than a comment: another file of this package growing a star export fails this,
     // so the exemption cannot quietly become the rule.

@@ -10,7 +10,7 @@ import { itinerarySegmentsToolContracts } from "./itinerary.js";
 /**
  * The ceiling the Map Studio API puts on an identifier array, written here as the contract
  * states it so the group schemas are held to the number and not to the constant they read.
- * `scripts/contract-checkout.test.mjs` reads the same number off the bundle.
+ * `scripts/check/contract/contract-checkout.test.mjs` reads the same number off the bundle.
  */
 const IDENTIFIER_LIST_MAX = 256;
 

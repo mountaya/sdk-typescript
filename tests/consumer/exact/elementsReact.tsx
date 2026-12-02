@@ -2,10 +2,10 @@
  * What a consumer compiling with `exactOptionalPropertyTypes` writes against
  * `@mountaya/elements-react`.
  *
- * Nothing here runs. `scripts/optional-members.test.mjs` compiles this module with the flag on,
- * against source, and it must report nothing. Each `undefined` below stands for a value a caller
- * forwards without knowing whether it holds one: a handler bound only once a parent is ready, a
- * camera read from a URL that may not state it.
+ * Nothing here runs. `scripts/check/source/optional-members.test.mjs` compiles this module with the
+ * flag on, against source, and it must report nothing. Each `undefined` below stands for a value a
+ * caller forwards without knowing whether it holds one: a handler bound only once a parent is
+ * ready, a camera read from a URL that may not state it.
  *
  * `oxc.config.mjs` excuses it from the undeclared-dependency rule, as a consumer's module with no
  * manifest of its own. The workspace links every `@mountaya/*` package at the root, as it does

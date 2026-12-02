@@ -44,7 +44,7 @@ const SRC = import.meta.dirname;
  */
 const SUBPATH_BARRELS = Object.keys(
   // The cast names the one member read here of this package's own manifest, whose shape
-  // `scripts/packaging.test.mjs` holds.
+  // `scripts/check/packaging/packaging.test.mjs` holds.
   (
     JSON.parse(readFileSync(join(SRC, "..", "package.json"), "utf8")) as {
       exports: Record<string, unknown>;

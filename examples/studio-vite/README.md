@@ -23,11 +23,11 @@ Data API's routes and places the third.
 
 ## What here a real application would not copy
 
-`vite.config.ts` names the `@mountaya/source` export condition, so this builds against the
-packages' TypeScript rather than their `dist`. That is what makes the example a gate: a change
-to a component is compiled by the next build with nothing in between. A consumer's bundler
-resolves `dist` under the default conditions, which is what `scripts/packaging.test.mjs` holds
-every package to.
+`vite.config.ts` names the `@mountaya/source` export condition, so this builds against the packages'
+TypeScript rather than their `dist`. That is what makes the example a gate: a change to a component
+is compiled by the next build with nothing in between. A consumer's bundler resolves `dist` under
+the default conditions, which is what `scripts/check/packaging/packaging.test.mjs` holds every
+package to.
 
 The dependency versions are exact and match the workspace, because npm links them from the
 repository rather than fetching them. The names are `@mountaya/studio-react`'s install line,
@@ -38,5 +38,6 @@ strict installer places only what an application declares.
 ## Why the component is its own file
 
 `src/Studio.tsx` is byte-identical to a fenced block in `packages/studio-react/README.md`, and
-`scripts/readme-examples.test.mjs` fails if the two drift. A README snippet nobody compiles is
-the documentation that goes wrong first, and one that is compiled but never run is the second.
+`scripts/check/readme/readme-examples.test.mjs` fails if the two drift. A README snippet nobody
+compiles is the documentation that goes wrong first, and one that is compiled but never run is the
+second.
