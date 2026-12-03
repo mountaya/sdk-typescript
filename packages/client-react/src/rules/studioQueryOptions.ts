@@ -361,7 +361,7 @@ export interface ItineraryReadOptions {
  *
  * The response carries each segment's analysis arrays exactly as the wire spells them, where
  * `null` means both "not computed" and "not entitled". A studio wants those as empty arrays;
- * apply `@mountaya/elements`' `withItineraryAnalysis` at the read edge to get them. This package
+ * apply `withItineraryAnalysis` from `@mountaya/studio` at the read edge to get them. This package
  * holds no map vocabulary, so it cannot normalize them for you.
  *
  * @param client The client that reads the itinerary, and whose credential scopes the entry.

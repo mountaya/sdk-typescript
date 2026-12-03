@@ -276,8 +276,9 @@ export type CollectionSearchResult = {
    * The value comes from whichever of two ranking passes produced the match: a
    * full-text rank, which is unbounded above though in practice below 1, or, when
    * the full-text pass matches nothing and the query is at least two characters
-   * long, a fuzzy similarity between 0.3 and 1. The two scales differ, so a score is
-   * not comparable across responses, across targets, or against a fixed threshold.
+   * long, a fuzzy similarity of the name alone, between 0.3 and 1, the match then
+   * being in the name (`matchedField` is `NAME`). The two scales differ, so a score
+   * is not comparable across responses, across targets, or against a fixed threshold.
    */
   score: Scalars["Float"]["output"];
 };
@@ -1001,8 +1002,9 @@ export type ItinerarySearchResult = {
    * The value comes from whichever of two ranking passes produced the match: a
    * full-text rank, which is unbounded above though in practice below 1, or, when
    * the full-text pass matches nothing and the query is at least two characters
-   * long, a fuzzy similarity between 0.3 and 1. The two scales differ, so a score is
-   * not comparable across responses, across targets, or against a fixed threshold.
+   * long, a fuzzy similarity of the name alone, between 0.3 and 1, the match then
+   * being in the name (`matchedField` is `NAME`). The two scales differ, so a score
+   * is not comparable across responses, across targets, or against a fixed threshold.
    */
   score: Scalars["Float"]["output"];
   /**
@@ -8063,8 +8065,9 @@ export type ZoneSearchResult = {
    * value comes from whichever of two ranking passes produced the match: a
    * full-text rank, which is unbounded above though in practice below 1, or, when
    * the full-text pass matches nothing and the query is at least two characters
-   * long, a fuzzy similarity between 0.3 and 1. The two scales differ, so a score is
-   * not comparable across responses, across targets, or against a fixed threshold.
+   * long, a fuzzy similarity of the name alone, between 0.3 and 1, the match then
+   * being in the name (`matchedField` is `NAME`). The two scales differ, so a score
+   * is not comparable across responses, across targets, or against a fixed threshold.
    */
   score: Scalars["Float"]["output"];
 };
