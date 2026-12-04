@@ -12,9 +12,10 @@ The agent setup of this repository, read by every coding agent.
 | `manifest.json` | The only hand-written agent configuration: plugins, MCP servers, permissions, the siblings a clone needs, how CI runs (its gate and deploy are the `ci`, `ci:quick` and `deploy` tasks of `mise.toml`). `node ../ai/scripts/apply.mjs` renders the rest from it. |
 | `setup` | Sets a clone up to be worked in, asking before each step: `sh .agents/setup` (`--check` to report only). Rendered. |
 | `siblings` | Pins the sibling commits CI builds against in `siblings.lock`: pre-commit stops while any sibling has uncommitted work or an unpushed HEAD, then pins each sibling whose HEAD moved forward (`sync`), pre-push stops a push carrying no lock or a pin CI could never fetch (`verify`), `status` and `pin` show and move the pins by hand, and a release runs `at-pins` before it tags, which stops unless every sibling is checked out, clean and at its pin. Fetches them in CI from the bundles each sibling's CI publishes. Rendered. |
-| `skills/` | Skills, linked one by one into `.claude/skills/`. |
+| `skills/` | Skills, read here by Codex and Cursor and linked one by one into `.claude/skills/` for Claude Code. |
 
 - **Own skills**, written for this repository: none.
+- **Rendered skills**, the language conventions every Mountaya repository shares, copied from `conventions/` in mountaya/ai: `mountaya-google-typescript`, `mountaya-sdk-parity`, `mountaya-typescript-conventions`. Change them there, never here: the next render puts the copy back.
 - **Vendored skills**, third-party and pinned by `skills-lock.json`: `vercel-composition-patterns`, `vercel-react-best-practices`. Refresh them with `npx skills update`; never edit one in place without saying so here.
 - **Linked skills**, owned by a sibling repository: none.
 

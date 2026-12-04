@@ -1,5 +1,8 @@
 {
-  "plugins": ["mountaya-typescript"],
+  "conventions": [
+    "typescript",
+    "sdk"
+  ],
   "mcp": [],
   "permissions": {
     "deny": [
@@ -43,8 +46,13 @@
       "Bash(npx vp test run *)"
     ]
   },
-  "siblings": ["ai", "schemas"],
-  "setup": ["npm ci"],
+  "siblings": [
+    "ai",
+    "schemas"
+  ],
+  "setup": [
+    "npm ci"
+  ],
   "ciSetup": [
     "# The gate's agent-setup check (apply.mjs --check) wants this clone's git hooks wired, as on a laptop. They never run here, but wiring them proves the install works in a clone with no Entire.",
     "sh .githooks/install"
@@ -65,17 +73,46 @@
     }
   ],
   "mirror": {
-    "tags": ["@mountaya/*"]
+    "tags": [
+      "@mountaya/*"
+    ]
   },
   "shared": [
-    { "from": "lint/plugin.mjs", "to": "scripts/lint/plugin.mjs" },
-    { "from": "lint/rules.mjs", "to": "scripts/lint/rules.mjs" },
-    { "from": "lint/cssOrder.mjs", "to": "scripts/lint/cssOrder.mjs" },
-    { "from": "lint/violations.mjs", "to": "scripts/lint/violations.mjs" },
-    { "from": "lint/order.mjs", "to": "scripts/lint/order.mjs" },
-    { "from": "lint/css.test.mjs", "to": "scripts/lint/css.test.mjs" },
-    { "from": "lint/rules.test.mjs", "to": "scripts/lint/rules.test.mjs" },
-    { "from": "snippets/check-readme-snippets.mjs", "to": "scripts/check/readme/check-readme-snippets.mjs" },
-    { "from": "snippets/lib/consumerSnippets.mjs", "to": "scripts/check/readme/lib/consumerSnippets.mjs" }
+    {
+      "from": "lint/plugin.mjs",
+      "to": "scripts/lint/plugin.mjs"
+    },
+    {
+      "from": "lint/rules.mjs",
+      "to": "scripts/lint/rules.mjs"
+    },
+    {
+      "from": "lint/cssOrder.mjs",
+      "to": "scripts/lint/cssOrder.mjs"
+    },
+    {
+      "from": "lint/violations.mjs",
+      "to": "scripts/lint/violations.mjs"
+    },
+    {
+      "from": "lint/order.mjs",
+      "to": "scripts/lint/order.mjs"
+    },
+    {
+      "from": "lint/css.test.mjs",
+      "to": "scripts/lint/css.test.mjs"
+    },
+    {
+      "from": "lint/rules.test.mjs",
+      "to": "scripts/lint/rules.test.mjs"
+    },
+    {
+      "from": "snippets/check-readme-snippets.mjs",
+      "to": "scripts/check/readme/check-readme-snippets.mjs"
+    },
+    {
+      "from": "snippets/lib/consumerSnippets.mjs",
+      "to": "scripts/check/readme/lib/consumerSnippets.mjs"
+    }
   ]
 }

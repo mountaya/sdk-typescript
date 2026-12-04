@@ -77,9 +77,6 @@ const { danglingIn, scan } = danglingReferences(ROOT);
  */
 const EXEMPT = {
   // The files this repository is paired with in its siblings.
-  "AGENTS.md frontend/scripts/check/lint-file-structure.mjs":
-    "The platform's twin of this repository's layout lint, named where the pairing is stated; " +
-    "vendoring.test.mjs records the pair.",
   "scripts/check/source/kind-contents.test.mjs frontend/scripts/check/lint-file-structure.mjs":
     "The platform's twin of the layout lint, named as the reason this gate reads contents in a " +
     "file of its own.",
@@ -88,15 +85,6 @@ const EXEMPT = {
   "scripts/check/prose/published-vocabulary.test.mjs unit-vocabulary.test.mjs":
     "The platform's twin of this rule over the agent's authored YAML, named as the decision this " +
     "one follows rather than a second one.",
-  "AGENTS.md sdk/SPEC.md":
-    "The behaviour every SDK implements, in mountaya/schemas's sdk/ tree, which is cloned " +
-    "beside this repository rather than into it.",
-  "AGENTS.md sdk/elements/glyphs.json":
-    "The contract's glyph table, in mountaya/schemas's sdk/ tree, which the elements' glyph generator prints from the sibling checkout.",
-  "AGENTS.md sdk/elements/tokens.json":
-    "The contract's design tokens, in mountaya/schemas's sdk/ tree, which scripts/generate/generate-elements-data.mjs prints from the sibling checkout.",
-  "AGENTS.md sdk/elements/words.json":
-    "The contract's words, in mountaya/schemas's sdk/ tree, which scripts/generate/generate-elements-data.mjs prints from the sibling checkout.",
   "scripts/check/source/lint-naming.mjs sdk/SPEC.md":
     "The naming law every SDK holds, in mountaya/schemas's sdk/ tree, named as the statement " +
     "this gate enforces here.",
@@ -129,9 +117,6 @@ const EXEMPT = {
   "scripts/check/source/lint-naming.mjs nullableValue":
     "A worked example of the first word the naming law reads, a name whose first word only " +
     "starts like a refused one; an illustration, declared nowhere.",
-  "AGENTS.md onDismissPanel":
-    "The naming law's worked example of a handler verb that is a synonym; the gate that refuses " +
-    "it is why nothing declares it.",
   "packages/elements/src/index.ts defaultIconProvider":
     "The name this entry deliberately does not publish, argued against in the sentence that " +
     "names it.",
@@ -192,9 +177,9 @@ const EXEMPT = {
  * How long a walk over the tree may take.
  *
  * It parses every module in the repository for its declarations and reads the declaration files
- * of every dependency a package declares, which takes several seconds alone, and
- * `mountaya/platform`'s `make test` runs these suites next to its own. The ceiling catches a
- * walk that never terminates, not one running slowly under load.
+ * of every dependency a package declares, which takes several seconds alone, and longer on a
+ * machine running other suites beside it. The ceiling catches a walk that never terminates, not
+ * one running slowly under load.
  */
 const REFERENCE_SCAN_TIMEOUT_MS = 120_000;
 
