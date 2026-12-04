@@ -244,3 +244,20 @@ test("no rule is written twice", () => {
 
   expect(repeated).toEqual([]);
 });
+
+/** The rule whose only selector is `selector`, or undefined where the sheet writes none. */
+const ruleFor = (selector: string): SheetRule | undefined =>
+  RULES.find((rule) => rule.conditions.length === 0 && rule.selectors.includes(selector));
+
+test("a dialog's root, which fills the studio even when closed, takes no click of its own", () => {
+  // Mantine keeps a closed dialog's root mounted and empty. Stretched over the studio, a root
+  // that took clicks would swallow every click on the studio below it.
+  const root = ruleFor(".mtya-studio .mtya-modal");
+  expect(root && declaredValue(root, "inset")).toBe("0");
+  expect(root && declaredValue(root, "pointer-events")).toBe("none");
+
+  // The overlay inherits that, and has to take its clicks back: a click outside an open dialog
+  // closes it through the overlay. Mantine's sheet gives the content box its own.
+  const overlay = ruleFor(".mtya-studio .mtya-modal-overlay");
+  expect(overlay && declaredValue(overlay, "pointer-events")).toBe("auto");
+});

@@ -241,6 +241,12 @@
  * The root is the containing block, under `:where()` so the rule weighs nothing: a host that
  * positions the root with a class of its own (`absolute`, `fixed`) keeps its position.
  *
+ * A dialog's own root fills the studio whether or not the dialog is open: Mantine keeps it
+ * mounted, empty, while the dialog is closed. It therefore lets clicks through
+ * (`pointer-events: none`, which its parts inherit) and the overlay takes them back, so a closed
+ * dialog does not cover the studio and swallow every click on it. Mantine's own sheet already
+ * lets clicks through the inner box and gives the content box its own.
+ *
  * The inner box is sticky and at most a window tall, because a root can be taller than the
  * window: an application that mounts its whole page inside one host scrolls inside the root. A
  * dialog opened there keeps to the part of the root on screen rather than centring itself on the
@@ -264,10 +270,12 @@
   --modal-x-offset: 5cqw;
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 
 .mtya-studio .mtya-modal-overlay {
   position: absolute;
+  pointer-events: auto;
 }
 
 .mtya-studio .mtya-modal-inner {
